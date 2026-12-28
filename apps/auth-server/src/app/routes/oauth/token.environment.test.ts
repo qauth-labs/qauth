@@ -146,7 +146,7 @@ function makeAuthCodeStub(opts: {
         create: vi.fn().mockResolvedValue(undefined),
       },
       // No registered protected resource (#1087): the client's list alone.
-      protectedResources: { listByRealm: async () => [] },
+      protectedResources: { listForRequest: async () => [] },
       realmScopes: { listByRealm: async () => [] },
       // No token mapper (#703): the claim step adds nothing.
       tokenMappers: { listForToken: vi.fn().mockResolvedValue([]) },
@@ -352,7 +352,7 @@ describe('token endpoint — HARD FLOORS hold even for a development client (#19
       'argon2-hash',
       'the-secret',
       {
-        shedWhenQueueFull: true,
+        queue: 'client_secret',
       }
     );
   });

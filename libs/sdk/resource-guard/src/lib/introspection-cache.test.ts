@@ -4,6 +4,7 @@ import {
   INTROSPECTION_CACHE_MAX_AGE_MS,
   IntrospectionAnswerCache,
   introspectionCacheKey,
+  verifiedTokenCacheKey,
 } from './introspection-cache';
 
 const NOW_MS = Date.UTC(2026, 11, 8, 12, 0, 0);
@@ -122,6 +123,18 @@ describe('introspectionCacheKey', () => {
     const signingInput = 'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1In0';
     expect(await introspectionCacheKey(`${signingInput}.c2lnLTE`)).not.toBe(
       await introspectionCacheKey(`${signingInput}.c2lnLTI`)
+    );
+  });
+});
+
+describe('verifiedTokenCacheKey', () => {
+  it('is one key for a token however its signature is written, and never a whole token’s', async () => {
+    const signingInput = 'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1In0';
+    const key = await verifiedTokenCacheKey(`${signingInput}.c2lnLTE`);
+    expect(await verifiedTokenCacheKey(`${signingInput}.c2lnLTI`)).toBe(key);
+    expect(await introspectionCacheKey(signingInput)).not.toBe(key);
+    expect(await verifiedTokenCacheKey('eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ2In0.c2lnLTE')).not.toBe(
+      key
     );
   });
 });

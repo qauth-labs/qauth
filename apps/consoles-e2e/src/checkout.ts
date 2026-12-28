@@ -147,10 +147,18 @@ export class Checkout {
   }
 
   /** Run `docker compose` in the checkout and return what it printed. */
-  async compose(...args: string[]): Promise<string> {
+  compose(...args: string[]): Promise<string> {
+    return this.composeWith({}, ...args);
+  }
+
+  /** {@link compose}, with variables of its own beside the shell's. */
+  private async composeWith(
+    variables: Readonly<Record<string, string>>,
+    ...args: string[]
+  ): Promise<string> {
     const result = await run('docker', ['compose', ...args], {
       cwd: this.directory,
-      env: this.env,
+      env: { ...this.env, ...variables },
     });
     if (result.code !== 0) {
       throw new Error(`docker compose ${args.join(' ')} failed (${result.code}): ${result.stderr}`);
@@ -158,9 +166,16 @@ export class Checkout {
     return result.stdout;
   }
 
-  /** What `docker compose config` renders, with the variables of `envFile`. */
+  /**
+   * What `docker compose config` renders, with the variables of `envFile`. The
+   * example file leaves the stores' passwords blank, for which Compose stops,
+   * so both get a value here; the shell's win over the file's.
+   */
   async config(envFile: string): Promise<ComposeConfig> {
-    return JSON.parse(await this.compose('--env-file', envFile, 'config', '--format', 'json'));
+    const passwords = { DB_PASSWORD: 'not-used', REDIS_PASSWORD: 'not-used' };
+    return JSON.parse(
+      await this.composeWith(passwords, '--env-file', envFile, 'config', '--format', 'json')
+    );
   }
 
   /** The project's running containers. */

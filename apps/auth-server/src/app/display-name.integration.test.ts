@@ -6,6 +6,7 @@ import { DEFAULT_DISPLAY_NAME_FIELD } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   answerInteractionStep,
   baseEnvironment,
@@ -241,7 +242,8 @@ describe('a person’s display name (#1094, real containers)', () => {
   /** Change the name as the account console does: against the profile's current `ETag`. */
   async function changeName(userId: string, name: string): Promise<void> {
     const app = server();
-    const authorization = `Bearer ${await app.jwtUtils.signAccessToken(
+    const authorization = `Bearer ${await signTestAccessToken(
+      app,
       { id: realmId },
       {
         sub: userId,

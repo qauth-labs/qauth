@@ -11,15 +11,13 @@ import { ifMatchHeadersSchema } from '../../api-conventions/conditional-requests
 import { rfc3339 } from '../../api-conventions/time';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
+import { createBackgroundTasks } from '../../helpers/background-tasks';
 import {
   type CredentialRemovalStore,
-  endWhatTheRemovalOpened,
   type RemovableCredential,
   type RemovalTarget,
   removeAccountCredential,
 } from '../../helpers/credential-removal';
-import { recordPasswordChange } from '../../helpers/password-change-cutoff';
 import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
 import { upstreamProviderNames } from '../../helpers/upstream-providers';
@@ -30,11 +28,11 @@ import {
   type AdminChange,
   adminEventActor,
   adminTransaction,
-  afterAdminCommit,
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
 import { type ChangeContext, INVITATION_LIFETIME_MS, lockedAccount } from './account-changes';
+import { cutSignInsAfterCommit, endEverySession } from './account-endings';
 import { realmCanMail } from './account-routes';
 import {
   accountEntityTag,
@@ -50,7 +48,6 @@ import {
   linkKindOf,
   refuseCredentialChange,
 } from './credential-operations';
-import { DELETION_SESSION_REASON } from './deletion';
 import { mailAfterCommit } from './notice-mail';
 import { maskIdentifier } from './operations';
 
@@ -216,29 +213,6 @@ function violatedConstraint(error: unknown): string | undefined {
 }
 
 /**
- * Stop every sign-in in progress of the account at its next round once the
- * change committed (#844's cutoff), and end what a removed new credential
- * opened (#1064). Neither can undo the change; a failure is logged.
- */
-function cutSignInsAfterCommit(
-  request: FastifyRequest,
-  tasks: BackgroundTasks,
-  account: { readonly realmId: string; readonly userId: string },
-  opened: Parameters<typeof endWhatTheRemovalOpened>[2] = []
-): void {
-  const server = request.server;
-  afterAdminCommit(request, () => {
-    tasks.run(
-      () =>
-        opened.length > 0
-          ? endWhatTheRemovalOpened(server, account, opened)
-          : recordPasswordChange(server, account.realmId, account.userId, Date.now()),
-      'the sign-ins in progress of a changed account were not ended'
-    );
-  });
-}
-
-/**
  * The notice of a credential an admin removed. An upstream identity is named
  * as the account's linked accounts name it, by the provider's row or by the
  * plugin's manifest (#950): this process may load no plugin.
@@ -317,47 +291,6 @@ function adminCredentialStore(
     removeRecoveryCodes: () =>
       server.repositories.userRecoveryCodes.deleteSetAsAdmin(realmId, userId, tx),
   };
-}
-
-/** Why a removal revokes the account's refresh tokens. */
-const REMOVAL_REVOKE_REASON = 'credentials_removed';
-
-/**
- * End what the account holds signed in, in the change's transaction: its
- * unredeemed codes are spent, its refresh tokens revoked and every session
- * ended, each with a `user.session_revoked`, as a disablement does: a
- * credential an admin removes is one nobody trusts any longer, and a token a
- * sign-in with it obtained should not outlive it. Each session's clients are
- * queued a back-channel logout by its revocation.
- */
-async function endEverySession(
-  request: FastifyRequest,
-  context: ChangeContext,
-  actor: ReturnType<typeof adminEventActor>
-): Promise<void> {
-  const { realmId, userId, tx } = context;
-  // Codes first, so none redeemed meanwhile opens a family after the revoke.
-  await request.server.repositories.authorizationCodes.invalidateForUser(userId, tx);
-  await request.server.repositories.refreshTokens.revokeAllForUser(
-    userId,
-    REMOVAL_REVOKE_REASON,
-    tx
-  );
-  const ended = await request.server.repositories.sessions.revokeForUser(
-    realmId,
-    userId,
-    DELETION_SESSION_REASON,
-    {},
-    tx
-  );
-  for (const { session } of ended) {
-    await emitUserEvent(
-      request,
-      'urn:qauth:event:user.session_revoked:v1-rc.0',
-      { sid: session.id, reason: 'credentials_removed' },
-      { tx, realmId, userId, actor }
-    );
-  }
 }
 
 /** Register the routes of the operations on a user's credentials behind the admin pipeline. */
@@ -667,9 +600,9 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         // The version held, so the account holds it: its function refused it.
         throw new NotFoundError('Credential', 'named');
       }
-      await endEverySession(request, context, actor);
+      const ended = await endEverySession(request, context, actor);
       // A sign-in under way that proved the credential finishes nothing.
-      cutSignInsAfterCommit(request, tasks, account, outcome.opened);
+      cutSignInsAfterCommit(request, tasks, account, { actor, ended });
       const { credential } = outcome;
       const server = request.server;
       mailAfterCommit(
@@ -785,8 +718,8 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         {},
         { tx, realmId: realm.id, userId, actor }
       );
-      await endEverySession(request, context, actor);
-      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId });
+      const ended = await endEverySession(request, context, actor);
+      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId }, { actor, ended });
       mailAfterCommit(
         request,
         tasks,

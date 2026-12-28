@@ -284,6 +284,7 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
       introspectionLocalCheck?: boolean;
       introspectionBody?: Record<string, unknown>;
       introspectionCacheTtlMs?: number;
+      jwk?: JWK;
     } = {}
   ) {
     const introspected: string[] = [];
@@ -301,7 +302,7 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
       } else if (options.jwksDown) {
         return { ok: false, status: 503, json: async () => ({}), text: async () => '' };
       }
-      const body = isIntrospection ? active : { keys: [publicJwk] };
+      const body = isIntrospection ? active : { keys: [options.jwk ?? publicJwk] };
       return { ok: true, status: 200, json: async () => body, text: async () => '' };
     }) as never;
     const guard = new ResourceGuard({
@@ -377,6 +378,58 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
 
       expect(introspected).toEqual([token]);
       expect(again.sub).toBe('u');
+    });
+
+    it('refuses another spelling of a token without introspecting it', async () => {
+      const { guard, introspected } = introspectionGuard({ introspectionBody: KEPT_BODY });
+      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+      const [header, payload, signature] = token.split('.') as [string, string, string];
+      const spellings = [
+        `${header}.${payload}.${signature.slice(0, 9)} ${signature.slice(9)}`,
+        `${header}.${payload}.${signature}==`,
+        `${header}.${payload}.${signature.slice(0, 9)}\t${signature.slice(9)}`,
+      ];
+      for (const spelling of spellings) {
+        await expect(guard.authenticate(`Bearer ${spelling}`)).rejects.toBeInstanceOf(
+          InvalidTokenError
+        );
+      }
+      expect(introspected).toEqual([]);
+      await guard.authenticate(`Bearer ${token}`);
+      expect(introspected).toEqual([token]);
+    });
+
+    it('introspects an ECDSA token once, whichever of its two signatures it carries', async () => {
+      const { privateKey: ecKey, publicKey } = await generateKeyPair('ES384', {
+        extractable: true,
+      });
+      const { guard, introspected } = introspectionGuard({
+        introspectionBody: KEPT_BODY,
+        jwk: { ...(await exportJWK(publicKey)), alg: 'ES384', kid: 'k1' },
+      });
+      const token = await new SignJWT({ sub: 'u', client_id: 'c', scope: 'mcp:read' })
+        .setProtectedHeader({ alg: 'ES384' })
+        .setIssuedAt()
+        .setIssuer(ISSUER)
+        .setAudience(RESOURCE)
+        .setExpirationTime('300s')
+        .sign(ecKey);
+      // (r, s) and (r, n - s) both verify: n is the order of P-384 (SEC 2 §2.5.1).
+      const n = BigInt(
+        '0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973'
+      );
+      const dot = token.lastIndexOf('.');
+      const bytes = Buffer.from(token.slice(dot + 1), 'base64url');
+      const s = BigInt(`0x${bytes.subarray(48).toString('hex')}`);
+      const twin = Buffer.concat([
+        bytes.subarray(0, 48),
+        Buffer.from((n - s).toString(16).padStart(96, '0'), 'hex'),
+      ]).toString('base64url');
+
+      await guard.authenticate(`Bearer ${token}`);
+      const claims = await guard.authenticate(`Bearer ${token.slice(0, dot)}.${twin}`);
+      expect(claims.sub).toBe('u');
+      expect(introspected).toEqual([token]);
     });
 
     it('introspects on every request with introspectionCacheTtlMs 0', async () => {

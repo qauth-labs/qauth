@@ -657,6 +657,38 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
     },
 
     /**
+     * Revoke every unrevoked refresh token of a user whose sign-in went
+     * through one upstream provider: a family records its sign-in's provider
+     * and every rotation keeps it (#1176). Expired rows are revoked too, as
+     * `revokeAllForClient` does. Already-revoked rows keep their reason.
+     *
+     * @returns Count of rows revoked by this call
+     */
+    async revokeAllForUserAndUpstream(
+      userId: string,
+      upstream: string,
+      reason: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const run = async (invoker: DbClient): Promise<number> => {
+        await lockUserTokens(invoker, 'revoke', userId);
+        const revoked = await invoker
+          .update(refreshTokens)
+          .set({ revoked: true, revokedAt: Date.now(), revokedReason: reason })
+          .where(
+            and(
+              eq(refreshTokens.userId, userId),
+              eq(refreshTokens.upstream, upstream),
+              eq(refreshTokens.revoked, false)
+            )
+          )
+          .returning({ id: refreshTokens.id });
+        return revoked.length;
+      };
+      return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
+    },
+
+    /**
      * Revoke every refresh token of one client not already revoked, for every
      * user: each family the client holds ends (#631, removing a client's
      * first-party profile, ADR-017 Decision 2). Already-revoked rows keep their

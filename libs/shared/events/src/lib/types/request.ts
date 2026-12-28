@@ -44,6 +44,9 @@ export const requestCsrfRejected = defineEventType({
  * - `authentication_too_old`: the sign-in behind the token is more than five
  *   minutes old, or the token says nothing of when it happened or dates it
  *   more than a minute ahead of the server's clock;
+ * - `session_ended`: the sign-in is recent, but the session the token names
+ *   has ended or predates the account's last password reset, or the token
+ *   names none;
  * - `strongest_factor_missing`: the sign-in is recent, but its `amr` lacks the
  *   account's strongest bound factor, and no recovery code stood in for it
  *   where the operation takes one (ADR-017 Decision 8);
@@ -53,6 +56,7 @@ export const requestCsrfRejected = defineEventType({
 export const ACCOUNT_OPERATION_REFUSAL_REASONS = [
   'delegated_token',
   'authentication_too_old',
+  'session_ended',
   'strongest_factor_missing',
   'lookup_failed',
 ] as const;
@@ -69,7 +73,7 @@ export const requestAccountOperationRefused = defineEventType({
   rc: 0,
   title: 'Account API call refused',
   description:
-    'An account API call was refused before its operation ran: the token was an act-chain token the operation does not take, the sign-in behind it was too old or lacked the account’s strongest bound factor (ADR-017 Decision 8), or what the guard decides on could not be read.',
+    'An account API call was refused before its operation ran: the token was an act-chain token the operation does not take, the sign-in behind it was too old, had ended or lacked the account’s strongest bound factor (ADR-017 Decision 8), or what the guard decides on could not be read.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -84,7 +88,7 @@ export const requestAccountOperationRefused = defineEventType({
         'The refused operation: its `operationId` in the account API contract, such as `account.password.change`.'
       ),
     reason: extensibleEnum(ACCOUNT_OPERATION_REFUSAL_REASONS).describe(
-      '`delegated_token`: an act-chain token at an operation that takes none. `authentication_too_old`: the sign-in is more than five minutes old, or the token gives no time for it or one more than a minute ahead of the server’s clock. `strongest_factor_missing`: the sign-in lacks the account’s strongest bound factor. `lookup_failed`: the bound factors or the session could not be read. The set may grow in a minor release.'
+      '`delegated_token`: an act-chain token at an operation that takes none. `authentication_too_old`: the sign-in is more than five minutes old, or the token gives no time for it or one more than a minute ahead of the server’s clock. `session_ended`: the session the token names has ended or is older than the account’s last password reset, or the token names none. `strongest_factor_missing`: the sign-in lacks the account’s strongest bound factor. `lookup_failed`: the bound factors or the session could not be read. The set may grow in a minor release.'
     ),
     requiredFactor: extensibleEnum(ACCOUNT_FACTORS)
       .optional()
@@ -96,7 +100,7 @@ export const requestAccountOperationRefused = defineEventType({
       .min(0)
       .optional()
       .describe(
-        'With `authentication_too_old` and `strongest_factor_missing` only: the `max_age` of the step-up challenge the call was answered with, in seconds.'
+        'With `authentication_too_old`, `session_ended` and `strongest_factor_missing` only: the `max_age` of the step-up challenge the call was answered with, in seconds.'
       ),
   }),
 });

@@ -11,3 +11,14 @@ export function tokenUserIdOf(request: FastifyRequest): string {
   if (!sub) throw new JWTInvalidError('Missing JWT payload');
   return sub;
 }
+
+/** A browser session's id, as `sid` carries it: a lowercase UUID. */
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The session the token came through: its `sid`, when it names one. */
+export function tokenSessionIdOf(request: FastifyRequest): string | undefined {
+  const sid = request.jwtPayload?.sid;
+  if (typeof sid !== 'string') return undefined;
+  const normalised = sid.toLowerCase();
+  return SESSION_ID.test(normalised) ? normalised : undefined;
+}

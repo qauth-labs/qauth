@@ -1,8 +1,11 @@
+import { createHash, randomBytes } from 'node:crypto';
+
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import {
   ROUND_LIMITS_KEY_PREFIX,
   SIGN_IN_MIN_RESPONSE_TIME_MS,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
+import * as contract from '@qauth-labs/shared-account-contract';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -10,8 +13,9 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -25,6 +29,7 @@ import {
   pkcePair,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
@@ -946,5 +951,267 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(0);
     expect(await eventsOf('user.password_reset', userId)).toBe(0);
     expect(await eventsOf('user.unclaimed_ended', userId)).toBe(1);
+  });
+
+  it('keeps an account whose proved address an admin changed, whoever proves the new one (ADR-017 Decision 8)', async () => {
+    const userId = await registerPasswordAccount(server(), OWNER_EMAIL);
+    const moved = 'moved-owner@example.com';
+    const [account] = await query<{ realm_id: string }>(
+      'SELECT realm_id FROM users WHERE id = $1',
+      [userId]
+    );
+    await query('SELECT users_change_password_identifier($1, $2, $3)', [
+      account?.realm_id,
+      userId,
+      moved,
+    ]);
+    const before = await passwordOf(moved);
+    mails.clear();
+
+    const { jar, id } = await atPasswordStep(moved);
+    await answer(jar, id, PASSWORD_RESET);
+    // No code is mailed for it; a guess is refused as any wrong code is.
+    await answer(jar, id, EMAIL_CODE, { otp: '12345678' });
+    expect(await read(id)).toMatchObject({ step: EMAIL_CODE, error: 'invalid_credentials' });
+    expect(mails.get(moved) ?? []).toEqual([]);
+
+    expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(1);
+    expect(await passwordOf(moved)).toEqual(before);
+    expect(await eventsOf('user.unclaimed_ended', userId)).toBe(0);
+    expect(await eventsOf('user.password_reset', userId)).toBe(0);
+  });
+
+  async function resetPassword(): Promise<void> {
+    mails.clear();
+    const reset = await atPasswordStep(OWNER_EMAIL);
+    await answer(reset.jar, reset.id, PASSWORD_RESET);
+    const [codeMail] = await mailed(OWNER_EMAIL, 1);
+    await answer(reset.jar, reset.id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    const done = await answer(reset.jar, reset.id, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
+    expect(leavePageTarget(done).startsWith(REDIRECT_URI), done.body).toBe(true);
+  }
+
+  /** An unredeemed code of a sign-in with the old password. */
+  async function oldCode(): Promise<{ code: string; verifier: string }> {
+    const userId = await registerPasswordAccount(server(), OWNER_EMAIL);
+    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
+    const before = await atPasswordStep(OWNER_EMAIL);
+    const signedIn = await answer(before.jar, before.id, PASSWORD, { password: E2E_PASSWORD });
+    return { code: await codeOf(before.jar, signedIn), verifier: before.challenge.verifier };
+  }
+
+  /** The owner changes the password through the real account API. */
+  async function changePassword(userId: string): Promise<LightMyRequestResponse> {
+    const sid = await signedInSession(server(), realmId, userId);
+    const bearer = await signTestAccessToken(
+      server(),
+      { id: realmId },
+      {
+        sub: userId,
+        clientId: 'account-console',
+        aud: contract.ACCOUNT_API_AUDIENCE,
+        scope: 'qauth:account:read qauth:account:write',
+        authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
+        amr: ['pwd'],
+        ...{ sid },
+      }
+    );
+    return server().inject({
+      method: 'POST',
+      url: `${contract.ACCOUNT_API_PREFIX}/password/change`,
+      headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+      payload: JSON.stringify({ currentPassword: E2E_PASSWORD, newPassword: NEW_PASSWORD_VALUE }),
+    });
+  }
+
+  async function account(): Promise<string> {
+    const userId = await registerPasswordAccount(server(), OWNER_EMAIL);
+    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
+    return userId;
+  }
+
+  async function liveSessions(userId: string): Promise<number> {
+    return (
+      await query('SELECT id FROM sessions WHERE user_id = $1 AND revoked_at IS NULL', [userId])
+    ).length;
+  }
+
+  it('goes on to a sign-in with the second factor after a reset where the realm requires MFA', async () => {
+    await account();
+    const realm = await server().repositories.realms.findById(realmId);
+    if (!realm) throw new Error('default realm missing');
+    const { policies } = server().policyStore.ofRealm(realm);
+    await query(
+      'UPDATE realms SET policies = $2, policies_version = policies_version + 1 WHERE id = $1',
+      [realmId, JSON.stringify({ ...policies, signIn: { ...policies.signIn, mfa: 'required' } })]
+    );
+    mails.clear();
+    const reset = await atPasswordStep(OWNER_EMAIL);
+    await answer(reset.jar, reset.id, PASSWORD_RESET);
+    const [codeMail] = await mailed(OWNER_EMAIL, 1);
+    await answer(reset.jar, reset.id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    const done = await answer(reset.jar, reset.id, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
+
+    // The new password stands, and no code leaves for the client.
+    const id = interactionIdOf(done);
+    expect((await read(id)).step).toBe(IDENTIFIER);
+    expect(await query('SELECT 1 FROM authorization_codes')).toHaveLength(0);
+    await answer(reset.jar, id, IDENTIFIER, { login_hint: OWNER_EMAIL });
+    await answer(reset.jar, id, PASSWORD, { password: NEW_PASSWORD_VALUE });
+    expect((await read(id)).step).toBe(stepUrn('totp_setup'));
+  });
+
+  it('ends the refresh family of a code being redeemed while the reset runs', async () => {
+    const held = await oldCode();
+    // The redemption's transaction stays open, its refresh token written and
+    // not committed, while the reset ends what the old password opened.
+    const { refreshTokens } = server().repositories;
+    const create = refreshTokens.create.bind(refreshTokens);
+    const revoke = refreshTokens.revokeAllForUser.bind(refreshTokens);
+    let written = (): void => undefined;
+    const isWritten = new Promise<void>((resolve) => (written = resolve));
+    let swept = (): void => undefined;
+    const isSwept = new Promise<void>((resolve) => (swept = resolve));
+    const { authorizationCodes } = server().repositories;
+    const invalidate = authorizationCodes.invalidateForUser.bind(authorizationCodes);
+    const spies = [
+      vi.spyOn(refreshTokens, 'create').mockImplementationOnce(async (data, tx) => {
+        const row = await create(data, tx);
+        written();
+        await isSwept;
+        return row;
+      }),
+      vi.spyOn(refreshTokens, 'revokeAllForUser').mockImplementationOnce(async (...args) => {
+        await revoke(...args);
+        swept();
+      }),
+      // The codes' sweep waits for the redemption's row lock, so it goes on
+      // once the reset has started it.
+      vi.spyOn(authorizationCodes, 'invalidateForUser').mockImplementationOnce((...args) => {
+        setTimeout(swept, 300);
+        return invalidate(...args);
+      }),
+    ];
+    let tokens: LightMyRequestResponse;
+    try {
+      const redeeming = exchange(held.code, held.verifier);
+      await isWritten;
+      await resetPassword();
+      tokens = await redeeming;
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    expect(tokens.statusCode, tokens.body).toBe(200);
+    const next = await refresh(tokens.json().refresh_token);
+    expect(next.statusCode, next.body).toBe(400);
+  });
+
+  it('leaves no session of a sign-in whose password changed while it was checked', async () => {
+    const userId = await account();
+    const { jar, id } = await atPasswordStep(OWNER_EMAIL);
+    // The change commits, and ends the sessions, before the verdict on the
+    // old password is handed on.
+    const hasher = server().passwordHasher;
+    const verify = hasher.verifyPassword.bind(hasher);
+    let changed: LightMyRequestResponse | undefined;
+    const spy = vi
+      .spyOn(hasher, 'verifyPassword')
+      .mockImplementationOnce(async (hash: string, password: string) => {
+        const valid = await verify(hash, password);
+        changed = await changePassword(userId);
+        return valid;
+      });
+    let signedIn: LightMyRequestResponse;
+    try {
+      signedIn = await answer(jar, id, PASSWORD, { password: E2E_PASSWORD });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(changed?.statusCode, changed?.body).toBe(204);
+    expect(signedIn.headers['location']).toBeUndefined();
+    // The change ends every session but the one it came through, its token's.
+    expect(await liveSessions(userId)).toBe(1);
+    expect(String((await authorize(jar)).headers['location'])).not.toContain('code=');
+  });
+
+  it.each(['a password change', 'a reset'] as const)(
+    'ends the refresh family another session opened while %s committed',
+    async (ending) => {
+      const held = await oldCode();
+      const [owner] = await query<{ user_id: string }>(
+        "SELECT user_id FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
+        [OWNER_EMAIL]
+      );
+      // The code is made live again once the transaction swept it, as one the
+      // other session mints then is, and redeemed before the sessions end.
+      const service = server().sessionService;
+      const revoke = service.revokeAllForUser.bind(service);
+      let tokens: LightMyRequestResponse | undefined;
+      const spy = vi.spyOn(service, 'revokeAllForUser').mockImplementationOnce(async (...args) => {
+        await query('UPDATE authorization_codes SET used = false, used_at = NULL WHERE code = $1', [
+          held.code,
+        ]);
+        tokens = await exchange(held.code, held.verifier);
+        return revoke(...args);
+      });
+      try {
+        if (ending === 'a reset') await resetPassword();
+        else expect((await changePassword(owner?.user_id ?? '')).statusCode).toBe(204);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(tokens?.statusCode, tokens?.body).toBe(200);
+      const next = await refresh(tokens?.json().refresh_token);
+      expect(next.statusCode, next.body).toBe(400);
+    }
+  );
+
+  /** An admin's reset link for the account, as `users.links.copy` stores it. */
+  async function resetLink(userId: string): Promise<string> {
+    const token = randomBytes(32);
+    const now = Date.now();
+    await server().repositories.users.issueSetupLink(
+      realmId,
+      userId,
+      {
+        address: null,
+        delivery: 'copy',
+        tokenHash: createHash('sha256').update(token).digest(),
+        createdAt: now,
+        expiresAt: now + 3_600_000,
+      },
+      server().db
+    );
+    return token.toString('base64url');
+  }
+
+  it('ends an unused reset link with a password change, a reset and a disablement', async () => {
+    const userId = await account();
+    const { users } = server().repositories;
+    const redeemable = async (link: string) =>
+      (await users.findRedeemableSetupLink(realmId, link, Date.now())) !== undefined;
+
+    const beforeChange = await resetLink(userId);
+    expect(await redeemable(beforeChange)).toBe(true);
+    expect((await changePassword(userId)).statusCode).toBe(204);
+    expect(await redeemable(beforeChange)).toBe(false);
+
+    const beforeReset = await resetLink(userId);
+    expect(await redeemable(beforeReset)).toBe(true);
+    await resetPassword();
+    expect(await redeemable(beforeReset)).toBe(false);
+
+    const beforeDisablement = await resetLink(userId);
+    expect(await redeemable(beforeDisablement)).toBe(true);
+    for (const enabled of [false, true]) {
+      await server().db.transaction((tx) => users.setEnabled(realmId, userId, enabled, tx));
+    }
+    expect(await redeemable(beforeDisablement)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await redeemable(await resetLink(userId))).toBe(true);
   });
 });

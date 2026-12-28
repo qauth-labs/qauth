@@ -33,7 +33,7 @@ import {
 } from './apply';
 import { auditedImport } from './audit';
 import { importCheckContext } from './client-checks';
-import { IMPORT_OPERATION_IDS } from './operations';
+import { IMPORT_OPERATION_IDS, refuseImportBeyondGranter } from './operations';
 import { importPlanSchema } from './plan';
 import {
   MAX_PROMOTION_PATH_LENGTH,
@@ -359,6 +359,7 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
       if (plan.digest !== requestClassification(request).stateVersion) {
         throw new PlanChangedError('the realm moved since the request was authorized');
       }
+      await refuseImportBeyondGranter(request, plan);
       let applied: AppliedImport;
       try {
         applied = await applyPlan(

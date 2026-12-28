@@ -13,6 +13,7 @@ import {
 } from '../admin/resource-servers/approval-lines';
 import { scopesDirection } from '../admin/resource-servers/directions';
 import type { AdminResourceServer } from '../admin/resource-servers/representation';
+import { API_FAMILY_PREFIXES } from '../api-conventions/families';
 import { UnprocessableContentError } from './api-request-errors';
 import { resolveEnvironmentPolicy } from './environment-policy';
 import type { RealmRow } from './request-realm';
@@ -38,10 +39,12 @@ import type { RealmRow } from './request-realm';
  * - Its indicator is an `https` URL, or in a development realm an `http` URL
  *   of a loopback host; it has no fragment and no trailing slash, and is
  *   unique in the realm. It is no audience the realm issues tokens for
- *   already: none of a client's `audience` and no client's `client_id`
- *   (a CIMD client's), unless the developer owns that client. A pending one
- *   is the audience of no token, so registering an audience in use would
- *   stop its tokens.
+ *   already: not the realm's issuer or an endpoint under it, none of a
+ *   client's `audience` or ID-JAG targets and no client's `client_id` (a CIMD
+ *   client's), unless the developer owns that client. A URL clients name only
+ *   in a request's `resource` is stored nowhere, so it can be registered; until
+ *   an admin approves the registration it changes nothing for that URL
+ *   (`helpers/protected-resources.ts`).
  * - None of its scopes is already the realm's: in its scope catalog, defined
  *   by a resource server the developer does not own, or listed by a client
  *   the developer does not own. Once approved, a resource server's scopes
@@ -54,13 +57,39 @@ import type { RealmRow } from './request-realm';
  *   can approve each one (`admin/resource-servers/approval-lines.ts`).
  */
 
-/**
- * The most resource servers one developer registers in a realm. The
- * authorization and token endpoints read every registered resource of a
- * realm for every request that names one (`registeredResourcesOf`), so the
- * developer API keeps one account from growing that list without bound.
- */
+/** The most resource servers one developer registers in a realm. */
 export const MAX_RESOURCE_SERVERS_PER_DEVELOPER = 20;
+
+/**
+ * The most resource servers of a realm that wait for an admin at once, those
+ * whose developer's account is gone included: an account that is deleted and
+ * made again starts its own count over, and this one does not.
+ */
+export const MAX_PENDING_RESOURCE_SERVERS_PER_REALM = 1_000;
+
+/**
+ * Refuse a registration that would wait for an admin while
+ * {@link MAX_PENDING_RESOURCE_SERVERS_PER_REALM} wait already.
+ *
+ * @throws ForbiddenError
+ */
+export async function assertPendingRoom(
+  repositories: {
+    readonly protectedResources: Pick<
+      FastifyInstance['repositories']['protectedResources'],
+      'countPending'
+    >;
+  },
+  realmId: string,
+  tx: ReadTransaction
+): Promise<void> {
+  const pending = await repositories.protectedResources.countPending(realmId, tx);
+  if (pending >= MAX_PENDING_RESOURCE_SERVERS_PER_REALM) {
+    throw new ForbiddenError(
+      'Too many resource servers wait for an administrator in this realm: try again once they are reviewed'
+    );
+  }
+}
 
 /**
  * Whether a resource server a developer registers in `realm` waits for an
@@ -120,23 +149,56 @@ export function disabledByAdmin(): ForbiddenError {
 /**
  * Refuse an indicator a developer may not register in `realm`: one that is
  * not an `https` URL (an `http` URL of a loopback host in a development
- * realm), has a fragment, or is no absolute URI.
+ * realm), has a fragment, is no absolute URI, or is one of the realm's own:
+ * its issuer or an endpoint under it, which its tokens name as an audience.
  *
  * @throws UnprocessableContentError naming `/resource`
  */
 export function assertDeveloperResourceIndicator(
-  realm: Pick<RealmRow, 'maxEnvironmentLaxity'>,
+  realm: Pick<RealmRow, 'maxEnvironmentLaxity' | 'issuer'>,
   resource: string
 ): void {
   const loopbackAllowed =
     resolveEnvironmentPolicy({ environment: 'development' }, realm).environment === 'development';
-  const problem = developerResourceIndicatorProblem(resource, { loopbackAllowed });
+  const problem =
+    developerResourceIndicatorProblem(resource, { loopbackAllowed }) ??
+    (isRealmUrl(realm.issuer, resource)
+      ? 'must not be the issuer of the realm or one of its endpoints'
+      : undefined);
   if (problem !== undefined) {
     throw new UnprocessableContentError(
       [{ pointer: '/resource', message: `resource ${problem}` }],
       'The resource server was refused.'
     );
   }
+}
+
+/** The first path segments the auth server answers under an issuer. */
+const REALM_PATHS: ReadonlySet<string> = new Set([
+  ...Object.values(API_FAMILY_PREFIXES).flatMap((prefix) => prefix.split('/').slice(1, 2)),
+  '.well-known',
+  'auth',
+  'interaction',
+  'oauth',
+  'oid4vp',
+  'pqc',
+  'ssf',
+]);
+
+/**
+ * Whether `resource` is the realm's issuer or a URL of the auth server under
+ * it, compared as URLs, so another spelling of one is one too. Another path of
+ * the same host is not: a realm's API may share the issuer's host.
+ */
+function isRealmUrl(issuer: string | null, resource: string): boolean {
+  if (issuer === null || !URL.canParse(issuer) || !URL.canParse(resource)) return false;
+  const own = new URL(issuer);
+  const named = new URL(resource);
+  if (named.origin !== own.origin) return false;
+  const base = own.pathname.replace(/\/+$/, '');
+  if (named.pathname !== base && !named.pathname.startsWith(`${base}/`)) return false;
+  const [first] = named.pathname.slice(base.length + 1).split('/');
+  return first === undefined || first === '' || REALM_PATHS.has(first);
 }
 
 /** What the developer API reads to tell whether an indicator or a scope is already the realm's. */
@@ -147,7 +209,7 @@ export interface RegistrationUseSources {
   >;
   readonly protectedResources: Pick<
     FastifyInstance['repositories']['protectedResources'],
-    'findByResource' | 'listByRealm'
+    'findByResource' | 'scopesDefinedByOthers'
   >;
   readonly realmScopes: Pick<FastifyInstance['repositories']['realmScopes'], 'listByRealm'>;
 }
@@ -205,17 +267,13 @@ export async function assertScopesUnused(
 ): Promise<void> {
   if (added.size === 0) return;
   const wanted = [...added];
-  const [catalog, registrations, listed] = await Promise.all([
+  const [catalog, defined, listed] = await Promise.all([
     repositories.realmScopes.listByRealm(realmId, tx),
-    repositories.protectedResources.listByRealm(realmId, tx),
+    repositories.protectedResources.scopesDefinedByOthers(realmId, developerId, wanted, tx),
     repositories.oauthClients.scopesListedByOthers(realmId, developerId, wanted, tx),
   ]);
-  const taken = new Set<string>(listed);
+  const taken = new Set<string>([...defined, ...listed]);
   for (const entry of catalog) if (added.has(entry.scope)) taken.add(entry.scope);
-  for (const row of registrations) {
-    if (row.ownerUserId === developerId) continue;
-    for (const entry of row.scopes) if (added.has(entry.scope)) taken.add(entry.scope);
-  }
   const problems = scopes.flatMap((entry, index) =>
     taken.has(entry.scope)
       ? [

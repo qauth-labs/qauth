@@ -206,7 +206,17 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: '32',
     since: '0.2.0',
-    docs: 'How many Argon2id jobs may wait for a free thread before a client-secret check is refused at once with `503` and `Retry-After`; `0` refuses one whenever every thread is busy.',
+    docs: 'How many client-secret checks may wait for a free Argon2id thread before a further one is refused at once with `503` and `Retry-After`; `0` refuses one whenever every thread is busy.',
+  },
+  {
+    name: 'PASSWORD_SIGN_IN_QUEUE_LIMIT',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'accounts',
+    default: '64',
+    since: '0.4.0',
+    docs: 'How many password checks of sign-ins may wait for a free Argon2id thread before a further one is refused at once with `503` and `Retry-After`, the same for an address with an account and one without; at least 1.',
   },
   {
     name: 'FAILED_LOGIN_MAX_ATTEMPTS',

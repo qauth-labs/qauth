@@ -248,6 +248,51 @@ describe('createPolicyStore — reading', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it('checks a realm’s stored policies once, until what is stored changes', () => {
+    const { store } = storeOver([]);
+    const row = realmWithPolicies();
+    const first = store.ofRealm(row);
+
+    expect(store.ofRealm(structuredClone(row))).toBe(first);
+
+    // The same counter over other policies, as after an update that rolled
+    // back: never the snapshot of the first.
+    const document = structuredClone(SEEDS) as unknown as Record<string, Record<string, unknown>>;
+    document['tokens'] = { ...document['tokens'], accessTokenLifespanSeconds: 300 };
+    const other = store.ofRealm({ ...row, document });
+    expect(other.version).toBe(first.version);
+    expect(other.policies.tokens.accessTokenLifespanSeconds).toBe(300);
+    expect(store.ofRealm(row).policies.tokens.accessTokenLifespanSeconds).toBe(600);
+  });
+
+  it('refuses an update that makes the policies longer than their bound, and takes a shorter one', async () => {
+    const options = Array.from({ length: 64 }, (_, at) => ({
+      value: `o${at}`.padEnd(64, 'x'),
+      label: 'x'.repeat(64),
+    }));
+    const patch = (count: number) => ({
+      userProfile: { fields: fields(count) },
+    });
+    const fields = (count: number) =>
+      Array.from({ length: count }, (_, at) => ({
+        name: `field${at}`,
+        label: 'A field',
+        help: null,
+        type: 'choice',
+        required: false,
+        editor: 'admin',
+        validators: [{ kind: 'options', options }],
+      }));
+    const { store } = storeOver([realmWithPolicies()]);
+
+    expect(await refusedIssues(store.update('realm-a', patch(64), { expectedVersion: 3 }))).toEqual(
+      [expect.objectContaining({ path: '' })]
+    );
+    await expect(store.update('realm-a', patch(8), { expectedVersion: 3 })).resolves.toMatchObject({
+      version: 4,
+    });
+  });
+
   it('hands out frozen copies, so changing one changes neither the store nor the next read', async () => {
     const { store } = storeOver([realmWithPolicies()]);
     const first = await store.get('realm-a');

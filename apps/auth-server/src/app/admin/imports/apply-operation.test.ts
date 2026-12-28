@@ -85,6 +85,7 @@ describe('realms.imports.apply (#531)', () => {
         'realms.policies.security',
         'clients.write',
         'clients.security',
+        'admins.security',
         'resourceServers.security',
         'scopes.security',
         'roles.write',

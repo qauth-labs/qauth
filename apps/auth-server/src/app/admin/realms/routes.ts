@@ -45,6 +45,7 @@ import {
 } from '../../helpers/realm-policy-update';
 import { sandboxPairingOf } from '../../helpers/sandbox-realm';
 import { requestClassification } from '../../plugins/admin-operations';
+import { refuseWorkloadIssuersBeyondGranter } from '../administration/operations';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
@@ -562,6 +563,16 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
         throw storeRefusal(error, realmId);
       }
       if (stored === undefined) throw new Error('The policy store wrote without its guard');
+      // The authority again, in the transaction that writes: a grant may have
+      // changed since the state was read. A refusal rolls the write back.
+      const caller = requestAdminCaller(request);
+      await refuseWorkloadIssuersBeyondGranter(
+        request.server,
+        caller,
+        caller.targetRealm,
+        stored.diff.changes,
+        adminTransaction(request)
+      );
       recordAdminChange(request, auditedChange(stored));
       const { etag, body } = await realmResource(request, realmId);
       reply.header('etag', etag);

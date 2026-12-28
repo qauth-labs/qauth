@@ -270,7 +270,7 @@ async function mapperOfRequest(
   const caller = pipelineCaller(request, operationId);
   const { mapperId } = (input.params ?? {}) as { mapperId?: unknown };
   if (typeof mapperId !== 'string') throw new NotFoundError(MAPPER_ENTITY, String(mapperId));
-  // Inside a handler (approvals.create files the request from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readMapperState(
     request.server,

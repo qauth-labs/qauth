@@ -3,6 +3,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   answerInteractionStep,
   answerPasswordSignIn,
@@ -343,7 +344,8 @@ describe('handlers take the realm of the request host (#487)', () => {
     it('does not let a realm A token sign a user out at realm B', async () => {
       const { app, realmA } = await boot();
       const userId = await registerPasswordAccount(app, 'user-a@example.com');
-      const token = await app.jwtUtils.signAccessToken(
+      const token = await signTestAccessToken(
+        app,
         { id: realmA.id },
         {
           sub: userId,

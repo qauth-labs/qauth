@@ -259,7 +259,7 @@ async function mapperOfRequest(
   if (typeof mapperId !== 'string') {
     throw new NotFoundError(UPSTREAM_MAPPER_ENTITY, String(mapperId));
   }
-  // Inside a handler (approvals.create files the request from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readUpstreamMapperState(
     request.server,

@@ -234,6 +234,17 @@ class SessionCacheTimeoutError extends Error {
   }
 }
 
+/**
+ * Whether `session` rests on an upstream provider's answer alone that showed
+ * no sign-in of that moment. A row that does not say (one an older release
+ * wrote) is taken as silent when it names a provider and no method.
+ */
+function isSilentSignIn(
+  session: Pick<SessionRecord, 'silentSignIn' | 'upstream' | 'amr'>
+): boolean {
+  return session.silentSignIn ?? (typeof session.upstream === 'string' && session.amr.length === 0);
+}
+
 function cachedRecordOf(session: SessionRecord): CachedSessionRecord {
   return {
     id: session.id,
@@ -242,6 +253,7 @@ function cachedRecordOf(session: SessionRecord): CachedSessionRecord {
     authTime: session.authTime,
     amr: [...session.amr],
     upstream: session.upstream ?? null,
+    silentSignIn: isSilentSignIn(session),
     assuranceLevel: session.assuranceLevel,
     expiresAt: session.expiresAt,
     createdAt: session.createdAt,
@@ -342,6 +354,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       authTime: live.record.authTime,
       amr: Object.freeze([...live.record.amr]),
       upstream: live.record.upstream ?? null,
+      ...(live.record.silentSignIn ? { silentSignIn: true as const } : {}),
       assuranceLevel: live.record.assuranceLevel,
       createdAt: live.record.createdAt,
       lastSeenAt: live.record.lastSeenAt,
@@ -702,6 +715,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
           ? { newCredentialIds: [...input.newCredentialIds] }
           : {}),
         upstream: input.upstream ?? null,
+        ...(input.silentSignIn === undefined ? {} : { silentSignIn: input.silentSignIn }),
         assuranceLevel: input.assuranceLevel ?? null,
         ipAddress: input.ipAddress ?? null,
         userAgent: input.userAgent ?? null,

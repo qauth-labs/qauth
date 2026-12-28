@@ -508,8 +508,9 @@ How fast the key stops working:
   minutes later if it follows [the JWKS rule](#what-relying-parties-do-with-the-jwks),
   or at once if it acts on the `key.emergency_retired` security event.
 
-Only `token_signing` keys are retired this way; the command refuses a key of
-another purpose and changes nothing. For a leaked cookie secret, see
+Only keys that sign tokens are retired this way, those of `token_signing` and
+`ml_dsa_token_signing`; the command refuses a key of another purpose and
+changes nothing. For a leaked cookie secret, see
 [Replacing the cookie key](#replacing-the-cookie-key).
 
 It exits `0` once the key is retired and the sessions ended. It exits `3` when
@@ -565,13 +566,11 @@ What differs:
   signer holds no KEK to seal the new key under: it answers `503`, changes
   nothing, and the approval stays unused. Run the command on a signer host
   there.
-- **It also ends what a session opened meanwhile.** The command leaves two
-  things: a device approved before it and not yet collected still gets tokens,
-  for as long as its code lives (`DEVICE_CODE_LIFETIME`), and so does an app that got a
-  refresh token from a session in the moments before the command ended that
-  session. After the command, [sign the whole realm
-  out](/reference/admin-api/#realm-sessions) from the admin console or the admin
-  API, which ends both and needs no signer.
+- **It also ends what a session opened meanwhile.** The command leaves one
+  thing: an app that got a refresh token from a session in the moments before
+  the command ended that session keeps it. After the command, [sign the whole
+  realm out](/reference/admin-api/#realm-sessions) from the admin console or the
+  admin API, which ends it and needs no signer.
 - **A key retired already is refused** with `409`. To end the sessions of such
   a key again, run the command, or
   [sign the whole realm out](/reference/admin-api/#realm-sessions).
@@ -757,6 +756,9 @@ pnpm nx run auth-server:keys:create --realm=<realm> --purpose=ml_dsa_token_signi
 - **Rotation.** The scheduled rotation rotates each key like the realm's other
   token keys: the next key is published before it signs, and a retired key
   stays published for its retention.
+- **Emergency retirement.** A key that may be compromised is retired at once,
+  as [any other token key](#emergency-retirement) is: a new key of the same set signs in its
+  place, and the realm's other keys stay as they are.
 - **No fallback.** Retire the last active key of a set, and every token for a
   client or a resource that asked for it is refused with `server_error`, the
   event reason `id_token_signing_key_missing` or

@@ -427,7 +427,10 @@ replaces, from that state, never from the request. The engine refuses the case i
 operation that reads no state shows no `before`, and an approval whose renderer shows one is
 never filed. The approval stores what it rendered, and that is what every reader is
 shown, the approval page included; an operation whose renderer fails on a request files nothing. The
-requester's reason is shown apart, as quoted text. Every string is length-capped, and a control,
+requester's reason is shown apart, as quoted text. A change of the realm policies shows a list by the
+entries it gains and loses, and a value longer than one line over several; one that needs more than
+50 lines is refused (`422`) before it is filed, and by the preview: file it as smaller changes. A new
+service account's keys are shown by their RFC 7638 thumbprints. Every string is length-capped, and a control,
 bidirectional, format or other default-ignorable character in it is shown escaped (`\u{202E}`), as
 is a private-use or unassigned code point and every space but U+0020, a
 backslash doubled and a combining mark past the third on one character escaped, so the text can

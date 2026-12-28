@@ -18,7 +18,7 @@ import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-t
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { PNG } from 'pngjs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -41,6 +41,7 @@ import {
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
+import { destinationChecksOf } from '../testing/idle-pool';
 import { formAnswerTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
@@ -933,6 +934,32 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     });
     expect(refused.statusCode, refused.body).toBe(422);
     expect(refused.body).toContain('/oidc/issuer');
+  });
+
+  it('holds no database connection while it looks up a host an admin names', async () => {
+    const by = await adminWith('security-admin');
+    const checks = await destinationChecksOf(app(), async () => {
+      // One check at the creation, whose filing reads no state; then one at
+      // the filing of the change and one at the change.
+      await addProvider(by);
+      await change(by, 'update', {
+        oidc: { issuer: second.issuer },
+        clientSecret: await sealed(by, 'update', SECRET),
+      });
+    });
+    expect(checks).toEqual([true, true, true]);
+  }, 120_000);
+
+  it('decodes an uploaded icon on a thread of its own, never on the one that serves requests', async () => {
+    const by = await adminWith('security-admin');
+    const decoded = vi.spyOn(PNG.sync, 'read');
+    try {
+      await addProvider(by, { icon: { image: pngOf(48).toString('base64') } });
+      await change(by, 'update', { icon: { image: pngOf(47).toString('base64') } });
+      expect(decoded).not.toHaveBeenCalled();
+    } finally {
+      decoded.mockRestore();
+    }
   });
 
   // Acceptance criterion: an uploaded icon of the wrong type is refused.

@@ -22,6 +22,7 @@ import {
   vi,
 } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -454,7 +455,8 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       sid: session.sid,
       authTime: Math.floor(session.authTime / 1000) * 1000,
     };
-    const token = await app().jwtUtils.signAccessToken(
+    const token = await signTestAccessToken(
+      app(),
       { id: realm },
       {
         sub: userId,
@@ -475,7 +477,8 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
    */
   function refreshedToken(userId: string, authTime: number): Promise<string> {
     return realmId().then((realm) =>
-      app().jwtUtils.signAccessToken(
+      signTestAccessToken(
+        app(),
         { id: realm },
         {
           sub: userId,

@@ -84,6 +84,8 @@ const SESSION_ROW: unknown[] = [
   // `upstream` (#1176): a password sign-in names no provider.
   null,
   null,
+  // `silent_sign_in`: it says nothing of a sign-in with no provider.
+  null,
   '192.0.2.1',
   'test-agent',
   String(NOW + 86_400_000),
@@ -97,7 +99,7 @@ const SESSION_ROW: unknown[] = [
 
 /** The same row, live: not revoked. */
 const LIVE_ROW: unknown[] = SESSION_ROW.map((value, index) =>
-  index === 12 || index === 13 ? null : value
+  index === 13 || index === 14 ? null : value
 );
 
 const NEW_SESSION: NewSession = {
@@ -122,6 +124,7 @@ const CREDENTIAL_ID = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f00c1';
 const CALLS: Record<keyof SessionsRepository, (repo: SessionsRepository) => Promise<unknown>> = {
   create: (repo) => repo.create(NEW_SESSION),
   findById: (repo) => repo.findById(REALM_ID, SESSION_ID),
+  lockLive: (repo) => repo.lockLive(REALM_ID, SESSION_ID, {} as never),
   updateLastSeen: (repo) => repo.updateLastSeen(REALM_ID, SESSION_ID, { minIntervalMs: 60_000 }),
   revoke: (repo) => repo.revoke(REALM_ID, SESSION_ID, 'sign_out'),
   listActiveForUser: (repo) => repo.listActiveForUser(REALM_ID, USER_ID),

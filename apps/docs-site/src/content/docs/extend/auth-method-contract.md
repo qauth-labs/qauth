@@ -65,7 +65,7 @@ are reserved.
 engine offers the upstream step ──► person picks the method
         │
         ▼
-start({ uiLocales }, context)  ──► { redirectTo, transaction, binding }
+start({ uiLocales, freshSignIn }, context)  ──► { redirectTo, transaction, binding }
         │  the engine keeps the transaction and its binding server-side,
         │  bound to the interaction and its flow cookie, and sends the
         │  browser on
@@ -552,6 +552,9 @@ What it does:
   kept at most five minutes, fetched again for an unknown `kid` at most once a minute) with an
   allowlist of algorithms, then `iss`, `aud`, `azp` (required when there are several audiences),
   `exp`, `iat` (at most ten minutes old) and `nonce`, with 30 seconds of clock tolerance.
+- **A new sign-in.** Where the host says `freshSignIn`, the request carries `prompt=login` and
+  `max_age=0`, and a `claims` parameter that asks for `auth_time`. A preset plugin says
+  `loginPrompt: false` for a provider that takes no `prompt=login`. The identity's `authenticatedAt` is the ID token's `auth_time`, in milliseconds.
 - **Userinfo**, when `fetchUserinfo` is set, must carry the ID token's `sub`. The identity's
   `externalSub` is the provider's `sub`, and its `rawClaims` are the ID token's claims over the
   userinfo claims, `iss` among them. The protocol claims (`acr`, `amr`, `auth_time`, `sid`, `nonce`,
@@ -579,6 +582,16 @@ may carry, with neither the secret nor its ciphertext. The stored form is a row 
 `realm_upstream_providers`, which the admin API writes (#714): the client is not a plugin package,
 so the plugin runtime's `realm_auth_method_plugins` (#600), which seals a plugin's secrets under
 contexts of its own, does not hold it.
+
+**When a sign-in must be a new one.** `start()` gets `freshSignIn: true` when the request needs the
+person to sign in now: `prompt=login`, `max_age`, a set-up (`qauth_action`), a scope the step-up
+guards, or the sign-in that links an account. A method asks its provider for a new sign-in and says
+when it happened in the identity's `authenticatedAt`, in epoch milliseconds, as the provider vouches
+for it. The host does not take the parameters' word for it, since the browser carries them: without
+an `authenticatedAt` that is not before the start (a minute of clock difference is allowed), the
+provider's proof is not enough alone. The person then proves a factor of the account beside it, or
+is sent back to the sign-in page with `provider_error`. A provider that cannot say when a person
+signed in works for every other sign-in.
 
 **How the sign-in flow ties the subject to its issuer.** `externalSub` is the provider's bare
 `sub`, and the type `oidc_<alias>` does not name the issuer, while only `iss` and `sub` together

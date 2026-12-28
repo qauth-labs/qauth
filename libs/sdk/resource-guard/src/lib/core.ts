@@ -441,7 +441,7 @@ export class ResourceGuard {
         scheme: Scheme,
         own: OwnAdmission
       ): Promise<AdmittedToken> => {
-        const claims = await introspection.claims(token);
+        const claims = await introspection.claims(token, true);
         return { claims, ...this.admitAgreeingAnswer(claims, scheme, own) };
       };
       return {
@@ -481,7 +481,7 @@ export class ResourceGuard {
               // the next request asks the AS again rather than reading the
               // same gap from the cache.
               if (!lasting) {
-                await introspection.forget(token);
+                await introspection.forget(token, true);
               }
               return { transport: introspected.raw, lasting };
             },
@@ -540,7 +540,7 @@ export class ResourceGuard {
         // asking the reference endpoint; so is one whose answer binds it
         // otherwise than the token does, as before #667 an answer that
         // reported any binding was.
-        const claims = await introspection.claims(token);
+        const claims = await introspection.claims(token, true);
         this.admitAgreeingAnswer(claims, scheme, own);
         introspected = claims.raw;
         if (carriesSignatures(introspected, hashBased)) {

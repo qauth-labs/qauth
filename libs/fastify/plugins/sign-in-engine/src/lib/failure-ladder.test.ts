@@ -294,6 +294,15 @@ describe('the Redis failure ladder', () => {
     expect([...redis.sets.keys()]).toEqual([ladderKnownIpsKey(REALM, IDENTIFIER_HMAC)]);
   });
 
+  it('takes back an attempt whose credential was never checked, and makes no IP known', async () => {
+    const { redis, fail, reserved, counter } = setup();
+    await fail(2);
+    const before = counter()?.get('n');
+    await (await reserved(IP)).settle('withdrawn');
+    expect(counter()?.get('n')).toBe(before);
+    expect([...redis.sets.keys()]).toEqual([]);
+  });
+
   it('lets a known IP skip the wait below 20 counted failures, every one counted (#968)', async () => {
     const { attempt, fail, reserved, counter } = setup();
     await (await reserved(IP)).settle('success');

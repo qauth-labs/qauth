@@ -135,7 +135,7 @@ async function buildServer(
   fastify.decorate('repositories', {
     oauthClients: { findByClientId: vi.fn().mockResolvedValue(CLIENT) },
     // No registered protected resource (#1087): the client's list alone.
-    protectedResources: { listByRealm: async () => [] },
+    protectedResources: { listForRequest: async () => [] },
     realmScopes: { listByRealm: async () => [] },
     oauthConsents: {
       findActive,

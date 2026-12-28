@@ -605,7 +605,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
           findById: async (_realmId: string, id: string) => ({ id, enabled: true }),
           create,
         },
-        oauthClients: { findByClientId: async () => undefined },
+        oauthClients: { findByClientId: async () => ({ scopes: [], environment: 'development' }) },
         userAttributes: { findByUserIdAndSource: async () => [], upsertMany },
         upstreamProviderMappers: { listByProvider },
         realmUpstreamProviders: { lockTrust, find: findProvider },

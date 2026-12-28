@@ -54,11 +54,61 @@ export const fieldOf = (issue: ImportPlanIssue): UnprocessableField => ({
 });
 
 /**
+ * The most entries a file may list, all its sections together, and the most
+ * changes a plan may hold, in one import request. A file is parsed and planned
+ * in one go on the thread that answers every other request, and the plan is
+ * kept whole in the audit log.
+ */
+export const MAX_IMPORT_ENTRIES = 5_000;
+
+/** How many entries the sections of `file` list together, before it is parsed. */
+function entriesOf(file: unknown): number {
+  if (typeof file !== 'object' || file === null) return 0;
+  return Object.values(file).reduce<number>(
+    (count, section) => count + (Array.isArray(section) ? section.length : 0),
+    0
+  );
+}
+
+/**
+ * `plan`, when it is no larger than one request may make.
+ *
+ * @throws UnprocessableContentError otherwise
+ */
+export function boundedPlan(plan: ImportPlan): ImportPlan {
+  if (plan.changes.length > MAX_IMPORT_ENTRIES) {
+    throw new UnprocessableContentError(
+      [
+        {
+          pointer: '',
+          message: `the import makes ${plan.changes.length} changes, more than the ${MAX_IMPORT_ENTRIES} one import makes: import it in smaller parts`,
+        },
+      ],
+      REALM_FILE_REFUSED_MESSAGE
+    );
+  }
+  return plan;
+}
+
+/**
  * The realm file of `body`, parsed.
  *
- * @throws UnprocessableContentError naming each member the format refuses
+ * @throws UnprocessableContentError naming the members the format refuses, or
+ *   for a file of more than {@link MAX_IMPORT_ENTRIES} entries
  */
 export function parsedFileOf(body: ImportRequestBody): RealmFile {
+  const entries = entriesOf(body.file);
+  if (entries > MAX_IMPORT_ENTRIES) {
+    throw new UnprocessableContentError(
+      [
+        {
+          pointer: '/file',
+          message: `the file lists ${entries} entries, more than the ${MAX_IMPORT_ENTRIES} one import takes: import it in smaller files`,
+        },
+      ],
+      REALM_FILE_REFUSED_MESSAGE
+    );
+  }
   const parsed = safeParseRealmFile(body.file);
   if (!parsed.success) {
     throw new UnprocessableContentError(parsed.issues.map(fieldOf), REALM_FILE_REFUSED_MESSAGE);
@@ -194,12 +244,14 @@ async function promotionPlanOf(
   const planned = withheldFile(state, file, withheld, { prune });
   const refusal = fileRefusal(planned);
   try {
-    const plan = planImport(state, file, {
-      prune,
-      permissions: request.server.adminApi.registry.permissions,
-      source: { type: SANDBOX_SOURCE, realmId: sandbox.id, select: selection.select },
-      withheld: selection.withheld,
-    });
+    const plan = boundedPlan(
+      planImport(state, file, {
+        prune,
+        permissions: request.server.adminApi.registry.permissions,
+        source: { type: SANDBOX_SOURCE, realmId: sandbox.id, select: selection.select },
+        withheld: selection.withheld,
+      })
+    );
     return { file: planned, state, plan, refusal };
   } catch (error) {
     throw refusal(error);
@@ -233,11 +285,13 @@ export async function planOfRequest(
   // The realm's fault, not the file's: the pointer names the whole request.
   const state = await stateOf(request, realm, await reservedClientIds(), options, '');
   try {
-    const plan = planImport(state, file, {
-      prune,
-      permissions: request.server.adminApi.registry.permissions,
-      source: FILE_SOURCE,
-    });
+    const plan = boundedPlan(
+      planImport(state, file, {
+        prune,
+        permissions: request.server.adminApi.registry.permissions,
+        source: FILE_SOURCE,
+      })
+    );
     return { file, state, plan, refusal: asItIs };
   } catch (error) {
     if (error instanceof ImportPlanError) {

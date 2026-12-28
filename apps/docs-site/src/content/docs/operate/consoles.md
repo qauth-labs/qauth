@@ -47,7 +47,7 @@ Copy the example file, readable by you alone, since it will hold keys:
 (umask 077 && cp .env.docker.example .env)
 ```
 
-Then add a database password, the key-encryption key, the switches and the
+Then add the database's and Redis's passwords, the key-encryption key, the switches and the
 consoles' own settings. Where `.env` names a variable twice, the last line
 counts:
 
@@ -56,6 +56,7 @@ cat >> .env <<EOF
 
 # The consoles
 DB_PASSWORD=$(openssl rand -hex 24)
+REDIS_PASSWORD=$(openssl rand -hex 24)
 KEK=$(openssl rand -base64 32)
 COMPOSE_FILE=docker-compose.yml:docker-compose.consoles.yml
 DPOP_ENABLED=true
@@ -75,9 +76,8 @@ The two consoles are on different names of this machine on purpose. A browser
 shares cookies between the ports of one host, so on `localhost` both, signing
 in to one would sign you out of the other.
 
-`docker-compose.yml` publishes Postgres, with the password above, and Redis,
-with none, on every address of this machine. Do this on a network you trust, or
-[take their ports away](#in-a-deployment).
+`docker-compose.yml` publishes Postgres and Redis on `127.0.0.1` alone, so only
+programs on this machine reach them, with the passwords above.
 
 ### 2. Start the stack
 
@@ -173,7 +173,7 @@ loopback address alone.
 Follow the same steps, with these differences:
 
 - Keep your `.env`, and leave out the `cp` and the `KEK` and `DB_PASSWORD`
-  lines. **A new KEK cannot open the keys the old one wrapped**, and the auth
+  lines; keep the `REDIS_PASSWORD` line if yours sets none. **A new KEK cannot open the keys the old one wrapped**, and the auth
   server would refuse to start; Postgres keeps the password its volume was made
   with.
 - Make `.env` readable by you alone before it gets the consoles' keys:
@@ -221,10 +221,15 @@ own under `https`:
   service's. A proxy on the machine itself reaches both consoles on its loopback
   address, but there every visitor comes from one address: together they get 20
   sign-ins a minute, so anyone can use up the admins' share.
+- Each console reports its visitor's address to the realm. A proxy in front of
+  the realm replaces it with the consoles' own, as the reference one does. The
+  consoles' token requests then share one limit of 600 a minute, which they alone
+  use, since each console proves its key.
 - Take away the ports `docker-compose.yml` publishes for a local setup, in an
-  override file that `COMPOSE_FILE` names last. Postgres and Redis must not
-  answer the network, and `realm-origin` and `ceremony-app` speak plain HTTP,
-  past your proxy:
+  override file that `COMPOSE_FILE` names last. Nothing outside the Compose
+  network needs Postgres and Redis, which answer on this machine's loopback
+  address, and `realm-origin` and `ceremony-app` speak plain HTTP, past your
+  proxy:
 
   ```yaml
   services:

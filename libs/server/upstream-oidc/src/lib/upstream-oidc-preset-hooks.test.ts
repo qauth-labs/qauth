@@ -292,6 +292,36 @@ describe('a multi-tenant issuer template (#671)', () => {
   });
 });
 
+describe('a provider that takes no prompt=login', () => {
+  it('is asked for a new sign-in by max_age and the claim alone', async () => {
+    const provider = await createFakeProvider({ issuer: ORIGIN });
+    const sent = async (options: { loginPrompt?: false }) => {
+      const method = preset({
+        configSchema: plainSchema,
+        upstreamConfig: (config: PlainConfig) => ({
+          issuer: ORIGIN,
+          clientId: config.clientId,
+          clientAuthentication: {
+            method: 'client_secret_basic',
+            clientSecret: config.clientSecret,
+          },
+        }),
+        ...options,
+      });
+      const host = await testHost(method, PLAIN_CONFIG, provider);
+      const start = await startUpstreamStep(
+        method,
+        { uiLocales: [], freshSignIn: true },
+        host.context
+      );
+      const { searchParams } = new URL(start.redirectTo);
+      return [searchParams.get('prompt'), searchParams.get('max_age')];
+    };
+    expect(await sent({})).toEqual(['login', '0']);
+    expect(await sent({ loginPrompt: false })).toEqual([null, '0']);
+  });
+});
+
 describe('response members and identity claims (#671)', () => {
   const memberPreset = (
     identityClaims?: UpstreamOidcPresetOptions<PlainConfig>['identityClaims'],

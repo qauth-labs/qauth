@@ -23,6 +23,7 @@ operations:
   GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}: { flow: [client-logo] }
   GET /interaction/v1-rc.0/brand/logo/{digest}: { flow: [brand-logo] }
   GET /interaction/v1-rc.0/account/status: { flow: [account-end] }
+  GET /interaction/v1-rc.0/authorization-error/{errorId}: { flow: [authorization, consent] }
   GET /interaction/v1-rc.0/{interactionId}:
     {
       flow:
@@ -60,6 +61,7 @@ operations:
   GET /interaction/v1-rc.0/{interactionId}/wallet-status: { flow: [wallet-sign-in, wallet-link] }
   GET /interaction/v1-rc.0/wallet/link: { flow: [wallet-link] }
   GET /interaction/v1-rc.0/wallet/return: { flow: [wallet-sign-in, wallet-link] }
+  POST /interaction/v1-rc.0/wallet/link/confirm: { flow: [wallet-link] }
   GET /interaction/v1-rc.0/{interactionId}/recovery-codes: { flow: [recovery-code] }
   POST /interaction/v1-rc.0/{interactionId}/answer:
     {

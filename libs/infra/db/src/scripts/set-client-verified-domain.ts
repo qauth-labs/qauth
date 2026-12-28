@@ -13,7 +13,7 @@
  *
  *   DATABASE_URL=postgresql://qauth:pw@host:5432/qauth \
  *     pnpm nx run infra-db:db:set-client-verified-domain -- \
- *     --realm=<realm name> --client-id=<client_id> (--domain=<domain> | --clear)
+ *     '--realm=<realm name>' '--client-id=<client_id>' (--domain=<domain> | --clear)
  *
  * A later `db:seed-oauth-clients --sync` or `--rotate` writes the manifest entry's
  * `verified_domain` over it (none clears it), so put the domain in the

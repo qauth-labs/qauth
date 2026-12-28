@@ -48,6 +48,7 @@ export type UpdateUser = Partial<
     | 'notValidBefore'
     | 'operatorVerifiedAt'
     | 'operatorVerifiedBy'
+    | 'claimedAt'
     | 'isServiceAccount'
   >
 > & {
@@ -619,6 +620,13 @@ export interface UsersRepository extends Omit<
     tx: DbClient
   ): Promise<{ readonly id: string; readonly delivery: SetupLinkDelivery } | undefined>;
   /**
+   * Delete the unused set-up or reset link of the account `userId` of the
+   * realm, when it holds a password, through `user_invitations_end`
+   * (migration 0133), in the transaction that replaces that password: a link
+   * made before must not replace it again.
+   */
+  endSetupLink(realmId: string, userId: string, tx: DbClient): Promise<void>;
+  /**
    * Disable or enable the account `id` of the realm (`users.disable`,
    * `users.enable`, #1322), through `users_set_enabled` (migration 0098).
    * An account already in that state, a service account's account and one
@@ -1121,6 +1129,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         return undefined;
       }
       return { id: row.link_id, delivery: row.delivery };
+    },
+
+    async endSetupLink(realmId: string, userId: string, tx: DbClient): Promise<void> {
+      if (!isUserIdShape(realmId) || !isUserIdShape(userId)) return;
+      await tx.execute(sql`select "user_invitations_end"(${realmId}::uuid, ${userId}::uuid)`);
     },
 
     async setEnabled(

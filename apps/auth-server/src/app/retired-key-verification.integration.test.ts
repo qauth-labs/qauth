@@ -467,6 +467,11 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     const app = await boot(variables());
     await resetE2eState(app);
     await seedMachineClient(app);
+    // The client is older than its token, as it was before the upgrade.
+    await app.dbPool.query(
+      'UPDATE oauth_clients SET created_at = created_at - 3600000 WHERE client_id = $1',
+      [MACHINE_ID]
+    );
 
     const legacy = await kidlessToken(jwt.privateKey);
     expect(decodeProtectedHeader(legacy)).not.toHaveProperty('kid');

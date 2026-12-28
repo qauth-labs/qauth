@@ -531,6 +531,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -3867,7 +3877,7 @@
       "post": {
         "operationId": "realms.operator.split",
         "summary": "Split the operator realm from the default realm",
-        "description": "The operator-realm split (ADR-019 Decision 1), under the operator realm's path (404 under another's), once: while the operator realm is the deployment's only realm, as it is in simple mode, where it is also the default realm. A new realm with this name and issuer becomes the operator realm, in one transaction: its issuer host is permanent and unique across every realm (409 when taken, 422 for a wildcard or a value that is no host), it gets its own keys, the deployment's policy seeds and the two-admin set of the realm it splits from, and the operator flag moves to it. The realm split from keeps its host, issuer, accounts, clients, keys and tokens; the grants on every realm its accounts held, which no longer grant anything, are revoked, and its admins administer it alone. Its service accounts are left as they are and are refused from then on, since a service account lives in the operator realm: the answer lists them. The new operator realm's first admin is enrolled, with the security-admin role on every realm: the answer carries its one-time enrolment URL, shown once and never stored. With a realm next to the operator realm it is 409. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+        "description": "The operator-realm split (ADR-019 Decision 1), under the operator realm's path (404 under another's), once: while the operator realm is the deployment's only realm, as it is in simple mode, where it is also the default realm. A new realm with this name and issuer becomes the operator realm, in one transaction: its issuer host is permanent and unique across every realm (409 when taken, 422 for a wildcard or a value that is no host), it gets its own keys, the deployment's policy seeds and the two-admin set of the realm it splits from, and the operator flag moves to it. The realm split from keeps its host, issuer, accounts, clients, keys and tokens; the grants on every realm its accounts held, which no longer grant anything, are revoked, and its admins administer it alone. Its service accounts are left as they are and are refused from then on, since a service account lives in the operator realm: the answer lists them. The new operator realm's first admin is enrolled, with the security-admin role on every realm: the answer carries its one-time enrolment URL, shown once and never stored. With a realm next to the operator realm it is 409. A security operation: it needs realms.security and, as that admin gets them, every permission of security-admin on every realm (403), and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4426,6 +4436,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11641,7 +11661,7 @@
       "patch": {
         "operationId": "clients.update",
         "summary": "Change a client",
-        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document.",
+        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11692,7 +11712,8 @@
         "x-qauth-permission": [
           "clients.write",
           "clients.security",
-          "clients.read"
+          "clients.read",
+          "admins.security"
         ],
         "x-qauth-effects": [
           "token-content",
@@ -12003,7 +12024,7 @@
       "post": {
         "operationId": "clients.preview",
         "summary": "Preview a change of a client",
-        "description": "Takes the JSON Merge Patch clients.update takes and answers what it would change and need, without saving it: each changed field before and after, tightening, loosening or neutral, its class, effects, permissions and scopes; for the whole patch, its class and scopes, whether it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the client’s current ETag, which the save names in If-Match. It is judged by the same field table and refused as the save is (400, 415, 422; 409 for a CIMD client, naming its document). It writes nothing and needs only clients.read.",
+        "description": "Takes the JSON Merge Patch clients.update takes and answers what it would change and need, without saving it: each changed field before and after, tightening, loosening or neutral, its class, effects, permissions and scopes; for the whole patch, its class and scopes, whether it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the client’s current ETag, which the save names in If-Match. It is judged by the same field table and refused as the save is (400, 415, 422; 409 for a CIMD client, naming its document, and for a service account’s client). It writes nothing and needs only clients.read.",
         "requestBody": {
           "required": true,
           "content": {
@@ -14254,6 +14275,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23356,6 +23387,7 @@
           "realms.policies.security",
           "clients.write",
           "clients.security",
+          "admins.security",
           "resourceServers.security",
           "scopes.security",
           "roles.write",
@@ -23779,7 +23811,7 @@
       "post": {
         "operationId": "webhooks.create",
         "summary": "Add a webhook subscription",
-        "description": "Adds a webhook subscription: the realm's events of the categories it lists, and of the event types it lists (all by default), are sent to its URL as Standard Webhooks, signed with its secret. The secret is generated in the signer and answered here once, in the whsec_ form; no later answer, event, log or audit diff shows it. The URL must be https, carry no user name, password or fragment (400), and name a host that resolves only to public addresses unless the deployment egress allowlist opens it for the realm (422). A security operation: it needs webhooks.security and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+        "description": "Adds a webhook subscription: the realm's events of the categories it lists, and of the event types it lists (all by default), are sent to its URL as Standard Webhooks, signed with its secret. The secret is generated in the signer and answered here once, in the whsec_ form; no later answer, event, log or audit diff shows it. The URL must be https, carry no user name, password or fragment (400), and name a host that resolves only to public addresses unless the deployment egress allowlist opens it for the realm (422). A realm holds at most 50 subscriptions, disabled ones among them (422). A security operation: it needs webhooks.security and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
         "requestBody": {
           "required": true,
           "content": {
@@ -26023,7 +26055,7 @@
       "post": {
         "operationId": "admins.credentials.update",
         "summary": "Change an admin account's credentials",
-        "description": "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential, which its person is told of by email. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
+        "description": "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. Either deletes the account's recovery codes, recorded as user.recovery_codes_removed, and ends an earlier link nobody used: the next sign-in shows new codes. A removal also ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, revokes its refresh tokens, spends its unredeemed codes, stops every sign-in in progress, and records a user.credential_removed for each credential. Its person is told of what was removed by email. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
         "requestBody": {
           "required": true,
           "content": {
@@ -26206,7 +26238,7 @@
       "post": {
         "operationId": "adminGrants.create",
         "summary": "Grant an admin role",
-        "description": "Grants an account of the realm a built-in role or a custom role of the realm, on the realm itself or, for an account of the operator realm, on another realm or every realm (*), by the realm rule of #510; account-closer is never granted on every realm. The answer is the account as an admin, with approvesFrom: a person's account can approve another admin's request only 7 days after the grant. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account and the role as they stood when it was filed. An account that holds the role on that realm already is refused (409), as is a disabled custom role.",
+        "description": "Grants an account of the realm a built-in role or a custom role of the realm, on the realm itself or, for an account of the operator realm, on another realm or every realm (*), by the realm rule of #510; account-closer is never granted on every realm. The answer is the account as an admin, with approvesFrom: a person's account can approve another admin's request only 7 days after the grant. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The caller holds every permission the role gives, on the realm it covers; for a person's account that holds no admin role yet, it also holds users.security and users.delete on the account's realm, since an admin's credentials and deletion are the administration of admins' (403 otherwise). The approval binds the account and the role as they stood when it was filed. An account that holds the role on that realm already is refused (409), as is a disabled custom role.",
         "requestBody": {
           "required": true,
           "content": {
@@ -28482,7 +28514,7 @@
       "post": {
         "operationId": "keys.retire",
         "summary": "Retire a key in an emergency",
-        "description": "Retires a token-signing key that may be compromised, at once (#1510, #551, ADR-019 Decision 9), with the rest of its hybrid set. In the call's transaction the keys leave the realm's JWKS, a new key signs in place of an active one with no pre-publication, every refresh token of the realm created or used since the key began to sign is revoked and the unredeemed codes minted since then are spent. Once it committed, every node refuses every token the keys signed within seconds, whatever its expiry, and the sessions used since then end in batches, each client with a backchannel_logout_uri told: sessionRevocation is that sign-out, whose progress realms.sessionRevocations.get reads. keys.get says before what a retirement would end. Recorded as key.emergency_retired, once per key, which every event route sends. It cannot be undone. A server whose key variable, such as JWT_PRIVATE_KEY, still holds a retired key refuses to start, so remove the variable before the next restart. A security operation with the effect key-custody (ADR-019 Decision 7): it needs keys.security and an approval, filed with approvals.create for exactly this key; where the realm's mandatory set lists it, or keys.rotate or a bulk sign-out, two admins approve. If-Match names the key's ETag, as keys.get answers it (428 without it, 412 when it moved). 409 for a key of another purpose and for one retired so already. 503 on a process of the admin role that does not run the signer, which alone holds the KEK a new key is sealed under; the approval stays unused, and auth-server:keys:retire on the signer's host retires the key. It takes no body, or an empty object.",
+        "description": "Retires a key that signs tokens, a token_signing or an ml_dsa_token_signing one, that may be compromised, at once (#1510, #551, ADR-019 Decision 9), with the rest of its hybrid set. In the call's transaction the keys leave the realm's JWKS, a new key signs in place of an active one with no pre-publication, every refresh token of the realm created or used since the key began to sign is revoked and the unredeemed codes minted since then are spent. Once it committed, every node refuses every token the keys signed within seconds, whatever its expiry, and the sessions used since then end in batches, each client with a backchannel_logout_uri told: sessionRevocation is that sign-out, whose progress realms.sessionRevocations.get reads. keys.get says before what a retirement would end. Recorded as key.emergency_retired, once per key, which every event route sends. It cannot be undone. A server whose key variable, such as JWT_PRIVATE_KEY, still holds a retired key refuses to start, so remove the variable before the next restart. A security operation with the effect key-custody (ADR-019 Decision 7): it needs keys.security and an approval, filed with approvals.create for exactly this key; where the realm's mandatory set lists it, or keys.rotate or a bulk sign-out, two admins approve. If-Match names the key's ETag, as keys.get answers it (428 without it, 412 when it moved). 409 for a key of another purpose and for one retired so already. 503 on a process of the admin role that does not run the signer, which alone holds the KEK a new key is sealed under; the approval stays unused, and auth-server:keys:retire on the signer's host retires the key. It takes no body, or an empty object.",
         "requestBody": {
           "required": false,
           "content": {
@@ -29899,7 +29931,7 @@
           },
           "marksVerified": {
             "default": true,
-            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is.",
+            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is, and an address stored as verified before is asserted no more while it stays off.",
             "type": "boolean"
           },
           "oidc": {
@@ -30203,7 +30235,7 @@
             "additionalProperties": false
           },
           "jwksUri": {
-            "description": "An https URL its public keys are fetched from, in place of jwks.",
+            "description": "An https URL its public keys are fetched from, in place of jwks; at most 1,000 characters, which an approver is shown in full.",
             "type": "string",
             "maxLength": 2048,
             "format": "uri"

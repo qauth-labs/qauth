@@ -27,7 +27,7 @@ const LISTING = 'urn:qauth:ia:password:v1-rc.0';
 
 const fastify = {
   repositories: {
-    protectedResources: { listByRealm: vi.fn(async () => []) },
+    protectedResources: { listForRequest: vi.fn(async () => []) },
     realmScopes: { listByRealm: vi.fn(async () => []) },
   },
 } as unknown as Pick<FastifyInstance, 'repositories'>;

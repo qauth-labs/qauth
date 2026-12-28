@@ -933,7 +933,9 @@ internal client reaches only a role of the same deployment, such as the signer s
 `SIGNER_URL`, over mutual TLS with the server's identity pinned (amendment of 2026-11-01). A realm's
 SMTP connection is outside it as well, because the client speaks HTTP only; it applies the same
 destination rules itself, with STARTTLS required unless the operator sets `SMTP_ALLOW_PLAINTEXT`
-(second amendment of 2026-11-01). The client:
+(second amendment of 2026-11-01). Like the client's exchanges, each mail's name lookup and SMTP
+session run in a process of their own, which the server kills at the mail's deadline; how many run
+at once is bounded, in all and per relay (amendment of 2026-12-26). The client:
 
 - serves every HTTP method, not only `GET`;
 - uses `https` only, with no credentials in the URL;

@@ -32,6 +32,15 @@ export interface RouteDestination {
    * them from each type's mapping.
    */
   readonly typeRules?: Readonly<Record<string, DestinationTypeRule>>;
+  /**
+   * The destination stands for every client of the realm that receives
+   * back-channel logout: one that is enabled, not suspended and has a
+   * `backchannel_logout_uri`. The fan-out looks up only the clients the
+   * matching events name (the envelope's `client`), and each delivery's
+   * destination is that client's row id, not `id`. So a cycle's work grows
+   * with the events, never with the number of clients.
+   */
+  readonly eachClient?: 'backchannel_logout';
 }
 
 /** How a destination's filters read one event type. */
@@ -286,6 +295,8 @@ export interface ClaimedDelivery extends Delivery {
   readonly lockedUntil: number;
   /** The event, or `null` when the store cannot read it. */
   readonly event: EventEnvelope | null;
+  /** The owner the claim's pick named, if it named one. */
+  readonly owner?: string;
 }
 
 /**
@@ -339,12 +350,26 @@ export interface DeliveryStore {
   dueDestinations(
     kinds: readonly string[],
     now: number
-  ): Promise<ReadonlyArray<{ readonly kind: string; readonly id: string }>>;
+  ): Promise<
+    ReadonlyArray<{
+      readonly kind: string;
+      readonly id: string;
+      /**
+       * Whose event is due there, for a destination nobody of the deployment
+       * set (a client that named its own address), listed once for each: the
+       * role shares its slots among these owners. Left out for a destination
+       * an admin set.
+       */
+      readonly owner?: string;
+    }>
+  >;
   claim(request: {
     readonly picks: ReadonlyArray<{
       readonly kind: string;
       readonly id: string;
       readonly limit: number;
+      /** Take only the deliveries of this owner there. */
+      readonly owner?: string;
     }>;
     readonly now: number;
     readonly leaseMs: number;

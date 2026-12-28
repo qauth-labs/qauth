@@ -235,7 +235,7 @@ function makeFastify() {
         })),
       },
       // No registered protected resource (#1087): the client's list alone.
-      protectedResources: { listByRealm: async () => [] },
+      protectedResources: { findByResource: async () => undefined, listForRequest: async () => [] },
       realmScopes: { listByRealm: async () => [] },
       // No audience mapper (#703): the consent shows the client's own audience.
       tokenMappers: { listForToken: async () => [] },
@@ -1172,7 +1172,10 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
           })),
         },
         // No registered protected resource (#1087): the client's list alone.
-        protectedResources: { listByRealm: async () => [] },
+        protectedResources: {
+          findByResource: async () => undefined,
+          listForRequest: async () => [],
+        },
         realmScopes: { listByRealm: async () => [] },
         // No audience mapper (#703): the consent shows the client's own audience.
         tokenMappers: { listForToken: async () => [] },
@@ -3710,7 +3713,7 @@ describe('GET /oauth/authorize — resources that take different access-token al
    */
   async function authorizeFor(resource: string[], client: Client = LISTING_CLIENT) {
     const { fastify, ctx } = makeFastify();
-    const listByRealm = vi.fn(async () => [
+    const listForRequest = vi.fn(async () => [
       {
         resource: RSA_RESOURCE,
         scopes: [],
@@ -3719,7 +3722,7 @@ describe('GET /oauth/authorize — resources that take different access-token al
         accessTokenSigningAlg: 'RS256',
       },
     ]);
-    Object.assign(fastify.repositories, { protectedResources: { listByRealm } });
+    Object.assign(fastify.repositories, { protectedResources: { listForRequest } });
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
@@ -3733,7 +3736,7 @@ describe('GET /oauth/authorize — resources that take different access-token al
       },
       reply
     );
-    return { fastify, state, listByRealm };
+    return { fastify, state, listForRequest };
   }
 
   it('refuses them with invalid_target at the redirect URI, before anyone signs in', async () => {
@@ -3783,11 +3786,11 @@ describe('GET /oauth/authorize — resources that take different access-token al
   });
 
   it('reads no registration for QAuth API audiences alone', async () => {
-    const { listByRealm } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.1'], {
+    const { listForRequest } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.1'], {
       ...CLIENT,
       audience: ['urn:qauth:aud:developer:v1-rc.1'],
     });
-    expect(listByRealm).not.toHaveBeenCalled();
+    expect(listForRequest).not.toHaveBeenCalled();
     startInteraction.mockClear();
   });
 });

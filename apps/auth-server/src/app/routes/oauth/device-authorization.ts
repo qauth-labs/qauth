@@ -10,7 +10,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
-import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
 import {
   accessTokenAlgorithmOf,
   AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
@@ -36,6 +36,7 @@ import {
   registeredResourcesOf,
   RESOURCE_NOT_APPROVED_DESCRIPTION,
   RESOURCE_NOT_APPROVED_REASON,
+  scopesOfParameter,
   withheldResources,
 } from '../../helpers/protected-resources';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
@@ -126,6 +127,7 @@ export default async function (fastify: FastifyInstance) {
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/device_authorization',
     {
+      bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       schema: {
         description:
           'RFC 8628 device authorization endpoint. A client allowed the device grant gets a device code to poll the token endpoint with, and a user code the user enters at the verification URI on another device. Client authentication as at the token endpoint; public clients send their client_id alone.',
@@ -244,7 +246,10 @@ export default async function (fastify: FastifyInstance) {
           new InvalidTargetError('a QAuth API audience is issued only to a client that lists it')
         );
       }
-      const registered = await registeredResourcesOf(fastify, realm.id);
+      const registered = await registeredResourcesOf(fastify, realm.id, {
+        resources,
+        scopes: scopesOfParameter(body.scope),
+      });
       if (resources.length > 0 && needsRegisteredResources(resources)) {
         // #605: a registered resource the realm has not approved is the
         // audience of no token.

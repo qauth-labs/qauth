@@ -630,6 +630,12 @@ function widensClientCredentials(state: AdminClient, client: AdminClient): boole
   );
 }
 
+/**
+ * What a change of a client that obtains admin tokens needs besides
+ * `clients.security`: the authority over the realm's admins.
+ */
+export const ADMIN_CLIENT_PERMISSION = 'admins.security';
+
 /** `classification` as a security change, with `effect` among its effects. */
 function asSecurity(classification: Classification, effect: SecurityEffect): Classification {
   const effects = classification.class === 'security' ? [...classification.effects] : [];
@@ -648,7 +654,8 @@ function asSecurity(classification: Classification, effect: SecurityEffect): Cla
  * ({@link declinesDpopDefault}). A scope added to a `client_credentials`
  * client without a list is a security change (`token-content`), and every
  * change of a client that holds an admin scope, or gets one, is a security
- * change with the effect `administration` ({@link holdsAdminScope}).
+ * change with the effect `administration` ({@link holdsAdminScope}) that also
+ * needs {@link ADMIN_CLIENT_PERMISSION}.
  */
 export function classificationOfClientChange(
   name: ClientFieldName,
@@ -665,7 +672,11 @@ export function classificationOfClientChange(
     classification = asSecurity(classification, 'token-content');
   }
   if (holdsAdminScope(state) || holdsAdminScope(client)) {
-    classification = asSecurity(classification, 'administration');
+    const administration = asSecurity(classification, 'administration');
+    classification = {
+      ...administration,
+      permissions: [...administration.permissions, ADMIN_CLIENT_PERMISSION],
+    };
   }
   return classification;
 }

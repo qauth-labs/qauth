@@ -3,6 +3,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -12,6 +13,7 @@ import {
   generateJwtPem,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
@@ -144,17 +146,24 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     return (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
   }
 
-  /** An account API token, as the code exchange mints it for the account console. */
+  /** An account API token, as the code exchange mints it for the account console: it
+   * names a live session of its sign-in, or none with `sid: null`, as a refreshed one.
+   */
   async function token(
     userId: string,
-    claims: {
+    {
+      sid,
+      ...claims
+    }: {
       authTime?: number;
       amr?: readonly string[];
-      sid?: string;
+      sid?: string | null;
       act?: { sub: string };
     }
   ): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,
@@ -163,6 +172,7 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
         // Both account scopes (#933), so every operation's scope passes.
         scope: 'qauth:account:read qauth:account:write',
         ...claims,
+        ...(named === null ? {} : { sid: named }),
       }
     );
   }

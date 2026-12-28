@@ -275,6 +275,7 @@ export function createUpstreamOidcPresetMethod<TConfig>(
     endpointOrigins: origins,
     ...(options.responseMembers === undefined ? {} : { responseMembers: options.responseMembers }),
     ...(options.identityClaims === undefined ? {} : { identityClaims: options.identityClaims }),
+    ...(options.loginPrompt === undefined ? {} : { loginPrompt: options.loginPrompt }),
     ...(options.attributes === undefined
       ? {}
       : { attributes: Object.freeze([...options.attributes]) }),

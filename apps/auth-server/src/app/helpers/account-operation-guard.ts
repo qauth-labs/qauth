@@ -5,18 +5,19 @@ import {
 import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
 import { TOTP_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
-import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { FamilyOperationClass } from '../api-conventions/families';
 import {
   DelegatedTokenRefusedError,
   InsufficientUserAuthenticationError,
 } from './account-operation-errors';
+import { NOT_VALID_BEFORE_MARGIN_MS } from './account-validity';
 import { familyOperation } from './family-token';
 import { FRESH_AUTHENTICATION_MAX_AGE_SECONDS, isFreshSignIn } from './fresh-sign-in';
 import { isNewCredential } from './new-factors';
 import { requestRealm } from './request-realm';
-import { emitUserEvent } from './user-events';
+import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
  * THE ACCOUNT API'S OPERATION GUARD (#663): the one place that decides whether
@@ -46,6 +47,11 @@ import { emitUserEvent } from './user-events';
  *    `AUTH_TIME_CLOCK_SKEW_LEEWAY_SECONDS`, gets the RFC 9470 §3
  *    challenge with `max_age="300"`; a recent one without the factor gets it
  *    with `max_age="0"`.
+ *    The browser session the token names in `sid` must be live too, and newer
+ *    than the account's last password reset: a sign-in the person ended, by
+ *    signing out everywhere or by a reset, is no fresh sign-in, however long
+ *    its access token still lives. A token that names no session, such as one
+ *    from a refresh, gets the challenge with `max_age="0"`.
  * 4. Where the operation takes `strongest-factor-or-recovery-code`, a recent
  *    sign-in that used a recovery code in place of a lost factor passes too.
  *    A recovery code adds no `amr` value, so the guard reads the browser
@@ -105,10 +111,14 @@ export const ACCOUNT_LOOKUP_RETRY_SECONDS = 5;
 /** An operation id of the account API: `account.` and dotted camelCase words. */
 const OPERATION_ID = /^account(?:\.[a-z][A-Za-z]*)+$/;
 
+/** A session id as a token's `sid` carries it: a UUID. */
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** The refusals the event records, with the code of each. */
 type RefusalReason =
   | 'delegated_token'
   | 'authentication_too_old'
+  | 'session_ended'
   | 'strongest_factor_missing'
   | 'lookup_failed';
 
@@ -354,6 +364,34 @@ export async function tokenSessionOf(
 }
 
 /**
+ * Whether the session behind a token still stands: a live one of the user in
+ * the realm, created since the account's last password reset. A logout-only
+ * session counts, since it is what an app's own sign-in (#665) has. In `tx`,
+ * as the transaction sees both.
+ */
+export async function tokenSessionStands(
+  fastify: Pick<FastifyInstance, 'repositories'>,
+  account: { readonly realmId: string; readonly userId: string },
+  sid: unknown,
+  now: number,
+  tx?: EventTransaction
+): Promise<boolean> {
+  if (typeof sid !== 'string' || !SESSION_ID.test(sid)) return false;
+  const { realmId, userId } = account;
+  const session = await fastify.repositories.sessions.findById(realmId, sid, tx);
+  if (
+    session === undefined ||
+    session.userId !== userId ||
+    (session.revokedAt !== null && session.revokedAt !== undefined) ||
+    session.expiresAt <= now
+  ) {
+    return false;
+  }
+  const epoch = await fastify.repositories.userSessionEpochs.find(realmId, userId, tx);
+  return epoch === undefined || session.createdAt > epoch.advancedAt + NOT_VALID_BEFORE_MARGIN_MS;
+}
+
+/**
  * The checks of steps 2 to 5 for a request whose token the family guard has
  * already accepted (`request.jwtPayload`). Throws the error that answers a
  * refusal, after recording it.
@@ -397,6 +435,27 @@ export async function checkAccountOperation(
   }
 
   const realmId = requestRealm(request).id;
+  let stands: boolean;
+  try {
+    stands = await tokenSessionStands(request.server, { realmId, userId }, claims.sid, now);
+  } catch (cause) {
+    throw await refused(
+      request,
+      claims,
+      rules,
+      { reason: 'lookup_failed' },
+      lookupFailed(request, 'session', cause)
+    );
+  }
+  if (!stands) {
+    throw await refused(
+      request,
+      claims,
+      rules,
+      { reason: 'session_ended', maxAge: 0 },
+      new InsufficientUserAuthenticationError(0)
+    );
+  }
   let credentials: readonly BoundCredential[];
   try {
     credentials = await request.server.repositories.userCredentials.findAllByUserId(userId);

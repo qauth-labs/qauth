@@ -9,6 +9,7 @@ import {
 } from 'jose';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
+import { hasOnlyClientIdCharacters } from '../schemas/common';
 import {
   ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
   CLIENT_ASSERTION_TYPE_JWT_BEARER,
@@ -174,6 +175,8 @@ export function readAssertionSubject(assertion: string): string | null {
   if (typeof iss !== 'string' || typeof sub !== 'string') return null;
   if (iss.length === 0 || iss.length > CLIENT_ASSERTION_MAX_ISSUER_LENGTH) return null;
   if (iss !== sub) return null;
+  // The characters the body's `client_id` is held to.
+  if (!hasOnlyClientIdCharacters(iss)) return null;
   return iss;
 }
 

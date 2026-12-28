@@ -18,6 +18,7 @@ import {
   resolveIssuerIdentifier,
 } from '../helpers/discovery';
 import { PQC_SIGNATURE_ENDPOINT_PATH } from '../helpers/pqc-signature-store';
+import { PUBLIC_DOCUMENT_RATE_LIMIT } from '../helpers/realm-rate-limit';
 import { realmIssuer } from '../helpers/realm-url';
 import { realmOffersRegistration } from '../helpers/registration';
 import { type RealmRow, requestRealm } from '../helpers/request-realm';
@@ -49,9 +50,9 @@ const DISCOVERY_CACHE_CONTROL = 'public, max-age=3600';
  * reference endpoint of hybrid tokens' post-quantum signatures,
  * `pqc_signature_endpoint` (ADR-022 §2, #1232).
  *
- * All are unauthenticated and aggressively cacheable. They MUST NOT
- * be rate-limited as aggressively as auth endpoints: clients hit them
- * during bootstrap and cache responses locally.
+ * All are unauthenticated and aggressively cacheable. Each has a count of its
+ * own (`PUBLIC_DOCUMENT_RATE_LIMIT`), well above the general limit: clients
+ * read them at start-up and cache the answers.
  *
  * Each document belongs to the realm the request's host names (ADR-019
  * Decisions 1 and 9, #494) and is built from the realm's row, its published
@@ -143,7 +144,7 @@ export default async function (fastify: FastifyInstance) {
         tags: ['Discovery'],
         'x-qauth-stability': 'stable',
       },
-      config: { surface: 'meta' },
+      config: { surface: 'meta', rateLimit: PUBLIC_DOCUMENT_RATE_LIMIT },
     },
     async (request, reply) => {
       // Built before the cache header is set, so a failure (a stored policy
@@ -166,7 +167,7 @@ export default async function (fastify: FastifyInstance) {
         tags: ['Discovery'],
         'x-qauth-stability': 'stable',
       },
-      config: { surface: 'meta' },
+      config: { surface: 'meta', rateLimit: PUBLIC_DOCUMENT_RATE_LIMIT },
     },
     async (request, reply) => {
       // As above: the cache header only on a document that was built.
@@ -187,7 +188,7 @@ export default async function (fastify: FastifyInstance) {
         tags: ['Discovery'],
         'x-qauth-stability': 'stable',
       },
-      config: { surface: 'meta' },
+      config: { surface: 'meta', rateLimit: PUBLIC_DOCUMENT_RATE_LIMIT },
     },
     async (request, reply) => {
       // Public keys can be served by any cache; see RFC 7517 §8.5.1.
@@ -229,7 +230,7 @@ export default async function (fastify: FastifyInstance) {
           // problem document (#513).
           'x-qauth-errors': [404],
         },
-        config: { surface: 'meta' },
+        config: { surface: 'meta', rateLimit: PUBLIC_DOCUMENT_RATE_LIMIT },
       },
       async (request, reply) => {
         if (!realmRunsTransmitter(request)) throw new SsfNotFoundError();

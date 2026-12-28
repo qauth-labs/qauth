@@ -352,6 +352,9 @@ export interface RealmPolicyStore<Row, Tx> {
   seedRealms(tx?: Tx): Promise<RealmPolicySeedReport>;
 }
 
+/** The most characters of stored policies a store keeps snapshots of, over every realm. */
+const MAX_KEPT_SNAPSHOT_LENGTH = 16 * 1024 * 1024;
+
 /** What {@link createPolicyStore} takes. */
 export interface PolicyStoreOptions<Row, Tx> {
   readonly storage: RealmPolicyStorage<Row, Tx>;
@@ -763,7 +766,40 @@ export function createPolicyStore<Row, Tx>(
     return { document: registry.parse(document, 'document'), unknown, missing, kept };
   }
 
+  /**
+   * The latest snapshot of each realm, the one read longest ago first, with
+   * the stored text it was made from. Every request of a realm reads its
+   * policies, and making a snapshot checks the whole document; comparing the
+   * text costs little. The counter alone would not do: an update that rolls
+   * back leaves its number to the next one.
+   */
+  const latest = new Map<
+    string,
+    { readonly text: string; readonly snapshot: RealmPolicySnapshot }
+  >();
+  let keptLength = 0;
+
+  const drop = (realmId: string): void => {
+    keptLength -= latest.get(realmId)?.text.length ?? 0;
+    latest.delete(realmId);
+  };
+
   function snapshotOf(stored: RealmPolicyRecord): RealmPolicySnapshot {
+    const { realmId, version, schemaVersion, document, keptOnFill } = stored;
+    const text = JSON.stringify([version, schemaVersion, document, keptOnFill]);
+    const known = latest.get(realmId);
+    drop(realmId);
+    const snapshot = known?.text === text ? known.snapshot : madeSnapshotOf(stored);
+    latest.set(realmId, { text, snapshot });
+    keptLength += text.length;
+    for (const oldest of latest.keys()) {
+      if (keptLength <= MAX_KEPT_SNAPSHOT_LENGTH || oldest === realmId) break;
+      drop(oldest);
+    }
+    return snapshot;
+  }
+
+  function madeSnapshotOf(stored: RealmPolicyRecord): RealmPolicySnapshot {
     const record = readable(stored, standingOf(stored));
     const hasPolicies = record.version > 0;
     return deepFreeze({

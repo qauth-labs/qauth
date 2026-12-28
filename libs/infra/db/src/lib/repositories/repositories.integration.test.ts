@@ -28,6 +28,11 @@ import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'v
 import type { DbClient, RefreshToken, RefreshTokensRepository } from '../../types';
 import { oauthClients, oauthConsents, refreshTokens } from '../schema';
 import {
+  CONSENT_MAX_RESOURCES,
+  CONSENT_RESOURCE_SCOPES_MAX_BYTES,
+  CONSENT_RESOURCE_SCOPES_TARGET_BYTES,
+} from '../schema/consents';
+import {
   createApiKeysRepository,
   createAuditLogsRepository,
   createAuthorizationCodesRepository,
@@ -1494,6 +1499,131 @@ describe('repository integration (real Postgres)', () => {
       });
     });
 
+    it('keeps a bounded number of resources, always the ones granted now', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const consents = createOAuthConsentsRepository(db().database.db);
+      const batch = (n: number) =>
+        Array.from({ length: 10 }, (_, i) => `https://r${n}-${i}.example/`);
+
+      for (let n = 0; n < 11; n += 1) {
+        const grant = await consents.upsertGrant(realm.id, user.id, client.id, [`s${n}`], batch(n));
+        expect(grant.resourceScopes).toMatchObject(
+          Object.fromEntries(batch(n).map((uri) => [uri, [`s${n}`]]))
+        );
+      }
+
+      const stored = await consents.findActive(realm.id, user.id, client.id);
+      assert.isDefined(stored);
+      expect(Object.keys(stored.resourceScopes)).toHaveLength(CONSENT_MAX_RESOURCES);
+      // What is left was approved, each with its own scopes; nothing was added.
+      for (const [uri, scopes] of Object.entries(stored.resourceScopes)) {
+        expect(scopes).toEqual([`s${/r(\d+)-/.exec(uri)?.[1]}`]);
+      }
+      expect(stored.scopes).toHaveLength(11);
+    });
+
+    it('keeps a bounded record of long resources', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const consents = createOAuthConsentsRepository(db().database.db);
+      const batch = (n: number) =>
+        Array.from({ length: 10 }, (_, i) => `https://r${n}-${i}.example/${'p'.repeat(1_500)}`);
+
+      let last = await consents.upsertGrant(realm.id, user.id, client.id, ['openid'], batch(0));
+      for (let n = 1; n < 8; n += 1) {
+        last = await consents.upsertGrant(realm.id, user.id, client.id, ['openid'], batch(n));
+      }
+      expect(Object.keys(last.resourceScopes)).toEqual(expect.arrayContaining(batch(7)));
+      expect(JSON.stringify(last.resourceScopes).length).toBeLessThanOrEqual(
+        CONSENT_RESOURCE_SCOPES_TARGET_BYTES
+      );
+      expect(Object.keys(last.resourceScopes).length).toBeGreaterThan(30);
+    });
+
+    it('brings an oversized record back inside its bounds, with the scopes of the resource granted', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const { db: database, pool } = db().database;
+      const consents = createOAuthConsentsRepository(database);
+      const kept = 'https://kept.example/';
+      const grant = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo'], [kept]);
+      await pool.query(
+        `UPDATE oauth_consents SET resource_scopes = resource_scopes || (
+           SELECT jsonb_object_agg('https://s' || i || '.example/' || repeat('p', 1000), '["openid"]'::jsonb)
+           FROM generate_series(1, 500) i) WHERE id = $1`,
+        [grant.id]
+      );
+
+      const merged = await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['write:foo'],
+        [kept, 'https://new.example/']
+      );
+      expect(merged.resourceScopes).toEqual({
+        [kept]: ['read:foo', 'write:foo'],
+        'https://new.example/': ['write:foo'],
+      });
+    });
+
+    it('reads one consent of its user, and a page, without the resources', async () => {
+      const [realm, otherRealm] = [await seedRealm(), await seedRealm('other')];
+      const [user, other] = [await seedUser(realm.id), await seedUser(realm.id)];
+      const client = await seedClient(realm.id);
+      const consents = createOAuthConsentsRepository(db().database.db);
+      const grant = await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['openid'],
+        ['https://a.example/']
+      );
+
+      const found = await consents.findActiveSummaryForUser(realm.id, user.id, grant.id);
+      assert.isDefined(found);
+      expect(found).toMatchObject({
+        id: grant.id,
+        oauthClientId: client.id,
+        clientClientId: client.clientId,
+        scopes: ['openid'],
+      });
+      expect(found).not.toHaveProperty('resourceScopes');
+      expect(await consents.pageActiveSummariesForUser(realm.id, user.id, { limit: 5 })).toEqual([
+        found,
+      ]);
+      expect(await consents.findActiveSummaryForUser(realm.id, other.id, grant.id)).toBeUndefined();
+      expect(
+        await consents.findActiveSummaryForUser(otherRealm.id, user.id, grant.id)
+      ).toBeUndefined();
+      await consents.revoke(realm.id, grant.id);
+      expect(await consents.findActiveSummaryForUser(realm.id, user.id, grant.id)).toBeUndefined();
+    });
+
+    it('refuses a record past the size the table allows', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const { db: database, pool } = db().database;
+      const grant = await createOAuthConsentsRepository(database).upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['openid']
+      );
+      await expect(
+        pool.query(
+          `UPDATE oauth_consents SET resource_scopes = jsonb_build_object('u', jsonb_build_array(repeat('p', $2::int)))
+           WHERE id = $1`,
+          [grant.id, CONSENT_RESOURCE_SCOPES_MAX_BYTES]
+        )
+      ).rejects.toMatchObject({ constraint: 'oauth_consents_resource_scopes_size' });
+    });
+
     it('a grant without a resource records none (column default)', async () => {
       const realm = await seedRealm();
       const user = await seedUser(realm.id);
@@ -1806,6 +1936,109 @@ describe('repository integration (real Postgres)', () => {
       const refreshed = await clients.upsertCimdClient({ ...insert, name: 'After' });
       expect(refreshed.name).toBe('After');
       expect(refreshed.idJagTargets).toEqual(['https://as.partner.example']);
+    });
+  });
+
+  // --- Unused CIMD clients -------------------------------------------------
+
+  describe('oauth_clients — the purge of unused CIMD clients', () => {
+    const LATER = () => Date.now() + 60_000;
+
+    async function stored(realmId: string, name: string) {
+      return createOAuthClientsRepository(db().database.db).upsertCimdClient({
+        realmId,
+        clientId: `https://${name}.example.com/client.json`,
+        clientSecretHash: 'sentinel-hash',
+        name,
+        redirectUris: ['https://app.example.com/cb'],
+        tokenEndpointAuthMethod: 'none' as const,
+        enabled: true,
+        metadata: { registrationType: 'cimd' },
+      });
+    }
+
+    async function left(): Promise<string[]> {
+      const { rows } = await db().database.pool.query<{ name: string }>(
+        `SELECT name FROM oauth_clients ORDER BY name`
+      );
+      return rows.map(({ name }) => name);
+    }
+
+    it('deletes those that never obtained a token, more than one batch of them', async () => {
+      const realm = await seedRealm('unused-cimd-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      await stored(realm.id, 'first');
+      await db().database.pool.query(
+        `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris, metadata, unused_since)
+         SELECT $1, 'https://h' || n || '.example.com/c.json', 'x', 'h' || n, '[]',
+                '{"registrationType": "cimd"}', 1
+           FROM generate_series(1, 1100) n`,
+        [realm.id]
+      );
+      // One stored just now is not old enough.
+      await expect(clients.deleteUnusedCimdClients(Date.now() - 60_000)).resolves.toBe(1100);
+      expect(await left()).toEqual(['first']);
+      await expect(clients.deleteUnusedCimdClients(LATER())).resolves.toBe(1);
+      expect(await left()).toEqual([]);
+    });
+
+    it('keeps one that obtained a token, and resolving its document again changes nothing', async () => {
+      const realm = await seedRealm('used-cimd-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      const used = await stored(realm.id, 'used');
+      expect(used.unusedSince).toEqual(expect.any(Number));
+      await clients.markCimdClientUsed(used.id);
+      expect((await stored(realm.id, 'used')).unusedSince).toBeNull();
+
+      const waiting = await stored(realm.id, 'waiting');
+      expect((await stored(realm.id, 'waiting')).unusedSince).toBe(waiting.unusedSince);
+
+      await expect(clients.deleteUnusedCimdClients(LATER())).resolves.toBe(1);
+      expect(await left()).toEqual(['used']);
+    });
+
+    it('keeps one that something names or an operator configured, and every other kind', async () => {
+      const realm = await seedRealm('named-cimd-realm');
+      const user = await seedUser(realm.id);
+      const { pool } = db().database;
+      const clients = createOAuthClientsRepository(db().database.db);
+
+      const consented = await stored(realm.id, 'consented');
+      await pool.query(
+        `INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
+         VALUES ($1, $2, $3, '["openid"]')`,
+        [user.id, consented.id, realm.id]
+      );
+      const coded = await stored(realm.id, 'coded');
+      await createAuthorizationCodesRepository(db().database.db).create({
+        code: 'live',
+        oauthClientId: coded.id,
+        userId: user.id,
+        redirectUri: 'https://app.example.com/cb',
+        codeChallenge: 'challenge',
+        codeChallengeMethod: 'S256',
+        scopes: ['openid'],
+        expiresAt: LATER(),
+      });
+      const off = await stored(realm.id, 'disabled');
+      await pool.query('UPDATE oauth_clients SET enabled = false WHERE id = $1', [off.id]);
+      const lifted = await stored(realm.id, 'was suspended');
+      await pool.query('UPDATE oauth_clients SET suspended = true WHERE id = $1', [lifted.id]);
+      await pool.query('UPDATE oauth_clients SET suspended = false WHERE id = $1', [lifted.id]);
+      const granted = await stored(realm.id, 'granted');
+      await pool.query(`UPDATE oauth_clients SET scopes = '["read:foo"]' WHERE id = $1`, [
+        granted.id,
+      ]);
+      // An ordinary client never has the time.
+      expect((await seedClient(realm.id)).unusedSince).toBeNull();
+      await stored(realm.id, 'unused');
+
+      await expect(clients.deleteUnusedCimdClients(LATER())).resolves.toBe(1);
+      expect(await left()).toEqual(
+        ['Client A', 'coded', 'consented', 'disabled', 'granted', 'was suspended'].sort((a, b) =>
+          a.localeCompare(b)
+        )
+      );
     });
   });
 

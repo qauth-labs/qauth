@@ -266,6 +266,15 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/interaction-api'),
   },
   {
+    // The page of an authorization error at the end of an interaction: it
+    // reads the error from Redis alone.
+    module: 'interaction-authorization-error',
+    roles: ['web'],
+    plugins: [],
+    repositories: [],
+    load: () => import('./routes/interaction-authorization-error'),
+  },
+  {
     // The logos of the realm's brand (#1599): an image, and no sign-in.
     module: 'interaction-brand-logo',
     roles: ['web'],
@@ -349,6 +358,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'refreshTokens',
       'sessions',
       'tokenMappers',
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.
@@ -454,7 +464,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       // The operation guard (#663): the account's bound factors, and the
-      // browser session behind a token for a recovery-code sign-in.
+      // browser session behind a token.
       'sessions',
       // The profile's values (#698), and the contact address (#690).
       'userAttributes',
@@ -464,6 +474,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // passkey removed while new deletes the set (#1108).
       'userRecoveryCodes',
       'userRequiredActions',
+      // The operation guard: whether a reset came after the token's session.
+      'userSessionEpochs',
       'users',
     ],
     load: () => import('./routes/account'),
@@ -500,9 +512,11 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     plugins: ['breachedPasswords', 'password', 'sessions'],
     repositories: [
       'adminGrants',
+      'authorizationCodes',
       'events',
       'oauthClients',
       'realms',
+      'refreshTokens',
       'userAttributes',
       'userCredentials',
       'userRequiredActions',
@@ -730,10 +744,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'oauthClients',
       'oauthConsents',
       'protectedResources',
+      // Whether the verified switch of the provider an email address came
+      // from is still on (`trusted-attributes.ts`); the providers' below too.
+      'realmAuthMethodPlugins',
       'realmScopes',
       // Whether a realm-wide sign-out ended the sign-in a device was approved
       // in (#1510).
       'realmSessionRevocations',
+      'realmUpstreamProviders',
       'realms',
       'refreshTokens',
       // The roles and groups an account holds, for the role and group
@@ -766,6 +784,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // the roles and groups of the role and group mappers, and the token
       // mappers of the token's client and scopes.
       'protectedResources',
+      // The verified switch of the provider an email address came from.
+      'realmAuthMethodPlugins',
+      'realmUpstreamProviders',
       'realms',
       'roles',
       'tokenMappers',

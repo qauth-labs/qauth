@@ -119,7 +119,9 @@ import type {
   RoundContext,
   RoundResult,
   UpstreamProof,
+  WalletProof,
 } from './round';
+import { SIGN_IN_NOT_FRESH } from './round';
 import { isCredentialAnswer, roundEnvironmentOf } from './round-limits';
 import type {
   AnyStepHandler,
@@ -132,7 +134,7 @@ import { createIdentifierStep } from './steps/identifier';
 import { createPasskeyStep, holdsPasskey, holdsUsablePasskey } from './steps/passkey';
 import { createPasswordStep } from './steps/password';
 import { createTotpStep, holdsTotp, holdsUsableTotp } from './steps/totp';
-import { fromStore, SignInStoreUnavailableError } from './store';
+import { fromStore, isPasswordCheckBusy, SignInStoreUnavailableError } from './store';
 import {
   type CeremonyStep,
   freezeTransaction,
@@ -495,6 +497,20 @@ export interface SignInEngine {
     proof: UpstreamProof,
     context: RoundContext
   ): Promise<RoundResult>;
+  /**
+   * Run the first round of a sign-in a wallet's credential proved (#620):
+   * `proof` names the account it is linked to. It starts a transaction of its
+   * own, a plain sign-in's, and the rules go on from rule 8: the MFA policy,
+   * what an admin required of the account, the inline verification of its
+   * address. The rounds after it are `advance`'s.
+   *
+   * A wallet's credential is outside the factors' ranking (ADR-017 Decision
+   * 4): it owes neither the account's stronger factor nor its authenticator
+   * app, unless the MFA policy asks for a second factor. Where the realm
+   * asks, an authenticator app's code or a passkey beside the wallet meets it;
+   * where the client asks, the `amr` must carry `mfa`, as for any sign-in.
+   */
+  completeWallet(proof: WalletProof, context: RoundContext): Promise<RoundResult>;
 }
 
 /**
@@ -1007,10 +1023,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
    */
   const settleCode = async (
     reservation: LadderReservation,
-    outcome: 'success' | 'failure'
+    outcome: 'success' | 'failure',
+    options?: Parameters<LadderReservation['settle']>[1]
   ): Promise<LadderSettlement> => {
     try {
-      return await reservation.settle(outcome);
+      return await reservation.settle(outcome, options);
     } catch (error) {
       report('ladder', error);
       return NOTHING_DUE;
@@ -1048,6 +1065,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     }
   }
 
+  async function completeWallet(proof: WalletProof, context: RoundContext): Promise<RoundResult> {
+    const startedAt = context.receivedAt ?? clock.now();
+    // The credential signs in, whatever flow the request began with, and names
+    // the account by itself: no hint is read against it. It binds no factor the
+    // person asked for: no wallet is offered where they ask for one.
+    const { flow: _flow, loginHint: _loginHint, enrol: _enrol, ...signIn } = context;
+    try {
+      return await round(null, null, signIn, undefined, proof);
+    } finally {
+      // The same floor as every round.
+      const left = SIGN_IN_MIN_RESPONSE_TIME_MS - (clock.now() - startedAt);
+      if (left > 0) await clock.sleep(left);
+    }
+  }
+
   /**
    * End a transaction the round may not use, before anything in it is read.
    * The record names nobody: nothing in such a transaction can be trusted to
@@ -1075,7 +1107,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     stored: SignInTransaction | null,
     answer: RoundAnswer | null,
     context: RoundContext,
-    proof?: UpstreamProof
+    proof?: UpstreamProof,
+    walletProof?: WalletProof
   ): Promise<RoundResult> {
     const now = clock.now();
     if (context.flow !== undefined && context.flow !== 'register' && context.flow !== 'reset') {
@@ -1118,12 +1151,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       return endUnusable(answer, context, 'transaction_invalid', proof);
     }
     // A subject without an identifier comes only from a discoverable factor,
-    // or from an upstream provider's callback (#639); or, for an account
+    // from an upstream provider's callback (#639) or from a wallet's
+    // credential (#620); or, for an account
     // with no address (#655), from the registration by passkey that created
     // it, or from a recovery code that found it before any first factor.
     if (
       found.subject !== undefined &&
       found.identifier === undefined &&
+      found.wallet === undefined &&
       !found.verified.some(
         (step) =>
           step.step === 'upstream' ||
@@ -1136,7 +1171,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     }
     const state: RoundState = { transaction: found };
     try {
-      return await rules(state, answer, context, { fresh: stored === null, proof });
+      return await rules(state, answer, context, {
+        fresh: stored === null,
+        proof,
+        walletProof,
+      });
     } catch (error) {
       if (!(error instanceof SignInStoreUnavailableError)) throw error;
       deps.onUnavailable?.(error);
@@ -1152,7 +1191,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     state: RoundState,
     answer: RoundAnswer | null,
     context: RoundContext,
-    upstreamRound: { readonly fresh: boolean; readonly proof?: UpstreamProof }
+    upstreamRound: {
+      readonly fresh: boolean;
+      readonly proof?: UpstreamProof;
+      readonly walletProof?: WalletProof;
+    }
   ): Promise<RoundResult> {
     const found = state.transaction;
     const realmId = context.realm.id;
@@ -1749,10 +1792,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           state.transaction = { ...state.transaction, ceremony: undefined };
         }
       }
-      const verdict: StepVerdict = await handler.verify(round, {
-        params: read.params,
-        answer: read.answer,
-      });
+      let verdict: StepVerdict;
+      try {
+        verdict = await handler.verify(round, { params: read.params, answer: read.answer });
+      } catch (error) {
+        if (isPasswordCheckBusy(error)) await settleRound(reservation, 'withdrawn');
+        throw error;
+      }
       // A credential that was checked spends the bot challenge passed for it.
       if (credential && verdict.kind !== 'throttled') spendChallenge();
       switch (verdict.kind) {
@@ -1945,10 +1991,46 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         upstream: {
           provider: proof.provider.provider,
           ...(address === null || address === undefined ? {} : { address }),
+          ...(proof.fresh === true ? { fresh: true as const } : {}),
         },
         ...(proof.created === true ? { newAccount: true as const } : {}),
       };
       await audit('passed', 'upstream');
+      return null;
+    };
+
+    /**
+     * Take a wallet's proof (#620). Returns the round's refusal, or `null`
+     * once the account is named and the rules go on. The account is read here,
+     * for the address its password credential holds, which names it to every
+     * step that needs one.
+     */
+    const proveWallet = async (proof: WalletProof): Promise<RoundResult | null> => {
+      if (!walletAllowed()) return ended('identifier', 'method_not_allowed');
+      const { userId, verifierProfile, assuranceLevel } = proof;
+      // Before the account is read: a sign-out that comes after the read ends
+      // the session this makes (#748).
+      const authTime = clock.now();
+      const held = await fromStore('accounts', () => deps.accounts.findByUserId(realmId, userId));
+      if (held === null || held.userId !== userId) return ended('identifier', 'subject_mismatch');
+      if (!held.enabled) return ended('identifier', 'account_disabled');
+      if (
+        !held.verified &&
+        deps.requireVerifiedAccount &&
+        (emailCodes === undefined || !(await mailReaches()))
+      ) {
+        return ended('identifier', 'account_not_verified');
+      }
+      state.transaction = {
+        ...state.transaction,
+        ...(held.identifier === undefined ? {} : { identifier: held.identifier }),
+        subject: userId,
+        authTime,
+        wallet: {
+          verifierProfile,
+          ...(assuranceLevel === undefined ? {} : { assuranceLevel }),
+        },
+      };
       return null;
     };
 
@@ -2075,10 +2157,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * Whether a recovery code found the account before any first factor
      * (#655): the code stood in for the lost passkey of an account with no
      * address, and nothing else of this transaction named the account: no
-     * factor, and no upstream provider (which has no factor of its own).
+     * factor, no upstream provider (which has no factor of its own) and no
+     * wallet (#620).
      */
     const codeAlone = (): boolean =>
       tookRecoveryCode() &&
+      state.transaction.wallet === undefined &&
       !state.transaction.verified.some(
         (step) => step.step === 'upstream' || factorOf(step.step) !== undefined
       );
@@ -2088,6 +2172,32 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      */
     const provedPassword = (): boolean =>
       state.transaction.verified.some((step) => factorOf(step.step) === 'password');
+    /**
+     * Whether the sign-in rests on an upstream provider's proof alone, which
+     * did not show that the person signed in there just now: no factor of the
+     * account, nor a recovery code in place of one, was proved beside it.
+     */
+    const silentUpstream = (): boolean =>
+      provedUpstream(state.transaction.verified) !== undefined &&
+      state.transaction.upstream?.fresh !== true &&
+      !tookRecoveryCode() &&
+      transactionAmr(state.transaction.verified) === undefined;
+    /**
+     * The refusal of a sign-in that must be a new one and was not shown to be
+     * ({@link RoundContext.newSignIn}), or `null`: asked once no factor of the
+     * account is left to prove, and before anything is bound.
+     */
+    const refuseSilent = async (): Promise<RoundResult | null> => {
+      if (context.newSignIn !== true && context.enrol === undefined) return null;
+      if (!silentUpstream()) return null;
+      await audit('refused', 'upstream', SIGN_IN_NOT_FRESH);
+      return Object.freeze({
+        kind: 'refused',
+        reason: 'request_refused',
+        code: SIGN_IN_NOT_FRESH,
+        transaction: freezeTransaction(state.transaction),
+      });
+    };
     /**
      * Whether this transaction bound a passkey (#651): after the factors the
      * downgrade rule asked for, so that rule asks no more of it, and its first
@@ -2232,7 +2342,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * records `recovery_codes` among the verified steps, with no `amr` value;
      * when another sign-in or a regeneration replaced it meanwhile, a new set
      * is shown instead. A round that brings none issues a new set, which
-     * replaces the one shown. No issuance replaces a set the person confirmed
+     * replaces the one shown. Each set after the first counts on the limiters.
+     * No issuance replaces a set the person confirmed
      * meanwhile: nothing is owed then. A transport that cannot show a set (a
      * FiPA client) gets a redirect. Returns the round's result, or `null`
      * once nothing is owed.
@@ -2287,6 +2398,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // the person saved no longer work. A new set is shown in its place,
         // unless the account holds a confirmed one by now.
       }
+      // A set shown again costs what the first did, and no credential was
+      // checked for it: it is a round the limiters count, as a failed one.
+      if (waiting) {
+        const limited = await reserveCredentialRound('recovery_codes');
+        if ('refused' in limited) return limited.refused;
+      }
       const issued = await fromStore('recoveryCodes', async () => {
         const result: unknown = await codes.issue({ realmId, userId: subject });
         if (result === null) return null;
@@ -2336,9 +2453,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      *   counted.
      * - Otherwise the answer is reserved on the limiters, then on the
      *   email-code ladder (the identifier HMAC's `email_code` counter, across
-     *   transactions), with no end-user IP: an address not proved has no
-     *   owner whose IPs are known. Inside a delay or a wait it is refused,
-     *   not compared.
+     *   transactions). A `recovery` code hands it the end-user IP, so an IP
+     *   known to the account skips the wait within the ladder's bound; any
+     *   other purpose hands it none, as an address not proved has no owner
+     *   whose IPs are known. Inside a delay or a wait it is refused, not
+     *   compared.
      * - The code is compared HMAC to HMAC, in constant time. A wrong one is
      *   counted, and the 5th of the transaction burns the code and ends it.
      *   A right one that `refuses` refuses is answered exactly as a wrong one.
@@ -2477,7 +2596,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const codeRoundReservation = limited.reservation;
       const identifierDigest = await identifierHmac();
       const reservation = await fromStore('ladder', () =>
-        ladder.reserve({ realmId, identifierHmac: identifierDigest, factor: 'email_code' })
+        ladder.reserve({
+          realmId,
+          identifierHmac: identifierDigest,
+          factor: 'email_code',
+          ...(purpose !== RECOVERY || context.endUserIp === undefined
+            ? {}
+            : { endUserIp: context.endUserIp }),
+        })
       );
       if (reservation.kind === 'wait') {
         await settleRound(codeRoundReservation, 'withdrawn');
@@ -2518,8 +2644,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // was refused above.
           throw new Error(`sign-in engine: an email code answered ${answered.kind}`);
       }
-      // The right code clears the ladder's counter, whatever comes next.
-      await settleCode(reservation, 'success');
+      // The right code clears the ladder's counter, whatever comes next. It
+      // is no sign-in, so it makes no end-user IP known.
+      await settleCode(reservation, 'success', { rememberIp: false });
       await settleRound(codeRoundReservation, 'success', spec.userId);
       return { params: read.params };
     };
@@ -3510,9 +3637,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // password opened, a browser session and a transaction alike.
     const { sessionEpochs } = deps;
     if (sessionEpochs !== undefined && state.transaction.subject !== undefined) {
-      const userId = state.transaction.subject;
+      const { subject: userId, ownPasswordChange: ownChange } = state.transaction;
       const notBefore = await fromStore('sessionEpochs', async () => {
-        const value: unknown = await sessionEpochs.notBefore({ realmId, userId });
+        const value: unknown = await sessionEpochs.notBefore({
+          realmId,
+          userId,
+          ...(ownChange === undefined ? {} : { ownChange }),
+        });
         if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
           throw new Error('not a session epoch');
         }
@@ -3526,15 +3657,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // The realm's and the client's sign-in policy, read on every round and
     // never kept: a policy that cannot be read refuses the round (ADR-017
     // Decision 4). The stricter of the two holds for the whole round (#1511).
-    const policy = effectiveSignInPolicy(
-      checkedPolicy(await fromStore('policy', () => deps.policy.read({ realmId, clientId })))
+    const policies = checkedPolicy(
+      await fromStore('policy', () => deps.policy.read({ realmId, clientId }))
     );
+    const policy = effectiveSignInPolicy(policies);
     // A transaction that proved a method the realm or the client has turned
     // off since ends (#1504), whatever it still owes: nothing it proved with
     // that method signs anyone in. The person starts again with a method both
     // allow.
     const turnedOff = state.transaction.verified.find((step) => !stepAllowed(policy, step.step));
     if (turnedOff !== undefined) return ended(turnedOff.step, 'method_not_allowed');
+    /** Whether the realm and the client both take a wallet's sign-in, which no step names. */
+    const walletAllowed = (): boolean => policy.methods.includes('wallet');
+    if (state.transaction.wallet !== undefined && !walletAllowed()) {
+      return ended('identifier', 'method_not_allowed');
+    }
 
     const hookRound: HookRound = Object.freeze({
       realmId,
@@ -3805,7 +3942,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // no credential anyone could guess here: holding it for a challenge
       // would throw the proof away and send the person back to the provider.
       // The rounds after it meet this rule as any other.
-      if (upstreamRound.proof !== undefined) return null;
+      // So does a wallet's credential (#620), whose presentation is spent.
+      if (upstreamRound.proof !== undefined || upstreamRound.walletProof !== undefined) return null;
       // A challenge offered and not yet answered stays due (#1147). Its
       // answer names no address: the identifier answer that made it due was
       // dropped, so without this the threshold below reads nothing, the
@@ -3927,9 +4065,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // An upstream provider's callback (#639): it completes the step this
     // transaction sent the person to, while nobody is named, and the rules
     // go on from rule 8, as after any first factor.
-    const { proof } = upstreamRound;
+    const { proof, walletProof } = upstreamRound;
     if (proof !== undefined) {
       const refused = await proveUpstream(proof);
+      if (refused !== null) return refused;
+    }
+    if (walletProof !== undefined) {
+      const refused = await proveWallet(walletProof);
       if (refused !== null) return refused;
     }
 
@@ -4352,12 +4494,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
               realmId,
               clientId,
               userId: subject,
+              startedAt: state.transaction.createdAt,
               identifier,
               password,
               normalization,
             })
           );
-          if (replaced?.kind === 'replaced') return null;
+          if (replaced?.kind === 'replaced') {
+            if (replaced.endedBefore !== undefined) {
+              state.transaction = {
+                ...state.transaction,
+                ownPasswordChange: replaced.endedBefore,
+              };
+            }
+            return null;
+          }
           const reason = replaced?.kind === 'refused' ? replaced.reason : undefined;
           if (reason !== 'account_disabled' && reason !== 'subject_mismatch') {
             throw new SignInStoreUnavailableError(
@@ -4891,6 +5042,35 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       account = reread;
     }
 
+    /**
+     * Whether a sign-in a wallet's credential proved (#620) still owes the
+     * MFA policy a second factor. The realm's policy is met by the wallet and
+     * an authenticator app's code, or by a passkey. A client's own policy is
+     * read from the session's `amr`, which names no wallet, so where the client
+     * asks, the `amr` must carry `mfa`.
+     */
+    const walletOwesSecondFactor = (current: SignInAccount): boolean => {
+      const { verified } = state.transaction;
+      if (!secondFactorRequired(policy, current) || provesMfa(verified)) return false;
+      return (
+        secondFactorRequired({ mfa: policies.client.mfa ?? 'off' }, current) ||
+        !verified.some((step) => step.step === 'totp')
+      );
+    };
+
+    /**
+     * Whether a sign-in a wallet's credential proved still owes a factor the
+     * account holds, before a set-up an admin required of it (#700) binds
+     * another: the wallet alone never does. An account with no factor of its
+     * own has none to prove.
+     */
+    const walletOwesOwnFactor = (current: SignInAccount): boolean =>
+      current.factors.length > 0 &&
+      !tookRecoveryCode() &&
+      transactionAmr(state.transaction.verified) === undefined &&
+      (current.requiredActions.includes('setup_mfa') ||
+        current.requiredActions.includes('setup_passkey'));
+
     for (;;) {
       const current: SignInAccount = account;
       const verifiedSteps = new Set(state.transaction.verified.map((step) => step.step));
@@ -4905,7 +5085,39 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // sign-in of an account whose passkey is new completes without it.
       const guarded = settled(current);
       const strongest = strongestBoundFactor(guarded);
-      if (
+      // A wallet's credential is outside the factors' ranking (ADR-017
+      // Decision 4): only the MFA policy asks its sign-in for another factor.
+      const byWallet = state.transaction.wallet !== undefined;
+      const owesSecond = byWallet && walletOwesSecondFactor(current);
+      if (owesSecond || (byWallet && walletOwesOwnFactor(current))) {
+        const factors = [...handlers.secondFactors, ...handlers.firstFactors].filter(candidate);
+        const provedTotp = verifiedSteps.has('totp');
+        // A password beside the wallet is no second factor. Beside a proved
+        // authenticator app it makes the `mfa` a client asks for.
+        const beyond = factors.filter((handler) => handler.factor !== 'password' || provedTotp);
+        const unproved = holdsPasskey(current) || (holdsTotp(current) && !provedTotp);
+        if (enrolledPasskey()) {
+          // The passkey the set-up below bound: its assertion makes the mfa.
+          needed = handlers.firstFactors.filter(
+            (handler) => handler.factor === 'passkey' && candidate(handler)
+          );
+        } else if (!tookRecoveryCode() && (beyond.length > 0 || unproved)) {
+          // Disabled factors count as bound: only a recovery code stands in.
+          needed = [...beyond, ...(await recoveryAlternative(subject))];
+          if (needed.length > 0 && emailCodes !== undefined && addressPending(current)) {
+            const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+            if (result !== null) return result;
+          }
+        } else {
+          // An account with no second factor, or one whose lost factor a
+          // recovery code stood in for, sets one up. One with a password
+          // proves it first, so that a wallet alone never binds a factor to
+          // it, and sets up an authenticator app; any other sets up a passkey.
+          needed = factors.filter((handler) => handler.factor === 'password');
+          if (needed.length === 0 && owesSecond) setUp = provedPassword() ? 'totp' : 'passkey';
+        }
+      } else if (
+        !byWallet &&
         provenFactorStrength(state.transaction.verified, factorOf) < strongest &&
         (!tookRecoveryCode() || codeAlone()) &&
         !enrolledPasskey()
@@ -4926,6 +5138,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           ...(await recoveryAlternative(subject)),
         ];
       } else if (
+        !byWallet &&
         holdsTotp(guarded) &&
         !verifiedSteps.has('totp') &&
         !provesMfa(state.transaction.verified) &&
@@ -4951,7 +5164,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
           if (result !== null) return result;
         }
-      } else if (secondFactorRequired(policy, current) && !provesMfa(state.transaction.verified)) {
+      } else if (
+        !byWallet &&
+        secondFactorRequired(policy, current) &&
+        !provesMfa(state.transaction.verified)
+      ) {
         // The MFA policy: the transaction's amr must carry mfa. A recovery
         // code never makes it: it stands in for a lost second factor, and a
         // new one is bound before the sign-in completes (ADR-017 Decision 8).
@@ -5032,6 +5249,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         }
       }
       if (needed === null) break;
+      if (setUp !== null) {
+        const refusal = await refuseSilent();
+        if (refusal !== null) return refusal;
+      }
       if (setUp === 'totp') {
         if (deps.totp === undefined) return redirect('step_not_available');
         const result = await enrolTotp(deps.totp, current, subject);
@@ -5078,6 +5299,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (!reread.enabled) return ended('identifier', 'account_disabled');
       account = reread;
     }
+
+    // A sign-in that must be a new one: what the account holds was asked for
+    // above, so an upstream proof that shows no new sign-in stands alone here.
+    const notFresh = await refuseSilent();
+    if (notFresh !== null) return notFresh;
 
     // Rule 8: under the realm's gate, an address not proved yet is verified
     // inline with an emailed code (ADR-017 Decision 8, amended 2026-11-08). Here
@@ -5196,11 +5422,15 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
 
     // Rule 9: complete. The transport mints the session or the code, and the
     // transaction ends with it. An upstream sign-in adds no `amr` value
-    // (ADR-017 Decision 10): alone, it completes with none.
+    // (ADR-017 Decision 10), nor does a wallet's: alone, it completes with
+    // none.
     const amr =
       transactionAmr(state.transaction.verified) ??
-      (state.transaction.verified.some((step) => step.step === 'upstream') ? [] : undefined);
-    const { authTime, identifier } = state.transaction;
+      (state.transaction.wallet !== undefined ||
+      state.transaction.verified.some((step) => step.step === 'upstream')
+        ? []
+        : undefined);
+    const { authTime, identifier, wallet, ownPasswordChange } = state.transaction;
     if (amr === undefined || authTime === undefined) {
       throw new Error('sign-in engine: complete without a factor');
     }
@@ -5217,6 +5447,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // no `amr` value names: the transport records it on the session, and its
     // tokens name it in `qauth_upstream`.
     const upstream = provedUpstream(state.transaction.verified);
+    const silent = silentUpstream();
     return Object.freeze({
       kind: 'complete',
       transaction: null,
@@ -5228,9 +5459,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         ...(tookCode ? { recoveryCode: true as const } : {}),
         ...(newCredentials.length === 0 ? {} : { newCredentials: Object.freeze(newCredentials) }),
         ...(upstream === undefined ? {} : { upstream }),
+        ...(wallet === undefined ? {} : { wallet: Object.freeze({ ...wallet }) }),
+        ...(silent ? { silent: true as const } : {}),
+        ...(ownPasswordChange === undefined ? {} : { ownPasswordChange }),
       }),
     });
   }
 
-  return Object.freeze({ advance, completeUpstream });
+  return Object.freeze({ advance, completeUpstream, completeWallet });
 }

@@ -1,5 +1,5 @@
-# Link a wallet credential to an account (#238, #620; ADR-009 §5, ADR-013 as amended 2026-11-07, ADR-019 Decisions 5
-# and 6): a signed-in person adds a wallet's credential to their account, so that they can sign in with it afterwards
+# Link a wallet credential to an account (#238, #620; ADR-009 §5, ADR-013 as amended 2026-11-07 and
+# 2026-12-26, ADR-019 Decisions 5 and 6): a signed-in person adds a wallet's credential to their account, so that they can sign in with it afterwards
 # (federation.wallet-sign-in). The ceremony app draws its steps (ui.yaml).
 #
 # - GET /interaction/v1-rc.0/wallet/link starts it, for the browser's session: the interaction holds the account, and no
@@ -8,8 +8,9 @@
 # - Three steps of the interaction carry it: wallet_link (the person confirms), wallet_presentation (the wait) and
 #   wallet_result (how it ended), all under urn:qauth:ia:<name>:v1-rc.0.
 # - A link works only with a wallet on this device. The wallet brings the browser back to
-#   GET /interaction/v1-rc.0/wallet/return with a single-use Response Code, and only that return links the credential
-#   (OID4VP 1.0 §14.2): in the browser that holds the flow's __Host-qauth_wallet_flow cookie, the interaction's flow
+#   GET /interaction/v1-rc.0/wallet/return with a single-use Response Code (OID4VP 1.0 §14.2). That return
+#   shows the credential and links nothing; the answer to its page, POST /interaction/v1-rc.0/wallet/link/confirm,
+#   links it: in the browser that holds the flow's __Host-qauth_wallet_flow cookie, the interaction's flow
 #   cookie and the session of the person who started.
 # - Every return the browser may not finish gets one byte-identical page, so its exits (return_refused.<cause>) differ
 #   only in the reason the server logs.
@@ -24,7 +25,8 @@ domain: qauth
 title: Link a wallet credential to the signed-in account
 summary: >-
   A person who signed in at most five minutes ago opens the link page, confirms with "Use a wallet on this device", and presents a credential. The
-  wallet brings the browser back, and the return adds the credential to the account: a credential that was on this
+  wallet brings the browser back to a page that shows the credential, and once the person confirms it there it is added
+  to the account: a credential that was on this
   account already is renewed, and one that is on another account is refused and stays there. The tab that started says
   how it ended and goes on to the page an account ceremony with no app ends on.
 
@@ -36,7 +38,7 @@ scope:
       that response at POST /oid4vp/response'
     - 'the checks on a credential: its signature, issuer, type, holder binding and status list'
     - 'the checks the Interaction API makes on every answer and read (the origin, the flow cookie, the CSRF value, the
-      turn) and the rate limits of the start, the answer, the status read and the return leg'
+      turn) and the rate limits of the start, the answer, the status read, the return leg and the answer to its page'
     - 'the sign-in of a signed-out browser (core.sign-in), which comes back to the start'
     - 'the same steps after an authorization request with qauth_action=link_wallet (#1507): they begin at the wallet_link
       step, for the session its fresh sign-in made, and "Continue" and "Cancel" go on with the request, to the client,
@@ -123,7 +125,14 @@ context:
       nobody: 'no account of the realm holds the credential'
       thisAccount: 'this account holds it already: linking it again renews it'
       otherAccount: 'another account holds it'
+  formOrigin:
+    values: [page, elsewhere]
+    initial: any
+    say:
+      page: 'the post comes from the realm origin and carries the token of the page the return showed'
+      elsewhere: 'it comes from another origin, or its token names no link this browser holds'
   codeSpent: { values: [false, true], initial: false }
+  confirmed: { values: [false, true], initial: false }
   linked: { values: [false, true], initial: false }
 
 guards:
@@ -143,11 +152,14 @@ guards:
   interactionLeft: "interaction == 'left'"
   interactionBusy: "interaction == 'busy'"
   heldElsewhere: "holder == 'otherAccount'"
+  notFromPage: "formOrigin == 'elsewhere'"
 
 effects:
   askAgain: { havoc: [walletAnswer, returnTime, sessionNow] }
   comeBack: { havoc: [walletAnswer, sessionNow] }
   spendCode: { set: { codeSpent: true } }
+  # the page may stay open: the session and the interaction are asked again when it is answered
+  confirm: { set: { confirmed: true }, havoc: [sessionNow, interaction] }
   link: { set: { linked: true } }
 
 failures:
@@ -157,6 +169,7 @@ failures:
     build: [server_error]
   redeemingCode: { from: walletRequestStore, spent: [not_redeemable], server: [server_error] }
   claiming: { from: walletRequestStore, taken: [already_claimed] }
+  showing: { from: walletVerifier, refused: [not_resolved] }
   verifying: { from: walletVerifier, refused: [not_resolved] }
   linking: { from: walletCredentialStore, server: [server_error] }
   recordingConflict: { from: eventStore, server: [server_error] }
@@ -178,13 +191,26 @@ main:
     landing: sameBrowser
     interaction: showing
     holder: nobody
-  events: [OPEN, OPEN_HERE, DONE, WALLET_RETURNS, DONE, DONE, DONE, DONE, TAB_GOES_ON, CONTINUE]
+    formOrigin: page
+  events:
+    - OPEN
+    - OPEN_HERE
+    - DONE
+    - WALLET_RETURNS
+    - DONE
+    - DONE
+    - LINK_IT
+    - DONE
+    - DONE
+    - DONE
+    - TAB_GOES_ON
+    - CONTINUE
 
 initial: idle
 states:
   idle:
     title: Wait for a person who opens the link page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:243
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:351
     on:
       OPEN:
         target: checkingStart
@@ -195,27 +221,27 @@ states:
     description: >-
       A new account interaction at the wallet_link step, which holds the session's account and signs nobody in. It
       finishes at the page that says how it ended (core.account-end).
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:268
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:376
     always:
       - guard: notServed
         target: not_found.not_served
         say: 'the route is not registered'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:66
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:73
       - guard: signedOut
         target: sign_in_started.no_session
         say: 'the browser signs in first'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:269
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:377
       - guard: oldSession
         target: sign_in_started.old_sign_in
         say: 'a wallet is a new way into the account: its link asks for a recent sign-in'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:269
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:377
       - guard: notConfigured
         target: sayingUnavailable
         say: 'the realm takes no wallet credential: the page says so at once'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:276
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:384
       - target: confirming
         say: 'the wallet_link step'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:277
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:385
 
   confirming:
     title: Ask the person to confirm the link
@@ -229,7 +255,7 @@ states:
         target: checkingPerson
         effect: [askAgain]
         say: '"Use a wallet on this device"'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:172
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:178
       CANCEL:
         target: account_finished.cancelled
         say: '"Cancel"'
@@ -239,20 +265,20 @@ states:
 
   checkingPerson:
     title: Check that the browser still holds the session the link is for, and that its sign-in is recent
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:256
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:262
     always:
       - guard: offerGone and not sessionEnded and not signInTooOld
         target: sayingUnavailable
         say: 'the realm stopped taking wallet credentials since the page was drawn'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:226
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:232
       - guard: sessionEnded
         target: interaction_expired.session_ended
         say: 'a link never attaches a credential to an account the browser has left'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:267
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:273
       - guard: signInTooOld
         target: sayingExpired
         say: 'the sign-in is over five minutes old: nothing starts at a wallet'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:177
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:183
       - target: startingPresentation
         say: 'the same person, just signed in'
 
@@ -270,11 +296,11 @@ states:
       FAIL.signer:
         target: service_unavailable.signer
         say: 'the signer of the request is briefly away: the answer is refused, and can be sent again'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:236
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:242
       FAIL.build:
         target: sayingUnavailable
         say: 'the request cannot be built or stored: the reason is logged for the operator'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:238
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:244
 
   checkingRequest:
     title: Decide whether the page can show the link
@@ -315,20 +341,20 @@ states:
         target: checkingCode
         effect: [comeBack]
         say: 'the wallet redirects the browser to the return leg with the Response Code'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:137
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:157
       CHECK:
         target: decidingReturn
         effect: [askAgain]
         say: 'the script answers the step once something is decided, or the person presses the button'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:188
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:194
       EXPIRE:
         target: sayingExpired
         say: 'the request reaches its end, and the next answer says so'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:207
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:235
       START_AGAIN:
         target: confirming
         say: '"Start again": the presentation ends, and a return that still comes is refused'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:203
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:209
       CANCEL:
         target: account_finished.cancelled
         say: '"Cancel": the interaction ends, and a return that still comes is refused'
@@ -338,23 +364,23 @@ states:
 
   decidingReturn:
     title: Say how it stands without linking anything
-    source: apps/auth-server/src/app/helpers/wallet-login-flow.ts:534
+    source: apps/auth-server/src/app/helpers/wallet-login-flow.ts:563
     always:
       - guard: sessionEnded
         target: sayingExpired
         say: 'the session the link is for ended: the presentation ends, and a return that still comes is refused'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:319
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:332
       - guard: walletFailed or notBroughtBack
         target: sayingRejected
         say: 'the wallet answered an error, its return landed elsewhere, or it never brought the browser back in time'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:231
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:259
       - target: waitingForReturn
         say: 'the wallet may still bring the browser back'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:230
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:258
 
   checkingCode:
     title: Check the form of the Response Code
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:173
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:185
     always:
       - guard: codeMalformed
         target: return_refused.malformed_code
@@ -365,7 +391,7 @@ states:
   redeemingCode:
     title: Spend the code before anything is asked of the browser
     description: One guarded update of the realm's row. A code that lands anywhere is dead everywhere.
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:181
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:193
     invoke: { external: walletRequestStore }
     on:
       DONE:
@@ -375,7 +401,7 @@ states:
       FAIL.spent:
         target: return_refused.spent_code
         say: 'unknown, expired, used already, or of another realm'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:185
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:197
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
@@ -387,54 +413,119 @@ states:
       the session cookie the person the link is for. Anything else is another user session in HAIP 1.0 §5.1's sense:
       what the wallet presented is dropped, and the tab that started is told promptly. The return takes the
       interaction's turn, and asks for it again while the waiting tab's own answer holds it.
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:192
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:204
     always:
       - guard: foreignBrowser
         target: return_refused.other_browser
         say: 'the browser holds no binder of the flow'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:193
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:207
       - guard: interactionLeft
         target: return_refused.interaction_left
         say: "the browser's interaction no longer shows this presentation"
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:472
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:515
       - guard: interactionBusy
         target: return_refused.interaction_busy
         say: 'another answer kept the interaction for a second, and the code is spent'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:535
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:581
       - guard: sessionEnded
         target: return_refused.other_session
         say: 'the browser is signed out, or acts as another account'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:319
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:332
       - guard: walletFailed
         target: backRejected
         say: 'the wallet declined, and brought the browser back'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:231
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:259
       - guard: noAnswerYet
         target: return_refused.no_response
         say: "the code is spent and the wallet's response never reached the store"
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:489
-      - target: claiming
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:534
+      - target: readingCredential
         say: 'a presentation is there'
+
+  readingCredential:
+    title: Check the credential, to show it
+    description: The same checks the link makes, with nothing claimed and nothing written but the page's token.
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:290
+    invoke: { external: walletVerifier }
+    on:
+      DONE:
+        target: askingPerson
+        say: 'a credential of a trusted issuer: the flow keeps a random token for the page'
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:294
+      FAIL.refused:
+        target: recordingRefusal
+        say: 'an untrusted issuer, a wrong type, a revoked credential, or a proof that does not hold'
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:291
+
+  askingPerson:
+    title: Show the credential, and ask before it is linked
+    description: >-
+      The auth server's own page, in the tab the wallet opened: a navigation links nothing. The tab that started still
+      waits, and gives up three minutes after the wallet's response.
+    by: human
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:236
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "Link this wallet credential?" with the account's identifier and the credential's issuer, type and disclosed
+        claims, each cut to 200 characters, and a form with "Link this credential" and "Don't link it"; a script takes
+        the spent code out of the address bar
+    on:
+      LINK_IT:
+        target: checkingAnswer
+        effect: [confirm]
+        say: '"Link this credential": POST /interaction/v1-rc.0/wallet/link/confirm with decision=link'
+      DECLINE:
+        target: backRejected
+        say: '"Don''t link it": the presentation is dropped'
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:305
+      ABANDON:
+        target: abandoned
+        say: 'the person leaves the page: nothing is linked'
+
+  checkingAnswer:
+    title: Take the answer only from the page, the browser, the interaction and the session it is for
+    description: Every check of the return is made again, since the page may have stayed open.
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:305
+    always:
+      - guard: notFromPage
+        target: return_refused.not_the_page
+        say: 'another origin, no token, or the token of no link this browser holds'
+      - guard: interactionLeft
+        target: return_refused.interaction_left
+        say: "the browser's interaction no longer shows this presentation"
+      - guard: interactionBusy
+        target: return_refused.interaction_busy
+        say: 'another answer kept the interaction for a second'
+      - guard: sessionEnded
+        target: return_refused.other_session
+        say: 'the browser is signed out, or acts as another account'
+      - target: claiming
+        say: 'the answer to the page'
 
   claiming:
     title: Claim the presentation, so it is checked once
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:250
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:312
     invoke: { external: walletRequestStore }
     on:
       DONE:
         target: verifying
-        say: 'this return checks it'
+        say: 'this answer links it'
       FAIL.taken:
         target: return_refused.already_claimed
         say: 'an attempt that failed half-way took it: it is spent'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:489
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:534
 
   verifying:
     title: Check the credential against the request this browser started
     description: >-
       The presented bytes are the wallet's; the nonce, the audience and the query they are checked against are the flow
       record's.
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:254
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:316
     invoke: { external: walletVerifier }
     on:
       DONE:
@@ -443,16 +534,16 @@ states:
       FAIL.refused:
         target: recordingRefusal
         say: 'an untrusted issuer, a wrong type, a revoked credential, or a proof that does not hold'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:281
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:335
 
   decidingHolder:
     title: Keep a credential with the account that holds it
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:254
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:316
     always:
       - guard: heldElsewhere
         target: recordingConflict
         say: 'another account holds it: it stays there'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:290
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:336
       - target: linking
         say: 'nobody holds it, or this account does'
 
@@ -462,14 +553,14 @@ states:
       wallet.linked commits with the credential row, or neither does. A credential this account already holds is
       renewed, and the event says so; under the default subject resolution another credential takes its row too. After
       the commit the owner is mailed at the account's contact address.
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:266
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:320
     invoke: { external: walletCredentialStore }
     on:
       DONE:
         target: linkedOnReturn
         effect: [link]
         say: 'the credential is on the account'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:294
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:340
       FAIL.server:
         target: server_error.store
         say: 'the database fails; nothing is written'
@@ -477,7 +568,7 @@ states:
   recordingConflict:
     title: Record the refused link of a credential another account holds
     description: wallet.link_failed with the reason conflict. Nothing on either account changes.
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:283
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:348
     invoke: { external: eventStore }
     on:
       DONE:
@@ -490,7 +581,7 @@ states:
   recordingRefusal:
     title: Record the refused link
     description: wallet.link_failed with its reason.
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:283
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:348
     invoke: { external: eventStore }
     on:
       DONE:
@@ -502,7 +593,7 @@ states:
 
   linkedOnReturn:
     title: Say in the tab the wallet opened that the credential is linked
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:222
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:327
     response:
       status: 200
       headers:
@@ -516,11 +607,11 @@ states:
       TAB_GOES_ON:
         target: sayingLinked
         say: 'the tab that started finds the interaction at its result (wallet-status answers moved) and shows it'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:390
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:407
 
   backInConflict:
     title: Send the browser the wallet brought back to the interaction's page, which says who holds it
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:224
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:246
     response:
       status: 303
       headers:
@@ -534,7 +625,7 @@ states:
 
   backRejected:
     title: Send the browser the wallet brought back to the interaction's page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:224
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:246
     response:
       status: 303
       headers:
@@ -555,7 +646,7 @@ states:
       CONTINUE:
         target: account_finished.linked
         say: '"Continue"'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:369
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:386
       ABANDON:
         target: abandoned
         say: 'the person leaves the page; the credential stays linked'
@@ -569,7 +660,7 @@ states:
       CONTINUE:
         target: account_finished.conflict
         say: '"Continue"'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:369
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:386
       ABANDON:
         target: abandoned
         say: 'the person leaves the page'
@@ -583,7 +674,7 @@ states:
       TRY_AGAIN:
         target: confirming
         say: '"Try again"'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:364
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:381
       ABANDON:
         target: abandoned
         say: 'the person leaves the page'
@@ -597,7 +688,7 @@ states:
       TRY_AGAIN:
         target: confirming
         say: '"Try again"'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:364
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:381
       ABANDON:
         target: abandoned
         say: 'the person leaves the page'
@@ -611,7 +702,7 @@ states:
       CONTINUE:
         target: account_finished.unavailable
         say: '"Continue"'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:369
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:386
       ABANDON:
         target: abandoned
         say: 'the person leaves the page'
@@ -682,7 +773,7 @@ states:
   sign_in_started.old_sign_in:
     type: final
     title: Start a new sign-in, in place of one over five minutes old, that comes back to the link page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:269
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:377
     response:
       status: 303
       headers:
@@ -694,7 +785,7 @@ states:
   sign_in_started.no_session:
     type: final
     title: Start a sign-in that comes back to the link page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:269
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:377
     response:
       status: 303
       headers:
@@ -706,7 +797,7 @@ states:
   not_found.not_served:
     type: final
     title: Serve no link page where wallet federation is off
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:66
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:73
     response:
       status: 404
       headers:
@@ -722,7 +813,7 @@ states:
     description: >-
       The answer an ended interaction gets. The step stays, and its cancel leads to the page that says nothing was
       changed.
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:267
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:273
     response:
       status: 410
       headers:
@@ -738,7 +829,7 @@ states:
     type: final
     title: Refuse the start for now when the signer cannot answer
     description: The interaction stays at the wallet_link step, and the same answer can be sent again.
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:236
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:242
     response:
       status: 503
       headers:
@@ -756,7 +847,7 @@ states:
   return_refused.malformed_code:
     type: final
     title: Refuse a return with no well-formed code
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:173
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:185
     response:
       status: 200
       headers:
@@ -768,7 +859,7 @@ states:
   return_refused.spent_code:
     type: final
     title: Refuse a return whose code is unknown, expired or used
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:185
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:197
     response:
       status: 200
       headers:
@@ -781,7 +872,7 @@ states:
     type: final
     title: Refuse a return in a browser that did not start the presentation
     description: What the wallet presented is dropped, and the tab that started says the link was not completed.
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:193
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:207
     response:
       status: 200
       headers:
@@ -794,7 +885,7 @@ states:
     type: final
     title: Refuse a return whose interaction the browser left
     description: What the wallet presented is dropped.
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:533
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:579
     response:
       status: 200
       headers:
@@ -806,7 +897,7 @@ states:
   return_refused.interaction_busy:
     type: final
     title: Refuse a return while another answer keeps the interaction's turn
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:535
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:581
     response:
       status: 200
       headers:
@@ -819,7 +910,20 @@ states:
     type: final
     title: Refuse a return in another person's session, or in none
     description: What the wallet presented is dropped.
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:533
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:579
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: '"Finish signing in where you started", the same bytes for every refusal; no link and nothing of the request'
+
+  return_refused.not_the_page:
+    type: final
+    title: Refuse an answer that did not come from the page the return showed
+    description: The flow is left as it is, and the page still works.
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:305
     response:
       status: 200
       headers:
@@ -832,7 +936,7 @@ states:
     type: final
     title: Refuse a return whose presentation never reached the store
     description: The code is spent, and the tab that started ends at its deadline.
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:489
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:534
     response:
       status: 200
       headers:
@@ -844,7 +948,7 @@ states:
   return_refused.already_claimed:
     type: final
     title: Refuse a return whose presentation an earlier attempt took
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:489
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:534
     response:
       status: 200
       headers:
@@ -870,24 +974,28 @@ assertions:
   - id: only-the-starting-browser-links
     never: 'linked and (foreignBrowser or interactionLeft or interactionBusy)'
     say: 'A return links only in the browser that holds the binder cookie and the interaction it is a step of'
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:192
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:204
   - id: a-link-needs-the-response-code
     never: 'linked and not codeSpent'
     say: 'Nothing is linked without a Response Code the return leg spent: a page that waits never links'
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:181
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:193
+  - id: a-link-needs-the-person-to-confirm-the-credential
+    never: 'linked and (not confirmed or notFromPage)'
+    say: 'Nothing is linked before the person confirmed, on the page that shows it, the credential the wallet sent'
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:289
   - id: a-link-needs-the-session-it-is-for
     never: 'linked and (signedOut or sessionEnded)'
     say: 'A credential is linked only to the account of the live session that started the link'
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:256
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:262
   - id: a-link-needs-a-recent-sign-in
     never: 'linked and (oldSession or signInTooOld)'
     say: 'A link starts only on a sign-in at most five minutes old'
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:177
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:183
   - id: a-credential-stays-with-its-account
     never: 'linked and heldElsewhere'
     say: 'A credential another account holds is never moved'
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:290
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:336
   - id: no-link-without-the-capability
     never: "linked and offer != 'on'"
     say: 'Nothing is linked in a realm without wallet federation, a verifier profile and a credential type'
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:276
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:384

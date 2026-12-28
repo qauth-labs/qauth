@@ -22,10 +22,10 @@ docker compose down -v  # Remove volumes
 
 ## Services
 
-| Service    | Port | Purpose       |
-| ---------- | ---- | ------------- |
-| `postgres` | 5432 | PostgreSQL 18 |
-| `redis`    | 6379 | Redis 7 cache |
+| Service    | Port                 | Purpose                                  |
+| ---------- | -------------------- | ---------------------------------------- |
+| `postgres` | 5432 (loopback only) | PostgreSQL 18, password `DB_PASSWORD`    |
+| `redis`    | 6379 (loopback only) | Redis 7 cache, password `REDIS_PASSWORD` |
 
 ## Building Images
 

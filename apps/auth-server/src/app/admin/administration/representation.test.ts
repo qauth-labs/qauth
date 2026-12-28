@@ -59,6 +59,15 @@ describe('a service account’s keys (#1320)', () => {
     ).toBe(false);
   });
 
+  it('refuses a URL or a client_id too long to show an approver in full', () => {
+    const { jwks: _jwks, ...named } = body([PUBLIC_KEY]);
+    const at = (length: number) => 'https://ci.example.com/'.padEnd(length, 'a');
+    const parse = (value: unknown) => serviceAccountCreateBodySchema.safeParse(value).success;
+    expect(parse({ ...named, jwksUri: at(1000) })).toBe(true);
+    expect(parse({ ...named, jwksUri: at(1001) })).toBe(false);
+    expect(parse({ ...body([PUBLIC_KEY]), client_id: '\u202e'.repeat(200) })).toBe(false);
+  });
+
   it('names its client by the OAuth client_id, and refuses a name outside the grammar', () => {
     const { client_id: _clientId, ...unnamed } = body([PUBLIC_KEY]);
     expect(

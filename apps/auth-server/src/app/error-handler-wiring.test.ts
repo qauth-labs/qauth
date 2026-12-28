@@ -740,7 +740,7 @@ describe('assembled app — a repeated grant_type (RFC 6749 §3.2)', () => {
 });
 
 describe('assembled app — an oversized request array is one issue, not one per element', () => {
-  // Zod parses every element of an array before its `.max()`, so a 1 MB body of
+  // Zod parses every element of an array before its `.max()`, so a large body of
   // invalid elements made one issue each: seconds of event-loop time, a 93 MB
   // answer and hundreds of MB of log per unauthenticated request. The
   // management guard is a preHandler, so `/api/clients` validates first too.
@@ -748,7 +748,7 @@ describe('assembled app — an oversized request array is one issue, not one per
     ['/oauth/register', { grant_types: Array(50_000).fill(1) }, 'invalid_client_metadata'],
     [
       '/oauth/token',
-      { grant_type: 'client_credentials', resource: Array(50_000).fill('') },
+      { grant_type: 'client_credentials', resource: Array(20_000).fill('') },
       'invalid_request',
     ],
   ])('POST %s answers with a small OAuth error', async (url, payload, error) => {

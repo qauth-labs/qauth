@@ -639,7 +639,7 @@ to each destination of a route, at least once and with the same id, through
 - **Grants.** `eventDeliveryGrantStatements(role)`: `SELECT` on `events`,
   `SELECT`, `INSERT` and `UPDATE` on `event_deliveries`, every row privilege
   on `event_delivery_positions`, `SELECT` on `ssf_streams`, and `SELECT` on
-  `ssf_stream_subjects (stream_id, event_subject_type, event_subject_id)`,
+  `ssf_stream_subjects (stream_id, event_subject_type, event_subject_id, ended_at)`,
   `realms (id, ssf_transmitter_enabled, issuer)` and
   `oauth_clients (id, enabled, suspended, scopes)`. Nothing else: not the raw
   subject a receiver sent, which may be an email address.
@@ -799,15 +799,19 @@ nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json [--ro
 # is https://docs.qauth.dev/operate/importing-users/.
 nx run infra-db:db:import-users -- --realm=<realm name> --file=/path/to/users.jsonl --report=/path/to/report.jsonl [--dry-run]
 
-# Operator-only suspension of one client (or --lift to end it)
-nx run infra-db:db:suspend-oauth-client -- --realm=<realm name> --client-id=<client_id> [--lift]
+# Operator-only suspension of one client (or --lift to end it). Keep the single
+# quotes: a client_id may be a URL its owner chose, and your shell reads what is
+# not quoted
+nx run infra-db:db:suspend-oauth-client -- '--realm=<realm name>' '--client-id=<client_id>' [--lift]
 
 # Set (or --clear) an operator-provisioned client's verified domain; the secret stays
-nx run infra-db:db:set-client-verified-domain -- --realm=<realm name> --client-id=<client_id> (--domain=<domain> | --clear)
+nx run infra-db:db:set-client-verified-domain -- '--realm=<realm name>' '--client-id=<client_id>' (--domain=<domain> | --clear)
 
 # List the clients, per realm, with a redirect URI the consent screen cannot show or whose query carries an authorization response parameter (read-only)
 nx run infra-db:db:list-unshowable-redirect-uris -- [--realm=<realm name>]
 ```
+
+The targets above run through the executor in `tools/operator-tool`, which starts the script with the arguments as they were typed and no shell in between. A new operator tool uses it too, not `nx:run-commands`.
 
 The manifest of `db:seed-oauth-clients` is a realm file (`urn:qauth:realm-file:v1-rc.0`, [The realm file](https://docs.qauth.dev/reference/realm-file/)), and a manifest written for an earlier release is one as it is: a manifest is the subset of the format without `format`, `policies` and a client's `environment`, which a file may add. Its smallest shape:
 

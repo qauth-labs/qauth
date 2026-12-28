@@ -15,6 +15,7 @@ import {
   vi,
 } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   allowConsentStep,
   answerPasswordSignIn,
@@ -354,7 +355,8 @@ describe('browser sessions on the session service (#488, real containers)', () =
     await app.redis.del(index);
 
     // The account console's backend signs the user out everywhere.
-    const accountToken = await app.jwtUtils.signAccessToken(
+    const accountToken = await signTestAccessToken(
+      app,
       { id: realm.id },
       {
         sub: userId,

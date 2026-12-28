@@ -252,8 +252,8 @@ function fastifyStub(fixture: (typeof FIXTURES)[number]) {
     repositories: {
       refreshTokens: { revokeAllForClient: vi.fn(async () => 0) },
       protectedResources: {
-        listByRealm: vi.fn(async () =>
-          (fixture.resources ?? []).map((resource) => ({ resource, scopes: [] }))
+        findByResource: vi.fn(async (_realmId: string, resource: string) =>
+          (fixture.resources ?? []).includes(resource) ? { resource, scopes: [] } : undefined
         ),
       },
       oauthClients: {

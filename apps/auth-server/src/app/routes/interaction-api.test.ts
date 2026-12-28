@@ -179,6 +179,7 @@ import interactionApi, {
   comesFromRealmOrigin,
   interactionReadRateLimitKey,
   localeChoiceOf,
+  NEW_PASSWORD_LIMIT,
   parseAnswerForm,
   readsPerInteraction,
   WEBAUTHN_CREATE_BODY_LIMIT,
@@ -2282,6 +2283,35 @@ describe('the rate limits (#616)', () => {
     expect(sixth.statusCode).toBe(429);
     expect((await browser.send(id, 'answer', identifier)).statusCode).toBe(403);
     expect(engine.advance).not.toHaveBeenCalled();
+  });
+
+  it('counts an answer with a new password in a budget of its own', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const answer = { type: 'x', csrf: 'x', new_password: 'correct horse battery staple' };
+    for (let n = 0; n < NEW_PASSWORD_LIMIT; n += 1) {
+      expect((await browser.send(id, 'answer', answer)).statusCode).toBe(403);
+    }
+    expect((await browser.send(id, 'answer', answer)).statusCode).toBe(429);
+    const other = { type: IDENTIFIER, csrf: 'x', login_hint: 'alice@example.com' };
+    expect((await browser.send(id, 'answer', other)).statusCode).toBe(403);
+  });
+
+  it('counts every post of an address before its body is read', async () => {
+    const unread = (path: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/interaction/v1-rc.0/${'A'.repeat(43)}/${path}`,
+        headers: { host: 'localhost', 'content-type': 'application/json' },
+        payload: '[',
+      });
+    const statuses: number[] = [];
+    for (let n = 0; n < 1_300 && statuses.at(-1) !== 429; n += 1) {
+      statuses.push((await unread(['answer', 'cancel', 'locale'][n % 3] as string)).statusCode);
+    }
+    expect(statuses.length).toBeGreaterThan(60);
+    expect(new Set(statuses.slice(0, -1))).toEqual(new Set([400]));
+    expect(statuses.at(-1)).toBe(429);
   });
 
   it('sends a form post past the sign-in form budget back to its page, whose read shows the wait (#1369)', async () => {

@@ -85,7 +85,11 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { importPublicSigningJwk, type JwsAlgorithm } from '@qauth-labs/core-crypto';
+import {
+  decodeCanonicalBase64url,
+  importPublicSigningJwk,
+  type JwsAlgorithm,
+} from '@qauth-labs/core-crypto';
 import { compactVerify, type JWK } from 'jose';
 
 import type { KeyStorageAssuranceEvidence } from '../attestation/key-storage-assurance';
@@ -225,7 +229,7 @@ export const NON_SELECTIVELY_DISCLOSABLE_CLAIMS: readonly string[] = Object.free
 interface ParsedDisclosure {
   /** The Disclosure exactly as received; the digest covers THESE bytes. */
   readonly encoded: string;
-  /** `base64url(hash(ascii(encoded)))`. */
+  /** `base64url(hash(encoded))`; `encoded` is canonical base64url, so ASCII. */
   readonly digest: string;
   /** Claim name for an object-property Disclosure; absent for an array element. */
   readonly claimName?: string;
@@ -436,13 +440,23 @@ function readCertificateChain(header: Record<string, unknown>): readonly string[
   return Object.freeze([...x5c]);
 }
 
-/** Digest one Disclosure exactly as received (SD-JWT §4.2.4). */
+/**
+ * Digest one Disclosure exactly as received (SD-JWT §4.2.4).
+ *
+ * As UTF-8, never as `ascii`: Node's `ascii` keeps only the low byte of a
+ * character, so two different texts could have one digest.
+ */
 function digestDisclosure(encoded: string, hashAlgorithm: string): string {
-  return createHash(hashAlgorithm).update(encoded, 'ascii').digest('base64url');
+  return createHash(hashAlgorithm).update(encoded, 'utf8').digest('base64url');
 }
 
 /**
  * Decode and digest every Disclosure.
+ *
+ * The issuer signs the digest of the TEXT, and the claim is read from the bytes
+ * the text decodes to, so the two must stand for each other: only canonical
+ * base64url is accepted. A lenient decoder skips characters outside the
+ * alphabet and would read a claim out of a text the issuer never encoded.
  *
  * Rejects a Disclosure that is not `[salt, name, value]` or `[salt, value]`, one
  * that discloses a claim named `_sd` or `...` (which would let a holder inject
@@ -458,7 +472,7 @@ function parseDisclosures(
     let decoded: unknown;
 
     try {
-      decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+      decoded = JSON.parse(decodeCanonicalBase64url(encoded, 'a Disclosure').toString('utf8'));
     } catch (error) {
       throw rejectPresentation(
         'malformed-presentation',
@@ -878,7 +892,7 @@ async function verifyKeyBinding(
 
   const sdHash = payload['sd_hash'];
   const expectedSdHash = createHash(hashAlgorithm)
-    .update(split.keyBindingInput, 'ascii')
+    .update(split.keyBindingInput, 'utf8')
     .digest('base64url');
 
   if (typeof sdHash !== 'string' || !constantTimeEquals(sdHash, expectedSdHash)) {

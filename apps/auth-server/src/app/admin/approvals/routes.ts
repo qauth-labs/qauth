@@ -463,6 +463,77 @@ function engineOperations(fastify: FastifyInstance): {
   return { create, get, cancel, list, listSecurityOperations };
 }
 
+/** The request an approval is filed for, with the state it meets. */
+interface Filing {
+  readonly operation: AdminOperation;
+  readonly filed: {
+    readonly method: string;
+    readonly params: unknown;
+    readonly query: unknown;
+    readonly body: unknown;
+  };
+  readonly state: unknown;
+  readonly stateVersion: string | null;
+}
+
+/** Each filing, read before its transaction and stored by its handler. */
+const filings = new WeakMap<FastifyRequest, Filing>();
+
+/**
+ * Read the request an approval is filed for and the state it meets, as the
+ * pipeline reads an operation's own: before the handler's transaction, since
+ * a state read may look up a host the request names, and a transaction that
+ * waits on one keeps a connection of the pool every realm shares. The
+ * approval binds the version read here, so one the state has left meanwhile
+ * approves nothing.
+ */
+async function readFiling(request: FastifyRequest): Promise<void> {
+  const caller = requestAdminCaller(request);
+  const {
+    operation: operationId,
+    params = {},
+    query = {},
+    body,
+  } = request.body as z.infer<typeof createBody>;
+  const operation = request.server.adminApi.registry.get(operationId);
+  if (
+    operation === undefined ||
+    operation.class !== 'security' ||
+    isApprovalEngineOperation(operation)
+  ) {
+    throw new BadRequestError('The approval names no security operation of this server');
+  }
+  const route = request.server.adminApi.routeOf(operation.id);
+  if (route === undefined) {
+    throw new BadRequestError('No route of this listener performs the operation');
+  }
+  if (Object.hasOwn(params, 'realmId')) {
+    throw new BadRequestError(
+      "The operation's realm is the realm of the approval's path: params do not name it"
+    );
+  }
+  const realmId = caller.targetRealm.id;
+  const filed = {
+    method: route.method,
+    params: parsedPart(route.params, { ...params, realmId }, 'path parameters'),
+    query: parsedPart(route.querystring, query, 'query'),
+    body: parsedPart(route.body, body, 'body'),
+  };
+
+  // An operation that reads state is filed against the state it meets
+  // now (#517): its renderer shows the values the request replaces from
+  // that state, never from the request (#902), and the approval approves
+  // the request against that version only. A request the state makes
+  // invalid is refused here, never filed.
+  let state: unknown;
+  let stateVersion: string | null = null;
+  if (operation.loadState !== undefined) {
+    state = await operation.loadState(request, filed);
+    stateVersion = operationStateVersion(operation, state);
+  }
+  filings.set(request, { operation, filed, state, stateVersion });
+}
+
 /** Register the approval routes behind the admin pipeline. */
 export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
@@ -478,6 +549,8 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
     APPROVALS_PATH,
     {
       config: { operation: operations.create.id },
+      // After the pipeline's stages and before its transaction.
+      preHandler: readFiling,
       schema: {
         ...operationSchemaExtensions(operations.create),
         ...common,
@@ -488,7 +561,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         // account's account, or one that holds an admin grant, #681).
         // 409 too: the realm requires a second admin and no other admin can
         // give the approval (`approval_unavailable`, #521).
-        'x-qauth-errors': [400, 401, 403, 404, 409, 422],
+        'x-qauth-errors': [400, 401, 403, 404, 409, 422, 503],
         params: realmParams,
         body: createBody,
         response: { 201: filedApprovalSchema },
@@ -496,43 +569,11 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request, reply) => {
       const caller = requestAdminCaller(request);
-      const { operation: operationId, params = {}, query = {}, body, reason } = request.body;
-      const operation = registry.get(operationId);
-      if (
-        operation === undefined ||
-        operation.class !== 'security' ||
-        isApprovalEngineOperation(operation)
-      ) {
-        throw new BadRequestError('The approval names no security operation of this server');
-      }
-      const route = fastify.adminApi.routeOf(operation.id);
-      if (route === undefined) {
-        throw new BadRequestError('No route of this listener performs the operation');
-      }
-      if (Object.hasOwn(params, 'realmId')) {
-        throw new BadRequestError(
-          "The operation's realm is the realm of the approval's path: params do not name it"
-        );
-      }
+      const { reason } = request.body;
       const realmId = caller.targetRealm.id;
-      const filed = {
-        method: route.method,
-        params: parsedPart(route.params, { ...params, realmId }, 'path parameters'),
-        query: parsedPart(route.querystring, query, 'query'),
-        body: parsedPart(route.body, body, 'body'),
-      };
-
-      // An operation that reads state is filed against the state it meets
-      // now (#517): its renderer shows the values the request replaces from
-      // that state, never from the request (#902), and the approval approves
-      // the request against that version only. A request the state makes
-      // invalid is refused here, never filed.
-      let state: unknown;
-      let stateVersion: string | null = null;
-      if (operation.loadState !== undefined) {
-        state = await operation.loadState(request, filed);
-        stateVersion = operationStateVersion(operation, state);
-      }
+      const filing = filings.get(request);
+      if (filing === undefined) throw new Error('The state of the filed request was not read');
+      const { operation, filed, state, stateVersion } = filing;
 
       let canonical;
       try {

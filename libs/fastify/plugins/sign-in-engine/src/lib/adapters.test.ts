@@ -49,7 +49,14 @@ const IDENTIFIER = 'alice@example.com';
 function stubStores(
   overrides: Partial<{
     credential: Record<string, unknown> | undefined;
-    user: { id: string; enabled: boolean; operatorVerifiedAt?: number | null } | undefined;
+    user:
+      | {
+          id: string;
+          enabled: boolean;
+          operatorVerifiedAt?: number | null;
+          claimedAt?: number | null;
+        }
+      | undefined;
     passkeys: { realmId: string; disabledAt?: number | null; newUntil?: number | null }[];
     upstreams: Record<string, unknown>[];
     grants: unknown[];
@@ -67,7 +74,12 @@ function stubStores(
       | undefined,
     primary: true,
     user: { id: USER, enabled: true } as
-      | { id: string; enabled: boolean; operatorVerifiedAt?: number | null }
+      | {
+          id: string;
+          enabled: boolean;
+          operatorVerifiedAt?: number | null;
+          claimedAt?: number | null;
+        }
       | undefined,
     passkeys: [] as { realmId: string; disabledAt?: number | null; newUntil?: number | null }[],
     upstreams: [] as Record<string, unknown>[],
@@ -309,6 +321,14 @@ describe('the repository account directory', () => {
         user: { id: USER, enabled: true, operatorVerifiedAt: 1_800_000_000_000 },
       })
     ).toMatchObject({ unclaimed: false });
+    // An address proved before an admin changed it: a reset does not reach it,
+    // and no mailbox ends it.
+    expect(
+      await read({
+        credential: unproved,
+        user: { id: USER, enabled: true, claimedAt: 1_800_000_000_000 },
+      })
+    ).toMatchObject({ verified: false, addressProved: false, unclaimed: false });
     expect(await read({ credential: unproved, primary: false })).toMatchObject({
       verified: false,
       unclaimed: false,
@@ -478,9 +498,29 @@ describe('the Argon2id password verifier', () => {
     const [secret] = defined(argon.hashPassword.mock.calls[0]);
     expect(secret).toMatch(/^[0-9a-f]{64}$/);
     expect(argon.verifyPassword.mock.calls).toEqual([
-      [`hash:${secret}`, 'guess-1'],
-      [`hash:${secret}`, 'guess-2'],
+      [`hash:${secret}`, 'guess-1', { queue: 'sign_in' }],
+      [`hash:${secret}`, 'guess-2', { queue: 'sign_in' }],
     ]);
+  });
+
+  it('fails alike for an account and for none when the sign-in queue is full', async () => {
+    const argon = hasher();
+    const verifier = createArgon2PasswordVerifier(argon, log());
+    await verifier.verify('hash:right', 'right');
+    expect(argon.verifyPassword).toHaveBeenLastCalledWith('hash:right', 'right', {
+      queue: 'sign_in',
+    });
+    const full = Object.assign(new Error('The Argon2 queue is full'), {
+      name: 'Argon2QueueFullError',
+    });
+    argon.verifyPassword.mockRejectedValue(full);
+    const busy = { name: 'PasswordCheckBusyError', cause: full };
+    await expect(verifier.verify('hash:right', 'right')).rejects.toMatchObject(busy);
+    await expect(verifier.verifyDecoy('guess')).rejects.toMatchObject(busy);
+    // Any other failure stays what it is.
+    const broken = new Error('argon2 failed');
+    argon.verifyPassword.mockRejectedValue(broken);
+    await expect(verifier.verify('hash:right', 'right')).rejects.toBe(broken);
   });
 
   it('swallows a failure to make the dummy hash, and still spends one Argon2id computation on that miss', async () => {
@@ -729,6 +769,10 @@ describe('the repository address verifier (#638)', () => {
           calls.push(`attribute:${userId}:${source}:${attrKey}:${verified}:${tx}`);
           return state.attribute;
         },
+        setProved: async (userId, source, attrKey, proof, tx) => {
+          calls.push(`proved:${userId}:${source}:${attrKey}:${JSON.stringify(proof)}:${tx}`);
+          return state.attribute;
+        },
       },
     };
     const transaction = async <T>(work: (tx: string) => Promise<T>) => work('tx-1');
@@ -776,7 +820,7 @@ describe('the repository address verifier (#638)', () => {
       `user:${REALM}:${USER}:tx-1`,
       `attributes:${USER}:oidc_corp:tx-1`,
       'updateCredentialData:up-1:{"kind":"upstream","verified":true}:tx-1',
-      `attribute:${USER}:oidc_corp:email:true:tx-1`,
+      `proved:${USER}:oidc_corp:email:{"addressProved":true}:tx-1`,
     ]);
   });
 
@@ -899,6 +943,9 @@ describe('the repository password updates (#635)', () => {
           calls.push(`user:${realmId}:${id}:${tx}`);
           return state.user;
         },
+        endSetupLink: async (realmId, userId, tx) => {
+          calls.push(`link:${realmId}:${userId}:${tx}`);
+        },
       },
       userRequiredActions: {
         remove: async (realmId, userId, action, tx) => {
@@ -918,6 +965,7 @@ describe('the repository password updates (#635)', () => {
     });
     const committed = vi.fn(async ({ userId }: ReplacedPassword) => {
       calls.push(`committed:${userId}`);
+      return { endedBefore: 1_000 };
     });
     const updates = createRepositoryPasswordUpdates(
       repos,
@@ -938,11 +986,12 @@ describe('the repository password updates (#635)', () => {
     identifier: IDENTIFIER,
     password: 'a new password of some length',
     normalization: 'nfc' as const,
+    startedAt: 500,
   };
 
   it('writes the new hash, clears the mark and the required action and records it, in one transaction, then tells of it', async () => {
     const { updates, calls, written, hash } = stubUpdates();
-    expect(await updates.replace(input)).toEqual({ kind: 'replaced' });
+    expect(await updates.replace(input)).toEqual({ kind: 'replaced', endedBefore: 1_000 });
     expect(hash).toHaveBeenCalledWith(input.password);
     expect(calls).toEqual([
       `credential:${REALM}:password:${IDENTIFIER}:tx-1`,
@@ -950,6 +999,7 @@ describe('the repository password updates (#635)', () => {
       'update:cred-1:tx-1',
       `clear:${REALM}:password:${IDENTIFIER}:tx-1`,
       `remove:${REALM}:${USER}:update_password:tx-1`,
+      `link:${REALM}:${USER}:tx-1`,
       `recorded:${USER}:native-app:tx-1`,
       'commit',
       `committed:${USER}`,

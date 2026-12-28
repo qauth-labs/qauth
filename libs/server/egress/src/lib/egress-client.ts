@@ -49,6 +49,12 @@ export interface EgressRequest {
    * realm none does.
    */
   realm?: string;
+  /**
+   * The destination is one a client named, fetched while a request waits, such
+   * as a Client ID Metadata Document. Such calls share a part of the fetch processes and of the queue, so that
+   * the other calls always have room. Deliveries do not set it.
+   */
+  clientNamed?: boolean;
   /** Caps for this call, over the client's. */
   limits?: Partial<EgressLimits>;
 }
@@ -497,6 +503,7 @@ function buildEgressClient(
               body,
               connectTimeoutMs: limits.connectTimeoutMs,
               maxResponseBytes: limits.maxResponseBytes,
+              ...(call.clientNamed === true ? { clientNamed: true } : {}),
             },
             signal
           );

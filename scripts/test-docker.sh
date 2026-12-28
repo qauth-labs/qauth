@@ -15,7 +15,7 @@ if [ ! -f .env ]; then
     echo -e "${YELLOW}⚠️  .env file not found. Creating from .env.docker.example...${NC}"
     if [ -f .env.docker.example ]; then
         cp .env.docker.example .env
-        echo -e "${YELLOW}⚠️  Please edit .env and set DB_PASSWORD and KEK before continuing!${NC}"
+        echo -e "${YELLOW}⚠️  Please edit .env and set DB_PASSWORD, REDIS_PASSWORD and KEK before continuing!${NC}"
         echo -e "${YELLOW}   Generate a KEK with: openssl rand -base64 32${NC}"
         exit 1
     else
@@ -37,6 +37,15 @@ compose_value() {
     fi
     sed -n "s/^${name}=//p" .env | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
 }
+
+# Compose stops without a password for each store.
+for name in DB_PASSWORD REDIS_PASSWORD; do
+    if [ -z "$(compose_value "$name")" ]; then
+        echo -e "${RED}❌ $name not set, in the shell or in .env!${NC}"
+        echo -e "${YELLOW}   Generate one with: openssl rand -hex 24${NC}"
+        exit 1
+    fi
+done
 
 # Check that a KEK is set: the server wraps every stored key with it, and
 # refuses to start without one when NODE_ENV=production (#485). Only the
@@ -190,8 +199,8 @@ echo -e "${GREEN}🎉 All tests passed!${NC}"
 echo ""
 echo "Services are running:"
 echo "  - Auth API: http://localhost:3000"
-echo "  - PostgreSQL: localhost:5432"
-echo "  - Redis: localhost:6379"
+echo "  - PostgreSQL: 127.0.0.1:5432, this machine only"
+echo "  - Redis: 127.0.0.1:6379, this machine only"
 echo ""
 echo "To stop services: docker-compose down"
 echo "To view logs: docker-compose logs -f"

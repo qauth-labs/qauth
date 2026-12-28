@@ -658,4 +658,53 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     await app().dbPool.query('DELETE FROM service_accounts WHERE user_id = $1', [robot]);
     expect((await send('GET', url, token)).statusCode).toBe(401);
   });
+
+  it("refuses an admin a change of a service account's client, before anything is filed", async () => {
+    const realm = await operatorRealm();
+    const { client } = await serviceAccount('security-admin');
+    const { accountId } = await humanApprover();
+    const human = await signBoundAccessToken(app(), realm, {
+      sub: accountId,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope: 'qauth:admin:read qauth:admin:write qauth:admin:security',
+    });
+    const { publicKey } = await generateKeyPair('ES256', { extractable: true });
+    const jwks = { keys: [{ ...(await exportJWK(publicKey)), kid: 'ci-1' }] };
+    const clientUrl = `/admin/v1-rc.0/realms/${realm.id}/clients/${client.id}`;
+    const read = await send('GET', clientUrl, human);
+    expect(read.statusCode, read.body).toBe(200);
+    const storedKeys = async () =>
+      (await app().repositories.oauthClients.findById(realm.id, client.id))?.jwks;
+    const before = await storedKeys();
+
+    for (const body of [{ jwks }, { jwks: null, jwksUri: 'https://other.example/jwks' }]) {
+      const filed = await send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, human, {
+        operation: 'clients.update',
+        params: { clientId: client.id },
+        body,
+      });
+      expect(filed.statusCode, filed.body).toBe(409);
+      expect(filed.json()).toMatchObject({ code: 'conflict' });
+      for (const [method, url] of [
+        ['PATCH', clientUrl],
+        ['POST', `${clientUrl}/preview`],
+      ] as const) {
+        const refused = await admin().inject({
+          method,
+          url,
+          headers: {
+            ...(await adminCallHeaders(human, method, url)),
+            'content-type': 'application/merge-patch+json',
+            'if-match': read.headers['etag'] as string,
+          },
+          payload: JSON.stringify(body),
+        });
+        expect(refused.statusCode, refused.body).toBe(409);
+      }
+    }
+    expect(await storedKeys()).toEqual(before);
+    // The service account signs in with its own key as before.
+    await adminTokenOf();
+  });
 });

@@ -766,6 +766,7 @@ own:
 | `/interaction/v1-rc.0/client/{clientId}/logo/{digest}` | GET    | The logo an admin gave a client, a PNG, at the path the admin API names. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the client no longer has. No sign-in or consent screen shows it                                            |
 | `/interaction/v1-rc.0/brand/logo/{digest}`             | GET    | A logo of the realm's brand, light or dark, a PNG, as a step read's `brand.logo` names it. `digest` is the image's SHA-256, so the answer is cached for good and a changed logo has a new path; `404` for one the realm does not have. Reads no cookie               |
 | `/interaction/v1-rc.0/upstream/{type}/icon/{digest}`   | GET    | The icon of an upstream provider's button, a PNG, as the `upstream` step names it. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the provider no longer has. Reads no cookie                                                      |
+| `/interaction/v1-rc.0/authorization-error/{errorId}`   | GET    | The page an interaction ends on when its authorization request ends in an error and no operator provisioned the client: the error, and a link that carries it to the redirect URI. The server sends the browser here; the address works for ten minutes              |
 | `/interaction/v1-rc.0/account/status`                  | GET    | The page a sign-in, or a wallet link, that no app started ends on. `?result=` is `signed_in`, `closed`, `cancelled` or `refused`; any other value reads as `closed`. A realm that names its ceremony app's error page gets `303` to it, with `code=account_finished` |
 
 A person manages their account in the account console, on the
@@ -777,10 +778,11 @@ The pages themselves are steps of the
 [Interaction API](/reference/interaction-api/#wallet), drawn by the ceremony app
 (#620); see [Wallet sign-in](/integrate/wallet-login/) for the flow.
 
-| Endpoint                             | Method | Purpose                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/interaction/v1-rc.0/wallet/return` | GET    | The same-device return leg: `?response_code=` carries the single-use Response Code the wallet received from `POST /oid4vp/response`. Spent first, then bound to the browser and the interaction that started the flow; every refusal renders one identical page (#405).                                                                                                            |
-| `/interaction/v1-rc.0/wallet/link`   | GET    | Starts linking a wallet credential to the signed-in account (issue #238) and sends the browser to its page (`303`). A signed-out browser signs in first and comes back. Linking is same-device only. An app that needs the browser back sends an authorization request with [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet) instead. |
+| Endpoint                                   | Method | Purpose                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/interaction/v1-rc.0/wallet/return`       | GET    | The same-device return leg: `?response_code=` carries the single-use Response Code the wallet received from `POST /oid4vp/response`. Spent first, then bound to the browser and the interaction that started the flow; every refusal renders one identical page (#405). For a link it shows the credential the wallet sent and asks the person to confirm it.                      |
+| `/interaction/v1-rc.0/wallet/link/confirm` | POST   | The answer to that page, posted as a form from the realm's own origin: `token`, which the page carries, and `decision`, `link` or `cancel`. A completed link gets a page that says so (`200`); one that was cancelled or refused sends the browser to its page (`303`). Every other request gets the return leg's refusal page.                                                    |
+| `/interaction/v1-rc.0/wallet/link`         | GET    | Starts linking a wallet credential to the signed-in account (issue #238) and sends the browser to its page (`303`). A signed-out browser signs in first and comes back. Linking is same-device only. An app that needs the browser back sends an authorization request with [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet) instead. |
 
 ---
 
@@ -1166,12 +1168,13 @@ as one that does not exist (ADR-012). Reads need `qauth:developer:read`, writes
 `qauth:developer:write`.
 
 While the realm asks for an administrator's approval (the `resourceServers.approvalRequired` realm
-policy, on by default), a new resource server is `pending`, and no token names it until an
-administrator approves it with the admin API: a request whose `resource` names it is refused with
-`invalid_target`, at the authorization endpoint and at the token endpoint alike. With the policy off,
-it is `approved` at once. An administrator may also reject it (`rejected`) or turn it off
-(`disabled`); the developer is told by mail when it is approved or rejected. A resource no one
-registered is not refused.
+policy, on by default), a new resource server is `pending`, and its scopes are not granted for it
+until an administrator approves it with the admin API: a request whose `resource` names it is
+answered as one that names a resource no one registered. With the policy off, it is `approved` at
+once. An administrator may also reject it (`rejected`) or turn it off (`disabled`); the developer is
+told by mail when it is approved or rejected. A request that names a disabled one, or one that was
+approved before and waits again, is refused with `invalid_target`, at the authorization endpoint and
+at the token endpoint alike.
 
 The representation:
 
@@ -1197,17 +1200,17 @@ The caller's resource servers, newest first, one page at a time (`limit`, `curso
 Register a resource server. **Body**: `resource`, `name` and `scopes`. `resource` is an `https` URL
 with no fragment and no trailing slash (write `https://mcp.example.com`, as
 `@qauth-labs/resource-guard` serves it), unique in the realm; a development realm also takes an
-`http` URL of a loopback host (`localhost`, `127.0.0.1`, `::1`). It may not be an audience the
-realm's tokens name already: one of the `audience` values or the `client_id` of a client the
-caller does not own. No scope may be one of QAuth's own (`openid`, `profile`, `email`,
+`http` URL of a loopback host (`localhost`, `127.0.0.1`, `::1`). It may not be the realm's issuer or
+an endpoint under it, nor an audience the realm's tokens name already: one of the `audience` values,
+the ID-JAG targets or the `client_id` of a client the caller does not own. No scope may be one of QAuth's own (`openid`, `profile`, `email`,
 `offline_access`, `agent:*`, `qauth:*`), nor one the realm already holds for someone else: in its
 scope catalog, defined by a resource server the caller does not own, or listed by a client the
 caller does not own. A resource server's scopes are granted only for it once it is approved, so
 such a scope would be taken from the clients that hold it. **`201 Created`**, with the
 representation, its `ETag` and `Location`. Errors: `400`, `401`, `403` (a developer registers at
-most 20 resource servers), `409` (the realm already registered the indicator, or names it as a
-client's audience or `client_id`), `422` (an indicator that is not `https`, has a fragment or a
-trailing slash, a scope already in use, each named by the pointer of its scope, or a resource server
+most 20 resource servers, and a realm holds at most 1,000 pending ones), `409` (the realm already registered the indicator, or names it as a
+client's audience, ID-JAG target or `client_id`), `422` (an indicator that is not `https`, has a
+fragment or a trailing slash, or is the realm's own, a scope already in use, each named by the pointer of its scope, or a resource server
 an approver could not be shown in full).
 
 ### `GET /developer/v1-rc.1/resource-servers/{resourceServerId}`
@@ -1307,7 +1310,9 @@ in again. Errors: `400`, `401`, `403`.
 ### `DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}`
 
 Unlink one of the user's upstream accounts: the account no longer signs in through that provider,
-and the owner gets an email notice. Needs a fresh sign-in with the account's strongest factor and
+and the owner gets an email notice. The browser sessions, the unredeemed codes and the refresh
+tokens of sign-ins through it end, and so does every sign-in in progress; the session the token
+names in `sid` stays signed in. Needs a fresh sign-in with the account's strongest factor and
 refuses an act-chain token, as every change to the ways into the account does. The account's last
 way to sign in is `409` `last_credential`; one of another user is the same `404` as one that does
 not exist. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
@@ -1325,7 +1330,10 @@ Takes an act-chain token. Errors: `400`, `401`, `403`.
 
 ### `DELETE /account/v1-rc.1/wallets/{walletId}`
 
-Unlink one of the user's wallets: it no longer signs the account in. The rules are those of a linked
+Unlink one of the user's wallets: it no longer signs the account in. A session does not say which
+wallet opened it, so the account's other browser sessions, its unredeemed codes, its refresh tokens,
+the calling app's included, and every sign-in in progress end; the session the token names in `sid`
+stays signed in. The rules are those of a linked
 account above: a fresh sign-in with the account's strongest factor, no act-chain token, `409`
 `last_credential` for the last way to sign in, and the same `404` for another user's wallet as for
 one that does not exist. The security log records it, and the owner gets an email notice.
@@ -1758,7 +1766,7 @@ Public clients (`tokenEndpointAuthMethod: "none"`) get **no** `clientSecret`.
 A repeated scope is stored once. A client created here is not
 operator-provisioned: an authorization error that `/oauth/authorize` would send
 before the user sees any QAuth page (for example `login_required` for
-`prompt=none`) is shown on an issuer page with a link to the redirect URI, not
+`prompt=none`), or that a request ends in after the user signed in, is shown on an issuer page with a link to the redirect URI, not
 redirected automatically (see [Errors](/integrate/oauth-flow/#errors)). A developer may own at most
 `MAX_CLIENTS_PER_DEVELOPER` clients (default 100), counting the ones registered
 with attribution through `POST /oauth/register`.

@@ -65,6 +65,7 @@ export type UpdateOAuthClient = Partial<
     | 'suspended'
     | 'suspendedAt'
     | 'notValidBefore'
+    | 'unusedSince'
     | 'idJagTargets'
     | 'webauthnAllowedOrigins'
     | 'dpopBoundAccessTokens'
@@ -795,6 +796,17 @@ export interface UserAttributesRepository {
     tx?: DbClient
   ): Promise<UserAttributeRow | undefined>;
   /**
+   * Mark one row verified by a proof of its own: `proof` is added to the
+   * row's `provenance`, whose other keys stay.
+   */
+  setProved(
+    userId: string,
+    source: string,
+    attrKey: string,
+    proof: Readonly<Record<string, unknown>>,
+    tx?: DbClient
+  ): Promise<UserAttributeRow | undefined>;
+  /**
    * Write one profile value of a person's account of the realm (#697),
    * through `user_attributes_set_profile_value` (migration 0123): `value`
    * under `source`, the editor's, unverified, and the field's rows of the
@@ -1100,8 +1112,8 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
 
   /**
    * Whether a client of the realm that `developerId` does not own names
-   * `value` as one of its audiences or as its `client_id` (a CIMD client's is
-   * an `https` URL) (#605). A token of such a client is issued for `value`
+   * `value` as one of its audiences, as one of its ID-JAG targets or as its
+   * `client_id` (a CIMD client's is an `https` URL) (#605). A token of such a client is issued for `value`
    * today, so a developer may not register it as their resource server.
    */
   namesAudienceOfOthers(
@@ -1130,10 +1142,21 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
    * validated metadata document; the row is otherwise left untouched. This
    * is NOT open registration: the row is keyed by the URL itself, so
    * re-resolving the same client_id updates one row rather than creating
-   * new ones — there is no record to spam. The row exists only to satisfy
-   * the auth-code / refresh-token / audit foreign keys.
+   * new ones. The row exists only to satisfy the auth-code / refresh-token
+   * foreign keys, and {@link deleteUnusedCimdClients} removes one that was
+   * never used.
    */
   upsertCimdClient(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient>;
+
+  /** Record that a CIMD client obtained a token: the purge below leaves it alone. */
+  markCimdClientUsed(id: string, tx?: DbClient): Promise<void>;
+
+  /**
+   * Delete the CIMD clients of every realm stored before `unusedBefore` (epoch
+   * ms) that never obtained a token and that nothing names or configures.
+   * Returns how many. Not realm-scoped on purpose: the hourly purge calls it.
+   */
+  deleteUnusedCimdClients(unusedBefore: number): Promise<number>;
 
   /**
    * The clients holding a redirect URI the consent screen cannot show
@@ -1425,6 +1448,19 @@ export interface RefreshTokensRepository {
     tx?: DbClient
   ): Promise<number>;
   /**
+   * Revoke every unrevoked refresh token of a user, expired ones too, whose
+   * sign-in went through one upstream provider (`upstream`, its type, which
+   * every rotation keeps).
+   *
+   * @returns Count of rows revoked by this call.
+   */
+  revokeAllForUserAndUpstream(
+    userId: string,
+    upstream: string,
+    reason: string,
+    tx?: DbClient
+  ): Promise<number>;
+  /**
    * Revoke every refresh token of one client not already revoked, for every
    * user, expired ones included, under the
    * client's exclusive token lock, which every rotation and every insert of
@@ -1560,6 +1596,12 @@ export interface ConsentClientColumns {
 }
 
 /**
+ * A consent with its client, without the resources it remembers: for a caller
+ * that does not show them, since they are the large part of the row.
+ */
+export type ConsentSummary = Omit<OAuthConsent, 'resourceScopes'> & ConsentClientColumns;
+
+/**
  * OAuth consents repository interface.
  *
  * Consents are scoped to (userId, oauthClientId). A single active
@@ -1633,6 +1675,23 @@ export interface OAuthConsentsRepository {
     page: KeysetPage,
     tx?: DbClient
   ): Promise<Array<OAuthConsent & ConsentClientColumns>>;
+  /** The same page as {@link pageActiveForUserWithClient}, without the resources. */
+  pageActiveSummariesForUser(
+    realmId: string,
+    userId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<ConsentSummary[]>;
+  /**
+   * One active consent of the user in the realm, by its id, or `undefined`:
+   * another user's and another realm's are not found.
+   */
+  findActiveSummaryForUser(
+    realmId: string,
+    userId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<ConsentSummary | undefined>;
   /**
    * Grant/update consent for (user, client).
    *
@@ -1641,6 +1700,11 @@ export interface OAuthConsentsRepository {
    * inserted. `scopes` are merged the same way into the `resourceScopes`
    * entry of each of `resources`, the RFC 8707 resources they were approved
    * for.
+   *
+   * The record is bounded (`CONSENT_MAX_RESOURCES`,
+   * `CONSENT_RESOURCE_SCOPES_TARGET_BYTES`): `resources` are always stored,
+   * and past the bound other resources are forgotten, so the user is asked
+   * about them again. `scopes` never shrinks.
    */
   upsertGrant(
     realmId: string,
@@ -1703,6 +1767,12 @@ export interface AuthorizationCodesRepository {
    * (consent revocation). Returns count of invalidated codes.
    */
   invalidateForUserAndClient(userId: string, oauthClientId: string, tx?: DbClient): Promise<number>;
+  /**
+   * Invalidate all unredeemed codes a user holds from sign-ins through one
+   * upstream provider (`upstream`, its type). Returns count of invalidated
+   * codes.
+   */
+  invalidateForUserAndUpstream(userId: string, upstream: string, tx?: DbClient): Promise<number>;
   /**
    * Invalidate every unredeemed code of one client, whatever its user
    * (#893: suspending the client ends them, so lifting the suspension brings
@@ -2740,6 +2810,15 @@ export interface SessionsRepository {
     oauthClientId: string,
     tx: DbTransaction
   ): Promise<boolean>;
+  /**
+   * Lock one session of the realm `FOR SHARE` until `tx` ends, as
+   * {@link recordClient} does, and record nothing: a concurrent
+   * {@link revoke} waits for `tx`, then spends the codes written in it.
+   *
+   * @returns whether the realm holds the session live (not revoked, before
+   * `expires_at`)
+   */
+  lockLive(realmId: string, sessionId: string, tx: DbTransaction): Promise<boolean>;
   /**
    * The clients one live session of the realm served, oldest first. Empty for
    * a session of another realm, and for one revoked or past `expires_at`. The

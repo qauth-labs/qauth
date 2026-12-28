@@ -1,7 +1,7 @@
 import type { SignInMethod } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance } from 'fastify';
 
-import { asksSecondFactor, signInPolicyOfClient } from './sign-in-policy';
+import { asksSecondFactor, signInPolicyOfClient, signInPolicyReaderOf } from './sign-in-policy';
 
 /**
  * THE CLIENT'S OWN SIGN-IN POLICY AND A LIVE SESSION (#1511): whether what a
@@ -21,10 +21,13 @@ export interface ProvedSignIn {
 }
 
 /**
- * Why a sign-in does not meet a client's own policy: the reason its
- * `step_up.required` event carries.
+ * Why a sign-in does not meet the policy: the reason its `step_up.required`
+ * event carries. `realm_mfa_required` is a registration's or a reset's alone.
  */
-export type UnmetClientPolicy = 'client_method_not_allowed' | 'client_mfa_required';
+export type UnmetClientPolicy =
+  | 'client_method_not_allowed'
+  | 'client_mfa_required'
+  | 'realm_mfa_required';
 
 /**
  * The sign-in methods a browser session proved. A sign-in that proved none
@@ -57,16 +60,19 @@ async function provedMethods(
  * - `methods`: one of the methods it proved is one the client allows.
  * - `mfa`: its `amr` carries `mfa`, where the client asks it of the account.
  *
- * Only what the client sets of its own is read: a change of the realm's
- * policy reaches the next sign-in and leaves live sessions, as before. A user
- * an interaction just registered or reset has proved no method, and only a
- * client that asks for MFA sends them to a sign-in.
+ * Of a session, only what the client sets of its own is asked: a change of the
+ * realm's policy reaches the next sign-in and leaves live sessions, as before.
  *
- * @throws when the client's stored policy cannot be read
+ * A user an interaction just registered or reset has proved no method and no
+ * factor, and the engine completes both without its MFA rule. So for them the
+ * realm's MFA policy is asked here too (ADR-017 Decision 4): where either asks
+ * for a second factor they sign in, and the engine asks it there.
+ *
+ * @throws when the client's stored policy or the realm's cannot be read
  */
 export async function unmetClientSignInPolicy(
-  fastify: Pick<FastifyInstance, 'repositories'>,
-  client: { readonly signInPolicy: unknown },
+  fastify: Pick<FastifyInstance, 'repositories' | 'signInPolicy'>,
+  client: { readonly clientId: string; readonly signInPolicy: unknown },
   subject: ProvedSignIn
 ): Promise<UnmetClientPolicy | null> {
   const { methods, mfa } = signInPolicyOfClient(client);
@@ -81,6 +87,12 @@ export async function unmetClientSignInPolicy(
     (await asksSecondFactor(fastify, mfa, subject))
   ) {
     return 'client_mfa_required';
+  }
+  if (sid === undefined) {
+    const { realmId } = subject;
+    const scope = { realmId, clientId: client.clientId };
+    const policy = await signInPolicyReaderOf(fastify).ofScope(scope);
+    if (await asksSecondFactor(fastify, policy.mfa, subject)) return 'realm_mfa_required';
   }
   return null;
 }

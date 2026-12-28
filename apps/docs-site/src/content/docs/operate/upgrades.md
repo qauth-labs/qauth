@@ -3172,8 +3172,7 @@ no row, so every resource registered before stays in force, and the realm file, 
 admin API go on registering resources that are in force at once.
 
 The new realm policy `resourceServers.approvalRequired` is on in every realm: a resource server a
-developer registers is `pending`, binds no scope and is the audience of no token until an admin
-approves it. An admin turns it off per realm (a loosening, `security` change).
+developer registers is `pending` and binds no scope until an admin approves it. An admin turns it off per realm (a loosening, `security` change).
 
 The `api` role now writes `protected_resources`, as the developer API registers, changes and
 deletes a developer's resource servers. A deployment whose migration runner grants the roles'
@@ -3188,7 +3187,7 @@ GRANT INSERT, UPDATE, DELETE ON TABLE "protected_resources" TO <api_role>;
 Without it a registration fails with `500` and logs `permission denied`.
 
 During a rolling upgrade, a node of the previous release reads every resource as in force: it
-issues a token for a resource server that is pending, rejected or disabled. Finish the rollout
+grants the scopes of a resource server that is pending, rejected or disabled. Finish the rollout
 before developers register resource servers, or keep the portal's new pages from them until it is
 done.
 
@@ -3935,6 +3934,35 @@ GRANT DELETE ON "admin_approvals" TO <admin_role>;
 Without it the job fails every hour, logs `permission denied for table admin_approvals` and deletes
 nothing; no route needs the grant.
 
+### What ends a sign-in ends more: migrations 0132 and 0133
+
+A sign-out everywhere, a new password, a person's own change of sign-in address or a withdrawn consent now also ends a
+device a person approved and the device has not collected yet, and an account's unused set-up or
+reset link ends as [accounts](/operate/accounts/#manage-accounts-through-the-admin-api) says. An
+operation of the account API that asks for a fresh sign-in needs the token's session to be live
+([Fresh authentication](/integrate/account-api-backend/#fresh-authentication)): **a backend that
+makes such a call with a refreshed token gets the step-up challenge**, and makes it with the token
+of a new code exchange instead. A code or a device approval that holds a scope taken off its client
+since is refused with `invalid_scope`, as a refresh is.
+
+Migration 0132 adds the value `device_authorization` to `authorization_code_issued_via` and widens
+two CHECKs of `authorization_codes`. Migration 0133 adds the function `user_invitations_end` and
+replaces the bodies of three functions of migration 0101. Neither rewrites a row. A deployment whose
+migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "user_invitations_end"(uuid, uuid) TO <web_role>, <api_role>;
+```
+
+Without it a password change and a password reset fail with
+`permission denied for function user_invitations_end`, and the old password stays.
+
+A device approved on the previous version and not collected before the upgrade keeps waiting until
+its code expires (`DEVICE_CODE_LIFETIME`): the person starts again on the device.
+
 ### A malformed authorization request goes back to the client
 
 A request to `/oauth/authorize` with a parameter missing, repeated, malformed or
@@ -4050,6 +4078,242 @@ and `DYNAMIC_CLIENT_BADGE_DAYS`. Remove from `.env` what you do not want. An ove
 the list still works, and is no longer needed for that.
 
 There is no migration.
+
+### Migrations 0129 and 0130 hold writes to clients and consents
+
+Migration 0129 builds an index on `oauth_clients`: registering or changing a
+client waits until the migration run commits. Migration 0130 locks
+`oauth_consents` until the run commits, and adds a limit of 1 MiB on the resources
+one consent remembers: sign-ins that read a consent, approvals and revocations
+wait. A consent already past that limit keeps its scopes and forgets its
+resources, so the person is asked again. From this version a consent remembers at
+most 100 resources, and about 64 KiB of them.
+
+There is nothing to do. On a large deployment, run the migrations at a quiet
+time.
+
+### Sign-ins with a wallet or an upstream provider may ask for one more step
+
+A sign-in with a wallet now follows the realm's MFA policy (`signIn.mfa`). A
+person whose realm asks for a second factor proves a passkey or an authenticator
+app's code after the credential, or sets one up. Nothing changes in a realm whose
+policy is `off`.
+
+With wallet federation on, take the servers of the previous release out of
+service soon after the first new one starts: the new wallet pages and steps
+apply only to a sign-in or a link that a new server finishes.
+
+Where a request needs a new sign-in (`prompt=login`, `max_age`, `qauth_action`, a
+scope the step-up guards, or the sign-in that links an account), an upstream
+provider must show that the person signed in there just then: QAuth sends
+`prompt=login` and `max_age=0`, asks for `auth_time` with the `claims` parameter,
+and reads it in the ID token. **Before the upgrade,** check that each provider your apps use with such
+requests answers with a new sign-in and an `auth_time`; some need it turned on in
+the app's registration. With one that does
+not, the person is asked for a passkey or an authenticator app of the account
+beside it, and an account that has neither cannot finish such a request through
+that provider. Every other sign-in through it works as before.
+
+Migration 0134 adds the nullable column `silent_sign_in` to `sessions`. It is
+quick, and the previous release keeps running on the new schema. A session that
+an upstream provider alone signed in before the upgrade does not count as a
+recent sign-in: a request that needs one asks for it again. While old and new
+servers run side by side, a sign-in one started and the other continues may have
+to start over.
+
+### The `delivery` and `api` roles need new grants for SSF subjects
+
+Migration 0131 adds the column `ended_at` to `ssf_stream_subjects` and the
+function `ssf_subject_fan_out_pending`. The hourly sweep of the
+[SSF transmitter](/operate/ssf-transmitter/) marks with it a user a receiver is
+no longer related to, and the delivery role queues nothing new about that user.
+Both changes are quick, and the previous release keeps running on the new
+schema.
+
+A deployment whose roles connect as one database user needs nothing, nor does
+one whose migration runner grants the roles' users (`DB_USER_*`). One that
+applies the grants by hand does so after the migration and before the new
+version starts, by running `db:grants` or with the statements it adds:
+
+```sql
+GRANT SELECT ("ended_at") ON TABLE "ssf_stream_subjects" TO <delivery_role>;
+GRANT UPDATE ON TABLE "ssf_stream_subjects" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_subject_fan_out_pending"(uuid, text) TO <api_role>;
+```
+
+Nothing checks the grants at boot. Without the first, a delivery node with the
+SSF transmitter on queues no event of any kind, webhooks and back-channel logout
+included. Without the other two, adding a subject to a stream and the sweep fail
+with `permission denied`.
+
+A receiver that adds a user while nodes of both releases run may be answered by
+the previous one, which does not lift the mark. Have it add the user again once
+every node runs the new version.
+
+### The `admin` role needs two new grants for admin credentials
+
+Migration 0137 adds the functions `admin_enrolments_withdraw` and
+`admin_recovery_codes_delete`. The admin API's `admins.credentials.update` ends
+an admin's unused enrolment link and recovery codes through them. It changes no
+table, and the previous release keeps running on the new schema.
+
+A deployment whose roles connect as one database user needs nothing, nor does
+one whose migration runner grants the roles' users (`DB_USER_*`). One that
+applies the grants by hand does so after the migration and before the new
+version starts, by running `db:grants` or with the statements it adds:
+
+```sql
+GRANT EXECUTE ON FUNCTION "admin_enrolments_withdraw"(uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_recovery_codes_delete"(uuid, uuid) TO <admin_role>;
+```
+
+Without them `admins.credentials.update` fails with `permission denied`, and
+changes nothing. A node of the previous release still ends only the account's
+sessions, so change an admin's credentials once every node runs the new version.
+An approval filed before that no longer matches the account's state: file it
+again.
+
+### An account keeps its claim when an admin changes its address
+
+Migration 0138 adds the column `claimed_at` to `users` and replaces two
+functions. When an admin changes a proved sign-in address, the account is no
+longer an [unclaimed one](/operate/accounts/#unclaimed-accounts) until the new
+address is proved: a proof of the new mailbox, in a registration or a password
+reset, neither ends the account nor resets its password. The person signs in
+with the password they have, or opens a reset link an admin copied. No grant
+changes, and the previous release keeps running on the new schema.
+
+Sign-ins wait while the migration reads the event log once. It also marks each
+account whose address an admin changed before it
+and that nobody proved since, from the `user.identifier_changed` events. Where
+your event retention has removed some of them, look for accounts you changed
+earlier with the query in
+[Unclaimed accounts](/operate/accounts/#unclaimed-accounts), and
+[verify](/operate/accounts/#verify-an-account) the ones to keep.
+
+### Compose asks for the stores' passwords
+
+Only a deployment that runs the repository's `docker-compose.yml` is concerned.
+Do this before you start the new version:
+
+1. **Set `DB_PASSWORD`.** The file no longer has a value of its own for it, and
+   `docker compose` stops while it is unset. PostgreSQL keeps the password its
+   volume was made with. If your `.env` set none, or still has the value of the
+   example file, give the database a new one
+   right before you stop the old version, then set the same one in `.env`:
+
+   ```bash
+   docker exec -it qauth-postgres psql -U qauth -d qauth -c '\password qauth'
+   ```
+
+   Keep it to letters and digits, such as the output of `openssl rand -hex 24`:
+   it is part of a URL.
+
+2. **Set `REDIS_PASSWORD`**, to another such value. Redis now starts with it, and
+   `docker compose` stops while it is unset. Redis's data stays.
+3. **Check who uses ports 5432 and 6379.** They are published on `127.0.0.1`
+   alone. A program on another machine that used one needs a tunnel, such as
+   SSH's, and one on this machine that uses Redis needs the password.
+4. **Look at `REDIS_DB`.** A value other than `0` takes effect now: the server then starts with an empty Redis database.
+
+An override file of yours that sets `REDIS_URL` for the auth server still wins
+over these settings: put the password into it, or remove it. One that adds a
+`ports:` entry to `postgres` or `redis` adds to the file's: write it with
+`127.0.0.1:` in front.
+
+There is no migration.
+
+### A provider's verified switch decides at every read
+
+`marksVerified` of an upstream provider now also decides whether QAuth asserts
+an email address the provider verified before
+([Admin API](/reference/admin-api/#identity-providers)). Where the switch is
+off, the addresses stored while it was on leave the tokens, the userinfo
+response and the profile, until it is on again. Deleting the provider while the
+switch is off makes that final.
+
+An address the person proved by a code QAuth sent there stays, whatever the
+switch says. Migration `0135` marks the addresses proved before the upgrade. One
+proved on a node of the previous release after the migration ran is not marked:
+upgrade the remaining nodes soon after it.
+
+A provider deleted before the upgrade has no switch left to read, so its
+addresses stay asserted. If you once deleted a provider you no longer trusted,
+look in `user_attributes` for verified `email` rows whose `source` names no
+provider of the realm and whose `provenance` does not hold `addressProved`.
+
+The `api` role reads the switch of a provider an AuthMethod plugin brings. A
+deployment whose migration runner grants the roles' users (`DB_USER_*`), or
+whose roles connect as one database user, needs nothing. One that applies the
+grants by hand runs `db:grants`, or this, before the new version starts:
+
+```sql
+GRANT SELECT ("realm_id", "plugin_type", "marks_verified")
+  ON TABLE "realm_auth_method_plugins" TO <api_role>;
+```
+
+Without it, the token and userinfo endpoints fail with `permission denied for
+table realm_auth_method_plugins` for an account that has an address from such a
+provider.
+
+### Who vouched for a resource server: migration 0136
+
+`protected_resources` gains `vouched`: whether an operator registered the
+resource or an admin has approved it. A developer's registration that no admin
+has ever approved now changes nothing for its URL: a request that names it is
+answered as if no one had registered it, where it was refused before. To have
+no token issued for such a URL, disable the resource server
+([Admin API](/reference/admin-api/#resource-servers)). Migration 0136 marks
+the registrations of developers that are `pending` or `rejected` as not
+approved, one that was approved before and changed since among them: review
+those after the upgrade. It also builds an index on the scopes of the table's
+rows, which locks its writes for a moment.
+
+The `api` role needs no new grant.
+
+### The access tokens of a deleted client
+
+A token whose client the realm no longer holds is refused from now on, at the
+introspection, userinfo and token endpoints and by QAuth's own APIs. Before,
+the access tokens of a deleted client went on until they expired. A resource
+server that checks tokens by signature alone accepts one until it expires, as
+after a sign-out.
+
+### Native apps ask for consent at each sign-in
+
+A public client that signs in with a loopback or private-use redirect URI, such
+as a command-line tool or a desktop app, now shows the consent screen at every
+authorization request, also when the person allowed it before, and
+`prompt=none` answers `consent_required`. Its refresh tokens work as before. To
+sign people in without the screen, use a claimed `https` redirect URI or a
+client that authenticates.
+
+### CIMD clients: a bound on new ones, and unused ones go
+
+Under `accept-any-https` one registrable domain adds at most 50 new CIMD clients
+to a realm in an hour. A platform that publishes more documents than that under
+one domain belongs in the realm's `trustedDomains`, with the `allowlist` policy
+([New clients of one domain](/operate/docker/#new-clients-of-one-domain)).
+
+Migration 0139 adds `oauth_clients.unused_since` and an index on it, which
+locks the table's writes for a moment. A CIMD client stored before the upgrade
+that has no consent, code, refresh token or session, and no scopes from an
+operator, has a day to obtain a token; then the hourly `purge-expired` job
+deletes it. No role needs a new grant.
+
+### The size of a realm file import
+
+An import through the admin API takes a file of at most 5,000 entries and makes
+at most 5,000 changes, and an answer names the first 100 problems of a file.
+Split a larger import into several files, each without `prune`. The seed on the
+host has no such limit on entries.
+
+### Sign-ins waiting for a password check
+
+At most `PASSWORD_SIGN_IN_QUEUE_LIMIT` sign-ins (64 when unset) wait for a
+password check in one process. Past it a sign-in is answered that the service is
+busy (`503` with `Retry-After`), which counts as no failed attempt. Raise it for
+a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 
 ## Upgrading within 1.x
 

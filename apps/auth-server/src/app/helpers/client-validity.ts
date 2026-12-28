@@ -50,6 +50,8 @@ export interface ClientCutOff {
   readonly notValidBefore?: number | null;
   /** Whether an operator suspended the client and has not lifted it. */
   readonly suspended?: boolean;
+  /** When the row was made, in epoch ms: a deleted client's `client_id` may be stored again. */
+  readonly createdAt?: number;
 }
 
 /**
@@ -57,6 +59,15 @@ export interface ClientCutOff {
  * its last suspension, or its client suspended now.
  */
 export type ClientCredentialRefusal = 'issued_before_client_suspension' | 'client_suspended';
+
+/** How far the clocks of two nodes may be apart where a token's `iat` is held to its client's row. */
+const CLIENT_CREATION_TOLERANCE_MS = 30_000;
+
+/**
+ * Why an access token is refused for its client: as above, or the client it
+ * was issued to is gone from the realm.
+ */
+export type TokenClientRefusal = ClientCredentialRefusal | 'client_unknown';
 
 /**
  * Why `client` refuses a credential it was issued at `issuedAtMs` (epoch ms),
@@ -77,6 +88,21 @@ export function clientCredentialRefusal(
     return 'issued_before_client_suspension';
   }
   return client.suspended === true ? 'client_suspended' : null;
+}
+
+/**
+ * Whether a token issued at `issuedAtMs` (epoch ms) is older than the row of
+ * `client`: it was issued to a client of the same `client_id` that is gone.
+ */
+export function issuedToEarlierClient(
+  client: ClientCutOff,
+  issuedAtMs: number | undefined
+): boolean {
+  return (
+    issuedAtMs !== undefined &&
+    client.createdAt !== undefined &&
+    issuedAtMs + CLIENT_CREATION_TOLERANCE_MS < client.createdAt
+  );
 }
 
 /** How {@link tokenClientRefusal} reads a client: `repositories.oauthClients`. */
@@ -100,6 +126,13 @@ export interface TokenClientClaims {
  * `realmId`, the realm that issued the token, read only when `known` is not
  * that client already.
  *
+ * A token whose client the realm no longer holds is refused
+ * (`client_unknown`): the time of a suspension goes with the client's row, so
+ * its deletion, by whoever may delete it, ends its access tokens as it ends
+ * its codes and refresh tokens. So is a token older than the client's row: a
+ * CIMD client that was deleted is stored again at its next request, under the
+ * same `client_id`, and is not the client the token was issued to.
+ *
  * Not refused here:
  *
  * - an admin's act-chain token (#523): its `act` names the admin's issuer and
@@ -107,10 +140,6 @@ export interface TokenClientClaims {
  *   the act-chain check reads against the act session (`admin-access.ts`). A
  *   token with an admin in its chain issued to another client is that
  *   client's, and checked here;
- * - a token whose client the realm no longer holds: deleting a client
- *   removes its codes and refresh tokens, and its access tokens are left to
- *   expire, as before. The time goes with the row, so delete a suspended
- *   client only once what it was issued before has expired;
  * - a token with no `client_id`, which this server does not issue.
  */
 export async function tokenClientRefusal(
@@ -118,7 +147,7 @@ export async function tokenClientRefusal(
   realmId: string,
   claims: TokenClientClaims,
   known?: ClientCutOff & { readonly clientId: string }
-): Promise<ClientCredentialRefusal | null> {
+): Promise<TokenClientRefusal | null> {
   const { clientId } = claims;
   if (typeof clientId !== 'string' || clientId.length === 0) return null;
   if (isAdminActChainOfItsClient(clientId, claims.act)) return null;
@@ -126,11 +155,11 @@ export async function tokenClientRefusal(
     known !== undefined && known.clientId === clientId
       ? known
       : await oauthClients.findByClientId(realmId, clientId);
-  if (client === undefined || client === null) return null;
-  return clientCredentialRefusal(
-    client,
-    typeof claims.iat === 'number' && Number.isFinite(claims.iat) ? claims.iat * 1000 : undefined
-  );
+  if (client === undefined || client === null) return 'client_unknown';
+  const issuedAt =
+    typeof claims.iat === 'number' && Number.isFinite(claims.iat) ? claims.iat * 1000 : undefined;
+  if (issuedToEarlierClient(client, issuedAt)) return 'client_unknown';
+  return clientCredentialRefusal(client, issuedAt);
 }
 
 /**

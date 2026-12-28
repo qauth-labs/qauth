@@ -35,6 +35,8 @@ import { bytea } from './sql-helpers';
  * - `token_hash` is SHA-256 over the token's 32 random bytes. The token
  *   itself is never stored, logged or recorded: only whoever holds the mail
  *   holds it (ADR-019 Decision 7).
+ * - An unused token stops when the account's password is replaced another way,
+ *   and when the account is disabled (migration 0133).
  * - A token works once: `used_at` is set when it is redeemed, and the trigger
  *   `user_invitations_use_once` refuses every other change, so no writer can
  *   make a used token usable again, move its expiry, its address or its

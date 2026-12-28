@@ -288,7 +288,8 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
 
   /** What `keys.retire` would end, or `null` for a key it does not take. */
   function impactOf(realmId: string, entry: FakeKey): Record<string, unknown> | null {
-    if (entry.purpose !== 'token_signing' || entry.status === 'compromised') return null;
+    const signsTokens = ['token_signing', 'ml_dsa_token_signing'].includes(entry.purpose);
+    if (!signsTokens || entry.status === 'compromised') return null;
     const going = setOf(keysOf(realmId), entry);
     const since = entry.activateAt;
     const sessions = since === null ? 0 : options.sessionsSince(realmId, since);

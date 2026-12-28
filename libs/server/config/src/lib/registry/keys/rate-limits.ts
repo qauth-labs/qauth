@@ -161,7 +161,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     owner: 'rate-limits',
     default: '30',
     since: '0.1.0',
-    docs: 'The most token requests allowed per window for a `production` realm, the strict tier.',
+    docs: 'The most token requests allowed per window for a `production` realm, the strict tier: those of an address that prove no client credential, or a self-registered client’s, while a client of the operator’s that authenticates has 600 per window and address, or this limit where it is higher.',
   },
   {
     name: 'TOKEN_RATE_LIMIT_LENIENT',
@@ -191,7 +191,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     owner: 'rate-limits',
     default: '30',
     since: '0.1.0',
-    docs: 'Per client address, the most introspection requests per window whose client authentication fails, past which the address has every introspection request refused before its credentials are checked; and the most revocation requests per client address and window.',
+    docs: 'Per client address, the most introspection requests per window that are refused as malformed or whose client authentication fails, past which the address has every introspection request refused before its body is read; the most introspection requests per window of the clients that registered themselves and authenticate with a secret, all together, unless a client has a budget of its own; and the most revocation requests per client address and window.',
   },
   {
     name: 'INTROSPECT_CLIENT_RATE_LIMIT',

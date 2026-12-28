@@ -5,6 +5,7 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   allowConsentStep,
   answerInteractionStep,
@@ -557,7 +558,8 @@ describe('user events go to the event store (real containers)', () => {
       await codeFlowTokens(app, jar, appClient, secrets);
 
       // As the account console's backend revokes it (#691).
-      const accountToken = await app.jwtUtils.signAccessToken(
+      const accountToken = await signTestAccessToken(
+        app,
         { id: realmId },
         {
           sub: userId,
@@ -759,7 +761,8 @@ describe('user events go to the event store (real containers)', () => {
       expect(registered.json(), registered.body).toMatchObject({ result: 'redirect' });
 
       // "Sign out everywhere", as the account console's backend asks for it.
-      const accountToken = await app.jwtUtils.signAccessToken(
+      const accountToken = await signTestAccessToken(
+        app,
         { id: await defaultRealmId(app) },
         {
           sub: userId,

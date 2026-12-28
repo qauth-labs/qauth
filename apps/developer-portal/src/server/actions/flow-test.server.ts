@@ -1,7 +1,7 @@
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server';
 
 import type { FlowTestFailure } from '../../components/flow-test-errors';
-import { authServerClient, forwardedFor, type OAuthClient } from '../auth-server-client';
+import { authServerClient, type OAuthClient } from '../auth-server-client';
 import { portalConfig } from '../config';
 import {
   admitClient,
@@ -15,6 +15,7 @@ import {
   type FlowTestRunView,
   type FlowTestStartAnswer,
 } from '../flow-test';
+import { forwardedFor, withForwardedFor } from '../forwarded-for';
 import { portalAuth } from '../portal-auth';
 import { readAccessToken } from './session.server';
 
@@ -82,6 +83,7 @@ export function flowTestConsole(): FlowTestConsole | undefined {
               publicOrigin: auth.settings.publicOrigin,
               metadata: () => auth.metadata(),
               sessionId: (request) => auth.sessionId(request),
+              fetch: withForwardedFor(),
             }),
     };
   }

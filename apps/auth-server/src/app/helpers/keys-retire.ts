@@ -29,7 +29,7 @@ export type { CompromisedKey };
 
 /**
  * The break-glass command `auth-server:keys:retire` (ADR-019 Decisions 7 and
- * 9, issue #551): retire a realm's token-signing key at once, on a host that
+ * 9, issue #551): retire a key that signs a realm's tokens at once, on a host that
  * holds the database credentials and the KEK, when the key may be
  * compromised.
  *
@@ -40,8 +40,8 @@ export type { CompromisedKey };
 
 export const KEYS_RETIRE_USAGE = `Usage: keys:retire --kid <kid> [--realm <name>] --yes
 
-Retire a token-signing key at once because it may be compromised (ADR-019 Decision 9). In one
-transaction the key, and its hybrid partner, are marked compromised and leave the realm's JWKS,
+Retire a key that signs tokens (token_signing or ml_dsa_token_signing) at once because it may be
+compromised (ADR-019 Decision 9). In one transaction the key, and its hybrid partner, are marked compromised and leave the realm's JWKS,
 their kids go on the denylist every verifier checks, a new key signs in place of an active one with
 no pre-publication, and every refresh token family of the realm created or used since the key began
 to sign is revoked, Authority Trees included. Then every browser session of the realm used since
@@ -465,6 +465,7 @@ async function endSessionsAgain(
       {
         realmId,
         kid,
+        purpose: key.purpose,
         algorithm: key.algorithm,
         actor,
         approvalId: approval.id,

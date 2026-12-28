@@ -6,6 +6,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { type CompactJWSHeaderParameters, CompactSign, decodeProtectedHeader } from 'jose';
 import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -496,7 +497,8 @@ describe('an id from another realm is an unknown id (#489)', () => {
     );
 
     // Bob's token for the account API at B, as the account console holds it.
-    const bobAccountTokenB = await w.app.jwtUtils.signAccessToken(
+    const bobAccountTokenB = await signTestAccessToken(
+      w.app,
       { id: w.realmB.id },
       {
         sub: w.bobId,

@@ -196,7 +196,9 @@ export const userAttributes = pgTable(
      * loader built from an upstream OpenID Connect preset, the upstream
      * sign-in writes `{ "builtFrom": "upstream-oidc-preset" }`
      * (`UPSTREAM_PRESET_PROVENANCE`, #671), which ranks them with `oidc_*`;
-     * NULL on every other upstream row.
+     * NULL on every other upstream row. The address of an upstream row the
+     * person proved by a code QAuth sent there also holds
+     * `{ "addressProved": true }` (`ADDRESS_PROVED_PROVENANCE`).
      */
     provenance: jsonb('provenance'),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),

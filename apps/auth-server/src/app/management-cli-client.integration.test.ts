@@ -463,6 +463,10 @@ describe('an operator-listed public CLI client for scripted management tokens (#
       headers: bearer(accessToken),
     });
     expect(developerApi.statusCode, developerApi.body).toBe(200);
+
+    // It is a public client on a loopback redirect too, so its next sign-in
+    // asks again as well (draft-ietf-oauth-v2-1@17 §7.3.1), listed or not.
+    expect((await cliSignIn(cookie, UNLISTED_ID)).consentShown).toBe(true);
   });
 
   it('refuses the listed client’s tokens once the operator takes it off the list', async () => {

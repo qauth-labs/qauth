@@ -125,11 +125,12 @@ describe('rate-limit key functions in the app', () => {
   // server's listed addresses (`CEREMONY_APP_PEERS`, #982) by realm and
   // interaction, because that server makes the read for every browser, and
   // every other step read by realm and address through realmRateLimitKey; it
-  // keys its answers by realm and address with a bucket suffix. Each has a
+  // keys its answers and all its posts by realm and address with a bucket suffix. Each has a
   // named key function in that route file. Token introspection (#750) keys
   // an authenticated client's budget by realm and client, and the refused
-  // client authentications by realm and address, under a prefix of their
-  // own; both key functions live in helpers/introspection-budget.ts. A
+  // requests, the self-registered clients' secret checks and the requests
+  // over a budget by realm and address, each under a prefix of its own; the
+  // key functions live in helpers/introspection-budget.ts. A
   // first-party backend listed in FIRST_PARTY_BACKEND_PEERS (#646, ADR-017
   // Decision 7) counts by realm and its exact address under a prefix of its
   // own, at the routes that wrap their rateLimit in
@@ -146,12 +147,20 @@ describe('rate-limit key functions in the app', () => {
     'realmRateLimitKey',
     'interactionReadRateLimitKey',
     'interactionAnswerRateLimitKey',
+    'interactionPostRateLimitKey',
   ]);
   const INTROSPECTION_KEY_FUNCTIONS = new Set([
     'introspectionClientRateLimitKey',
     'introspectionRefusalRateLimitKey',
+    'introspectionSelfRegisteredRateLimitKey',
+    'introspectionOverBudgetRateLimitKey',
   ]);
   const FIRST_PARTY_PEER_KEY_FUNCTIONS = new Set(['firstPartyBackendPeerAwareKey']);
+  // The token and revocation endpoints count what proves no client by realm and
+  // address, under a prefix of their own.
+  const UNAUTHENTICATED_KEY_FUNCTIONS = new Set(['unauthenticatedRateLimitKey']);
+  // The account API counts a sign-in, or by realm and address what proves none.
+  const ACCOUNT_KEY_FUNCTIONS = new Set(['accountCallerRateLimitKey']);
   // The device authorization endpoint (#659) also counts each authenticated
   // client, whatever address it calls from.
   const DEVICE_AUTHORIZATION_KEY_FUNCTIONS = new Set([
@@ -193,7 +202,11 @@ describe('rate-limit key functions in the app', () => {
                   ? CIMD_VALIDATE_KEY_FUNCTIONS
                   : file === join('routes', 'developer', 'search.ts')
                     ? TOKEN_INSPECT_KEY_FUNCTIONS
-                    : PUBLIC_KEY_FUNCTIONS;
+                    : file === join('helpers', 'unauthenticated-requests.ts')
+                      ? UNAUTHENTICATED_KEY_FUNCTIONS
+                      : file === join('helpers', 'account-request-counts.ts')
+                        ? ACCOUNT_KEY_FUNCTIONS
+                        : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(defined(match[1]).trim())) offenders.push(`${file}: ${match[0]}`);

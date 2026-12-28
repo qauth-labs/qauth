@@ -1,3 +1,4 @@
+import type { SmtpProcesses } from '../lib/providers/smtp-process';
 import type { SmtpConnectionPolicy } from '../lib/smtp-destination';
 
 /**
@@ -47,10 +48,12 @@ export interface SmtpProviderConfig {
    */
   connection?: SmtpConnectionPolicy;
   /**
-   * Called with the socket of each connection once its session is set up,
-   * after STARTTLS too: a `createTlsKeyExchangeRecorder` recorder, which
-   * logs the key exchange the relay negotiated (#1210). Nothing is recorded
-   * when absent.
+   * Called with the key exchange group of each connection once its session is
+   * set up, after STARTTLS too, or `undefined` when it has none: a
+   * `createTlsGroupRecorder` recorder, which logs it (#1210). Nothing is
+   * recorded when absent.
    */
-  recordKeyExchange?: (socket: unknown) => void;
+  recordKeyExchange?: (group: string | undefined) => void;
+  /** The processes the mail is sent in: the server's shared ones unless a test passes its own. */
+  processes?: SmtpProcesses;
 }

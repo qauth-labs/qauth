@@ -1,4 +1,7 @@
-import { UPSTREAM_PRESET_PROVENANCE } from '@qauth-labs/fastify-plugin-federation';
+import {
+  ADDRESS_PROVED_PROVENANCE,
+  UPSTREAM_PRESET_PROVENANCE,
+} from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -13,9 +16,21 @@ const PROVENANCE = { issuer: 'https://issuer.example.com', issuer_key_resolution
 /** The account, as the caller read it in the request's realm (#489). */
 const USER = { id: 'user-1', realmId: 'realm-1' };
 
-function fastifyStub(rows: unknown[]) {
+/**
+ * The verified switches of the realm's providers by type; one the realm does
+ * not have is left out.
+ */
+function fastifyStub(rows: unknown[], switches: Record<string, boolean> = {}) {
   return {
     repositories: {
+      realmUpstreamProviders: {
+        findSummary: vi.fn(async (_realmId: string, type: string) =>
+          type in switches ? { type, marksVerified: switches[type] } : undefined
+        ),
+      },
+      realmAuthMethodPlugins: {
+        findVerifiedSwitch: vi.fn(async (_realmId: string, type: string) => switches[type]),
+      },
       userAttributes: {
         findVerifiedByUserIdAndKey: vi.fn().mockResolvedValue(rows),
       },
@@ -84,6 +99,70 @@ describe("resolveEmailClaims: a preset plugin's rank (#671)", () => {
       email: 'p@example.com',
       email_verified: true,
     });
+  });
+});
+
+describe("resolveEmailClaims: the provider's verified switch (#714)", () => {
+  const oidc = attrRow('oidc_google', 'g@example.com');
+  const plugin = {
+    ...attrRow('sdk_idp', 'p@example.com'),
+    provenance: { ...UPSTREAM_PRESET_PROVENANCE },
+  };
+  const own = attrRow('self_reported', 'self@example.com');
+
+  it.each([
+    ['a generic provider', oidc],
+    ['a plugin', plugin],
+  ])(
+    'asserts the email of %s while the switch is on, or the realm has it no more',
+    async (_name, row) => {
+      const claims = { email: row.attrValue, email_verified: true };
+      expect(await resolveEmailClaims(fastifyStub([row], { [row.source]: true }), USER)).toEqual(
+        claims
+      );
+      expect(await resolveEmailClaims(fastifyStub([row]), USER)).toEqual(claims);
+    }
+  );
+
+  it.each([
+    ['a generic provider', oidc],
+    ['a plugin', plugin],
+  ])('asserts no email of %s once the switch is off', async (_name, row) => {
+    const stub = fastifyStub([row], { [row.source]: false });
+    expect(await resolveEmailClaims(stub, USER)).toEqual({});
+  });
+
+  it.each([
+    ['a generic provider', oidc],
+    ['a plugin', plugin],
+  ])(
+    'keeps the email of %s that the person proved by a code, whatever the switch says',
+    async (_name, row) => {
+      const proved = { ...row, provenance: { ...row.provenance, ...ADDRESS_PROVED_PROVENANCE } };
+      const stub = fastifyStub([proved], { [row.source]: false });
+      expect(await resolveEmailClaims(stub, USER)).toEqual({
+        email: row.attrValue,
+        email_verified: true,
+      });
+    }
+  );
+
+  it('lets the next source in the order answer, as often as one is skipped', async () => {
+    const rows = [own, plugin, oidc];
+    expect(await resolveEmailClaims(fastifyStub(rows, { oidc_google: false }), USER)).toEqual({
+      email: 'p@example.com',
+      email_verified: true,
+    });
+    expect(
+      await resolveEmailClaims(fastifyStub(rows, { oidc_google: false, sdk_idp: false }), USER)
+    ).toEqual({ email: 'self@example.com', email_verified: true });
+  });
+
+  it("reads no provider for a source of QAuth's own", async () => {
+    const stub = fastifyStub([own]);
+    await resolveEmailClaims(stub, USER);
+    expect(stub.repositories.realmUpstreamProviders.findSummary).not.toHaveBeenCalled();
+    expect(stub.repositories.realmAuthMethodPlugins.findVerifiedSwitch).not.toHaveBeenCalled();
   });
 });
 

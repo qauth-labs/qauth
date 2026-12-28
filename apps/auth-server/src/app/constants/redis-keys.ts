@@ -290,6 +290,23 @@ export const REDIS_KEYS = {
   ACCOUNT_ADDRESS_CHANGE: (realmId: string, userId: string) =>
     `account-address-change:${realmId}:${userId}`,
   /**
+   * How many answers to its address changes an account had compared, over all
+   * of them, as a counter that lapses a day after its first (`PEXPIRE`). A new
+   * start leaves it as it is. Both components are UUIDs.
+   */
+  ACCOUNT_ADDRESS_CHANGE_ANSWERS: (realmId: string, userId: string) =>
+    `account-address-change-answers:${realmId}:${userId}`,
+  /**
+   * How many new CIMD clients one registrable domain added to a realm in the
+   * hour `hour` (hours since the epoch), as a counter that expires with it. The
+   * domain is a host name or the fixed word `ip`, never raw input.
+   */
+  CIMD_NEW_CLIENTS_OF_DOMAIN: (realmId: string, domain: string, hour: number) =>
+    `cimd:new:${realmId}:${hour}:domain:${domain}`,
+  /** How many documents of unused CIMD clients a realm cached in the hour `hour`, as above. */
+  CIMD_UNUSED_DOCUMENTS_CACHED: (realmId: string, hour: number) =>
+    `cimd:unused-cached:${realmId}:${hour}`,
+  /**
    * The state of one round of a first-party sign-in at the authorization
    * challenge endpoint (#647, ADR-017 Decision 6), as JSON, under the realm
    * and the SHA-256 (hex) of the round's `auth_session` handle: the handle

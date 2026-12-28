@@ -533,6 +533,97 @@ describe('the remote signer (#497)', () => {
       expect(typeof (await probe)).toBe('string');
     });
 
+    it("keeps one realm's calls past their deadline from failing another realm's", async () => {
+      const service = loopback(setup.signer, 'api');
+      const slow = '0199f2b4-0000-7000-8000-000000000001';
+      // The slow realm's calls get no answer before their deadline.
+      const transport = scripted((request) =>
+        request.body.includes(slow)
+          ? new Promise((_resolve, reject) => {
+              request.signal.addEventListener('abort', () =>
+                reject(Object.assign(new Error('aborted'), { code: 'aborted' }))
+              );
+            })
+          : service.send(request)
+      );
+      const events: RemoteSignerEvent[] = [];
+      const signer = remote(transport, {
+        attemptTimeoutMs: 100,
+        failureThreshold: 3,
+        onEvent: (event) => events.push(event),
+      });
+      const burst = Array.from({ length: 60 }, () =>
+        caught(signer.signJws('local', { ...ACCESS_TOKEN, realmId: slow }))
+      );
+      // During the burst and once its circuit opened alike.
+      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe('string');
+      await Promise.all(burst);
+      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe('string');
+      expect(events).toContainEqual({
+        type: 'circuit_opened',
+        failures: 3,
+        openMs: 5_000,
+        realmId: slow,
+      });
+      // The slow realm's own calls fail at once, and few of its burst went out.
+      expect(
+        await caught(signer.signJws('local', { ...ACCESS_TOKEN, realmId: slow }))
+      ).toMatchObject({ details: { reason: 'signer_circuit_open' } });
+      expect(transport.calls.filter(({ body }) => body.includes(slow)).length).toBeLessThanOrEqual(
+        10
+      );
+    });
+
+    it('fails every realm’s calls at once when the signer answers nobody', async () => {
+      const transport = scripted(
+        (request) =>
+          new Promise((_resolve, reject) => {
+            request.signal.addEventListener('abort', () =>
+              reject(Object.assign(new Error('aborted'), { code: 'aborted' }))
+            );
+          })
+      );
+      const signer = remote(transport, { attemptTimeoutMs: 50, failureThreshold: 3 });
+      const call = (at: number) =>
+        caught(
+          signer.signJws('local', {
+            ...ACCESS_TOKEN,
+            realmId: `0199f2b4-0000-7000-8000-${String(at).padStart(12, '0')}`,
+          })
+        );
+      // One call of each realm, so no realm's own circuit opens.
+      await Promise.all(Array.from({ length: 6 }, (_, at) => call(at)));
+      const sent = transport.calls.length;
+
+      expect(await call(99)).toMatchObject({ details: { reason: 'signer_circuit_open' } });
+      expect(transport.calls).toHaveLength(sent);
+    });
+
+    it('refuses a call past its realm’s queue without sending it, and counts it as no outage', async () => {
+      const service = loopback(setup.signer, 'api');
+      const held: (() => void)[] = [];
+      const transport = scripted(async (request) => {
+        await new Promise<void>((resolve) => held.push(resolve));
+        return service.send(request);
+      });
+      const signer = remote(transport, {
+        maxInFlightPerRealm: 1,
+        queuePerRealm: 1,
+        failureThreshold: 1,
+      });
+      const first = signer.signJws('local', ACCESS_TOKEN);
+      const second = signer.signJws('local', ACCESS_TOKEN);
+      expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toMatchObject({
+        details: { reason: 'signer_busy' },
+      });
+      await vi.waitFor(() => expect(held).toHaveLength(1));
+      held[0]?.();
+      expect(typeof (await first)).toBe('string');
+      await vi.waitFor(() => expect(held).toHaveLength(2));
+      held[1]?.();
+      expect(typeof (await second)).toBe('string');
+    });
+
     it("counts the body parser's 400 as a refusal of the request, not an outage", async () => {
       const transport = scripted(async () =>
         answer(400, { type: 'about:blank', title: 'Bad Request', status: 400 })

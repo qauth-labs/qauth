@@ -469,6 +469,14 @@ export const users = pgTable(
      */
     operatorVerifiedBy: varchar('operator_verified_by', { length: 320 }),
     /**
+     * When an admin changed the account's proved sign-in address, in epoch ms
+     * (migration 0138; ADR-017 Decision 8). The mailbox of the old address had
+     * claimed the account, and it stays claimed while the new address is
+     * unproved: no proof of the new mailbox ends it. NULL for any other
+     * account. Written once, by `users_change_password_identifier` alone.
+     */
+    claimedAt: bigint('claimed_at', { mode: 'number' }),
+    /**
      * Whether the account is a service account's (#522): a user with no
      * credential that automation reaches the admin API as. Set when the
      * service accounts repository creates the account, and never changed:
@@ -1031,8 +1039,21 @@ export const oauthClients = pgTable(
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
     lastUsedAt: bigint('last_used_at', { mode: 'number' }),
+    /**
+     * Since when a CIMD client has been stored without obtaining a token, in
+     * epoch ms; NULL for every other client and for one that is in use. Set
+     * when the client's document is first resolved in the realm, cleared by its
+     * first token and by any write of an operator or an admin. The hourly purge
+     * deletes the rows that still have it after a day, so a document nobody
+     * signs in with leaves nothing behind.
+     */
+    unusedSince: bigint('unused_since', { mode: 'number' }),
   },
   (t) => [
+    // The purge's scan: only the clients that never obtained a token.
+    index('idx_oauth_clients_unused_since')
+      .on(t.unusedSince)
+      .where(sql`${t.unusedSince} is not null`),
     uniqueIndex('idx_oauth_clients_realm_client_id_unique').on(t.realmId, t.clientId),
     // The target of `roles_client_realm_fk` (#1324): a client role's client is
     // of the role's realm. A constraint rather than an index because
@@ -1045,6 +1066,11 @@ export const oauthClients = pgTable(
       .on(t.enabled)
       .where(sql`${t.enabled} = true`),
     index('idx_oauth_clients_realm_client_id_enabled').on(t.realmId, t.clientId, t.enabled),
+    // The realms with a client that receives back-channel logout, which the
+    // delivery role asks for every cycle.
+    index('idx_oauth_clients_backchannel_logout_realm')
+      .on(t.realmId)
+      .where(sql`${t.backchannelLogoutUri} is not null and ${t.enabled} and not ${t.suspended}`),
     check(
       'oauth_clients_audience_is_array',
       sql`${t.audience} IS NULL OR jsonb_typeof(${t.audience}) = 'array'`

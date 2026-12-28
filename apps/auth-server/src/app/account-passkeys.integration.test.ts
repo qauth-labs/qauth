@@ -18,6 +18,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -30,6 +31,7 @@ import {
   pkcePair,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { formAnswerTarget } from '../testing/leave-page';
@@ -347,17 +349,24 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     return (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
   }
 
-  /** An account API token, as the code exchange mints it for the account console. */
+  /** An account API token, as the code exchange mints it for the account console: it
+   * names a live session of its sign-in, or none with `sid: null`, as a refreshed one.
+   */
   async function token(
     userId: string,
-    claims: {
+    {
+      sid,
+      ...claims
+    }: {
       authTime?: number;
       amr?: readonly string[];
-      sid?: string;
+      sid?: string | null;
       act?: { sub: string };
     } = {}
   ): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,
@@ -365,6 +374,7 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         aud: ACCOUNT_AUDIENCE,
         scope: 'qauth:account:read qauth:account:write',
         ...claims,
+        ...(named === null ? {} : { sid: named }),
       }
     );
   }
@@ -1266,11 +1276,12 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       }
       expect((await read(flow.id)).step).toBe(WEBAUTHN_CREATE);
 
+      const own = await signedInSession(app(), realmId, userId);
       const changed = await app().inject({
         method: 'POST',
         url: `${contract.ACCOUNT_API_PREFIX}/password/change`,
         headers: {
-          authorization: `Bearer ${await token(userId, { authTime: signedInAgo(5), amr: ['pwd'] })}`,
+          authorization: `Bearer ${await token(userId, { authTime: signedInAgo(5), amr: ['pwd'], sid: own })}`,
         },
         payload: { currentPassword: E2E_PASSWORD, newPassword: NEW_PASSWORD },
       });
@@ -1280,9 +1291,13 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       const declined = await answer(flow, WEBAUTHN_CREATE);
       expect(declined.statusCode, declined.body).toBe(303);
       expect([IDENTIFIER, WEBAUTHN_GET]).toContain((await read(flow.id)).step);
+      // The session the change came through is the only one left.
       expect(
-        await query('SELECT 1 FROM sessions WHERE user_id = $1 AND revoked_at IS NULL', [userId])
-      ).toEqual([]);
+        await query(
+          'SELECT id::text AS id FROM sessions WHERE user_id = $1 AND revoked_at IS NULL',
+          [userId]
+        )
+      ).toEqual([{ id: own }]);
     });
   });
 });

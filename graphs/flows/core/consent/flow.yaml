@@ -78,19 +78,22 @@ scope:
       realm's ceiling, and a development client is spared only the dangerous-scope rule of the step-up gate"
 
 context:
-  # where decideAuthorization answered consent, and, at /oauth/authorize, who provisioned the client: a refusal the
-  # person has seen no QAuth page for goes by redirect only to a client an operator provisioned (RFC 9700 §4.11.2)
+  # where decideAuthorization answered consent, and who provisioned the client: a refusal of
+  # the start goes by redirect only to a client an operator provisioned (RFC 9700 §4.11.2)
   entry:
-    values: [authorizeOperator, authorizeSelfService, finish]
+    values: [authorize, finish]
     initial: any
     say:
-      authorizeOperator: >-
-        at /oauth/authorize, for a client an operator provisioned: the system client or the seed manifest
-      authorizeSelfService: >-
-        at /oauth/authorize, for a client that registered itself: open registration, CIMD or a developer account
+      authorize: 'at /oauth/authorize'
       finish: >-
         at the finish of another interaction of the request: a sign-in, or a consent whose client changed whether it
         is an agent
+  provisioning:
+    values: [operator, selfService]
+    initial: any
+    say:
+      operator: 'an operator provisioned the client: the system client or the seed manifest'
+      selfService: 'the client registered itself: open registration, CIMD or a developer account'
   # the checks of the start run in a fixed order: the client display first, then what the step can carry
   startGate:
     values:
@@ -213,7 +216,7 @@ context:
 
 guards:
   atFinish: "entry == 'finish'"
-  operatorClient: "entry == 'authorizeOperator'"
+  operatorClient: "provisioning == 'operator'"
   redirectUndescribable: "startGate == 'undescribableRedirect'"
   scopesUnshowable: "startGate == 'unshowableScopes'"
   resourcesUnshowable: "startGate == 'unshowableResources'"
@@ -276,7 +279,8 @@ failures:
 # step and its personal data, the person allows with "Remember this decision" checked, and the client gets its code.
 main:
   given:
-    entry: authorizeOperator
+    entry: authorize
+    provisioning: operator
     startGate: shown
     clientIsAgent: false
     clientKind: verified
@@ -333,30 +337,38 @@ states:
       request named none, the token's aud from the audience an operator configured for the client, without QAuth API
       audiences (userGrantDefaultAudience); agent ({} or { max_lifespan } from the realm's sso_max_lifespan) for an AI
       agent client only; remember_default true. A request the step cannot carry is refused with authorization.failed
-      (consent_step_unshowable) recorded, to the redirect_uri unless the client registered itself and the person has
-      seen no QAuth page yet.
+      (consent_step_unshowable) recorded, to the redirect_uri unless the client registered itself.
     always:
-      - guard: scopesUnshowable and atFinish
+      - guard: scopesUnshowable and atFinish and operatorClient
         target: invalid_scope.consent_not_shown_at_finish
-        say: 'the step cannot carry the scopes, at the finish of an interaction'
+        say: 'the step cannot carry the scopes, at the finish of an interaction, for a client an operator provisioned'
+      - guard: scopesUnshowable and atFinish
+        target: invalid_scope.consent_not_shown_at_finish_shown
+        say: 'the step cannot carry the scopes, at the finish of an interaction, for a client no operator provisioned'
       - guard: scopesUnshowable and operatorClient
         target: invalid_scope.consent_not_shown
         say: 'the step cannot carry the scopes, for a client an operator provisioned'
       - guard: scopesUnshowable
         target: invalid_scope.consent_not_shown_shown
         say: 'the step cannot carry the scopes, for a client no operator provisioned'
-      - guard: resourcesUnshowable and atFinish
+      - guard: resourcesUnshowable and atFinish and operatorClient
         target: invalid_target.consent_not_shown_at_finish
-        say: 'the step cannot carry the resources, at the finish of an interaction'
+        say: 'the step cannot carry the resources, at the finish of an interaction, for a client an operator provisioned'
+      - guard: resourcesUnshowable and atFinish
+        target: invalid_target.consent_not_shown_at_finish_shown
+        say: 'the step cannot carry the resources, at the finish of an interaction, for a client no operator provisioned'
       - guard: resourcesUnshowable and operatorClient
         target: invalid_target.consent_not_shown
         say: 'the step cannot carry the resources, for a client an operator provisioned'
       - guard: resourcesUnshowable
         target: invalid_target.consent_not_shown_shown
         say: 'the step cannot carry the resources, for a client no operator provisioned'
-      - guard: audienceUnshowable and atFinish
+      - guard: audienceUnshowable and atFinish and operatorClient
         target: invalid_target.audience_not_shown_at_finish
-        say: "the step cannot carry the client's audience, at the finish of an interaction"
+        say: "the step cannot carry the client's audience, at the finish of an interaction, for a client an operator provisioned"
+      - guard: audienceUnshowable and atFinish
+        target: invalid_target.audience_not_shown_at_finish_shown
+        say: "the step cannot carry the client's audience, at the finish of an interaction, for a client no operator provisioned"
       - guard: audienceUnshowable and operatorClient
         target: invalid_target.audience_not_shown
         say: "the step cannot carry the client's audience, for a client an operator provisioned"
@@ -950,6 +962,21 @@ states:
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
 
+  invalid_scope.consent_not_shown_at_finish_shown:
+    type: final
+    title: Show, rather than redirect, the consent-step error of a client no operator provisioned, once the person signed in
+    redirect: never
+    code: invalid_scope
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:165
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, <issuer>/interaction/v1-rc.0/authorization-error/<43 base64url characters>, whose page names
+          invalid_scope with its description and the host of redirect_uri, and links there with the whole error response
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
   invalid_target.consent_not_shown:
     type: final
     title: Tell the client the consent step cannot show its resources
@@ -990,6 +1017,21 @@ states:
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
 
+  invalid_target.consent_not_shown_at_finish_shown:
+    type: final
+    title: Show, rather than redirect, the consent-step error of a client no operator provisioned, once the person signed in
+    redirect: never
+    code: invalid_target
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:165
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, <issuer>/interaction/v1-rc.0/authorization-error/<43 base64url characters>, whose page names
+          invalid_target with its description and the host of redirect_uri, and links there with the whole error response
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
   invalid_target.audience_not_shown:
     type: final
     title: Tell the client the consent step cannot show its audience
@@ -1027,6 +1069,21 @@ states:
         Location: >-
           for a form post, redirect_uri with error=invalid_target, error_description=the client's audience cannot be
           shown for consent, state when the request had one, and iss
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  invalid_target.audience_not_shown_at_finish_shown:
+    type: final
+    title: Show, rather than redirect, the audience error of a client no operator provisioned, once the person signed in
+    redirect: never
+    code: invalid_target
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:165
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, <issuer>/interaction/v1-rc.0/authorization-error/<43 base64url characters>, whose page names
+          invalid_target with its description and the host of redirect_uri, and links there with the whole error response
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
 

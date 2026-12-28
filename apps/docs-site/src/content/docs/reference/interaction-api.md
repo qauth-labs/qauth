@@ -357,7 +357,7 @@ Confirms the link of a wallet credential to the account the browser is signed in
 
 `urn:qauth:ia:wallet_presentation:v1-rc.0` — Waits for a wallet to present a credential.
 
-Shows the presentation request and waits for the wallet (#620; ADR-013). It offers exactly one way in, by `device`: for `this`, a link to `invocation_uri` of the personal data; for `other`, the QR code of `interactions.qrCode.get`. While the page is open it asks `interactions.walletStatus.get` every `poll_interval` seconds, and answers the step once the status is `ready`. The status never completes anything: the answer does. An answer before the wallet has responded shows the same step again, so a page without JavaScript offers it as a button that checks the wallet’s response. With `device` `this` the wallet itself brings the browser back to the auth server, with a code of one use, and only that return completes the presentation (OpenID4VP 1.0 §14.2): the interaction then stands at `wallet_result`, and the status answers `moved`. With `device` `other` the answer completes it: a completed sign-in finishes the interaction, and a refused one goes on to `wallet_result`. Beside a sign-in it offers `wallet`, to start again, and `sign_in`, to sign in another way; beside a link it offers `wallet_link`.
+Shows the presentation request and waits for the wallet (#620; ADR-013). It offers exactly one way in, by `device`: for `this`, a link to `invocation_uri` of the personal data; for `other`, the QR code of `interactions.qrCode.get`. While the page is open it asks `interactions.walletStatus.get` every `poll_interval` seconds, and answers the step once the status is `ready`. The status never completes anything: the answer does. An answer before the wallet has responded shows the same step again, so a page without JavaScript offers it as a button that checks the wallet’s response. With `device` `this` the wallet itself brings the browser back to the auth server, with a code of one use, and only that return completes the presentation (OpenID4VP 1.0 §14.2), for a link once the person confirmed there the credential the wallet sent: the interaction then stands at `wallet_result`, and the status answers `moved`. With `device` `other` the answer completes it: a completed sign-in finishes the interaction, and a refused one goes on to `wallet_result`. Beside a sign-in it offers `wallet`, to start again, and `sign_in`, to sign in another way; beside a link it offers `wallet_link`.
 
 - Params: `purpose`, `device`, `presentable`, `poll_interval`, `expires_at`
 - Schema: [steps/wallet_presentation.json](/interaction/v1-rc.0/steps/wallet_presentation.json)
@@ -403,7 +403,7 @@ An error is an RFC 9457 problem details document (`application/problem+json`) wi
 
 ## Paths
 
-- The prefix `/interaction/v1-rc.0/wallet/` is reserved for the auth server’s own wallet routes: the return leg of a wallet on the same device (ADR-013) and the start of a wallet link. A browser is sent there; no operation of this document is served under it.
+- The prefix `/interaction/v1-rc.0/wallet/` is reserved for the auth server’s own wallet routes: the return leg of a wallet on the same device (ADR-013), the confirmation it asks for and the start of a wallet link. A browser is sent there; no operation of this document is served under it.
 - The auth server serves this document at `/interaction/v1-rc.0/openapi.json`.
 
 ## Error page

@@ -1,4 +1,5 @@
 import {
+  ADDRESS_PROVED_PROVENANCE,
   EMAIL_ATTR_KEY,
   PASSWORD_PROVIDER_TYPE,
   SELF_REPORTED_SOURCE,
@@ -61,6 +62,14 @@ export interface AddressVerifierRepositories<Tx> {
       source: string,
       attrKey: string,
       verified: boolean,
+      tx?: Tx
+    ): Promise<unknown>;
+    /** Mark one attribute verified, and add `proof` to what its row rests on. */
+    setProved(
+      userId: string,
+      source: string,
+      attrKey: string,
+      proof: Readonly<Record<string, unknown>>,
       tx?: Tx
     ): Promise<unknown>;
   };
@@ -132,7 +141,14 @@ export function createRepositoryAddressVerifier<Tx>(
           );
         }
       }
-      await stores.userAttributes.setVerified(userId, upstream, EMAIL_ATTR_KEY, true, tx);
+      // The address rests on the code now, whatever the provider's switch says.
+      await stores.userAttributes.setProved(
+        userId,
+        upstream,
+        EMAIL_ATTR_KEY,
+        ADDRESS_PROVED_PROVENANCE,
+        tx
+      );
       return { kind: 'verified' };
     });
 

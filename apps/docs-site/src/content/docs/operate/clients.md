@@ -81,8 +81,11 @@ needs `clients.read` too: it answers the client.
 
 A client that holds a `qauth:admin:*` scope obtains admin tokens: whoever
 changes it changes who administers the realm. Every change of one, a
-narrowing too, needs `clients.security` and an approval, and so does
-suspending it.
+narrowing too, needs `clients.security`, `admins.security` and an approval, and
+is refused (`403`) when another admin of the realm holds a permission the
+caller does not: the realm's admins sign in through that client. The same holds
+for a patch that gives a client its first `qauth:admin:*` scope, and for an
+import. Suspending such a client needs `clients.security` and an approval.
 
 A member the patch does not name is left as stored, even where the rules of
 a new registration would write it otherwise. A member the patch names may
@@ -178,8 +181,8 @@ them all back to the realm.
   another client goes on to this one only when it proved a method this client
   allows, and MFA where this client requires it; else the person signs in
   again. The same holds for a device code's approval, and for a registration or
-  a password reset, which proves no second factor: a client that requires MFA
-  gets no code on one, and the person signs in after it. Refresh tokens the
+  a password reset, which proves no second factor: where the client or the
+  realm requires MFA, neither gives a code, and the person signs in after it. Refresh tokens the
   client holds already keep working: revoke them
   ([below](#sessions-and-refresh-families)) to have everyone sign in under the
   new policy.
@@ -357,13 +360,15 @@ the client it was filed for. `clients.enable` lifts the suspension, and
 switches on a client no developer owns; a developer's own switch stays
 theirs. It needs an approval, as `clients.delete` does, which removes the
 client with its authorization codes, refresh tokens, consents and API keys.
-Its access tokens expire on their own, and the time of its last suspension
-goes with it, so delete a suspended client only once the access tokens it
-was issued before the suspension have expired.
+Its access tokens end with it, suspended before or not: QAuth refuses a token
+whose client the realm no longer holds, and introspection answers it inactive.
+A resource server that checks tokens by signature alone accepts one until it
+expires.
 
 A service account's client ([Service accounts](/operate/service-accounts/)) is
-not deleted: `clients.delete` answers `409`, and the database refuses the
-deletion too. Disable the service account instead. Suspending it with
+neither changed nor deleted on its own: `clients.update`, `clients.preview` and
+`clients.delete` answer `409`, and the database refuses the deletion too.
+Disable or delete the service account instead. Suspending it with
 `clients.disable` ends every admin token its service account holds, so lifting
 the suspension brings none of them back.
 

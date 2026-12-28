@@ -1,6 +1,7 @@
 import { NO_CLIENT_SIGN_IN_POLICY } from '@qauth-labs/fastify-plugin-realm-policy';
 import { describe, expect, it, vi } from 'vitest';
 
+import { testSignInPolicy } from '../../testing/realm-policies';
 import { unmetClientSignInPolicy } from './client-sign-in-session';
 
 describe('unmetClientSignInPolicy (#1511)', () => {
@@ -20,11 +21,12 @@ describe('unmetClientSignInPolicy (#1511)', () => {
     ...members,
   });
   const client = (members: object) => ({
+    clientId: 'c',
     signInPolicy: { ...NO_CLIENT_SIGN_IN_POLICY, ...members },
   });
 
   it('asks nothing for a client that sets nothing, and reads no row for it', async () => {
-    for (const quiet of [{ signInPolicy: null }, client({ passkeyFirst: true })]) {
+    for (const quiet of [{ clientId: 'c', signInPolicy: null }, client({ passkeyFirst: true })]) {
       await expect(unmetClientSignInPolicy(null as never, quiet, session())).resolves.toBeNull();
     }
   });
@@ -87,9 +89,34 @@ describe('unmetClientSignInPolicy (#1511)', () => {
     ).resolves.toBe('client_mfa_required');
   });
 
+  it.each([
+    ['required', false, 'realm_mfa_required'],
+    ['required_for_admins', true, 'realm_mfa_required'],
+    ['required_for_admins', false, null],
+    ['optional', true, null],
+    ['off', true, null],
+  ] as const)(
+    'holds a user just registered or reset to the realm’s MFA %s, of an admin %s: %s',
+    async (mfa, admin, expected) => {
+      const fastify = Object.assign(server({ admin }) as object, {
+        signInPolicy: testSignInPolicy({ mfa }),
+      }) as never;
+      const quiet = { clientId: 'c', signInPolicy: null };
+      await expect(
+        unmetClientSignInPolicy(fastify, quiet, { realmId: 'r', userId: 'u' })
+      ).resolves.toBe(expected);
+      // A live session keeps what the realm asked when it signed in.
+      await expect(unmetClientSignInPolicy(fastify, quiet, session())).resolves.toBeNull();
+    }
+  );
+
   it('fails for a stored policy that is none', async () => {
     await expect(
-      unmetClientSignInPolicy(server(), { signInPolicy: { mfa: 'required' } }, session())
+      unmetClientSignInPolicy(
+        server(),
+        { clientId: 'c', signInPolicy: { mfa: 'required' } },
+        session()
+      )
     ).rejects.toThrow();
   });
 });

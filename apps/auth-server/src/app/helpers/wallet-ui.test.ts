@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { UI_STYLESHEET_URL } from './ui-assets';
 import {
+  WALLET_LINK_CONFIRM_PATH,
+  WALLET_LINK_CONFIRM_TITLE,
   WALLET_LINK_REBOUND,
   WALLET_LINKED,
   WALLET_LINKED_TITLE,
@@ -9,6 +11,7 @@ import {
   WALLET_RETURN_REFUSAL_TITLE,
   WALLET_SIGNED_IN,
   WALLET_SIGNED_IN_TITLE,
+  walletLinkConfirmPage,
   walletLinkedPage,
   walletReturnRefusalPage,
   walletSignedInPage,
@@ -92,5 +95,64 @@ describe('the linking terminal pages (#238, #405)', () => {
       expect(page).toContain(`history.replaceState(null, '', "${returnPath}")`);
       expect(page).toContain('<script nonce="script-nonce">');
     }
+  });
+});
+
+describe('walletLinkConfirmPage (ADR-013 as amended 2026-12-26)', () => {
+  const page = (claims: readonly (readonly [string, unknown])[]) =>
+    walletLinkConfirmPage({
+      cspNonce: nonces.cspNonce,
+      presented: {
+        issuer: 'https://issuer.example',
+        credentialType: 'urn:example:pid',
+        claims,
+        accountIdentifier: 'alice@example.com',
+      },
+      token: 't0ken',
+      scrub: { scriptNonce: nonces.scriptNonce, returnPath },
+    });
+
+  it('shows the account, the issuer, the type and the claims, and posts the answer', () => {
+    const shown = page([
+      ['given_name', 'Alice'],
+      ['address', { locality: 'Tokyo' }],
+    ]);
+    expect(shown).toContain(`<h1>${WALLET_LINK_CONFIRM_TITLE}</h1>`);
+    for (const text of [
+      'alice@example.com',
+      'https://issuer.example',
+      'urn:example:pid',
+      '<strong>given_name</strong>: Alice',
+      '{&quot;locality&quot;:&quot;Tokyo&quot;}',
+    ]) {
+      expect(shown).toContain(text);
+    }
+    expect(shown).toContain(`<form method="post" action="${WALLET_LINK_CONFIRM_PATH}">`);
+    expect(shown).toContain('<input type="hidden" name="token" value="t0ken" />');
+    expect(shown).toContain('name="decision" value="link"');
+    expect(shown).toContain('name="decision" value="cancel"');
+    expect(shown).toContain(`history.replaceState(null, '', "${returnPath}")`);
+  });
+
+  it('escapes what the credential says, in names and values', () => {
+    const shown = page([['<img src=x>', '"><script>alert(1)</script>']]);
+    expect(shown).not.toContain('<img');
+    expect(shown).not.toContain('<script>alert');
+    expect(shown).toContain('&lt;img src=x&gt;');
+  });
+
+  it('shows no character that reorders or hides text, and bounds each value and the list', () => {
+    const shown = page([
+      ['name', 'Ali\u202Ece\u200B\n<b>'],
+      ['portrait', 'x'.repeat(5000)],
+      ...Array.from({ length: 30 }, (_, i): [string, unknown] => [`claim-${i}`, i]),
+    ]);
+    expect(shown).not.toMatch(/[\u202E\u200B]/);
+    expect(shown).toContain('Ali ce &lt;b&gt;');
+    expect(shown).toContain(`${'x'.repeat(200)}…`);
+    expect(shown).not.toContain('x'.repeat(201));
+    expect(shown).toContain('claim-17');
+    expect(shown).not.toContain('claim-18');
+    expect(shown).toContain('And 12 more.');
   });
 });

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { parentPort, workerData } from 'node:worker_threads';
 import { crc32, inflateSync } from 'node:zlib';
 
 import { PNG } from 'pngjs';
@@ -35,7 +36,13 @@ import { PNG } from 'pngjs';
  *    non-interlaced, with no ancillary chunk; one over `maxStoredBytes` is
  *    refused.
  *
- * Pure and synchronous: the caller decides what a refusal answers.
+ * Pure and synchronous: the caller decides what a refusal answers. The work
+ * grows with the pixels, up to seconds, so the server runs it on a thread
+ * (`./png-reencoder.ts`), whose program is this file: Node strips its types
+ * from source, and in the bundle it is `png-reencode.js`
+ * (`apps/auth-server/esbuild.config.cjs`). So it imports `node:` builtins and
+ * pngjs only, and uses erasable TypeScript syntax only. The code at the bottom
+ * runs only on that thread.
  */
 
 /** The media type of every stored picture. */
@@ -70,11 +77,11 @@ export type PngImageRefusal =
 export class PngImageError extends Error {
   override readonly name = 'PngImageError';
 
-  constructor(
-    readonly reason: PngImageRefusal,
-    message: string
-  ) {
+  readonly reason: PngImageRefusal;
+
+  constructor(reason: PngImageRefusal, message: string) {
     super(message);
+    this.reason = reason;
   }
 }
 
@@ -394,4 +401,31 @@ export function reencodePng(bytes: Buffer, rules: PngImageRules): ReencodedPng {
     image,
     sha256: createHash('sha256').update(image).digest('hex'),
   };
+}
+
+/** What the thread's `workerData` is, so that no other thread runs its code. */
+export const PNG_THREAD_TAG = 'qauth-png-reencode';
+
+/** A picture for the thread to re-encode. */
+export interface PngThreadJob {
+  readonly bytes: Uint8Array;
+  readonly rules: PngImageRules;
+}
+
+/** What the thread answers: the picture, or why it is refused. */
+export type PngThreadAnswer =
+  | { readonly picture: ReencodedPng }
+  | { readonly refusal: { readonly reason: PngImageRefusal; readonly message: string } };
+
+if (workerData === PNG_THREAD_TAG) {
+  parentPort?.on('message', ({ bytes, rules }: PngThreadJob) => {
+    let answer: PngThreadAnswer;
+    try {
+      answer = { picture: reencodePng(Buffer.from(bytes), rules) };
+    } catch (error) {
+      if (!(error instanceof PngImageError)) throw error;
+      answer = { refusal: { reason: error.reason, message: error.message } };
+    }
+    parentPort?.postMessage(answer);
+  });
 }

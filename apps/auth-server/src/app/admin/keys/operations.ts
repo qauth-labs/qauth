@@ -34,7 +34,8 @@ import {
  *   the pre-publication window (#544). The key library rotates a purpose
  *   whole, so every active key of the purpose rotates with the one named,
  *   and the approver is shown each of them.
- * - A retirement takes a `token_signing` key and its hybrid set out at once
+ * - A retirement takes a key that signs tokens (`token_signing` or
+ *   `ml_dsa_token_signing`) and its hybrid set out at once
  *   (#551), and signs the realm out as far back as the key signed.
  *
  * Both read the key first (`loadState`) and are bound to its version, which

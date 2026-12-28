@@ -11,7 +11,7 @@ import {
   StepAnswerError,
   WEBAUTHN_CREATE_STEP_URN,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { BadRequestError } from '@qauth-labs/shared-errors';
+import { BadRequestError, TooManyRequestsError } from '@qauth-labs/shared-errors';
 import {
   ceremonyPagePath,
   type DeviceDetails,
@@ -126,6 +126,7 @@ import {
 } from '../helpers/interaction-record';
 import { switchSignalOf } from '../helpers/interaction-switch';
 import { leavingUrlOf, sendLeavePage } from '../helpers/leave-page';
+import { newSignInRoundOf } from '../helpers/new-sign-in';
 import { ladderEndUserIp } from '../helpers/password-attempts';
 import { createPeerAddressList, type PeerAddressList } from '../helpers/peer-address-list';
 import { shownProfileStep } from '../helpers/profile-step';
@@ -468,6 +469,17 @@ export function carriesCredential(body: unknown): boolean {
 /** The suffix of an answer's rate-limit key when it carries a credential. */
 const CREDENTIAL_BUCKET = ':credential';
 
+/** The suffix of an answer's rate-limit key when it carries a new password to check. */
+const NEW_PASSWORD_BUCKET = ':new_password';
+
+/**
+ * How many new passwords one address may have checked in
+ * {@link NEW_PASSWORD_WINDOW_MS}. A refused one is offered again, so a person
+ * may need a few; each costs the server a strength estimate.
+ */
+export const NEW_PASSWORD_LIMIT = 10;
+const NEW_PASSWORD_WINDOW_MS = 60_000;
+
 /** The members a language choice carries (#1365): its CSRF value and the tag, nothing else. */
 const LOCALE_CHOICE_MEMBERS: readonly string[] = ['csrf', 'locale'];
 
@@ -556,10 +568,22 @@ export function interactionReadRateLimitKey(
 /**
  * An answer's rate-limit key: {@link realmRateLimitKey} with the bucket the
  * parsed body falls in, {@link CREDENTIAL_BUCKET} when it carries a
- * credential and `:step` otherwise.
+ * credential, {@link NEW_PASSWORD_BUCKET} when it carries a new password and
+ * `:step` otherwise.
  */
 export function interactionAnswerRateLimitKey(request: FastifyRequest): string {
-  return `${realmRateLimitKey(request)}${carriesCredential(request.body) ? CREDENTIAL_BUCKET : ':step'}`;
+  const { body } = request;
+  const bucket = carriesCredential(body)
+    ? CREDENTIAL_BUCKET
+    : typeof body === 'object' && body !== null && Object.hasOwn(body, 'new_password')
+      ? NEW_PASSWORD_BUCKET
+      : ':step';
+  return `${realmRateLimitKey(request)}${bucket}`;
+}
+
+/** The rate-limit key of every post of an address, counted before its body is read. */
+export function interactionPostRateLimitKey(request: FastifyRequest): string {
+  return `${realmRateLimitKey(request)}:post`;
 }
 
 /**
@@ -934,6 +958,11 @@ async function decideAnswer(
   const engineClientId = engineClientIdOf(state);
   // The round limits' environment (#636; ADR-008 §5): development relaxes them.
   const environment = await roundEnvironment(request.server, requestRealm(request), engineClientId);
+  // Whether it must be a new sign-in, which a provider's session is not.
+  const newSignIn =
+    state.purpose === 'mailed_pass'
+      ? {}
+      : await newSignInRoundOf(request.server, requestRealm(request), state);
   const context = (
     receivedAt: number,
     { linking }: { readonly linking: boolean } = { linking: signingInToLink }
@@ -946,6 +975,8 @@ async function decideAnswer(
     // (#844).
     ...requestRoundFlagsOf(state, linking),
     ...(state.purpose === 'account' ? accountRoundOf() : {}),
+    ...newSignIn,
+    ...(linking ? { newSignIn: true } : {}),
     receivedAt,
     ...ladderEndUserIp(request),
     environment,
@@ -966,6 +997,7 @@ async function decideAnswer(
             {
               interactionId: interactionIdOf(request),
               revision: state.revision + 1,
+              newSignIn: newSignIn.newSignIn === true || linking,
             },
             answered.upstream
           ),
@@ -992,6 +1024,7 @@ async function decideAnswer(
       given: read.answer as Record<string, unknown>,
       restart: async () =>
         decisionOf(reply, await engine.advance(null, null, context(Date.now())), answer.receivedAt),
+      complete: (proof) => engine.completeWallet(proof, context(answer.receivedAt)),
       answered,
       mailer,
     });
@@ -1042,12 +1075,21 @@ async function decideAnswer(
     result.signIn.registered !== true &&
     result.signIn.recovered !== true
   ) {
-    // A sign-in an upstream provider proved, that a later step (a code)
-    // completed here: the provider is how the person signed in. A
-    // registration (#640) and a password reset (#642) sign nobody in.
-    answered.signedIn({
-      method: signedInMethodOf(state.signInTransaction?.verified ?? [], result.signIn.amr ?? []),
-    });
+    // A sign-in an upstream provider or a wallet (#620) proved, that a later
+    // step (a code) completed here: the provider, or the wallet, is how the
+    // person signed in. A registration (#640) and a password reset (#642)
+    // sign nobody in.
+    const { wallet } = result.signIn;
+    answered.signedIn(
+      wallet !== undefined
+        ? { method: 'wallet', verifierProfile: wallet.verifierProfile }
+        : {
+            method: signedInMethodOf(
+              state.signInTransaction?.verified ?? [],
+              result.signIn.amr ?? []
+            ),
+          }
+    );
   }
   if (state.purpose === 'mailed_pass' && result.kind === 'complete') {
     // The start a mailed pass carries finished (#637): the reset or the
@@ -1092,6 +1134,7 @@ export default async function (fastify: FastifyInstance) {
       device: {
         ...(entry.userCode === undefined ? {} : { userCode: entry.userCode }),
         ...(entry.clientId === undefined ? {} : { clientId: entry.clientId }),
+        ...(entry.newSignIn === undefined ? {} : { newSignIn: entry.newSignIn }),
       },
       ...(entry.secrets === undefined ? {} : { secrets: entry.secrets }),
     });
@@ -1167,17 +1210,52 @@ export default async function (fastify: FastifyInstance) {
     timeWindow: WALLET_LOGIN_STATUS_RATE_WINDOW_S * 1000,
     keyGenerator: realmRateLimitKey,
   };
-  // An answer per address, in two buckets read once the body is parsed: one
+  // An answer per address, in three buckets read once the body is parsed: one
   // that carries a credential spends the sign-in's own budget
-  // (`LOGIN_RATE_LIMIT`), and any other answer, such as the identifier before a
-  // password, the authorization endpoint's.
+  // (`LOGIN_RATE_LIMIT`), one with a new password a budget of its own
+  // (`NEW_PASSWORD_LIMIT`), and any other answer, such as the identifier
+  // before a password, the authorization endpoint's.
   const answerRateLimit = {
     hook: 'preHandler' as const,
     keyGenerator: interactionAnswerRateLimitKey,
     max: (request: FastifyRequest, key: string) =>
-      key.endsWith(CREDENTIAL_BUCKET) ? env.LOGIN_RATE_LIMIT : authorizeMax(request),
+      key.endsWith(CREDENTIAL_BUCKET)
+        ? env.LOGIN_RATE_LIMIT
+        : key.endsWith(NEW_PASSWORD_BUCKET)
+          ? NEW_PASSWORD_LIMIT
+          : authorizeMax(request),
     timeWindow: (_request: FastifyRequest, key: string) =>
-      (key.endsWith(CREDENTIAL_BUCKET) ? env.LOGIN_RATE_WINDOW : env.AUTHORIZE_RATE_WINDOW) * 1000,
+      key.endsWith(CREDENTIAL_BUCKET)
+        ? env.LOGIN_RATE_WINDOW * 1000
+        : key.endsWith(NEW_PASSWORD_BUCKET)
+          ? NEW_PASSWORD_WINDOW_MS
+          : env.AUTHORIZE_RATE_WINDOW * 1000,
+  };
+  // Every post of an address, counted before its body is read: twice what the
+  // three buckets together let through in the authorization endpoint's window,
+  // so a person meets a bucket's limit and never this one. None where no rate
+  // limiter is registered (RATE_LIMIT_ENABLED=false).
+  const windowsOf = (windowMs: number) =>
+    Math.max(1, Math.ceil((env.AUTHORIZE_RATE_WINDOW * 1000) / windowMs));
+  const postsByAddress =
+    typeof fastify.createRateLimit === 'function'
+      ? fastify.createRateLimit({
+          max: (request: FastifyRequest) =>
+            2 *
+            (authorizeMax(request) +
+              env.LOGIN_RATE_LIMIT * windowsOf(env.LOGIN_RATE_WINDOW * 1000) +
+              NEW_PASSWORD_LIMIT * windowsOf(NEW_PASSWORD_WINDOW_MS)),
+          timeWindow: env.AUTHORIZE_RATE_WINDOW * 1000,
+          keyGenerator: interactionPostRateLimitKey,
+        })
+      : undefined;
+  const countPost = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    if (postsByAddress === undefined) return;
+    const count = await postsByAddress(request);
+    if (!count.isAllowed && count.isExceeded) {
+      reply.header('retry-after', String(count.ttlInSeconds));
+      throw new TooManyRequestsError();
+    }
   };
   const contract =
     'The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.';
@@ -1349,6 +1427,7 @@ export default async function (fastify: FastifyInstance) {
     '/interaction/v1-rc.0/:interactionId/answer',
     {
       bodyLimit: WEBAUTHN_CREATE_BODY_LIMIT,
+      onRequest: countPost,
       schema: {
         description: `Answer the current step with the CSRF value of the step read, as JSON or as a plain HTML form post. Needs the realm origin and the flow cookie. A form post gets 303 to the ceremony page or to the final redirect. ${contract}`,
         tags: ['Interaction'],
@@ -1668,6 +1747,7 @@ export default async function (fastify: FastifyInstance) {
     '/interaction/v1-rc.0/:interactionId/cancel',
     {
       bodyLimit: WEBAUTHN_CREATE_BODY_LIMIT,
+      onRequest: countPost,
       schema: {
         description: `Cancel the interaction with the CSRF value of the step read: the client gets access_denied. Needs the realm origin and the flow cookie. ${contract}`,
         tags: ['Interaction'],
@@ -1728,6 +1808,7 @@ export default async function (fastify: FastifyInstance) {
     '/interaction/v1-rc.0/:interactionId/locale',
     {
       bodyLimit: WEBAUTHN_CREATE_BODY_LIMIT,
+      onRequest: countPost,
       schema: {
         description: `Choose the language of the interaction's pages (#1365) with the CSRF value of the step read: every later step read returns it as \`chosenLocale\`. It answers no step. Needs the realm origin and the flow cookie. A form post gets 303 to the ceremony page. ${contract}`,
         tags: ['Interaction'],

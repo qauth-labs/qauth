@@ -69,6 +69,7 @@ export type { KeyRotationFailure, KeyRotationReport } from '@qauth-labs/server-k
 export {
   getKeyPurpose,
   isKeyPurpose,
+  isRetirableKeyPurpose,
   KEY_PURPOSES,
   keyPlacesOf,
   type KeyPurposeDefinition,
@@ -79,6 +80,8 @@ export {
   plannedKeyRotation,
   realmJwksOf,
   resolveKeyRotationSettings,
+  RETIRABLE_KEY_PURPOSES,
+  type RetirableKeyPurpose,
   shareKeyPlace,
 } from '@qauth-labs/server-keys';
 // The manual rotation (#544): the approval it runs under, the canonical
@@ -178,6 +181,7 @@ export {
   DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS,
   DEFAULT_REMOTE_SIGNER_CACHE_MS,
   DEFAULT_REMOTE_SIGNER_FAILURE_THRESHOLD,
+  DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT,
   DEFAULT_REMOTE_SIGNER_OPEN_MS,
   IDEMPOTENT_SIGNER_OPERATIONS,
   isSignerOperation,
@@ -196,3 +200,6 @@ export {
   type SignerTransportRequest,
   type SignerTransportResponse,
 } from '@qauth-labs/server-keys';
+// The turns realms take at work a process does one piece at a time, which the
+// server's picture thread takes too: the app may not import server-keys.
+export { createRealmTurns, RealmTurnRefusedError } from '@qauth-labs/server-keys';

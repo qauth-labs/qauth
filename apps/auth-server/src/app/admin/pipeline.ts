@@ -71,6 +71,7 @@ import {
 import { runInAdminHandler } from './handler-scope';
 import { adminRealmRouteProblem } from './route-placement';
 import { secretMemberSchemaProblem } from './secrets/secret-members';
+import { prepareIconUpload } from './upstream-providers/provider-icon';
 
 /**
  * THE ADMIN API'S REQUEST PIPELINE (ADR-019 Decision 7, issue #511).
@@ -1673,6 +1674,11 @@ export async function adminPipeline(
   // An answer out: its row is written, or the call wrote none.
   fastify.addHook('onResponse', async (request) => {
     request.adminPipeline?.rowSettled?.();
+  });
+
+  // Before a body's schema, which checks the icon it uploads.
+  fastify.addHook('preValidation', async (request) => {
+    await prepareIconUpload(requestAdminCaller(request).targetRealm.id, request.body);
   });
 
   // Stage 6.

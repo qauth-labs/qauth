@@ -16,19 +16,23 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
-import { MIN_RESPONSE_TIME_MS, REDIS_KEYS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES, REDIS_KEYS } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
 import { withoutClientAuthenticationReason } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { tokenClientRefusal } from '../../helpers/client-validity';
 import { getPqcSignature } from '../../helpers/hybrid-token';
 import {
+  countsByAddress,
   introspectionBudgetOf,
   introspectionCallerOf,
   introspectionClientRateLimitKey,
+  introspectionOverBudgetRateLimitKey,
   introspectionRefusalRateLimitKey,
+  introspectionSelfRegisteredRateLimitKey,
   rememberIntrospectionCaller,
 } from '../../helpers/introspection-budget';
+import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { tokenRealm } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
@@ -56,9 +60,10 @@ import {
  *   past it is refused before its secret is hashed or its assertion's
  *   signature verified. Per realm and address it
  *   counts only the requests whose client authentication fails
- *   (`INTROSPECT_RATE_LIMIT`), and past that count refuses every request
- *   from the address before checking its credentials
- *   (`helpers/introspection-budget.ts`).
+ *   (`INTROSPECT_RATE_LIMIT`), or that are refused before it, and past that
+ *   count refuses every request from the address before reading its body.
+ *   The secret checks of clients that registered themselves share one more
+ *   count per address (`helpers/introspection-budget.ts`).
  * - Returns token activity and selected claims for valid tokens.
  * - Returns active: false for invalid, expired, or cross-client tokens.
  *
@@ -156,6 +161,13 @@ function tooManyRequests(reply: FastifyReply, count: { ttlInSeconds: number }): 
   throw new TooManyRequestsError();
 }
 
+/**
+ * How many introspection requests of one address may have their body read at
+ * once, in one process: far above what a resource server's calls hold, whose
+ * bodies arrive with their headers.
+ */
+const INTROSPECT_READING_LIMIT = 500;
+
 export default async function (fastify: FastifyInstance) {
   // The route's counts (#750), made in its first step rather than by a
   // route-level limit, as each is read before the client's secret is hashed
@@ -185,6 +197,101 @@ export default async function (fastify: FastifyInstance) {
       })
     : undefined;
 
+  // Per realm and client address, the secret checks of clients that registered
+  // themselves and that no operator gave a budget (`countsByAddress`).
+  const selfRegisteredByAddress = counting
+    ? fastify.createRateLimit({
+        max: env.INTROSPECT_RATE_LIMIT,
+        timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
+        keyGenerator: introspectionSelfRegisteredRateLimitKey,
+      })
+    : undefined;
+
+  // Per realm and client address, the requests refused for a budget once their
+  // body was read. As large as a client's budget, so a client a little past
+  // its own never costs another client behind the same address.
+  const overBudgetByAddress = counting
+    ? fastify.createRateLimit({
+        max: env.INTROSPECT_CLIENT_RATE_LIMIT,
+        timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
+        keyGenerator: introspectionOverBudgetRateLimitKey,
+      })
+    : undefined;
+
+  /**
+   * The requests of each address whose body is being read, in this process
+   * ({@link INTROSPECT_READING_LIMIT}), and the requests that hold a place.
+   */
+  const readingByAddress = new Map<string, number>();
+  const reading = new WeakMap<FastifyRequest, string>();
+
+  /** Take a place for `request` while its body is read, or refuse it (429). */
+  function startReading(request: FastifyRequest, reply: FastifyReply): void {
+    if (!counting) return;
+    const key = realmRateLimitKey(request);
+    const held = readingByAddress.get(key) ?? 0;
+    if (held >= INTROSPECT_READING_LIMIT) {
+      settled.add(request);
+      tooManyRequests(reply, { ttlInSeconds: 1 });
+    }
+    readingByAddress.set(key, held + 1);
+    reading.set(request, key);
+  }
+
+  /** Give the place back, once: the body was read, or the request is over. */
+  function stopReading(request: FastifyRequest): void {
+    const key = reading.get(request);
+    if (key === undefined) return;
+    reading.delete(request);
+    const held = (readingByAddress.get(key) ?? 1) - 1;
+    if (held > 0) readingByAddress.set(key, held);
+    else readingByAddress.delete(key);
+  }
+
+  /**
+   * The requests whose refusal is decided and, where it counts, counted: past
+   * the edge, where `authenticateCaller` counts, or counted there already.
+   */
+  const settled = new WeakSet<FastifyRequest>();
+
+  /** Refuse (429) a request from an address past its count of refusals. */
+  async function refuseSpentAddress(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    if (refusalsByAddress === undefined) return;
+    const count = await refusalsByAddress(request, { increment: false });
+    if (!count.isAllowed && count.remaining === 0) {
+      settled.add(request);
+      tooManyRequests(reply, count);
+    }
+  }
+
+  /**
+   * Before the body is read: refuse an address past its count of refusals or
+   * of requests over a budget, or with too many bodies still arriving.
+   */
+  async function admitBody(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    await refuseSpentAddress(request, reply);
+    if (overBudgetByAddress !== undefined) {
+      const count = await overBudgetByAddress(request, { increment: false });
+      if (!count.isAllowed && count.remaining === 0) {
+        settled.add(request);
+        tooManyRequests(reply, count);
+      }
+    }
+    // A sender that is already gone gets no place: its abort hook has run.
+    if (!request.raw.destroyed) startReading(request, reply);
+  }
+
+  /** Count, once, a request that ended before its client could be checked. */
+  async function countEdgeRefusal(request: FastifyRequest): Promise<void> {
+    if (refusalsByAddress === undefined || settled.has(request)) return;
+    settled.add(request);
+    try {
+      await refusalsByAddress(request);
+    } catch (err) {
+      request.log.error({ err }, 'Could not count a refused introspection request');
+    }
+  }
+
   /**
    * The route's first step: authenticate the calling client (RFC 7662 §2.1),
    * count it, and remember it for the handler.
@@ -202,10 +309,11 @@ export default async function (fastify: FastifyInstance) {
     const body = request.body as IntrospectRequest;
     const realm = requestRealm(request);
 
-    if (refusalsByAddress !== undefined) {
-      const count = await refusalsByAddress(request, { increment: false });
-      if (!count.isAllowed && count.remaining === 0) tooManyRequests(reply, count);
-    }
+    stopReading(request);
+    settled.add(request);
+    // Read again: other requests of the address may have been refused while
+    // this one's body arrived.
+    await refuseSpentAddress(request, reply);
 
     // `client_secret_post` (body), `client_secret_basic` (Authorization
     // header) or a `private_key_jwt` assertion, one per request (RFC 6749
@@ -228,12 +336,18 @@ export default async function (fastify: FastifyInstance) {
           if (callsByClient === undefined) return;
           const count = await callsByClient(request, { increment: false });
           if (!count.isAllowed && count.remaining === 0) tooManyRequests(reply, count);
+          if (selfRegisteredByAddress === undefined || !countsByAddress(found)) return;
+          const shared = await selfRegisteredByAddress(request);
+          if (!shared.isAllowed && shared.isExceeded) tooManyRequests(reply, shared);
         },
       });
     } catch (err) {
-      // A client past its budget: not a failed authentication, and not
-      // counted against the address.
-      if (err instanceof TooManyRequestsError) throw err;
+      // A client or an address past its budget: not a failed authentication,
+      // and no refusal of the address, which has a wider count for it.
+      if (err instanceof TooManyRequestsError) {
+        await overBudgetByAddress?.(request);
+        throw err;
+      }
       // Counted at once, before the event and the response-time floor, so a
       // burst from one address meets its count as soon as possible. Only a
       // refusal of the credentials counts: a secret check shed under load
@@ -259,13 +373,17 @@ export default async function (fastify: FastifyInstance) {
 
     if (callsByClient !== undefined) {
       const count = await callsByClient(request);
-      if (!count.isAllowed && count.isExceeded) tooManyRequests(reply, count);
+      if (!count.isAllowed && count.isExceeded) {
+        await overBudgetByAddress?.(request);
+        tooManyRequests(reply, count);
+      }
     }
   }
 
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/introspect',
     {
+      bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       schema: {
         description:
           'RFC 7662 token introspection. Send access token and client credentials in application/x-www-form-urlencoded body. Returns active and claims when token is valid for the client.',
@@ -285,10 +403,21 @@ export default async function (fastify: FastifyInstance) {
         errorFormat: 'oauth',
         // Not the deployment's limit per address (#750): the route counts
         // each authenticated client against its own budget, and each address
-        // only for its failed client authentications, in its first step
-        // (`authenticateCaller`), where each count is read before a secret
-        // is hashed.
+        // for its refused requests and for the clients that registered
+        // themselves. The address's refusals are read before the body is
+        // (`onRequest`), and the rest before a secret is hashed.
         rateLimit: false,
+      },
+      onRequest: admitBody,
+      // A body too large, unreadable or refused by the schema, and one its
+      // sender never completed, are refusals of the address too.
+      onError: async (request) => {
+        stopReading(request);
+        await countEdgeRefusal(request);
+      },
+      onRequestAbort: async (request) => {
+        stopReading(request);
+        if (!request.raw.complete) await countEdgeRefusal(request);
       },
       preHandler: [authenticateCaller],
     },

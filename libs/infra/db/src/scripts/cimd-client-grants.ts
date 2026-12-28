@@ -149,6 +149,8 @@ export async function applyCimdClientGrant(
         scopes: spec.scopes,
         clientCredentialsScopes,
         audience,
+        // The operator's from here on: the purge of unused clients keeps it.
+        unusedSince: null,
         updatedAt: sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint`,
       })
       .where(eq(oauthClients.id, existing.id));

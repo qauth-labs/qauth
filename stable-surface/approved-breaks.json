@@ -736,6 +736,61 @@
       },
       "ref": "#1512",
       "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "request-property-max-length-set",
+        "operation": "POST /oauth/introspect",
+        "fingerprint": "9463dac57a36",
+        "text": "the `client_secret` request property's maxLength was set to `1024`"
+      },
+      "ref": "#1508",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "request-property-max-length-set",
+        "operation": "POST /oauth/introspect",
+        "fingerprint": "78034cf00cf2",
+        "text": "the `token` request property's maxLength was set to `32768`"
+      },
+      "ref": "#1508",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "request-property-max-length-set",
+        "operation": "POST /oauth/revoke",
+        "fingerprint": "ca65715ed04b",
+        "text": "the `client_secret` request property's maxLength was set to `1024`"
+      },
+      "ref": "#1508",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "request-property-max-length-set",
+        "operation": "POST /oauth/revoke",
+        "fingerprint": "9264ea1fa909",
+        "text": "the `token` request property's maxLength was set to `32768`"
+      },
+      "ref": "#1508",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "request-body-one-of-removed",
+        "operation": "POST /oauth/token",
+        "fingerprint": "42b318e1c14e",
+        "text": "removed `subschema #1, subschema #2, subschema #3, subschema #4, subschema #5` from the request body `oneOf` list"
+      },
+      "ref": "#1508",
+      "release": "v0.4.0"
     }
   ]
 }

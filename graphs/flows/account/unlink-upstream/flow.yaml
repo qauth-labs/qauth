@@ -89,12 +89,12 @@ initial: idle
 states:
   idle:
     title: Wait for an unlink request with a valid account API token
-    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:112
+    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:104
     on:
       UNLINK:
         target: checkingToken
         say: 'DELETE /account/v1-rc.1/linked-accounts/:linkedAccountId, past the token guard'
-        source: apps/auth-server/src/app/routes/account/linked-accounts.ts:113
+        source: apps/auth-server/src/app/routes/account/linked-accounts.ts:105
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
@@ -138,9 +138,11 @@ states:
     title: Unlink the identity under the account's row lock
     description: >-
       In one transaction: the user's row locked, the account's credentials read, the target found among its upstream
-      identities of the request's realm, the last-way-in check, then the delete and user.upstream_unlinked. The
-      attributes the provider gave when it created the account stay.
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:451
+      identities of the request's realm, the last-way-in check, then the delete, user.upstream_unlinked, and the codes
+      and refresh tokens of sign-ins through the provider ended. After the commit the sessions of those sign-ins end,
+      the token's own excepted, and so does every sign-in in progress. The attributes the provider gave when it
+      created the account stay.
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:454
     invoke: { external: upstreamLinkStore }
     on:
       DONE:
@@ -152,7 +154,7 @@ states:
 
   decidingUnlink:
     title: Answer as the unlink's transaction did
-    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:125
+    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:121
     always:
       - guard: missingTarget
         target: not_found.linked_account

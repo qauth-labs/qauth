@@ -34,6 +34,7 @@ import {
 import { resolveEnvironmentPolicy } from '../../helpers/environment-policy';
 import { tokenLifetimesOf } from '../../helpers/realm-policy-readers';
 import type { RealmRow } from '../../helpers/request-realm';
+import { refuseAdminClientAuthority } from '../administration/operations';
 import {
   CLIENT_HEADER_LINES,
   type ClientChangeLines,
@@ -43,8 +44,10 @@ import {
   shownValue,
 } from './approval-lines';
 import {
+  ADMIN_CLIENT_PERMISSION,
   type AppliedClientPatch,
   applyClientPatch,
+  changedClientFields,
   classifyClientPatch,
   type ClientFieldProblem,
   holdsAdminScope,
@@ -558,7 +561,7 @@ async function clientOfRequest(
   const caller = pipelineCaller(request, operationId);
   const { clientId } = (input.params ?? {}) as { clientId?: unknown };
   if (typeof clientId !== 'string') throw new NotFoundError('OAuthClient', String(clientId));
-  // Inside a handler (approvals.create files the request from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readClientState(
     request.server,
@@ -570,8 +573,10 @@ async function clientOfRequest(
 
 /**
  * `clients.update`'s `loadState`: the client the path names, once the patch
- * is checked against it. A CIMD client is refused with 409, and a patch the
- * checks refuse with 422, before it is classified or filed for an approval.
+ * is checked against it. A CIMD client and a service account's (#522) are
+ * refused with 409, a patch the checks refuse with 422, and a change of a
+ * client that obtains admin tokens by a caller who holds less than the
+ * realm's admins with 403, before it is classified or filed for an approval.
  */
 async function loadClientUpdateState(
   request: FastifyRequest,
@@ -580,9 +585,11 @@ async function loadClientUpdateState(
   const state = await clientOfRequest(request, input, CLIENT_OPERATION_IDS.update);
   refuseDocumentClient(state);
   const caller = pipelineCaller(request, CLIENT_OPERATION_IDS.update);
+  await refuseServiceAccountClient(request, caller.targetRealm.id, state.id);
   const applied = applyClientPatch(state, input.body);
   assertClientSettings(applied, await clientCheckContext(request, caller.targetRealm));
   assertShownInFull(input, state, applied);
+  await refuseAdminClientChange(request, state, applied.client);
   return state;
 }
 
@@ -610,9 +617,9 @@ export function assertShownInFull(
 }
 
 /**
- * Refuse to delete the client a service account binds (#522), with 409: the
- * service account goes first. Read in the handler's transaction when there is
- * one.
+ * Refuse to change or delete the client a service account binds (#522), with
+ * 409: only the operations of service accounts manage it. Read in the
+ * handler's transaction when there is one.
  *
  * @throws ClientOfServiceAccountError when a service account binds the client
  */
@@ -627,6 +634,30 @@ export async function refuseServiceAccountClient(
     request.adminPipeline?.transaction
   );
   if (bound !== undefined) throw new ClientOfServiceAccountError();
+}
+
+/**
+ * Refuse a change from `before` to `after` of a client that obtains admin
+ * tokens, or would, to a caller without `admins.security`, and when an admin
+ * of the realm holds more than the caller (`refuseAdminClientAuthority`). Read in the handler's transaction when
+ * there is one.
+ *
+ * @throws ForbiddenError naming the permissions the caller lacks
+ */
+export async function refuseAdminClientChange(
+  request: FastifyRequest,
+  before: AdminClient,
+  after: AdminClient
+): Promise<void> {
+  if (!holdsAdminScope(before) && !holdsAdminScope(after)) return;
+  if (changedClientFields(before, after).length === 0) return;
+  const caller = pipelineCaller(request, CLIENT_OPERATION_IDS.update);
+  await refuseAdminClientAuthority(
+    request.server,
+    caller,
+    caller.targetRealm,
+    request.adminPipeline?.transaction
+  );
 }
 
 /**
@@ -968,9 +999,10 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     id: CLIENT_OPERATION_IDS.update,
     class: 'security',
     effects: ['token-content', 'posture-loosening', 'credential-path', 'administration'],
-    permissions: ['clients.write', 'clients.security', 'clients.read'],
+    permissions: ['clients.write', 'clients.security', 'clients.read', ADMIN_CLIENT_PERMISSION],
+    conditionalPermissions: [ADMIN_CLIENT_PERMISSION],
     description:
-      'Change a client with a JSON Merge Patch against the version it names; each field it changes needs what the client field table says, and every change of a client that holds an admin scope is a security change; a security change needs an approval; a CIMD client is refused; it answers the client, so it needs clients.read too.',
+      "Change a client with a JSON Merge Patch against the version it names; each field it changes needs what the client field table says, and every change of a client that holds an admin scope is a security change that needs admins.security too, and that no admin makes who holds less than the realm's admins; a security change needs an approval; a CIMD client and a service account's are refused; it answers the client, so it needs clients.read too.",
     loadState: loadClientUpdateState,
     stateVersion: clientStateVersion,
     classify: (request: ClassifyInput, state: unknown) =>

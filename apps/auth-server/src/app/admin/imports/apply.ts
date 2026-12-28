@@ -508,6 +508,8 @@ const resourceSettingsOf = (resource: StoredResource) => ({
   accessTokenSigningAlg: resource.access_token_signing_alg as ResourceRow['accessTokenSigningAlg'],
   name: resource.name,
   status: resource.status,
+  // An admin's word stands behind what an admin's write leaves in force.
+  ...(resource.status === 'approved' ? { vouched: true as const } : {}),
 });
 
 /** A stored role of the plan's `after`, as a create gives it. */

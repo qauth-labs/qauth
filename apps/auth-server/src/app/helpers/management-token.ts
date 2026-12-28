@@ -9,7 +9,7 @@ import {
 } from '../api-conventions/families';
 import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
 import { isClientUsable } from './client-status';
-import { clientCredentialRefusal } from './client-validity';
+import { clientCredentialRefusal, issuedToEarlierClient } from './client-validity';
 import { assertGrantedScopes } from './family-token';
 import { getOrCreateSystemClient, isPortalTokenBeforeScopes } from './oauth-client';
 import { type RealmRow, requestRealm } from './request-realm';
@@ -133,9 +133,11 @@ export async function assertManagementToken(
   // A token the client was issued before it was last suspended is refused,
   // also once the suspension is lifted, and so is any while it lasts (#1111).
   // A listed client its operator switched off manages nothing while it is
-  // off (#656).
+  // off (#656). A token older than its client's row was issued to a client
+  // that was deleted.
   if (
     (!isSystemClient && !isClientUsable(client)) ||
+    issuedToEarlierClient(client, accessTokenIssuedAt(claims)) ||
     clientCredentialRefusal(client, accessTokenIssuedAt(claims)) !== null
   ) {
     throw new JWTInvalidError('Access token client is not an active client of this realm');

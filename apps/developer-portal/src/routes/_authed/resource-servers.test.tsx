@@ -100,7 +100,7 @@ describe('a resource server’s page (#605)', () => {
     const html = renderDetail({ ok: true, data: PENDING });
     expect(html).toContain('Notes MCP server');
     expect(html).toContain('Pending approval');
-    expect(html).toContain('invalid_target');
+    expect(html).toContain('its scopes are not granted for it');
     expect(html).toContain('notes:write');
     expect(html).toContain('Change your notes (sensitive)');
     // The metadata URL and document resource-guard serves for this configuration.

@@ -23,7 +23,7 @@ export interface LoggedLine {
 
 export interface TestApp {
   /** Answer one request, as the server would. */
-  readonly fetch: (path: string, init?: RequestInit) => Promise<Response>;
+  readonly fetch: (path: string, init?: RequestInit, ip?: string) => Promise<Response>;
   /** What the app logged, in order. */
   readonly logged: LoggedLine[];
 }
@@ -63,7 +63,9 @@ export function createTestApp(
   });
 
   return {
-    fetch: (path, init) => handler(new Request(new URL(path, CONSOLE_ORIGIN), init)),
+    // srvx gives a request its visitor's address as `ip`.
+    fetch: (path, init, ip) =>
+      handler(Object.assign(new Request(new URL(path, CONSOLE_ORIGIN), init), { ip })),
     logged,
   };
 }

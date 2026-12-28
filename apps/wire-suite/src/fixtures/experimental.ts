@@ -14,6 +14,7 @@ export const EXPERIMENTAL_OPERATIONS: readonly string[] = [
   'GET /.well-known/assetlinks.json',
   'GET /.well-known/ssf-configuration',
   'GET /interaction/v1-rc.0/wallet/link',
+  'POST /interaction/v1-rc.0/wallet/link/confirm',
   'GET /interaction/v1-rc.0/wallet/return',
   'POST /oauth/authorize-challenge',
   'GET /oid4vp/request/{handle}',

@@ -24,6 +24,7 @@ import {
   readAccountProfile,
   updateAccountProfile,
 } from '../../helpers/account-profile';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { requestRealm } from '../../helpers/request-realm';
 import { boundedRecord } from '../../schemas/common';
 import { tokenUserIdOf } from './token-subject';
@@ -148,7 +149,7 @@ export function registerAccountProfileRoutes(fastify: FastifyInstance): void {
       'x-qauth-errors': [401, 403],
       response: { 200: profileSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const profile = await readAccountProfile(fastify, ownerOf(request));
       return reply.header('ETag', profileEntityTag(profile)).send(profile);
@@ -172,7 +173,7 @@ export function registerAccountProfileRoutes(fastify: FastifyInstance): void {
       body: profilePatchSchema,
       response: { 200: profileSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const result = await updateAccountProfile(fastify, request, ownerOf(request), {
         change: request.body.fields ?? {},

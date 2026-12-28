@@ -1,4 +1,9 @@
-import { STEP_URNS, type StepName, transactionAmr } from '@qauth-labs/server-step-grammar';
+import {
+  STEP_NAMES,
+  STEP_URNS,
+  type StepName,
+  transactionAmr,
+} from '@qauth-labs/server-step-grammar';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -398,6 +403,47 @@ describe('the reset’s first code', () => {
       cause: 'subject_mismatch',
     });
     expect(built.sender.sent).toEqual([]);
+  });
+});
+
+describe('the wait of the reset’s code, from an IP known to the account', () => {
+  const OWNER_IP = '203.0.113.7';
+  const OTHER_IP = '198.51.100.9';
+  /** Without the bot challenge the threshold asks for: the wait alone. */
+  const serves = STEP_NAMES.filter((step) => step !== 'captcha');
+
+  /** The owner has signed in from `OWNER_IP`; then ten codes for the address were wrong. */
+  async function afterWrongCodes() {
+    const ladder = createMemoryLadder(() => built.clock.now());
+    const built: Built = build(undefined, { hooks: { ladder } });
+    const signIn = context(built, { endUserIp: OWNER_IP, serves });
+    const first = await passwordStep(built, signIn);
+    await built.engine.advance(kept(first), answer('password', { password: PASSWORD }), signIn);
+    const hmac = await fakeIdentifierDigest({ realmId: REALM, identifier: ADDRESS });
+    const counter = () => ladder.counter(REALM, hmac, 'email_code');
+    for (let wrong = 0; wrong < 10; wrong += 1) {
+      built.clock.advance(Math.max(0, (counter()?.waitUntil ?? 0) - built.clock.now()));
+      await ladder.reserve({ realmId: REALM, identifierHmac: hmac, factor: 'email_code' });
+    }
+    expect(counter()?.waitUntil).toBe(built.clock.now() + 32_000);
+    return { built, ladder, hmac };
+  }
+
+  it('takes the owner’s right code at once, and makes no other IP known', async () => {
+    const { built, ladder, hmac } = await afterWrongCodes();
+    const owner = context(built, { endUserIp: OWNER_IP, serves });
+    const code = await toCode(built, owner);
+    const done = await built.engine.advance(kept(code), codeAnswer(built.sender.last), owner);
+    expect(done).toMatchObject({ kind: 'step', offer: { current: RESET_PASSWORD_STEP } });
+    expect([...ladder.knownIps(REALM, hmac).keys()]).toEqual([OWNER_IP]);
+  });
+
+  it('refuses the right code from any other IP inside the wait', async () => {
+    const { built } = await afterWrongCodes();
+    const other = context(built, { endUserIp: OTHER_IP, serves });
+    const code = await toCode(built, other);
+    const refused = await built.engine.advance(kept(code), codeAnswer(built.sender.last), other);
+    expect(refused).toMatchObject({ kind: 'refused', reason: 'throttled' });
   });
 });
 

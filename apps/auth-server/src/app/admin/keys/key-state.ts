@@ -1,8 +1,10 @@
 import {
   AUTOMATIC_ROTATION_PURPOSES,
   isKeyPurpose,
+  isRetirableKeyPurpose,
   type KeyPurpose,
   planKeyRetirement,
+  RETIRABLE_KEY_PURPOSES,
 } from '@qauth-labs/fastify-plugin-signer';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
@@ -33,9 +35,6 @@ export type RealmKeyMetadata = Awaited<
 
 /** The entity a missing key is named as. */
 export const REALM_KEY_ENTITY = 'Key';
-
-/** The one purpose whose keys an emergency retirement takes out (#551). */
-export const RETIRABLE_PURPOSE: KeyPurpose = 'token_signing';
 
 /** Whether the scheduled rotation, and so a manual one, rotates keys of `purpose`. */
 export function rotates(purpose: string): purpose is KeyPurpose {
@@ -126,13 +125,13 @@ export interface RetirementOutlook {
 /**
  * What retiring the key now takes out.
  *
- * @throws RealmKeyConflictError for a key of another purpose than
- *   `token_signing`, and for one compromised already
+ * @throws RealmKeyConflictError for a key of a purpose no emergency
+ *   retirement takes (`RETIRABLE_KEY_PURPOSES`), and for one compromised already
  */
 export function retiredWith({ key, keys }: RealmKeyState, now: number): RetirementOutlook {
-  if (key.purpose !== RETIRABLE_PURPOSE) {
+  if (!isRetirableKeyPurpose(key.purpose)) {
     throw new RealmKeyConflictError(
-      `Only a '${RETIRABLE_PURPOSE}' key is retired in an emergency: this one is a '${key.purpose}' key`
+      `Only a key that signs tokens (${RETIRABLE_KEY_PURPOSES.join(', ')}) is retired in an emergency: this one is a '${key.purpose}' key`
     );
   }
   if (key.status === 'compromised') {

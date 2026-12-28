@@ -1,7 +1,7 @@
+import type { WalletProof } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { cookieKeyRing } from './cookie-keys';
-import type { InteractionSignIn } from './interaction';
 import { requestRealm } from './request-realm';
 import {
   csrfTokensEqual,
@@ -26,8 +26,9 @@ import { runWithCredentialStatusAuditContext } from './wallet-verification';
 /**
  * The wallet SIGN-IN state machine (#239, #405, ADR-004 / ADR-009 / ADR-013):
  * whether a presentation proved an account. It decides, and creates no browser
- * session: the interaction the flow is a step of does (#620,
- * `answerInteraction`), once the machine says who was proved.
+ * session: the sign-in engine takes what it proved (`completeWallet`), as it
+ * takes any first factor, and the interaction the flow is a step of (#620,
+ * `answerInteraction`) signs the person in once the engine owes nothing more.
  *
  * ## The asserted identifier
  *
@@ -58,9 +59,13 @@ export type WalletSignInOutcome =
   | { readonly status: 'rejected' }
   | {
       readonly status: 'authenticated';
-      readonly signIn: InteractionSignIn;
-      /** The verifier profile the credential was checked under, for the sign-in's event. */
-      readonly verifierProfile: string;
+      /** What the credential proved, for the sign-in engine. */
+      readonly proof: WalletProof;
+      /**
+       * The value stored as this credential's `external_sub`: the asserted,
+       * normalized identifier (ADR-009 §1).
+       */
+      readonly identifier: string;
     };
 
 /**
@@ -213,9 +218,7 @@ export async function advanceWalletSignInFlow(
 
   // The `enabled` gate, exactly as the password sign-in applies it: a valid
   // credential for a disabled account is still a refused sign-in, and it must
-  // look like every other refusal. The session's issue time is taken before
-  // the read (#748): a disablement that commits after the read is not seen by it.
-  const issuedAt = Date.now();
+  // look like every other refusal.
   const user = await fastify.repositories.users.findById(flow.realmId, resolution.userId);
   if (!user || !user.enabled) {
     fastify.log.warn(
@@ -228,24 +231,19 @@ export async function advanceWalletSignInFlow(
 
   return {
     status: 'authenticated',
-    verifierProfile: flow.verifierProfile,
-    signIn: {
+    identifier: resolution.externalSub,
+    // No RFC 8176 value names a wallet's credential, and it is outside the
+    // factors' ranking (ADR-017 Decision 4).
+    proof: {
       userId: user.id,
-      // The value stored as this credential's `external_sub`: the asserted,
-      // normalized identifier (ADR-009 §1), as the password sign-in shows it.
-      identifier: resolution.externalSub,
+      verifierProfile: flow.verifierProfile,
       // The eIDAS LoA the credential and its issuer established (#237), which
       // the session carries to `acr`. A resolution that established nothing
-      // above `low` stores NULL, as every other sign-in does: "no assurance"
+      // above `low` carries none, as every other sign-in does: "no assurance"
       // must have one representation.
-      assuranceLevel:
-        resolution.assuranceLevel === 'substantial' || resolution.assuranceLevel === 'high'
-          ? resolution.assuranceLevel
-          : null,
-      issuedAt,
-      // No RFC 8176 value names a wallet's credential, and it is outside the
-      // factors' ranking (ADR-017 Decision 4).
-      amr: [],
+      ...(resolution.assuranceLevel === 'substantial' || resolution.assuranceLevel === 'high'
+        ? { assuranceLevel: resolution.assuranceLevel }
+        : {}),
     },
   };
 }

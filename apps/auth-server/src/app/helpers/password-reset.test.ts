@@ -11,6 +11,7 @@ import {
   resetAllowed,
   resetNotBefore,
   signInNotBefore,
+  signInOvertaken,
 } from './password-reset';
 
 /** Who may start a password reset, and the session epoch it advances (#642). */
@@ -71,9 +72,10 @@ function memoryRedis() {
     redis: {
       get: vi.fn(async (key: string) => values.get(key) ?? null),
       set: vi.fn(async (key: string, value: string, _mode: 'PX', ttlMs: number) => {
+        const previous = values.get(key) ?? null;
         values.set(key, value);
         ttls.set(key, ttlMs);
-        return 'OK';
+        return previous;
       }),
     },
   };
@@ -134,5 +136,36 @@ describe('the password change cutoff (#844)', () => {
     );
     await expect(signInNotBefore(fastify, 'realm-1', 'changed')).resolves.toBe(CHANGED_AT);
     await expect(signInNotBefore(fastify, 'realm-1', 'both')).resolves.toBe(CHANGED_AT + 60_000);
+  });
+
+  it('answers the cutoff it took the place of', async () => {
+    const { redis } = memoryRedis();
+    const fastify = { redis } as unknown as FastifyInstance;
+    expect(await recordPasswordChange(fastify, 'realm-1', 'user-1', CHANGED_AT)).toBeNull();
+    expect(await recordPasswordChange(fastify, 'realm-1', 'user-1', CHANGED_AT + 1)).toBe(
+      CHANGED_AT
+    );
+  });
+
+  it('leaves out only the change the sign-in made itself: no later one, and no reset', async () => {
+    const { redis } = memoryRedis();
+    const lastReset = vi.fn(async ({ userId }: { realmId: string; userId: string }) =>
+      userId === 'reset' ? CHANGED_AT : null
+    );
+    const fastify = { redis, sessionEpochs: { lastReset } } as unknown as FastifyInstance;
+    for (const user of ['own', 'reset']) {
+      await recordPasswordChange(fastify, 'realm-1', user, CHANGED_AT);
+    }
+    await recordPasswordChange(fastify, 'realm-1', 'later', CHANGED_AT + 1);
+    const overtaken = (user: string) =>
+      signInOvertaken(fastify, 'realm-1', user, CHANGED_AT - 5, CHANGED_AT);
+
+    await expect(signInNotBefore(fastify, 'realm-1', 'own', CHANGED_AT)).resolves.toBeNull();
+    await expect(overtaken('own')).resolves.toBe(false);
+    await expect(signInNotBefore(fastify, 'realm-1', 'later', CHANGED_AT)).resolves.toBe(
+      CHANGED_AT + 1
+    );
+    await expect(overtaken('later')).resolves.toBe(true);
+    await expect(overtaken('reset')).resolves.toBe(true);
   });
 });

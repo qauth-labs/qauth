@@ -49,6 +49,16 @@ import { CryptoDecryptionError } from './errors';
  */
 export const RESERVED_JWE_PROTECTED_HEADER_MEMBERS = ['alg', 'enc', 'epk', 'crit', 'zip'] as const;
 
+/**
+ * The longest encoded protected header {@link decryptJwe} reads, in characters.
+ * The members this suite uses (`alg`, `enc`, `kid`, `epk`, `apu`, `apv`) take
+ * a few hundred.
+ */
+export const MAX_JWE_PROTECTED_HEADER_LENGTH = 4096;
+
+/** A P-256 coordinate: 32 bytes in base64url without padding (RFC 7518 §6.2.1.2). */
+const P256_COORDINATE = /^[A-Za-z0-9_-]{43}$/;
+
 /** Options for {@link encryptJwe}. */
 export interface EncryptJweOptions {
   /**
@@ -153,6 +163,39 @@ function assertPinnedAlgorithms(
 }
 
 /**
+ * Refuse a JWE whose encoded protected header is over the bound, before any of
+ * it is decoded.
+ */
+function assertProtectedHeaderLength(jwe: string): void {
+  const end = jwe.indexOf('.');
+  if ((end === -1 ? jwe.length : end) > MAX_JWE_PROTECTED_HEADER_LENGTH) {
+    throw new Error(
+      `JWE protected header is longer than ${MAX_JWE_PROTECTED_HEADER_LENGTH} characters.`
+    );
+  }
+}
+
+/**
+ * Refuse an `epk` that is not a P-256 public key in form. The key agreement
+ * hands its members to Web Crypto, which converts whatever value they hold to a
+ * string; here they are strings of the right length first. Whether the point is
+ * on the curve stays the import's to check.
+ */
+function assertP256EphemeralKey(epk: unknown): void {
+  const { kty, crv, x, y } = (epk ?? {}) as Record<string, unknown>;
+  if (
+    kty !== 'EC' ||
+    crv !== 'P-256' ||
+    typeof x !== 'string' ||
+    typeof y !== 'string' ||
+    !P256_COORDINATE.test(x) ||
+    !P256_COORDINATE.test(y)
+  ) {
+    throw new Error("JWE protected-header member 'epk' is not a P-256 public key.");
+  }
+}
+
+/**
  * Encrypt a JSON payload into a compact JWE using `ECDH-ES` on P-256.
  *
  * A FRESH sender-ephemeral key pair is generated per call by the key agreement
@@ -214,6 +257,9 @@ export async function encryptJwe(
  * what this library emits; see the inline comment for why the incoming direction
  * is the one that matters.
  *
+ * A protected header over {@link MAX_JWE_PROTECTED_HEADER_LENGTH}, or an `epk`
+ * that is not a P-256 public key in form, is refused the same way.
+ *
  * Every failure throws {@link CryptoDecryptionError} with the SAME `message` —
  * wrong key, tampered ciphertext or tag, rejected `alg`/`enc`, a `zip` header, a
  * malformed serialization, a non-JSON plaintext. See that class for why. The
@@ -248,6 +294,8 @@ export async function decryptJwe(
   let plaintext: Uint8Array;
   let protectedHeader: Record<string, unknown>;
   try {
+    assertProtectedHeaderLength(jwe);
+    const unverifiedHeader = decodeProtectedHeader(jwe) as Record<string, unknown>;
     // `zip` is refused on the way IN as well as on the way out. `encryptJwe`
     // rejecting it as a reserved header member only governs what THIS library
     // emits; decrypt is the attacker-controlled direction, and the recipient's
@@ -260,12 +308,14 @@ export async function decryptJwe(
     // and refusing on unauthenticated input is fail-closed. A malformed
     // serialization throws here and normalizes to the same
     // `CryptoDecryptionError` as everything else.
-    if (decodeProtectedHeader(jwe).zip !== undefined) {
+    if (unverifiedHeader['zip'] !== undefined) {
       throw new Error(
         `JWE protected-header member 'zip' (Compression Algorithm) is not accepted on decryption ` +
           `(RFC 8725 §3.5).`
       );
     }
+    // Another `alg` is the pin's to refuse, by name.
+    if (unverifiedHeader['alg'] === 'ECDH-ES') assertP256EphemeralKey(unverifiedHeader['epk']);
 
     const result = await compactDecrypt(jwe, recipientPrivateKey, {
       keyManagementAlgorithms: [...options.keyManagementAlgorithms],

@@ -16,6 +16,7 @@ import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { SecurityLogReportConflictError } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { endAccountSession, shownClientName } from '../../helpers/account-sessions';
 import { clientDisplay } from '../../helpers/client-display';
 import { deviceLabelOf } from '../../helpers/device-label';
@@ -26,7 +27,7 @@ import {
 } from '../../helpers/device-location';
 import { requestRealm } from '../../helpers/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
-import { tokenUserIdOf } from './token-subject';
+import { tokenSessionIdOf, tokenUserIdOf } from './token-subject';
 
 /**
  * The account API's security log (#689; ADR-018 §3, ADR-020 §3): what
@@ -204,14 +205,6 @@ function logLocator(request: FastifyRequest): Promise<DeviceLocator> {
     },
     request.log
   );
-}
-
-/** The session the token came through: its `sid`, when it names one. */
-function tokenSessionIdOf(request: FastifyRequest): string | undefined {
-  const sid = request.jwtPayload?.sid;
-  if (typeof sid !== 'string') return undefined;
-  const normalised = sid.toLowerCase();
-  return SESSION_ID.test(normalised) ? normalised : undefined;
 }
 
 /** The start of the realm's log: as far back as the realm keeps its user events. */
@@ -436,7 +429,7 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
       querystring: listQuerySchema,
       response: { 200: pageSchema(entrySchema) },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const realmId = requestRealm(request).id;
       const userId = tokenUserIdOf(request);
@@ -499,7 +492,7 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
       params: entryParamsSchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const realmId = requestRealm(request).id;
       const userId = tokenUserIdOf(request);

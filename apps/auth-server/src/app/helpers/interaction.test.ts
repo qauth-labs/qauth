@@ -153,6 +153,8 @@ type DecisionSpec =
       personal?: Record<string, unknown>;
       /** The sign-in took a recovery code (#650, #663). */
       recoveryCodeUsed?: boolean;
+      /** When the answer that completed it came in, as the engines give it. */
+      issuedAt?: number;
     }
   /** A registration (#640) or a reset (#642) finished the interaction. */
   | { kind: 'registered'; userId: string; sessionEpoch: number }
@@ -300,6 +302,7 @@ async function buildHarness(): Promise<Harness> {
             ...(decision.recoveryCodeUsed === undefined
               ? {}
               : { recoveryCodeUsed: decision.recoveryCodeUsed }),
+            ...(decision.issuedAt === undefined ? {} : { issuedAt: decision.issuedAt }),
           },
           ...(decision.step === undefined ? {} : { step: decision.step }),
           ...(decision.personal === undefined ? {} : { personal: decision.personal }),
@@ -935,6 +938,33 @@ describe('a sign-in that finishes the interaction (#616)', () => {
       .mock.calls.filter(([, type]) => type === 'urn:qauth:event:interaction.answered:v1-rc.0')
       .map(([, , data]) => (data as { outcome: string }).outcome);
     expect(outcomes).toEqual(['finished']);
+  });
+
+  it('leaves no session when the password changed or was reset while the answer was checked', async () => {
+    const changedKey = REDIS_KEYS.PASSWORD_CHANGED(REALM.id, USER_A);
+    for (const overtake of [
+      async () => void (await harness.app.redis.set(changedKey, String(Date.now()))),
+      async () => {
+        await harness.app.redis.del(changedKey);
+        harness.sessions.epochs.reset(REALM.id, USER_A, Date.now());
+      },
+    ]) {
+      const owner = new Browser();
+      const id = await owner.start();
+      const decision: DecisionSpec = {
+        kind: 'authenticated',
+        userId: USER_A,
+        amr: ['pwd'],
+        issuedAt: Date.now(),
+      };
+      harness.duringDecide.action = overtake;
+
+      const answered = await owner.answerWithCsrf(id, await owner.csrf(id), decision);
+
+      expect(answered.statusCode, answered.body).toBe(410);
+      expect(owner.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
+      expect(harness.logs.join('')).toContain('"interactionRefused":"session_ended"');
+    }
   });
 
   it('keeps the sign-in engine transaction of a step and drops it once a sign-in completes', async () => {

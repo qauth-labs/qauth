@@ -14,6 +14,7 @@ import {
   JWTInvalidError,
   NotFoundError,
   TemporarilyUnavailableError,
+  TooManyRequestsError,
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
   UseDpopNonceError,
@@ -21,10 +22,11 @@ import {
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES, familyScopeOf } from '../../api-conventions/families';
-import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
 import {
   ACCESS_TOKEN_KEY_MISSING_REASON,
   accessTokenAlgorithmOf,
@@ -50,6 +52,7 @@ import {
   resolveUserGrantAudience,
   toAgentScopeContext,
   unlistedReservedAudiences,
+  userGrantDefaultAudience,
   validateScopes,
 } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
@@ -144,6 +147,11 @@ import { isJtiRevoked } from '../../helpers/token-revocation';
 import { realmHoldsActiveTokenKey } from '../../helpers/token-signing-key';
 import { inactiveSubjectTokenError } from '../../helpers/token-subject';
 import {
+  authenticatedRequestMax,
+  createUnauthenticatedRequests,
+  type UnauthenticatedRequests,
+} from '../../helpers/unauthenticated-requests';
+import {
   emitUserEvent,
   type EventTransaction,
   failureData,
@@ -152,6 +160,7 @@ import {
 } from '../../helpers/user-events';
 import { validateWorkloadToken, WorkloadTokenError } from '../../helpers/workload-token';
 import {
+  clientAuthenticationFields,
   DEVICE_CODE_GRANT_TYPE,
   type IdJagTokenResponse,
   JWT_BEARER_GRANT_TYPE,
@@ -252,6 +261,65 @@ async function tokenRequestBody(
   return pkceLess.data;
 }
 
+/** The client authentication fields of a body the route's schema refused. */
+const refusedBodyClientSchema = z.object(clientAuthenticationFields);
+
+/**
+ * Count a request whose body the schema refused by who sent it, as any other
+ * request: a backend passes on values its visitors chose (a `code`, a subject
+ * token), so a client that proves its credential is not counted for one. The
+ * answer is the schema's own either way. Without such a client the request is
+ * left to the route's `onError`, which counts it once. A check the server
+ * could not make (a full queue, a fault) says nothing of the caller, and
+ * counts nothing. A refused credential leaves its event, as in the handler.
+ */
+async function countRefusedBody(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  unauthenticated: UnauthenticatedRequests
+): Promise<void> {
+  const presented = refusedBodyClientSchema.safeParse(request.body);
+  if (!presented.success) return;
+  let checked = false;
+  try {
+    const client = await authenticateClientRequest(
+      fastify,
+      requestRealm(request),
+      request,
+      presented.data,
+      {
+        allowPublic: false,
+        beforeUnprovenClient: () => unauthenticated.count(request, reply),
+        beforeCredentialCheck: async (found) => {
+          await unauthenticated.beforeCredentialCheck(request, reply, found);
+          checked = true;
+        },
+      }
+    );
+    await unauthenticated.authenticated(request, reply, client);
+  } catch (err) {
+    // Past the count: refused as such.
+    if (err instanceof TooManyRequestsError) throw err;
+    if (!(err instanceof InvalidClientError)) {
+      unauthenticated.leaveOut(request);
+      return;
+    }
+    if (!checked) return;
+    const { grant_type: grantType } = request.body as { grant_type?: unknown };
+    await emitUserEvent(
+      request,
+      TOKEN_REQUEST_FAILED,
+      {
+        ...(typeof grantType === 'string' ? { grantType } : {}),
+        error: oauthErrorCode(err),
+        reason: 'client_authentication_failed',
+      },
+      { actor: 'client' }
+    );
+  }
+}
+
 /**
  * Whether a code was minted by the authorization challenge endpoint without
  * PKCE, for a client whose operator set `pkce_required: false` (ADR-017
@@ -298,9 +366,26 @@ function isPkceLessChallengeCode(code: {
  * and do NOT include a refresh token (RFC 6749 4.4.3).
  */
 export default async function (fastify: FastifyInstance) {
+  // Environment-aware cap (ADR-008 §5, #209): a production realm ceiling
+  // forces the strict cap; a development/staging ceiling permits the lenient
+  // cap. Resolved from the request's realm (#487). Fail-safe to strict.
+  const limitOf = (request: FastifyRequest) =>
+    resolveRealmRateLimitMax(request.realm, {
+      lenientMax: env.TOKEN_RATE_LIMIT_LENIENT,
+      strictMax: env.TOKEN_RATE_LIMIT,
+    });
+  // The cap counts the requests that prove no client credential; the others
+  // count under the route's wide limit alone (`unauthenticated-requests.ts`).
+  const unauthenticated = createUnauthenticatedRequests(fastify, {
+    route: 'token',
+    max: limitOf,
+    timeWindow: env.TOKEN_RATE_WINDOW * 1000,
+  });
+
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/token',
     {
+      bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       schema: {
         description:
           'OAuth 2.1 token endpoint. Supports authorization_code (with PKCE) and client_credentials grants. Client auth via client_secret_post or client_secret_basic.',
@@ -331,23 +416,29 @@ export default async function (fastify: FastifyInstance) {
         // under its own per-minute cap here (ADR-017 Decision 7, #646); every
         // other request keeps the route's cap.
         rateLimit: withFirstPartyBackendPeerCap({
-          // Environment-aware cap (ADR-008 §5, #209): a production realm ceiling
-          // forces the strict cap; a development/staging ceiling permits the
-          // lenient cap. Resolved from the request's realm (#487) because rate
-          // limiting runs before the client is authenticated. Fail-safe to strict.
-          max: (request: FastifyRequest) =>
-            resolveRealmRateLimitMax(request.realm, {
-              lenientMax: env.TOKEN_RATE_LIMIT_LENIENT,
-              strictMax: env.TOKEN_RATE_LIMIT,
-            }),
+          // Runs before the client is authenticated, so it is the wide limit.
+          max: (request: FastifyRequest) => authenticatedRequestMax(limitOf(request)),
           timeWindow: env.TOKEN_RATE_WINDOW * 1000,
           keyGenerator: realmRateLimitKey,
         }),
       },
+      onRequest: (request, reply) => unauthenticated.admit(request, reply),
+      onError: (request, _reply, error) => unauthenticated.refused(request, error),
     },
     async (request, reply) => {
       const startTime = Date.now();
-      const body = await tokenRequestBody(fastify, request as FastifyRequest);
+      let body: TokenRequestBody;
+      try {
+        body = await tokenRequestBody(fastify, request as FastifyRequest);
+      } catch (refusal) {
+        try {
+          await countRefusedBody(fastify, request as FastifyRequest, reply, unauthenticated);
+        } finally {
+          // As every refusal below: the time does not say what was checked.
+          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
+        }
+        throw refusal;
+      }
       // The realm and the authenticated client once known, for the event of
       // the catch-all below.
       let realmId: string | undefined;
@@ -388,6 +479,7 @@ export default async function (fastify: FastifyInstance) {
         // as. Every other token exchange, in every realm, takes the agent path
         // below, unchanged.
         if (isWorkloadTokenExchange(body, realm)) {
+          await unauthenticated.count(request as FastifyRequest, reply);
           reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
           const responseBody = await handleWorkloadTokenExchange(
             fastify,
@@ -445,9 +537,14 @@ export default async function (fastify: FastifyInstance) {
                 body.grant_type === 'authorization_code' ||
                 body.grant_type === 'refresh_token' ||
                 body.grant_type === DEVICE_CODE_GRANT_TYPE,
+              // Other requests of the address may have been refused meanwhile.
+              beforeUnprovenClient: () => unauthenticated.count(request as FastifyRequest, reply),
+              beforeCredentialCheck: (found) =>
+                unauthenticated.beforeCredentialCheck(request as FastifyRequest, reply, found),
             }
           );
         } catch (err) {
+          if (err instanceof TooManyRequestsError) throw err;
           // The event records the refusal as a code. The prose
           // `authenticateClientAssertion` attaches to `errorDescription` (the
           // secret path throws bare on purpose) is not an event member: it can
@@ -479,6 +576,7 @@ export default async function (fastify: FastifyInstance) {
           throw err instanceof InvalidClientError ? new InvalidClientError() : err;
         }
         clientId = client.clientId;
+        await unauthenticated.authenticated(request as FastifyRequest, reply, client);
 
         // RFC 6749 §5.1: token responses MUST NOT be cached by intermediaries.
         reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
@@ -538,6 +636,22 @@ export default async function (fastify: FastifyInstance) {
         // realms' tokens, and two clients', can live differently long.
         const tokenLifetimes = withClientTokenLifetimes(tokenLifetimesOf(fastify, realm), client);
 
+        // A CIMD client's first token: from here on its row is in use, and the
+        // purge of unused clients leaves it. Never the reason a token that was
+        // already issued is not handed out.
+        const sendTokens = async (
+          responseBody: TokenExchangeResponse | TokenEndpointResponse | IdJagTokenResponse
+        ) => {
+          if (client.unusedSince != null) {
+            try {
+              await fastify.repositories.oauthClients.markCimdClientUsed(client.id);
+            } catch (err) {
+              request.log.error({ err, clientId: client.clientId }, 'client use not recorded');
+            }
+          }
+          return reply.send(responseBody);
+        };
+
         // Route by grant type.
         if (body.grant_type === 'authorization_code') {
           const responseBody = await handleAuthorizationCode({
@@ -551,7 +665,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === 'client_credentials') {
@@ -566,7 +680,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === 'refresh_token') {
@@ -581,7 +695,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === TOKEN_EXCHANGE_GRANT_TYPE) {
@@ -596,7 +710,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === JWT_BEARER_GRANT_TYPE) {
@@ -611,7 +725,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         if (body.grant_type === DEVICE_CODE_GRANT_TYPE) {
@@ -626,7 +740,7 @@ export default async function (fastify: FastifyInstance) {
             tokenLifetimes,
             dpopThumbprint,
           });
-          return reply.send(responseBody);
+          return sendTokens(responseBody);
         }
 
         // `rejectUnsupportedGrantType` should have refused this already, but
@@ -647,7 +761,8 @@ export default async function (fastify: FastifyInstance) {
           error instanceof InvalidDpopProofError ||
           error instanceof UseDpopNonceError ||
           error instanceof TemporarilyUnavailableError ||
-          error instanceof DeviceGrantError
+          error instanceof DeviceGrantError ||
+          error instanceof TooManyRequestsError
         ) {
           await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
           throw error;
@@ -1140,15 +1255,15 @@ async function assertReservedAudiencesListed(
  *   any other client is refused, RFC 8707 §2 `invalid_target`, with the
  *   reason `client_credentials` gives a resource outside the client's
  *   audience, before the key is looked for.
- * - A registered resource the realm has not approved (#605: one a developer
- *   registered that waits for an admin, or one an admin rejected or
- *   disabled) is the audience of no token: a grant whose audience names one
+ * - A registered resource the realm keeps tokens from (#605: one an admin
+ *   disabled, or one out of force that an operator registered or an admin
+ *   approved before) is the audience of no token: a grant whose audience names one
  *   is refused, RFC 8707 §2 `invalid_target`, whichever grant and client it
  *   is ({@link withheldResources}). Checked first, so a token is never
  *   issued for it, nor a grant spent on it.
  *
- * @param registered - The realm's registered resources, when the grant read
- *   them already. Read here otherwise, unless every audience is a QAuth API
+ * @param registered - The registered resources `aud` names, when the grant
+ *   read them already. Read here otherwise, unless every audience is a QAuth API
  *   audience, which always takes the realm's own algorithm.
  * @param listed - The client's operator-set list of resources: its
  *   `audience`, unless the grant has one of its own (the JWT bearer grant's
@@ -1163,7 +1278,12 @@ async function accessTokenSigningFor(
 ): Promise<AccessTokenSigningOptions | undefined> {
   const resources =
     registered ??
-    (needsRegisteredResources(aud) ? await registeredResourcesOf(ctx.fastify, ctx.realmId) : []);
+    (needsRegisteredResources(aud)
+      ? await registeredResourcesOf(ctx.fastify, ctx.realmId, {
+          resources: [aud].flat(),
+          scopes: [],
+        })
+      : []);
   if (withheldResources(aud, resources).length > 0) {
     await emitRequestFailed(ctx, 'invalid_target', RESOURCE_NOT_APPROVED_REASON, userId);
     throw new InvalidTargetError(RESOURCE_NOT_APPROVED_DESCRIPTION);
@@ -1187,6 +1307,16 @@ async function accessTokenSigningFor(
     );
   }
   return { algorithm: choice.algorithm };
+}
+
+/**
+ * Every audience a user grant's token may name (`resolveUserGrantAudience`):
+ * the resources of the grant, or the client's own audience and its id.
+ */
+function userGrantAudiences(client: OAuthClientLike, resources: readonly string[]): string[] {
+  return resources.length > 0
+    ? [...resources]
+    : [...userGrantDefaultAudience(client), client.clientId];
 }
 
 /**
@@ -1541,12 +1671,29 @@ async function handleAuthorizationCode(
   // client since the consent drops its own. A scope the realm's scope catalog
   // has closed to the client since (#702) is dropped too. Every other scope
   // is the code's.
-  const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const registered = await registeredResourcesOf(fastify, ctx.realmId, {
+    resources: userGrantAudiences(client, effectiveResource),
+    scopes: authCode.scopes,
+  });
+  const catalog = await scopeCatalogOf(fastify, ctx.realmId);
   const codeScopes = scopesTheCatalogOpens(
     withoutUngrantedResourceScopes(authCode.scopes, client, effectiveResource, registered),
     client.clientId,
-    await scopeCatalogOf(fastify, ctx.realmId)
+    catalog
   );
+  // And the client's CURRENT `scopes` list, the refresh grant's rule: a scope
+  // taken off the client since the consent is refused, and the code burned.
+  try {
+    validateScopes(
+      codeScopes.join(' '),
+      scopeCeilingAt(withCatalogCeiling(client, catalog), effectiveResource, registered),
+      toAgentScopeContext(client)
+    );
+  } catch (err) {
+    await spendGrant(() => fastify.repositories.authorizationCodes.markUsed(authCode.id));
+    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client', user.id);
+    throw err;
+  }
 
   // A refresh token is standing access, and the active consent row is the
   // user's only handle on it: the account API lists those rows, and consent
@@ -1706,7 +1853,6 @@ async function handleAuthorizationCode(
     userId: user.id,
     client,
     scopes: issuedScopes,
-    registered,
   });
   const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
     signing: accessTokenSigning,
@@ -2037,6 +2183,14 @@ async function handleDeviceCode(
   return issueDeviceCodeTokens(ctx, found, decision.decidedAt, decision.approval);
 }
 
+/** The person's access ended after they approved the device: the approval's row is spent. */
+class DeviceApprovalEndedError extends Error {
+  constructor() {
+    super('the approval of a device authorization has ended');
+    this.name = 'DeviceApprovalEndedError';
+  }
+}
+
 /**
  * Issue the tokens of an approved device authorization (#659): the checks
  * and the issuance of {@link handleAuthorizationCode}, for the approval in
@@ -2090,8 +2244,7 @@ async function issueDeviceCodeTokens(
     throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
   }
   // A device approved in a sign-in that a realm-wide sign-out ended since
-  // (#1510): the approval is stored with neither the session nor a code, so
-  // the sign-out finds it only here.
+  // (#1510), asked here too for a session the sign-out has not reached yet.
   const signedOut = (tx?: EventTransaction) =>
     signedOutSinceApproval(
       fastify,
@@ -2115,12 +2268,28 @@ async function issueDeviceCodeTokens(
 
   // A registered protected resource's scope only at that resource (#1087),
   // and none the realm's scope catalog has closed to the client since (#702).
-  const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const registered = await registeredResourcesOf(fastify, ctx.realmId, {
+    resources: userGrantAudiences(client, effectiveResource),
+    scopes: record.scopes,
+  });
+  const catalog = await scopeCatalogOf(fastify, ctx.realmId);
   const grantScopes = scopesTheCatalogOpens(
     withoutUngrantedResourceScopes(record.scopes, client, effectiveResource, registered),
     client.clientId,
-    await scopeCatalogOf(fastify, ctx.realmId)
+    catalog
   );
+  // And the client's current `scopes` list, as for a code.
+  try {
+    validateScopes(
+      grantScopes.join(' '),
+      scopeCeilingAt(withCatalogCeiling(client, catalog), effectiveResource, registered),
+      toAgentScopeContext(client)
+    );
+  } catch (err) {
+    await burn();
+    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client', user.id);
+    throw err;
+  }
 
   // A refresh token only under a stored consent that covers the grant, for a
   // client that holds the refresh grant, and for an agent only when the
@@ -2191,7 +2360,6 @@ async function issueDeviceCodeTokens(
     userId: user.id,
     client,
     scopes: issuedScopes,
-    registered,
   });
   const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
     signing: accessTokenSigning,
@@ -2252,6 +2420,16 @@ async function issueDeviceCodeTokens(
   // Issuing that fails leaves the code spent, not redeemed: nothing was
   // issued, so the code presented again is no replay.
   const issuing = fastify.db.transaction(async (tx) => {
+    // The approval's own row is spent first, as a code is: what ended the
+    // person's access since they approved has spent it already, and what ends
+    // it from here on waits for this transaction, then revokes the family.
+    if (
+      !(await spendGrant(() =>
+        fastify.repositories.authorizationCodes.markUsed(approval.grantId, tx)
+      ))
+    ) {
+      throw new DeviceApprovalEndedError();
+    }
     if (refresh) {
       await fastify.repositories.refreshTokens.create(
         {
@@ -2303,6 +2481,10 @@ async function issueDeviceCodeTokens(
     await markDeviceRedemptionSpent(fastify.redis, found).catch((markError: unknown) => {
       request.log.error({ err: markError }, 'device redemption not marked spent');
     });
+    if (err instanceof DeviceApprovalEndedError) {
+      await emitRequestFailed(ctx, 'invalid_grant', 'device_approval_ended', user.id);
+      throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+    }
     throw err;
   }
   // A replay that came while these tokens were being issued may have looked
@@ -2958,7 +3140,10 @@ async function handleRefreshToken(
   // The realm's scope catalog (#702) narrows the client's list as it does at
   // `/oauth/authorize`: a scope it has closed to the client since is refused,
   // as one taken off the client's list is.
-  const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const registered = await registeredResourcesOf(fastify, ctx.realmId, {
+    resources: userGrantAudiences(client, effectiveResource),
+    scopes: grantedScopes,
+  });
   const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, ctx.realmId));
   grantedScopes = withoutUngrantedResourceScopes(
     grantedScopes,
@@ -3061,7 +3246,6 @@ async function handleRefreshToken(
     userId: user.id,
     client,
     scopes: issuedScopes,
-    registered,
   });
   const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
     signing: accessTokenSigning,

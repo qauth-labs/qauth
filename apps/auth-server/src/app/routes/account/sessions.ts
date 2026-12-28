@@ -7,6 +7,7 @@ import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import {
   type AccountSessionOwner,
   endAccountSession,
@@ -20,7 +21,7 @@ import {
   deviceLocator,
 } from '../../helpers/device-location';
 import { requestRealm } from '../../helpers/request-realm';
-import { tokenUserIdOf } from './token-subject';
+import { tokenSessionIdOf, tokenUserIdOf } from './token-subject';
 
 /**
  * The account API's sessions (#1110; ADR-017 Decision 8, ADR-019 Decisions 3
@@ -49,9 +50,6 @@ const DEVICE_LABEL_MAX_LENGTH = 96;
 
 /** The longest region name the contract's `Location.region` holds: the locator's own bound. */
 const REGION_MAX_LENGTH = 64;
-
-/** A UUID, as a token's `sid` names a session. */
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A session, as the contract's `Session` states it. */
 const sessionSchema = z.object({
@@ -139,14 +137,6 @@ function sessionLocator(request: FastifyRequest): Promise<DeviceLocator> {
   );
 }
 
-/** The session the token came through: its `sid`, when it names one. */
-function tokenSessionIdOf(request: FastifyRequest): string | undefined {
-  const sid = request.jwtPayload?.sid;
-  if (typeof sid !== 'string') return undefined;
-  const normalised = sid.toLowerCase();
-  return SESSION_ID.test(normalised) ? normalised : undefined;
-}
-
 export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
   const list = accountOperation({
     operationId: 'account.sessions.list',
@@ -184,7 +174,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
       querystring: pageQuerySchema,
       response: { 200: pageSchema(sessionSchema) },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const currentSid = tokenSessionIdOf(request);
       const locator = await sessionLocator(request);
@@ -228,7 +218,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
       params: sessionParamsSchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       // The id as the list sends it, lowercase, whatever case the path took.
       const sessionId = request.params.sessionId.toLowerCase();
@@ -252,7 +242,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
       body: endAllSessionsRequestSchema.nullish(),
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const keepSid = request.body?.keepCurrent === true ? tokenSessionIdOf(request) : undefined;
       await endAllAccountSessions(

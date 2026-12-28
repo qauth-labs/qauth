@@ -157,6 +157,14 @@ export const sessions = pgTable(
      */
     upstream: text('upstream'),
     /**
+     * Whether the sign-in rests on the upstream provider's answer alone,
+     * which did not show that the person signed in there just then: such a
+     * session never counts as a recent sign-in. NULL for a sign-in with no
+     * provider, and for a row an older release wrote, which is read as silent
+     * when it names a provider and no `amr` value.
+     */
+    silentSignIn: boolean('silent_sign_in'),
+    /**
      * The eIDAS level of assurance the authentication established:
      * `'substantial'` or `'high'`. NULL when nothing above `low` was
      * established, as on `authorization_codes.assurance_level`, so "no

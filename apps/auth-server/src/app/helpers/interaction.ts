@@ -94,6 +94,7 @@ import {
   offeredSwitchSignals,
   withSwitchAlternatives,
 } from './interaction-switch';
+import { signInOvertaken } from './password-reset';
 import { profileStepPersonal, signInStands } from './profile-step';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
@@ -357,6 +358,8 @@ export interface InteractionSignIn {
    * fresh-authentication guard.
    */
   readonly recoveryCodeUsed?: boolean;
+  /** The cutoff of the password change the sign-in made itself (`signInOvertaken`). */
+  readonly ownPasswordChange?: number;
   /**
    * The account's new credentials the sign-in bound or proved (#1064): the
    * session records them.
@@ -368,6 +371,11 @@ export interface InteractionSignIn {
    * tokens of every code minted under it name it in `qauth_upstream`.
    */
   readonly upstream?: string;
+  /**
+   * That provider's answer alone signed the person in, and showed no sign-in
+   * of that moment: the session records it and never counts as a recent one.
+   */
+  readonly silentSignIn?: true;
 }
 
 /** What the engine made of an answer. */
@@ -2211,8 +2219,23 @@ async function settleAnswer(
     ...(signIn.recoveryCodeUsed === true ? { recoveryCodeUsed: true } : {}),
     ...(signIn.newCredentialIds === undefined ? {} : { newCredentialIds: signIn.newCredentialIds }),
     ...(signIn.upstream === undefined ? {} : { upstream: signIn.upstream }),
+    ...(signIn.silentSignIn === true ? { silentSignIn: true } : {}),
   });
   settled.session = { realmId: session.realmId, sid: session.sid };
+  // The password changed, or a credential went, while this answer was
+  // checked: the refusal ends the session just created.
+  if (
+    signIn.issuedAt !== undefined &&
+    (await signInOvertaken(
+      request.server,
+      taken.realmId,
+      signIn.userId,
+      signIn.issuedAt,
+      signIn.ownPasswordChange
+    ))
+  ) {
+    refuse(request, 'session_ended');
+  }
   // Signed now, with the realm's cookie key from the signer (#493): a signer
   // that cannot answer fails the answer here, before the record is bound to a
   // new secret, and the session just created ends with the turn given back.

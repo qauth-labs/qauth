@@ -4307,7 +4307,7 @@ test.describe('the developer portal’s CIMD validator', () => {
 // under the portal's own policy. The add-app wizard's MCP server answer leads to the form; the
 // stub developer API answers the registration with a pending resource server, as a realm that
 // asks for an administrator's approval does, and keeps it for the run. Its page says it is
-// pending and that no token names it yet, and gives the metadata it publishes and the
+// pending and that its scopes are not granted for it yet, and gives the metadata it publishes and the
 // resource-guard configuration that publishes it, each with a copy button.
 const PORTAL_REGISTER = TARGETS.find(
   (target) => target.id === 'developer-portal/client-new/mcp-server'
@@ -4337,7 +4337,7 @@ test.describe('the developer portal’s resource server registration', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Tasks MCP server' })).toBeVisible();
     await expect(page).toHaveURL(/\/resource-servers\/created-\d+$/);
     await expect(page.getByRole('status').filter({ hasText: 'Pending approval' })).toContainText(
-      'invalid_target'
+      'its scopes are not granted for it'
     );
 
     const url = page.getByRole('group', { name: 'Metadata URL' });

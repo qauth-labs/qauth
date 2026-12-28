@@ -268,13 +268,19 @@ describe('uiLocalesOf', () => {
 });
 
 describe('registeredResourcesOf', () => {
-  it("reads the realm's list, in the transaction when given", async () => {
-    const listByRealm = vi.fn().mockResolvedValue([files]);
-    const fastify = { repositories: { protectedResources: { listByRealm } } } as never;
-    expect(await registeredResourcesOf(fastify, 'realm-1')).toEqual([files]);
+  it('reads what the request names, in the transaction when given, and nothing for a request that names nothing', async () => {
+    const listForRequest = vi.fn().mockResolvedValue([files]);
+    const fastify = { repositories: { protectedResources: { listForRequest } } } as never;
+    const lookup = { resources: [FILES], scopes: ['files:read'] };
+    expect(await registeredResourcesOf(fastify, 'realm-1', lookup)).toEqual([files]);
     const tx = {} as never;
-    await registeredResourcesOf(fastify, 'realm-1', tx);
-    expect(listByRealm).toHaveBeenLastCalledWith('realm-1', tx);
+    await registeredResourcesOf(fastify, 'realm-1', lookup, tx);
+    expect(listForRequest).toHaveBeenLastCalledWith('realm-1', lookup, tx);
+    listForRequest.mockClear();
+    expect(await registeredResourcesOf(fastify, 'realm-1', { resources: [], scopes: [] })).toEqual(
+      []
+    );
+    expect(listForRequest).not.toHaveBeenCalled();
   });
 });
 
@@ -303,7 +309,17 @@ describe('a registration not in force (#605)', () => {
       expect(withheldResources([MAIL, 'https://unregistered.example/api'], registry)).toEqual([]);
     }
     expect(withheldResources(FILES, [held('approved')])).toEqual([]);
+    expect(withheldResources(FILES, [{ ...held('approved'), vouched: false }])).toEqual([]);
     expect(withheldResources(FILES, [files])).toEqual([]);
+  });
+
+  it('withholds nothing while no admin has ever approved it, unless one disabled it', () => {
+    const unvouched = (status: string): RegisteredResource => ({ ...held(status), vouched: false });
+    for (const status of ['pending', 'rejected']) {
+      expect(withheldResources([FILES, MAIL], [unvouched(status), mail]), status).toEqual([]);
+      expect(isInForce(unvouched(status)), status).toBe(false);
+    }
+    expect(withheldResources(FILES, [unvouched('disabled')])).toEqual([FILES]);
   });
 
   it('binds no scope: its scopes are decided by the client’s own list, as if it were not registered', () => {

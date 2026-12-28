@@ -32,6 +32,7 @@ import {
   cimdSentinelSecretHash,
   isAgentClient,
   isCimdClient,
+  isReservedCimdClientId,
   resolveClient,
 } from './client-resolution';
 
@@ -65,11 +66,23 @@ function fastifyStub() {
           return 'OK';
         }),
         del: vi.fn(async (...keys: string[]) => keys.filter((k) => store.delete(k)).length),
+        incr: vi.fn(async (k: string) => {
+          const next = Number(store.get(k) ?? 0) + 1;
+          store.set(k, String(next));
+          return next;
+        }),
+        expire: vi.fn(async () => 1),
       },
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       repositories: {
         refreshTokens: { revokeAllForClient: vi.fn(async () => 2) },
-        protectedResources: { listByRealm: vi.fn(async () => [] as { resource: string }[]) },
+        protectedResources: {
+          findByResource: vi.fn(
+            async (): Promise<
+              { resource: string; status?: string; vouched?: boolean } | undefined
+            > => undefined
+          ),
+        },
         oauthClients: {
           findByClientId: vi.fn(),
           upsertCimdClient: vi.fn(async (row: any) => {
@@ -80,6 +93,7 @@ function fastifyStub() {
               dynamicRegisteredAt: null,
               createdAt: 1,
               updatedAt: 1,
+              unusedSince: 1,
             };
             upserted.push(persisted);
             return persisted;
@@ -548,9 +562,9 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
   it('refuses the identifier of a protected resource registered in the realm, before any fetch (-03 §10.1)', async () => {
     const { fastify } = fastifyStub();
     fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
-    fastify.repositories.protectedResources.listByRealm.mockResolvedValue([
-      { resource: 'https://mcp.example.com/mcp' },
-    ]);
+    fastify.repositories.protectedResources.findByResource.mockResolvedValue({
+      resource: 'https://mcp.example.com/mcp',
+    });
 
     const resolution = await resolveClient(fastify, REALM, 'https://mcp.example.com/mcp');
 
@@ -559,11 +573,28 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
       reason: 'cimd_client_id_confusable',
       failure: 'refused',
     });
-    expect(fastify.repositories.protectedResources.listByRealm).toHaveBeenCalledWith(
+    expect(fastify.repositories.protectedResources.findByResource).toHaveBeenCalledWith(
       REALM.id,
-      undefined
+      'https://mcp.example.com/mcp'
     );
     expect(egressGet).not.toHaveBeenCalled();
+  });
+
+  it('reserves no identifier for a registration no admin has ever approved, unless one disabled it', async () => {
+    const { fastify } = fastifyStub();
+    const resource = 'https://mcp.example.com/mcp';
+    const reserved = async (row: { status: string; vouched: boolean }) => {
+      fastify.repositories.protectedResources.findByResource.mockResolvedValue({
+        resource,
+        ...row,
+      });
+      return isReservedCimdClientId(fastify, REALM, resource);
+    };
+    expect(await reserved({ status: 'pending', vouched: false })).toBe(false);
+    expect(await reserved({ status: 'rejected', vouched: false })).toBe(false);
+    expect(await reserved({ status: 'disabled', vouched: false })).toBe(true);
+    expect(await reserved({ status: 'pending', vouched: true })).toBe(true);
+    expect(await reserved({ status: 'approved', vouched: false })).toBe(true);
   });
 
   it('refuses a trusted ID-JAG issuer as a client_id while ID-JAG is on (-03 §10.1)', async () => {
@@ -717,5 +748,85 @@ describe('isAgentClient — fail-closed agent classification (ADR-007 §2)', () 
     expect(isAgentClient({})).toBe(false);
     expect(isAgentClient(null)).toBe(false);
     expect(isAgentClient(undefined)).toBe(false);
+  });
+});
+
+describe('resolveClient — new CIMD clients of one domain', () => {
+  const idOf = (host: string) => `https://${host}/client.json`;
+
+  function stub() {
+    const { fastify, store, upserted } = fastifyStub();
+    fastify.repositories.oauthClients.findByClientId.mockImplementation(
+      async (_realmId: string, clientId: string) =>
+        upserted.find((row) => row.clientId === clientId)
+    );
+    egressGet.mockImplementation(async (_fastify: unknown, url: string) =>
+      ok(
+        { client_id: url, client_name: 'Example', redirect_uris: ['https://app.example.com/cb'] },
+        { 'cache-control': 'max-age=60' }
+      )
+    );
+    return { fastify, store, upserted };
+  }
+
+  const cached = (store: Map<string, string>) =>
+    [...store.keys()].filter((key) => key.startsWith('cimd:doc:')).length;
+
+  it('refuses the 51st within an hour for now, storing and caching nothing for it', async () => {
+    const { fastify, store, upserted } = stub();
+    for (let n = 0; n < 50; n += 1) {
+      const { client } = await resolveClient(fastify, REALM, idOf(`h${n}.example.com`));
+      expect(client).not.toBeNull();
+    }
+
+    await expect(resolveClient(fastify, REALM, idOf('h50.example.com'))).resolves.toEqual({
+      client: null,
+      reason: 'cimd_new_client_limit',
+      failure: 'transient',
+    });
+    expect(upserted).toHaveLength(50);
+    expect(cached(store)).toBe(50);
+
+    // Those the realm has go on, and so do other domains and other realms.
+    expect((await resolveClient(fastify, REALM, idOf('h0.example.com'))).client).not.toBeNull();
+    expect((await resolveClient(fastify, REALM, idOf('app.example.net'))).client).not.toBeNull();
+    const other = testRealm({ id: 'realm-2' });
+    expect((await resolveClient(fastify, other, idOf('h51.example.com'))).client).not.toBeNull();
+  });
+
+  it('counts valid documents only', async () => {
+    const { fastify } = stub();
+    egressGet.mockResolvedValue({ status: 404, body: '', headers: {} });
+    for (let n = 0; n < 60; n += 1) await resolveClient(fastify, REALM, idOf(`h${n}.example.com`));
+    expect(fastify.redis.incr).not.toHaveBeenCalled();
+  });
+
+  it('does not count a domain the realm allowlisted', async () => {
+    const { fastify, upserted } = stub();
+    CIMD.trustPolicy = 'allowlist';
+    CIMD.trustedDomains = ['*.example.com'];
+    for (let n = 0; n < 55; n += 1) await resolveClient(fastify, REALM, idOf(`h${n}.example.com`));
+    expect(upserted).toHaveLength(55);
+  });
+
+  it('caches no more documents of new clients past the bound of the realm, and still resolves them', async () => {
+    const { fastify, store, upserted } = stub();
+    for (let n = 0; n < 1_005; n += 1) {
+      const { client } = await resolveClient(fastify, REALM, idOf(`app.domain-${n}.com`));
+      expect(client).not.toBeNull();
+    }
+    expect(cached(store)).toBe(1_000);
+
+    // Asked for again, now that the realm has their rows, they are not cached either.
+    for (let n = 1_000; n < 1_005; n += 1) {
+      const { client } = await resolveClient(fastify, REALM, idOf(`app.domain-${n}.com`));
+      expect(client).not.toBeNull();
+    }
+    expect(cached(store)).toBe(1_000);
+
+    // A client that obtained a token is cached whatever the count.
+    upserted[1_004].unusedSince = null;
+    await resolveClient(fastify, REALM, idOf('app.domain-1004.com'));
+    expect(cached(store)).toBe(1_001);
   });
 });

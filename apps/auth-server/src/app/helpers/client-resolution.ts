@@ -17,9 +17,14 @@ import {
   toCimdClientInsert,
 } from './cimd';
 import { CimdClientRefusedError } from './cimd-errors';
+import {
+  admitNewCimdClient,
+  CimdNewClientLimitError,
+  mayCacheUnusedCimdDocument,
+} from './cimd-new-clients';
 import { cimdPolicyOf } from './cimd-policy';
 import { isCimdClient } from './client-kind';
-import { registeredResourcesOf } from './protected-resources';
+import { isInForce, isWithheld } from './protected-resources';
 import type { RealmRow } from './request-realm';
 import type { AgentMode } from './scope-modes';
 
@@ -170,6 +175,11 @@ export interface ResolvedClient {
    */
   signInPolicy: unknown;
   metadata: Record<string, unknown> | null;
+  /**
+   * `oauth_clients.unused_since`: since when a CIMD client has been stored
+   * without obtaining a token. The token endpoint clears it at the first one.
+   */
+  unusedSince?: number | null;
 }
 
 // The two pure client predicates live in a leaf module, so a caller that
@@ -266,7 +276,8 @@ function cimdRowMatchesInsert(row: object, insert: object): boolean {
  *   failure (CIMD -03 §6.1, #1178): the document could not be used, its host
  *   is not trusted, or its `client_id` is not one QAuth accepts;
  * - `transient`: a CIMD client whose metadata document could not be fetched
- *   now, with no valid copy kept (CIMD -03 §6.1).
+ *   now, with no valid copy kept (CIMD -03 §6.1), or a new one of a domain that
+ *   added too many within the hour (`cimd-new-clients.ts`).
  */
 export type ClientResolutionFailure = 'unknown' | 'refused' | 'transient';
 
@@ -394,7 +405,15 @@ export async function resolveClient(
       return { client: null, reason: 'cimd_client_id_confusable', failure: 'refused' };
     }
     try {
-      const doc = await fetchAndValidateCimdDocument(fastify, clientId, policy);
+      const doc = await fetchAndValidateCimdDocument(fastify, clientId, policy, {
+        // A client the realm has no row for yet counts against its domain.
+        admit: persisted ? undefined : () => admitNewCimdClient(fastify, realmId, clientId, policy),
+        // Until its first token, its document counts as a new one's.
+        mayCache:
+          persisted && persisted.unusedSince == null
+            ? undefined
+            : () => mayCacheUnusedCimdDocument(fastify, realmId, policy),
+      });
       // A revocation an earlier mismatch could not complete is completed
       // before the client is served again; a failure refuses it.
       if (persisted) await settleOwedRevocation(fastify, persisted);
@@ -422,6 +441,9 @@ export async function resolveClient(
       const row = await fastify.repositories.oauthClients.upsertCimdClient(data);
       return { client: row };
     } catch (err) {
+      if (err instanceof CimdNewClientLimitError) {
+        return { client: null, reason: 'cimd_new_client_limit', failure: 'transient' };
+      }
       if (err instanceof CimdTransientFailure) {
         return { client: null, reason: 'cimd_document_unavailable', failure: 'transient' };
       }
@@ -469,15 +491,20 @@ export async function isReservedCimdClientId(
  * Whether a CIMD `client_id` is the identifier of a protected resource
  * registered in the realm (CIMD -03 §10.1, #1178): a resource server the realm
  * trusts. Tokens issued to the client would name it in `aud`, and a resource
- * that took them as its own would be confused. Simple string comparison.
+ * that took them as its own would be confused. Simple string comparison. Not
+ * one a developer registered that no admin has ever approved: it changes
+ * nothing for its URL (#605).
  */
 async function namesRegisteredResource(
   fastify: FastifyInstance,
   realm: RealmRow,
   clientId: string
 ): Promise<boolean> {
-  const resources = await registeredResourcesOf(fastify, realm.id);
-  return resources.some((registered) => registered.resource === clientId);
+  const registered = await fastify.repositories.protectedResources.findByResource(
+    realm.id,
+    clientId
+  );
+  return registered !== undefined && (isInForce(registered) || isWithheld(registered));
 }
 
 /**

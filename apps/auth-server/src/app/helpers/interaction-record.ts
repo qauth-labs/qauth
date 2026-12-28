@@ -427,6 +427,8 @@ export const upstreamLinkSchema = z.discriminatedUnion('state', [
     ...linkedIdentityFields,
     /** Whether the step offered a new account: the realm allowed sign-up when it was shown. */
     create: z.boolean(),
+    /** The provider showed that it signed the person in for this start (`helpers/new-sign-in.ts`). */
+    fresh: z.literal(true).optional(),
     /** The provider's attributes, for a new account; none when it is not offered. */
     attributes: keptAttributesSchema,
     /** What the provider's claim mappers gave (#713), for the account either choice leads to. */
@@ -629,8 +631,11 @@ const deviceUserCodeSchema = z.string().regex(/^[BCDFGHJKLMNPQRSTVWXZ]{8}$/);
  * `clientId`: the device's client, once the entry named it, when the browser's
  * sign-in did not meet that client's own sign-in policy (#1511): this sign-in
  * runs under it. Absent, it runs under the realm's alone.
+ * `newSignIn`: the code entry sent the browser back for a sign-in recent enough
+ * to grant what the device asks, so it must be a new one.
  */
 export const accountDeviceEntrySchema = z.strictObject({
+  newSignIn: z.literal(true).optional(),
   userCode: deviceUserCodeSchema.optional(),
   clientId: z.string().min(1).max(255).optional(),
 });

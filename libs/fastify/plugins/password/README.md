@@ -184,7 +184,8 @@ interface PasswordPluginOptions {
     memoryCost?: number; // Memory cost in KB (default: 65536 = 64MB)
     timeCost?: number; // Time cost / iterations (default: 3)
     parallelism?: number; // Parallelism / threads (default: 4)
-    queueLimit?: number; // Waiting Argon2 jobs before a shed verification is refused (default: 32)
+    queueLimit?: number; // Waiting client-secret checks before one is refused (default: 32)
+    signInQueueLimit?: number; // Waiting sign-in checks before one is refused (default: 64)
   };
 }
 ```
@@ -289,7 +290,8 @@ Environment variables (validated by `@qauth-labs/server-config`):
 PASSWORD_MEMORY_COST=65536  # Memory cost in KB (default: 65536 = 64MB)
 PASSWORD_TIME_COST=3        # Time cost / iterations (default: 3)
 PASSWORD_PARALLELISM=4      # Parallelism / threads (default: 4)
-PASSWORD_HASH_QUEUE_LIMIT=32 # Waiting Argon2id jobs before a client-secret check is refused with 503 (default: 32; 0 = whenever every thread is busy)
+PASSWORD_HASH_QUEUE_LIMIT=32 # Waiting client-secret checks before one is refused with 503 (default: 32; 0 = whenever every thread is busy)
+PASSWORD_SIGN_IN_QUEUE_LIMIT=64 # Waiting sign-in checks before one is refused with 503 (default: 64, at least 1)
 
 # Password policy: seeds a new realm's password.minLength and password.minScore;
 # the plugin reads neither

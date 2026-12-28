@@ -17,6 +17,17 @@ export interface ClaimCredentialRow {
 /** The account, as far as the claim reads it. */
 export interface ClaimAccount {
   readonly operatorVerifiedAt?: number | null;
+  /** When an admin changed its proved address (migration 0138); `null` for any other account. */
+  readonly claimedAt?: number | null;
+}
+
+/**
+ * Whether an address of the account was proved before an admin changed it
+ * (ADR-017 Decision 8): the account stays claimed, though its new address is
+ * unproved.
+ */
+export function claimedBefore(account: ClaimAccount): boolean {
+  return typeof account.claimedAt === 'number';
 }
 
 /**
@@ -54,8 +65,9 @@ export function accountClaimed(
 
 /**
  * Whether the account is unclaimed (#641; ADR-017 Decision 8): its password
- * created it (the password credential is its primary one), and it is not
- * verified ({@link accountClaimed}). The first proof of its address's mailbox
+ * created it (the password credential is its primary one), it is not
+ * verified ({@link accountClaimed}), and no address of it ever was proved
+ * ({@link claimedBefore}). The first proof of its address's mailbox
  * ends it; until then its account page is closed to it and no factor binds
  * to it. An account an admin made, a wallet, a passkey or an upstream
  * provider created is never unclaimed, as `users_end_unclaimed` (migration
@@ -69,6 +81,8 @@ export function accountUnclaimed(
   return (
     credentials.some(
       (row) => row.providerType === PASSWORD_PROVIDER_TYPE && row.isPrimary === true
-    ) && !accountClaimed(account, credentials)
+    ) &&
+    !claimedBefore(account) &&
+    !accountClaimed(account, credentials)
   );
 }

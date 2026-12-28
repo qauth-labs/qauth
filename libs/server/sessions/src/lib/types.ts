@@ -71,6 +71,12 @@ export interface SessionRecord {
    */
   newCredentialIds?: string[];
   /**
+   * Whether the sign-in rests on an upstream provider's answer alone, which
+   * did not show that the person signed in there just then. `null` or absent
+   * on a row that does not say.
+   */
+  silentSignIn?: boolean | null;
+  /**
    * The type of the upstream identity provider whose proof the sign-in took
    * (#1176), such as `oidc_corp`, which no `amr` value says: every code
    * minted under the session names it in its tokens' `qauth_upstream`. NULL
@@ -141,7 +147,8 @@ export type CachedSessionRecord = Omit<
   | 'newCredentialIds'
   | 'kind'
   | 'upstream'
-> & { upstream: string | null };
+  | 'silentSignIn'
+> & { upstream: string | null; silentSignIn: boolean };
 
 /**
  * A cache entry: a live session as Postgres last showed it, its realm's
@@ -173,6 +180,13 @@ export interface BrowserSession {
    * `qauth_upstream`.
    */
   upstream: string | null;
+  /**
+   * `true` when the sign-in rests on an upstream provider's answer alone,
+   * which did not show that the person signed in there just then: `authTime`
+   * is when the answer came, and the session never counts as a recent
+   * sign-in. Absent for every other session.
+   */
+  silentSignIn?: true;
   assuranceLevel: SessionAssuranceLevel | null;
   createdAt: number;
   /** The last stored use. May lag the last use by up to the write interval. */
@@ -213,6 +227,12 @@ export interface CreateSessionInput {
    * Defaults to none.
    */
   upstream?: string | null;
+  /**
+   * Whether the sign-in rests on that provider's answer alone, with no sign
+   * of a sign-in there just then. Left out, it is read from the provider and
+   * the `amr`: an upstream sign-in with no other method counts as silent.
+   */
+  silentSignIn?: boolean;
   assuranceLevel?: SessionAssuranceLevel | null;
   /** The client address of the sign-in request. */
   ipAddress?: string | null;

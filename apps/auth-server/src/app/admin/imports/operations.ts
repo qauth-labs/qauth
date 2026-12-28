@@ -11,6 +11,11 @@ import type {
 } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import {
+  refuseAdminClientAuthority,
+  refuseWorkloadIssuersBeyondGranter,
+} from '../administration/operations';
+import { ADMIN_CLIENT_PERMISSION } from '../clients/fields';
+import {
   CLIENT_OPERATION_DEFINITIONS,
   CLIENT_OPERATION_IDS,
   CLIENT_SETTINGS_REFUSED_MESSAGE,
@@ -123,6 +128,56 @@ function changeEffects(): SecurityEffect[] {
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
+ * Whether `plan` changes a client that obtains admin tokens, or that would:
+ * what `clients.update` holds to the granter ceiling.
+ */
+const changesAdminClient = (plan: ImportPlan): boolean =>
+  plan.changes.some(
+    (change) =>
+      change.section === 'clients' &&
+      change.op === 'update' &&
+      change.permissions.includes(ADMIN_CLIENT_PERMISSION)
+  );
+
+/**
+ * Refuse a plan that changes a client that obtains admin tokens to a caller
+ * without `admins.security`, and when an admin of the realm holds more than
+ * the caller, as `clients.update` does (`refuseAdminClientAuthority`): the import grants nothing the single
+ * operation would not. So is a plan that trusts a workload issuer for a
+ * service account that holds more than the caller, as `realms.policies.update`
+ * refuses it. Read in the handler's transaction when there is one.
+ *
+ * @throws ForbiddenError naming the permissions the caller lacks
+ */
+export async function refuseImportBeyondGranter(
+  request: FastifyRequest,
+  plan: ImportPlan
+): Promise<void> {
+  const caller = request.adminPipeline?.authority;
+  if (caller === undefined) {
+    throw new Error('realms.imports.apply reads its realm only behind the admin pipeline');
+  }
+  // A caller that may not make the change is refused by its classification,
+  // and learns nothing here of the service accounts.
+  if (caller.permissions.has('realms.policies.security')) {
+    await refuseWorkloadIssuersBeyondGranter(
+      request.server,
+      caller,
+      caller.targetRealm,
+      plan.changes.filter((change) => change.section === 'policies'),
+      request.adminPipeline?.transaction
+    );
+  }
+  if (!changesAdminClient(plan)) return;
+  await refuseAdminClientAuthority(
+    request.server,
+    caller,
+    caller.targetRealm,
+    request.adminPipeline?.transaction
+  );
+}
+
+/**
  * The plan of the request's file against its realm as it stands, read in
  * the handler's transaction when there is one, bound to the digest the
  * request names.
@@ -151,7 +206,7 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   const { file, state, plan, refusal } = await planOfRequest(request, caller.targetRealm, body, {
     operationId: IMPORT_OPERATION_IDS.apply,
     applying: true,
-    // Inside a handler (approvals.create files the import from its own), the
+    // Inside a handler, the
     // read takes the handler's transaction (#887).
     tx: request.adminPipeline?.transaction,
   });
@@ -192,6 +247,7 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
       throw refusal(new UnprocessableContentError(problems, IMPORT_NOT_SHOWN_MESSAGE));
     }
   }
+  await refuseImportBeyondGranter(request, plan);
   return plan;
 }
 
@@ -251,6 +307,7 @@ export const IMPORT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       'realms.policies.security',
       'clients.write',
       'clients.security',
+      ADMIN_CLIENT_PERMISSION,
       'resourceServers.security',
       'scopes.security',
       'roles.write',
@@ -260,6 +317,7 @@ export const IMPORT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       'upstreamProviders.security',
       'upstreamProviders.mappers.security',
     ],
+    conditionalPermissions: [ADMIN_CLIENT_PERMISSION],
     description:
       "Apply the import of a realm file whose dry-run plan the request names by its digest: the realm's policies, then its operator-managed clients, then the resources the operator registers, then its scope catalog, then its roles and its groups, then its token mappers, then its identity providers, in one transaction, refused with 409 plan_changed when the plan moved since; each change needs its own permissions, a plan with a security change needs qauth:admin:security, an approval and, where the realm makes any operation mandatory, a second admin's, and a client created with a client secret answers it once.",
     loadState: loadApplyState as AdminOperationDefinition['loadState'],

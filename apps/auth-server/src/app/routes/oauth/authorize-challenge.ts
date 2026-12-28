@@ -565,8 +565,9 @@ export default async function (fastify: FastifyInstance) {
       },
       // Before the body is read, so a browser's request, an unbindable header
       // and a body that is not a form are refused, and audited, whatever the
-      // body holds and however large it is.
-      onRequest: async (request) => {
+      // body holds and however large it is. In `preParsing`, not `onRequest`:
+      // the rate limiter's `onRequest` hook runs after a route's own.
+      preParsing: async (request) => {
         const realm = requestRealm(request);
         if (BROWSER_HEADERS.some((header) => request.headers[header] !== undefined)) {
           await refuseRequest(request, realm, 'browser_origin', new InvalidRequestError());

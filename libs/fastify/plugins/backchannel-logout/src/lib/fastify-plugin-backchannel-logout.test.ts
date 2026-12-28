@@ -12,17 +12,13 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-const CLIENT = {
-  id: '0192a000-0000-7000-8000-0000000000cc',
-  realmId: '0192a000-0000-7000-8000-000000000001',
-  clientId: 'rp',
-};
+const REALM = '0192a000-0000-7000-8000-000000000001';
 
 async function build(options: { egress?: boolean } = {}) {
   const app = Fastify({ logger: false });
   apps.push(app);
   const clients = {
-    listDestinations: vi.fn(async () => [CLIENT]),
+    listRealms: vi.fn(async () => [REALM]),
     findForDelivery: vi.fn(async () => undefined),
   };
   if (options.egress !== false) {
@@ -47,9 +43,9 @@ describe('backchannelLogoutPlugin (#624)', () => {
     const route = app.backchannelLogout.deliveryRoute;
     expect(route.kind).toBe(BACKCHANNEL_LOGOUT_DELIVERY_KIND);
     expect(await route.destinations()).toEqual([
-      expect.objectContaining({ id: CLIENT.id, realmId: CLIENT.realmId }),
+      expect.objectContaining({ realmId: REALM, eachClient: 'backchannel_logout' }),
     ]);
-    expect(clients.listDestinations).toHaveBeenCalledTimes(1);
+    expect(clients.listRealms).toHaveBeenCalledTimes(1);
   });
 
   it('refuses to register without the egress plugin, whose allowlist the route needs', async () => {

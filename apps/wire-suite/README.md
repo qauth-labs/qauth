@@ -91,8 +91,8 @@ test that cites a registered spec section counts as evidence for that row.
 
 You need Docker and a workspace install (`pnpm install`).
 
-1. **Configure the stack.** Copy `.env.docker.example` to `.env` and fill in `KEK` and
-   `DB_PASSWORD`, as the [Docker guide](https://docs.qauth.dev/operate/docker/) describes. Leave
+1. **Configure the stack.** Copy `.env.docker.example` to `.env` and fill in `KEK`,
+   `DB_PASSWORD` and `REDIS_PASSWORD`, as the [Docker guide](https://docs.qauth.dev/operate/docker/) describes. Leave
    the signing keys unset: the first boot generates the realm's key set, as CI's run does. Then
    raise the rate limits
    for the run, as CI does — every request of the suite comes from one address, and the defaults
@@ -163,7 +163,7 @@ You need Docker and a workspace install (`pnpm install`).
    docker compose exec postgres psql -U qauth -d qauth \
      -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING"
 
-   DATABASE_URL=postgresql://qauth:qauth_dev_password@localhost:5432/qauth \
+   DATABASE_URL="postgresql://qauth:<your DB_PASSWORD>@localhost:5432/qauth" \
      pnpm nx run infra-db:db:seed-oauth-clients -- \
      --manifest="$PWD/apps/wire-suite/seed/clients.json"
    ```

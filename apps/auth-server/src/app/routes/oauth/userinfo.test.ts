@@ -313,7 +313,7 @@ describe('GET /userinfo route', () => {
     const warn = vi.fn();
     Object.assign(fastify, { log: { warn } });
     Object.assign(fastify.repositories, {
-      protectedResources: { listByRealm: vi.fn().mockResolvedValue([]) },
+      protectedResources: { listForRequest: vi.fn().mockResolvedValue([]) },
       tokenMappers: {
         listForToken: vi.fn().mockResolvedValue([
           {

@@ -1,4 +1,3 @@
-import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
 import { isCloudMetadataAddress, isPublicUnicastAddress } from '@qauth-labs/server-egress';
@@ -30,7 +29,10 @@ export interface SmtpConnectionPolicy {
    * resolves to one). A cloud metadata address is never reachable.
    */
   readonly allowedHosts: ReadonlySet<string>;
-  /** Resolves a host name to its addresses; `dns.lookup` with `all` unless a test passes its own. */
+  /**
+   * Resolves a host name to its addresses. The provider's SMTP process does
+   * unless a test passes its own.
+   */
   readonly lookup?: (hostname: string) => Promise<readonly { readonly address: string }[]>;
 }
 
@@ -74,10 +76,10 @@ export async function resolveSmtpDestination(
   }
   if (isIP(normalized) !== 0) return { address: normalized, servername: undefined };
 
-  const lookup =
-    policy.lookup ??
-    (async (hostname: string) => dnsLookup(hostname, { all: true, verbatim: true }));
-  const addresses = await lookup(normalized);
+  if (policy.lookup === undefined) {
+    throw new SmtpDestinationRefusedError(`The SMTP host ${normalized} has no resolver`);
+  }
+  const addresses = await policy.lookup(normalized);
   const allowed = policy.allowedHosts.has(normalized);
   const usable = addresses.find(
     ({ address }) =>

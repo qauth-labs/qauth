@@ -12,6 +12,7 @@ import {
 import { signInMethodAllowed } from './sign-in-policy';
 import { emitUserEvent } from './user-events';
 import {
+  askWalletLinkConfirmation,
   claimWalletPresentation,
   decideSignalGate,
   readWalletLoginFlow,
@@ -20,7 +21,11 @@ import {
   type WalletFlowSurface,
   type WalletLoginFlow,
 } from './wallet-login-flow';
-import { linkWalletPresentation } from './wallet-presentation';
+import {
+  linkWalletPresentation,
+  type PresentedWalletLink,
+  previewWalletLink,
+} from './wallet-presentation';
 
 /**
  * The ACCOUNT-LINKING wallet flow (issue #238, ADR-004 / ADR-009 §5).
@@ -63,7 +68,9 @@ import { linkWalletPresentation } from './wallet-presentation';
  * same-device login ends: the Response Endpoint hands the wallet a
  * `redirect_uri` carrying a Response Code (OID4VP 1.0 §8.2, §14.2; HAIP 1.0
  * §5.1), the wallet brings the browser to `/interaction/v1-rc.0/wallet/return`,
- * and the link completes THERE — never by polling. The return route dispatches on
+ * and the link completes from THERE — never by polling, and only once the
+ * person confirmed, on the page that return shows, the credential it brought
+ * back (ADR-013 as amended 2026-12-26). The return route dispatches on
  * `mode` and, for a link flow, re-resolves the browser session before calling
  * {@link advanceWalletLinkFlow} with `via: 'return'`, so the three things above
  * must hold on that leg exactly as on the poll. Every flow is recorded as
@@ -86,10 +93,18 @@ import { linkWalletPresentation } from './wallet-presentation';
 /** How a linking flow ended, as far as the browser is concerned. */
 export type WalletLinkFlowOutcome =
   | { status: 'pending'; flow: WalletLoginFlow }
+  /** The return leg found a credential: `token` confirms the link of what is `presented`. */
+  | { status: 'confirm'; token: string; presented: PresentedWalletLink }
   | { status: 'linked'; rebound: boolean }
   | { status: 'conflict' }
   | { status: 'expired' }
   | { status: 'rejected' };
+
+/** The answer to the page that shows the credential a link would add. */
+export interface WalletLinkConfirmation {
+  readonly token: string;
+  readonly decision: 'link' | 'cancel';
+}
 
 /**
  * Which surface is asking the state machine to advance (#405); see
@@ -98,6 +113,11 @@ export type WalletLinkFlowOutcome =
  */
 export interface AdvanceWalletLinkFlowOptions {
   via?: WalletFlowSurface;
+  /**
+   * What the person answered on the confirmation page, with the token the
+   * page carried. Without it nothing is linked: the outcome is `confirm`.
+   */
+  confirmation?: WalletLinkConfirmation;
   /** Tells the account's owner by email of a wallet that was linked (#1507). */
   mailer: EngineMailer;
 }
@@ -144,6 +164,14 @@ export const CROSS_DEVICE_LINK_REFUSED_WARNING =
  * flow by poll, proceeds to the link. This machine does what the verdict
  * says — logs the reason, terminates, answers — so the flow still changes
  * state in one place while the rule lives in one place.
+ *
+ * ## The confirmation (ADR-013 as amended 2026-12-26)
+ *
+ * The return leg is a navigation, and a navigation links nothing. It verifies
+ * what was presented, writes a random token to the flow and answers `confirm`
+ * with both; the flow, its signal and the parked presentation stay. Only a
+ * call that carries that token back links the credential, through every gate
+ * above again. One that cancels ends the flow as `rejected`.
  *
  * ## One ending for both surfaces
  *
@@ -245,13 +273,7 @@ export async function advanceWalletLinkFlow(
     return { status: 'rejected' };
   }
 
-  // One validation per presentation (ANT-2026-IOU62CQU): see the login
-  // machine. The caller that loses the claim answers `pending`.
-  if (!(await claimWalletPresentation(fastify, flow.stateHash))) {
-    return { status: 'pending', flow };
-  }
-
-  const resolution = await linkWalletPresentation(fastify, {
+  const presentation = {
     realmId: flow.realmId,
     stateHash: flow.stateHash,
     authenticatedUserId: userId,
@@ -261,6 +283,38 @@ export async function advanceWalletLinkFlow(
     nonce: flow.nonce ?? '',
     clientId: flow.clientId ?? '',
     dcqlQuery: flow.dcqlQuery ?? {},
+  };
+
+  const { confirmation } = options;
+  if (confirmation === undefined) {
+    const presented = await previewWalletLink(fastify, presentation);
+    if (presented === undefined) return refuseLink(fastify, request, handle, flow, 'rejected');
+    return {
+      status: 'confirm',
+      token: await askWalletLinkConfirmation(fastify, handle, flow),
+      presented,
+    };
+  }
+  if (
+    flow.linkConfirmToken === undefined ||
+    !csrfTokensEqual(flow.linkConfirmToken, confirmation.token)
+  ) {
+    fastify.log.warn({ ip: request.ip }, 'wallet link confirmed without the token of its page');
+    return { status: 'expired' };
+  }
+  if (confirmation.decision !== 'link') {
+    await terminateWalletFlow(fastify, handle, flow);
+    return { status: 'rejected' };
+  }
+
+  // One validation per link (ANT-2026-IOU62CQU): see the login machine. The
+  // caller that loses the claim answers `pending`.
+  if (!(await claimWalletPresentation(fastify, flow.stateHash))) {
+    return { status: 'pending', flow };
+  }
+
+  const resolution = await linkWalletPresentation(fastify, {
+    ...presentation,
     // The `wallet.linked` event, in the link's own transaction: it commits
     // with the credential row, or neither does.
     onLinked: async (tx, linked) => {
@@ -279,15 +333,7 @@ export async function advanceWalletLinkFlow(
   });
 
   if (resolution.status !== 'linked') {
-    // A refusal changed nothing, so its event is written on its own.
-    await emitUserEvent(
-      request,
-      'urn:qauth:event:wallet.link_failed:v1-rc.0',
-      { reason: resolution.status, verifierProfile: flow.verifierProfile },
-      { realmId: flow.realmId, userId, actor: 'user' }
-    );
-    await terminateWalletFlow(fastify, handle, flow);
-    return { status: resolution.status };
+    return refuseLink(fastify, request, handle, flow, resolution.status);
   }
 
   // The credential row and its event are committed; the flow ends with them.
@@ -296,4 +342,22 @@ export async function advanceWalletLinkFlow(
     template: 'wallet_linked',
   });
   return { status: 'linked', rebound: resolution.rebound };
+}
+
+/** End a link that was refused: its event, which changed nothing and so is written on its own. */
+async function refuseLink(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  handle: string,
+  flow: WalletLoginFlow,
+  reason: 'conflict' | 'rejected'
+): Promise<WalletLinkFlowOutcome> {
+  await emitUserEvent(
+    request,
+    'urn:qauth:event:wallet.link_failed:v1-rc.0',
+    { reason, verifierProfile: flow.verifierProfile },
+    { realmId: flow.realmId, userId: flow.linkUserId as string, actor: 'user' }
+  );
+  await terminateWalletFlow(fastify, handle, flow);
+  return { status: reason };
 }

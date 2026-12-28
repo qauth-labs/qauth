@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: qauth
       POSTGRES_USER: qauth
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-qauth_dev_password}
+      POSTGRES_PASSWORD: '${DB_PASSWORD:?set DB_PASSWORD in .env, see /operate/docker in the docs}'
     volumes:
       # Mount the parent directory, NOT `/var/lib/postgresql/data`. Postgres 18
       # images default PGDATA to a version-scoped subdirectory
@@ -15,8 +15,9 @@ services:
       # helper in libs/shared/testing pins the same image but mounts no volume,
       # so integration tests do not exercise this.
       - postgres_data:/var/lib/postgresql
+    # This machine alone reaches it here; the other containers use the network.
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U qauth -d qauth']
       interval: 5s
@@ -28,11 +29,19 @@ services:
   redis:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: qauth-redis
-    command: redis-server --appendonly yes
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+      - --requirepass
+      - '${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see /operate/docker in the docs}'
+    environment:
+      # redis-cli in this container, the healthcheck's too, signs in with it.
+      REDISCLI_AUTH: '${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see /operate/docker in the docs}'
     volumes:
       - redis_data:/data
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
@@ -47,7 +56,7 @@ services:
       dockerfile: apps/migration-runner/Dockerfile
     container_name: qauth-migration-runner
     environment:
-      DATABASE_URL: postgresql://qauth:${DB_PASSWORD:-qauth_dev_password}@postgres:5432/qauth
+      DATABASE_URL: postgresql://qauth:${DB_PASSWORD:?set DB_PASSWORD in .env, see /operate/docker in the docs}@postgres:5432/qauth
       # The migrations' own, longer time limits; unset, the runner's defaults
       # apply.
       DB_MIGRATION_STATEMENT_TIMEOUT:
@@ -96,7 +105,7 @@ services:
     container_name: qauth-auth-server
     environment:
       # Database
-      DATABASE_URL: postgresql://qauth:${DB_PASSWORD:-qauth_dev_password}@postgres:5432/qauth
+      DATABASE_URL: postgresql://qauth:${DB_PASSWORD:?set DB_PASSWORD in .env, see /operate/docker in the docs}@postgres:5432/qauth
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       DB_POOL_MIN: ${DB_POOL_MIN:-2}
       DB_POOL_IDLE_TIMEOUT: ${DB_POOL_IDLE_TIMEOUT:-30000}
@@ -108,11 +117,11 @@ services:
       DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT:
       DB_APPLICATION_NAME:
 
-      # Redis
-      REDIS_URL: redis://redis:6379/0
+      # Redis. No REDIS_URL: the server would read it in place of the values
+      # below, the password among them.
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_PASSWORD: '${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see /operate/docker in the docs}'
       REDIS_DB: ${REDIS_DB:-0}
       REDIS_MAX_RETRIES: ${REDIS_MAX_RETRIES:-3}
       REDIS_CONNECTION_TIMEOUT: ${REDIS_CONNECTION_TIMEOUT:-10000}
@@ -223,6 +232,7 @@ services:
       # Client-secret checks beyond this many waiting Argon2 jobs answer 503
       # with Retry-After at once instead of queueing.
       PASSWORD_HASH_QUEUE_LIMIT: ${PASSWORD_HASH_QUEUE_LIMIT:-32}
+      PASSWORD_SIGN_IN_QUEUE_LIMIT: ${PASSWORD_SIGN_IN_QUEUE_LIMIT:-64}
       # Node's libuv thread pool; Argon2 uses half of it. Raise it to the
       # core count on a host with four or more cores.
       UV_THREADPOOL_SIZE: ${UV_THREADPOOL_SIZE:-4}
@@ -493,15 +503,16 @@ services:
       SSF_TRANSMITTER_ENABLED:
 
       # Which proxies may report the client address (X-Forwarded-For). List
-      # only the developer portal's fixed address (172.30.80.10 by default; see
-      # `networks:` at the end of this file) and any reverse proxy in front of
-      # this server, never a range clients can connect from. Each reverse proxy
+      # only the fixed addresses of the developer portal (<prefix>.10) and the
+      # consoles (.50 and .60; see `networks:` at the end of this file), which
+      # report the visitor each request is for, and any reverse proxy in front
+      # of this server, never a range clients can connect from. Each reverse proxy
       # listed must append the address it accepted the connection from to
-      # X-Forwarded-For, or replace it. By default the `realm-origin` service's
-      # fixed address (<prefix>.30), which overwrites the header; a list set in
-      # .env names it too while that service runs, or every browser shares its
-      # address.
-      TRUST_PROXY: ${TRUST_PROXY:-${QAUTH_NETWORK_PREFIX:-172.30.80}.30}
+      # X-Forwarded-For, or replace it. By default those three and the
+      # `realm-origin` service's (<prefix>.30), which overwrites the header; a
+      # list set in .env names them too while they run, or every browser shares
+      # their address.
+      TRUST_PROXY: ${TRUST_PROXY:-${QAUTH_NETWORK_PREFIX:-172.30.80}.10,${QAUTH_NETWORK_PREFIX:-172.30.80}.30,${QAUTH_NETWORK_PREFIX:-172.30.80}.50,${QAUTH_NETWORK_PREFIX:-172.30.80}.60}
 
       # The ceremony app's fixed address (<prefix>.40) and the step reads it may
       # make of one interaction per minute: its server reads the step for every
@@ -835,11 +846,12 @@ services:
   #   with your realm hosts in realms.conf, and ./proxy/certs holds
   #   fullchain.pem and privkey.pem for them (both directories are ignored by
   #   git; QAUTH_PROXY_SITE_DIR and QAUTH_PROXY_CERTS_DIR name others);
-  # - TRUST_PROXY in .env names this proxy's address beside the portal's:
-  #   172.30.80.10,172.30.80.20 by default; the ceremony-app's
-  #   CEREMONY_TRUST_PROXY names it already (172.30.80.20 by default);
-  # - CEREMONY_INTERACTION_API_URL in .env is the realm's public origin, which
-  #   the ceremony-app container must reach;
+  # - TRUST_PROXY in .env names this proxy's address beside the portal's and the
+  #   consoles': 172.30.80.10,172.30.80.20,172.30.80.50,172.30.80.60 with the
+  #   default prefix; the ceremony-app's CEREMONY_TRUST_PROXY names it already;
+  # - CEREMONY_INTERACTION_API_URL in .env is the realm's public origin, and
+  #   QAUTH_PROXY_REALM_HOST its host name, so the ceremony-app reaches this
+  #   proxy directly, from the address CEREMONY_APP_PEERS names;
   # - the realm-origin's and the ceremony-app's published ports are taken away
   #   (`ports: !reset []` in an override file), or a client reaches them
   #   around the TLS and the host rule here.
@@ -874,6 +886,10 @@ services:
         # A fixed address, so the auth-server's TRUST_PROXY can name it (see
         # `networks:` below).
         ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.20
+        # The realm's host name leads here on this network: the ceremony-app's
+        # step reads then arrive from its own address, not the gateway's.
+        aliases:
+          - ${QAUTH_PROXY_REALM_HOST:-qauth-proxy}
 
   # The account console (#573, #684): the console of a signed-in person's own
   # account. It signs people in through their realm once its sign-in settings
@@ -925,7 +941,10 @@ services:
       start_period: 20s
       retries: 3
     networks:
-      - qauth-network
+      qauth-network:
+        # A fixed address, so the auth-server's TRUST_PROXY can name it (see
+        # `networks:` below).
+        ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.50
 
   # The admin console (#573, #677): the console of a realm's administration. It
   # signs admins in through the operator realm, with a passkey, once its sign-in
@@ -980,7 +999,10 @@ services:
       start_period: 20s
       retries: 3
     networks:
-      - qauth-network
+      qauth-network:
+        # A fixed address, so the auth-server's TRUST_PROXY can name it (see
+        # `networks:` below).
+        ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.60
 
 volumes:
   postgres_data:
@@ -991,7 +1013,8 @@ networks:
     driver: bridge
     # A fixed /24, so the developer portal has a fixed address, <prefix>.10
     # (172.30.80.10 by default): a value for the auth-server's TRUST_PROXY. So
-    # have the proxy (.20), the realm origin (.30) and the ceremony app (.40).
+    # have the proxy (.20), the realm origin (.30), the ceremony app (.40), the
+    # account console (.50) and the admin console (.60).
     # Other containers get addresses from <prefix>.128/25, so none can take
     # them. Never list the gateway, <prefix>.1, or the whole subnet: connections
     # from the host, and to the published ports, can arrive from the gateway.

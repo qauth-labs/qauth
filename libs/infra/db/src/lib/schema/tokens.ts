@@ -67,8 +67,9 @@ export const authorizationCodes = pgTable(
     /**
      * Where the code was issued (issue #664, ADR-017 Decision 10):
      * `authorize` for the redirect flow, `authorization_challenge` for the
-     * authorization challenge endpoint. The token endpoint's `redirect_uri`
-     * rule depends on it.
+     * authorization challenge endpoint, `device_authorization` for a device's
+     * approval, which is no code anybody holds. The token endpoint's
+     * `redirect_uri` rule depends on it.
      *
      * `authorize` on every row written before migration 0109, and on every row
      * a release before it writes, since that release names no such column:
@@ -335,11 +336,14 @@ export const authorizationCodes = pgTable(
     /**
      * A code names a redirect URI exactly when it came through a browser
      * (issue #664, ADR-017 Decision 10): a browser code without one, or a
-     * challenge code with one, is refused.
+     * challenge code or a device's approval with one, is refused. Compared as
+     * text: the migration that adds `device_authorization` to the type also
+     * writes this CHECK, and PostgreSQL refuses a new enum value as such until
+     * the transaction that added it commits.
      */
     check(
       'authorization_codes_redirect_uri_issued_via',
-      sql`(${t.issuedVia} = 'authorization_challenge') = (${t.redirectUri} IS NULL)`
+      sql`(${t.issuedVia}::text IN ('authorization_challenge', 'device_authorization')) = (${t.redirectUri} IS NULL)`
     ),
     /** The challenge request's `redirect_uri` exists only on a challenge code. */
     check(
@@ -348,11 +352,11 @@ export const authorizationCodes = pgTable(
     ),
     /**
      * Every code of the redirect flow is PKCE-bound (ADR-017 Decision 10):
-     * only a challenge code may lack a challenge.
+     * only a challenge code or a device's approval may lack a challenge.
      */
     check(
       'authorization_codes_browser_code_pkce',
-      sql`${t.codeChallenge} IS NOT NULL OR ${t.issuedVia} = 'authorization_challenge'`
+      sql`${t.codeChallenge} IS NOT NULL OR ${t.issuedVia}::text IN ('authorization_challenge', 'device_authorization')`
     ),
     /**
      * A method names a challenge's: a code has one exactly when it has a

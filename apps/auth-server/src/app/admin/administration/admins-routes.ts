@@ -26,8 +26,9 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
+import { cutSignInsAfterCommit, endEverySession } from '../users/account-endings';
 import { contactAddressOf, readAccount } from '../users/accounts';
-import { deleteAccountOfRealm, DELETION_SESSION_REASON } from '../users/deletion';
+import { deleteAccountOfRealm } from '../users/deletion';
 import { mailAfterCommit } from '../users/notice-mail';
 import {
   ADMINISTRATION_OPERATION_IDS,
@@ -42,6 +43,7 @@ import {
   readGrantCreationState,
   readGrantDeletionState,
   refuseCredentialsBeyondGranter,
+  refuseFirstGrantBeyondGranter,
   refuseGrantBeyondGranter,
 } from './operations';
 import {
@@ -415,7 +417,7 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
         ...common,
         summary: "Change an admin account's credentials",
         description:
-          "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential, which its person is told of by email. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
+          "Removes the passkeys and authenticator apps named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. Either deletes the account's recovery codes, recorded as user.recovery_codes_removed, and ends an earlier link nobody used: the next sign-in shows new codes. A removal also ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, revokes its refresh tokens, spends its unredeemed codes, stops every sign-in in progress, and records a user.credential_removed for each credential. Its person is told of what was removed by email. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Any other credential, a password among them, is refused (422): its identifier and contact address are not changed here. A disabled account is refused a new link (409).",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 422, 428],
         params: adminParams,
         headers: stateIfMatchHeaders,
@@ -428,6 +430,12 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
       const realm = caller.targetRealm;
       const tx = adminTransaction(request);
       const { repositories } = request.server;
+      const account = { realmId: realm.id, userId: request.params.accountId };
+      // A set of recovery codes or a link being stored right now is waited for:
+      // what it stored is in the state read next, which then is not the one
+      // approved.
+      await repositories.users.lockForChange(realm.id, account.userId, tx);
+      await repositories.adminEnrolments.withdraw(account, tx);
       const state = await readAdminCredentialsState(
         request.server,
         realm,
@@ -444,6 +452,8 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
       const contactAddress = contactAddressOf(
         (await readAccount(request.server, realm.id, state.accountId, tx)).state
       );
+      const actor = adminEventActor(caller);
+      const events = { tx, ...account, actor };
       const removed = new Map<string, { providerType: string; passkey: unknown }>();
       for (const id of request.body.remove ?? []) {
         // Through `admin_credentials_remove` (migration 0096): only a
@@ -458,12 +468,6 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
         removed.set(row.id, { providerType: row.providerType, passkey: row.passkey });
       }
       if (removed.size > 0) {
-        const events = {
-          tx,
-          realmId: realm.id,
-          userId: state.accountId,
-          actor: adminEventActor(caller),
-        };
         for (const [credentialId, { providerType, passkey }] of removed) {
           // `admin_credentials_remove` removes nothing else.
           if (providerType !== WEBAUTHN_PROVIDER_TYPE && providerType !== TOTP_PROVIDER_TYPE) {
@@ -496,24 +500,34 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
             "the notice of an admin's removed credential was not sent"
           );
         }
-        // A credential an admin removes is one nobody trusts any longer:
-        // every session of the account ends, as a deletion ends them, each
-        // queuing its back-channel logout notices.
-        const ended = await repositories.sessions.revokeForUser(
-          realm.id,
-          state.accountId,
-          DELETION_SESSION_REASON,
+      }
+      // The codes go with a removed credential and with a new link. The next
+      // sign-in shows a new set.
+      const codes = await repositories.userRecoveryCodes.deleteAdminSet(account, tx);
+      if (codes > 0) {
+        await emitUserEvent(
+          request,
+          'urn:qauth:event:user.recovery_codes_removed:v1-rc.0',
           {},
-          tx
+          events
         );
-        for (const { session } of ended) {
-          await emitUserEvent(
-            request,
-            'urn:qauth:event:user.session_revoked:v1-rc.0',
-            { sid: session.id, reason: 'credentials_removed' },
-            events
-          );
-        }
+        mailAfterCommit(
+          request,
+          tasks,
+          realm,
+          contactAddress,
+          () => ({ template: 'admin_account_change', change: 'recovery_codes_removed' }),
+          "the notice of an admin's removed recovery codes was not sent"
+        );
+      }
+      if (removed.size > 0) {
+        // A credential an admin removes is one nobody trusts any longer: what
+        // the account holds signed in ends, as on a user's account.
+        const ended = await endEverySession(request, { ...account, tx }, actor);
+        cutSignInsAfterCommit(request, tasks, account, { actor, ended });
+      } else if (codes > 0) {
+        // A sign-in under way that took one of the codes binds nothing.
+        cutSignInsAfterCommit(request, tasks, account);
       }
       let enrolment: { url: string; expiresAt: string } | undefined;
       if (request.body.enrolment !== undefined) {
@@ -539,10 +553,11 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
       const credentials = state.credentials.map(({ id, type }) => ({ id, type }));
       recordAdminChange(request, {
         change: {
-          before: { accountId: state.accountId, credentials },
+          before: { accountId: state.accountId, credentials, recoveryCodes: state.recoveryCodes },
           after: {
             accountId: state.accountId,
             credentials: credentials.filter(({ id }) => !removed.has(id)),
+            recoveryCodes: false,
             ...(enrolment === undefined ? {} : { enrolment: { expiresAt: enrolment.expiresAt } }),
           },
         },
@@ -565,7 +580,7 @@ function grantRoute(fastify: FastifyInstance, grant: AdminOperation): void {
         ...common,
         summary: 'Grant an admin role',
         description:
-          "Grants an account of the realm a built-in role or a custom role of the realm, on the realm itself or, for an account of the operator realm, on another realm or every realm (*), by the realm rule of #510; account-closer is never granted on every realm. The answer is the account as an admin, with approvesFrom: a person's account can approve another admin's request only 7 days after the grant. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account and the role as they stood when it was filed. An account that holds the role on that realm already is refused (409), as is a disabled custom role.",
+          "Grants an account of the realm a built-in role or a custom role of the realm, on the realm itself or, for an account of the operator realm, on another realm or every realm (*), by the realm rule of #510; account-closer is never granted on every realm. The answer is the account as an admin, with approvesFrom: a person's account can approve another admin's request only 7 days after the grant. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The caller holds every permission the role gives, on the realm it covers; for a person's account that holds no admin role yet, it also holds users.security and users.delete on the account's realm, since an admin's credentials and deletion are the administration of admins' (403 otherwise). The approval binds the account and the role as they stood when it was filed. An account that holds the role on that realm already is refused (409), as is a disabled custom role.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 422, 428],
         params: adminParams,
         headers: stateIfMatchHeaders,
@@ -588,6 +603,7 @@ function grantRoute(fastify: FastifyInstance, grant: AdminOperation): void {
         throw new PreconditionFailedError({ operation: grant.id });
       }
       await refuseGrantBeyondGranter(request.server, caller, realm, state, tx);
+      await refuseFirstGrantBeyondGranter(request.server, caller, realm, state, tx);
       const row = await request.server.repositories.adminGrants.create(
         {
           userId: state.account.id,

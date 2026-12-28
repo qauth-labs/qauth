@@ -14,8 +14,10 @@ import {
   type RepositoryAccountResets,
   type RepositoryRecoveryCodes,
   RESET_NOT_ALLOWED,
+  RESET_REFRESH_REVOCATION_REASON,
   type RoundContext,
   type RoundResult,
+  SIGN_IN_NOT_FRESH,
   type SignInEngine,
   type SignInHooks,
   storedStepOf,
@@ -34,6 +36,7 @@ import { actionRoundOf, asksForSetUp } from './authorization-actions';
 import { type BackgroundTasks } from './background-tasks';
 import { createServerBotChallenge, registrationChallengeRequired } from './bot-challenge';
 import { endBrowserSessions } from './browser-session';
+import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
 import { type CodeMail, createEngineMailer, type EngineMailer } from './engine-mail';
 import { createServerFactorPorts } from './factor-ports';
 import { firstPartyFlowAllowed } from './first-party-gate';
@@ -499,6 +502,10 @@ export function createInteractionEngines(
         await after('browser_sessions', () =>
           endBrowserSessions(fastify, realmId, userId, { reason: 'reset' })
         );
+        // Before this reset's own code is minted, which it would end.
+        await after('opened_meanwhile', () =>
+          sweepAfterSessionsEnded(fastify, userId, RESET_REFRESH_REVOCATION_REASON)
+        );
         // Every live auth_session of the account but the one this round
         // runs on, if any (ADR-017 Decision 8, #647).
         await after('auth_sessions', () =>
@@ -603,7 +610,8 @@ export function createInteractionEngines(
       // its account's last reset ends, as does one that began before the
       // person last changed its password (#844).
       sessionEpochs: {
-        notBefore: ({ realmId, userId }) => signInNotBefore(fastify, realmId, userId),
+        notBefore: ({ realmId, userId, ownChange }) =>
+          signInNotBefore(fastify, realmId, userId, ownChange),
       },
       hooks: { ladder: ladder.ladder, limits, ...(fipa ? { request: fipaRequestChecks } : {}) },
       steps: [captcha],
@@ -773,6 +781,14 @@ export function decisionOf(
             ? {}
             : { newCredentialIds: [...result.signIn.newCredentials] }),
           ...(result.signIn.upstream === undefined ? {} : { upstream: result.signIn.upstream }),
+          ...(result.signIn.silent === true ? { silentSignIn: true as const } : {}),
+          ...(result.signIn.ownPasswordChange === undefined
+            ? {}
+            : { ownPasswordChange: result.signIn.ownPasswordChange }),
+          // What a wallet's credential established (#237), which `acr` says.
+          ...(result.signIn.wallet === undefined
+            ? {}
+            : { assuranceLevel: result.signIn.wallet.assuranceLevel ?? null }),
         },
       };
     case 'refused':
@@ -790,7 +806,11 @@ export function decisionOf(
           // The realm or the client stopped allowing registration (#640), or
           // the client a reset (#642), since the interaction started: it ends
           // as an expired one does, and nothing was created or changed.
-          if (result.code === REGISTRATION_NOT_ALLOWED || result.code === RESET_NOT_ALLOWED) {
+          if (
+            result.code === REGISTRATION_NOT_ALLOWED ||
+            result.code === RESET_NOT_ALLOWED ||
+            result.code === SIGN_IN_NOT_FRESH
+          ) {
             throw new InteractionExpiredError();
           }
           throw new Error(`the sign-in engine refused a round: ${result.code}`);

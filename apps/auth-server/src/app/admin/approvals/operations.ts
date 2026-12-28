@@ -87,7 +87,9 @@ export function isApprovalEngineOperation(operation: AdminOperation | undefined)
  * of the operation needs, such as a write permission for the other fields of
  * a mixed patch (#517), is checked when the request runs with the approval.
  * Without this, a caller who may make a security-only change of an
- * operation that declares a write permission too could never file it.
+ * operation that declares a write permission too could never file it. Nor
+ * is a permission only some requests need (`conditionalPermissions`) asked
+ * for here: the operation's `loadState` refuses the filing that needs it.
  *
  * @throws {Error} when `id` names no security operation of the registry, or
  *   one of the engine's own: the request then fails closed
@@ -106,7 +108,9 @@ function declarationOf(
     throw new Error('the approval names no security operation of this server');
   }
   const security = operation.permissions.filter(
-    (permission) => permissions.get(permission)?.class === 'security'
+    (permission) =>
+      permissions.get(permission)?.class === 'security' &&
+      operation.conditionalPermissions?.includes(permission) !== true
   );
   return {
     class: operation.class,

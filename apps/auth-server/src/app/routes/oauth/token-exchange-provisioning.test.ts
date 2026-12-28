@@ -264,7 +264,7 @@ function createTokenStub(persistedClient: {
       },
       userAttributes: { findVerifiedByUserIdAndKey: vi.fn().mockResolvedValue([]) },
       // No registered resource: every token takes the realm's own algorithm (#1177).
-      protectedResources: { listByRealm: vi.fn().mockResolvedValue([]) },
+      protectedResources: { listForRequest: vi.fn().mockResolvedValue([]) },
       realmScopes: { listByRealm: async () => [] },
       // No token mapper (#703): the claim step adds nothing.
       tokenMappers: { listForToken: vi.fn().mockResolvedValue([]) },

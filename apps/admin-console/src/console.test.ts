@@ -103,6 +103,36 @@ describe('signing in', () => {
     expect(elsewhere.headers.get('location')).toBe('/signed-out?failed=true');
   });
 
+  it('refuses a browser that finishes too many, before it asks the realm again', async () => {
+    const { newBrowser, realm } = await createSignedInApp();
+    const busy = newBrowser('203.0.113.7');
+    for (let n = 0; n < 20; n += 1) {
+      expect((await busy.fetch('/auth/callback?code=x&state=y')).status).toBe(303);
+    }
+    const asked = realm.requests.length;
+    const refused = await busy.fetch('/auth/callback?code=x&state=y');
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(realm.requests).toHaveLength(asked);
+    expect((await newBrowser('198.51.100.4').signIn()).status).toBe(303);
+  });
+
+  it('tells the realm which visitor each token request is for', async () => {
+    const { newBrowser, realm } = await createSignedInApp();
+    await newBrowser('203.0.113.7').signIn();
+    // An IPv4 address in IPv6 form is sent as IPv4, and what the visitor claims is not sent.
+    const second = newBrowser('::ffff:198.51.100.4');
+    const start = await second.fetch('/auth/login');
+    const callback = new URL(realm.authorize(start.headers.get('location') ?? ''));
+    await second.fetch(`${callback.pathname}${callback.search}`, {
+      headers: { 'x-forwarded-for': '192.0.2.99' },
+    });
+    const sent = realm.requests
+      .filter(({ method, url }) => method === 'POST' && url.endsWith('/oauth/token'))
+      .map(({ headers }) => headers.get('x-forwarded-for'));
+    expect(sent).toEqual(['203.0.113.7', '198.51.100.4']);
+  });
+
   it('refuses a browser that starts too many, without keeping their pending logins', async () => {
     const { browser } = await createSignedInApp();
     for (let start = 0; start < 20; start += 1) {

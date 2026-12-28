@@ -726,7 +726,7 @@ schemas:
             $comment: "unrepresentable: preprocess"
         $comment: "unrepresentable: transform"
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     source: apps/auth-server/src/app/schemas/oauth.ts
@@ -965,10 +965,10 @@ schemas:
   IntrospectRequest:
     type: object
     properties:
-      token: { type: string, minLength: 1 }
+      token: { type: string, minLength: 1, maxLength: 32768 }
       token_type_hint: { type: string, maxLength: 64 }
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     required: [token]
@@ -1369,10 +1369,10 @@ schemas:
   RevokeRequest:
     type: object
     properties:
-      token: { type: string, minLength: 1 }
+      token: { type: string, minLength: 1, maxLength: 32768 }
       token_type_hint: { type: string, enum: [access_token, refresh_token] }
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     required: [token]
@@ -1429,7 +1429,7 @@ schemas:
     type: object
     properties:
       grant_type: { type: string, const: authorization_code }
-      code: { type: string, minLength: 1 }
+      code: { type: string, minLength: 1, maxLength: 512 }
       redirect_uri: { type: string }
       code_verifier: { type: string, minLength: 43, maxLength: 128, pattern: "^[A-Za-z0-9._~-]+$" }
       resource:
@@ -1441,7 +1441,7 @@ schemas:
             $comment: "unrepresentable: preprocess"
         $comment: "unrepresentable: transform"
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     required: [grant_type, code, code_verifier]
@@ -1451,7 +1451,7 @@ schemas:
       - type: object
         properties:
           grant_type: { type: string, const: authorization_code }
-          code: { type: string, minLength: 1 }
+          code: { type: string, minLength: 1, maxLength: 512 }
           redirect_uri: { type: string }
           code_verifier: { type: string, minLength: 43, maxLength: 128, pattern: "^[A-Za-z0-9._~-]+$" }
           resource:
@@ -1463,7 +1463,7 @@ schemas:
                 $comment: "unrepresentable: preprocess"
             $comment: "unrepresentable: transform"
           client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-          client_secret: { type: string, minLength: 1 }
+          client_secret: { type: string, minLength: 1, maxLength: 1024 }
           client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
           client_assertion: { type: string, minLength: 1, maxLength: 8192 }
         required: [grant_type, code, code_verifier]
@@ -1480,7 +1480,7 @@ schemas:
                 $comment: "unrepresentable: preprocess"
             $comment: "unrepresentable: transform"
           client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-          client_secret: { type: string, minLength: 1 }
+          client_secret: { type: string, minLength: 1, maxLength: 1024 }
           client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
           client_assertion: { type: string, minLength: 1, maxLength: 8192 }
         required: [grant_type]
@@ -1498,7 +1498,7 @@ schemas:
                 $comment: "unrepresentable: preprocess"
             $comment: "unrepresentable: transform"
           client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-          client_secret: { type: string, minLength: 1 }
+          client_secret: { type: string, minLength: 1, maxLength: 1024 }
           client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
           client_assertion: { type: string, minLength: 1, maxLength: 8192 }
         required: [grant_type, refresh_token]
@@ -1528,7 +1528,7 @@ schemas:
                 $comment: "unrepresentable: preprocess"
             $comment: "unrepresentable: transform"
           client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-          client_secret: { type: string, minLength: 1 }
+          client_secret: { type: string, minLength: 1, maxLength: 1024 }
           client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
           client_assertion: { type: string, minLength: 1, maxLength: 8192 }
         required: [grant_type, subject_token, subject_token_type]
@@ -1546,7 +1546,7 @@ schemas:
                 $comment: "unrepresentable: preprocess"
             $comment: "unrepresentable: transform"
           client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-          client_secret: { type: string, minLength: 1 }
+          client_secret: { type: string, minLength: 1, maxLength: 1024 }
           client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
           client_assertion: { type: string, minLength: 1, maxLength: 8192 }
         required: [grant_type, assertion]
@@ -1563,7 +1563,7 @@ schemas:
                 $comment: "unrepresentable: preprocess"
             $comment: "unrepresentable: transform"
           client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-          client_secret: { type: string, minLength: 1 }
+          client_secret: { type: string, minLength: 1, maxLength: 1024 }
           client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
           client_assertion: { type: string, minLength: 1, maxLength: 8192 }
         required: [grant_type, device_code]
@@ -1582,7 +1582,7 @@ schemas:
             $comment: "unrepresentable: preprocess"
         $comment: "unrepresentable: transform"
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     required: [grant_type]
@@ -1601,7 +1601,7 @@ schemas:
             $comment: "unrepresentable: preprocess"
         $comment: "unrepresentable: transform"
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     required: [grant_type, device_code]
@@ -1621,7 +1621,7 @@ schemas:
             $comment: "unrepresentable: preprocess"
         $comment: "unrepresentable: transform"
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     required: [grant_type, assertion]
@@ -1630,7 +1630,7 @@ schemas:
     type: object
     properties:
       grant_type: { type: string, const: authorization_code }
-      code: { type: string, minLength: 1 }
+      code: { type: string, minLength: 1, maxLength: 512 }
       redirect_uri: { type: string }
       code_verifier: { not: {} }
       resource:
@@ -1642,7 +1642,7 @@ schemas:
             $comment: "unrepresentable: preprocess"
         $comment: "unrepresentable: transform"
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     required: [grant_type, code]
@@ -1662,7 +1662,7 @@ schemas:
             $comment: "unrepresentable: preprocess"
         $comment: "unrepresentable: transform"
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     required: [grant_type, refresh_token]
@@ -1712,7 +1712,7 @@ schemas:
             $comment: "unrepresentable: preprocess"
         $comment: "unrepresentable: transform"
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
-      client_secret: { type: string, minLength: 1 }
+      client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
       client_assertion: { type: string, minLength: 1, maxLength: 8192 }
     required: [grant_type, subject_token, subject_token_type]

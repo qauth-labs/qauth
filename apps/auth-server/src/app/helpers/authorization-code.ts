@@ -86,7 +86,13 @@ export function isLogoutOnlyCodeSession(
  * browser session was revoked or expired under the request and no code was
  * written (#549).
  */
-export type AuthorizationCodeMint = { readonly code: string } | 'session_ended';
+export type AuthorizationCodeMint =
+  | {
+      readonly code: string;
+      /** The session the code names; `null` for a code without one. */
+      readonly sid: string | null;
+    }
+  | 'session_ended';
 
 /**
  * What an authorization code binds, as the mint site knows it, whichever way
@@ -441,7 +447,7 @@ async function mintIn(
     };
     try {
       await tx.transaction((savepoint) => codes.create(row, savepoint));
-      return { code };
+      return { code, sid: session?.sid ?? null };
     } catch (err) {
       if (!isUniqueConstraintError(err) || attempt === MAX_MINT_ATTEMPTS) throw err;
     }

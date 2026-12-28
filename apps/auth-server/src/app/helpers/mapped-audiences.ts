@@ -22,8 +22,6 @@ export interface MappedAudienceRequest {
   readonly client: { readonly id: string; readonly clientId: string };
   /** The scopes the token would carry. */
   readonly scopes: Iterable<string>;
-  /** The realm's registered resources, when the caller has read them already. */
-  readonly registered?: RegisteredResources;
 }
 
 /**
@@ -75,14 +73,32 @@ export async function mappedAudiencesFor(
     )
     .map((row) => ({ id: row.id, definition: row.definition }));
   if (mappers.length === 0) return [];
-  const resources = (request.registered ?? (await registeredResourcesOf(server, realmId))).filter(
-    isInForce
-  );
+  const resources = await audienceResourcesOf(server, realmId, mappers);
   // An audience mapper reads nothing of the account.
   const output = applyTokenMappers(mappers, NO_SUBJECT, {
     registeredResources: new Set(resources.map((resource) => resource.resource)),
   });
   return fittingAudiences(output.audiences, resources, client.clientId, request.scopes);
+}
+
+/**
+ * The registered resources in force that `mappers` name as audiences, read in
+ * `tx` when given: nothing when no audience mapper is among them.
+ */
+export async function audienceResourcesOf(
+  server: Pick<FastifyInstance, 'repositories'>,
+  realmId: string,
+  mappers: readonly StoredTokenMapper[],
+  tx?: Parameters<typeof registeredResourcesOf>[3]
+): Promise<RegisteredResources> {
+  const resources = mappers.flatMap(({ definition }) => {
+    if (typeof definition !== 'object' || definition === null) return [];
+    const { type, resource } = definition as { type?: unknown; resource?: unknown };
+    return type === 'audience' && typeof resource === 'string' ? [resource] : [];
+  });
+  return (await registeredResourcesOf(server, realmId, { resources, scopes: [] }, tx)).filter(
+    isInForce
+  );
 }
 
 /** The subject of a claim step that runs audience mappers alone. */

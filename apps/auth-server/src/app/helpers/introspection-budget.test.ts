@@ -1,13 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { OAuthClientLike } from './client-auth';
 import {
+  countsByAddress,
   introspectionBudgetOf,
   introspectionCallerOf,
   introspectionClientRateLimitKey,
+  introspectionOverBudgetRateLimitKey,
   introspectionRefusalRateLimitKey,
+  introspectionSelfRegisteredRateLimitKey,
   rememberIntrospectionCaller,
 } from './introspection-budget';
+
+vi.mock('../../config/env', () => ({ env: {} }));
 
 function client(overrides: Partial<OAuthClientLike> = {}): OAuthClientLike {
   return {
@@ -36,10 +41,26 @@ describe('the introspection budgets (#750)', () => {
     expect(introspectionCallerOf(request).client.clientId).toBe('notes-rs');
   });
 
-  it('keys the refused authentications by realm and client address, under a prefix of their own', () => {
+  it('keys the counts of an address by realm and client address, under a prefix of their own', () => {
     const request = { ip: '203.0.113.7', realm: { id: 'realm-1' } };
     expect(introspectionRefusalRateLimitKey(request as never)).toBe(
       'introspect:refusals:realm-1:203.0.113.7'
+    );
+    expect(introspectionSelfRegisteredRateLimitKey(request as never)).toBe(
+      'introspect:self-registered:realm-1:203.0.113.7'
+    );
+    expect(introspectionOverBudgetRateLimitKey(request as never)).toBe(
+      'introspect:over-budget:realm-1:203.0.113.7'
+    );
+  });
+
+  it('counts by address only a self-registered client that uses a secret and has no own budget', () => {
+    const metadata = { registrationType: 'dynamic' };
+    expect(countsByAddress(client({ metadata }))).toBe(true);
+    expect(countsByAddress(client())).toBe(false);
+    expect(countsByAddress(client({ metadata, introspectionRateLimit: 5 }))).toBe(false);
+    expect(countsByAddress(client({ metadata, tokenEndpointAuthMethod: 'private_key_jwt' }))).toBe(
+      false
     );
   });
 

@@ -85,8 +85,9 @@ that is not a PNG, a malformed PNG, and a width or height outside 1 to 2048 pixe
 PNG's header before any image data is inflated (`422`, with the reason at `/image`). It decodes the
 pixels with a ceiling of exactly what the dimensions need and stores them re-encoded: 8-bit RGBA,
 not interlaced, with no text, EXIF, colour profile or other ancillary chunk and nothing after the
-image, at most 1 MiB. The audit row records the scheme, size, dimensions and SHA-256, never the
-image.
+image, at most 1 MiB. One picture is decoded at a time, the realms in turn; an upload that finds its
+realm's few places taken answers `503` with `Retry-After`. The audit row records the scheme, size,
+dimensions and SHA-256, never the image.
 
 ### The realm lifecycle
 
@@ -141,7 +142,9 @@ console's `/realms` pages run these operations but the split, which `qauth realm
   ([The operator realm](/operate/topology/#the-operator-realm)). While the operator realm is the
   deployment's only realm, `realms.create` answers `409`. `realms.operator.split`, under the
   operator realm's path, takes the new operator realm's `name` and `issuer` and, optionally,
-  `enrolmentExpiresInMinutes` (1 to 1440, default 60). In one transaction:
+  `enrolmentExpiresInMinutes` (1 to 1440, default 60). The caller holds `security-admin` on every
+  realm, or every permission of it, as the first admin it enrols does; else it is `403`. In one
+  transaction:
   - a realm with that name and issuer is created, on its permanent issuer host, with its own keys,
     the deployment's policy seeds and the two-admin set of the realm it splits from;
   - the operator flag moves to it, so its admins administer every realm from then on. The realm
@@ -188,7 +191,7 @@ No operation answers a private key, and the `admin` role holds none to answer.
   `retirement`, how many sessions and refresh-token families end. The refresh tokens go in the
   call's transaction and the sessions after it: the answer's `sessionRevocation` is a
   [realm-wide sign-out](#realm-sessions) to follow. `409` for a key of another purpose than
-  `token_signing`, and for one retired so already.
+  `token_signing` and `ml_dsa_token_signing`, and for one retired so already.
 - **Both need the signer on the same process.** A new key is sealed under the KEK, so a process
   that runs `admin` without `signer` answers `503`, changes nothing, and leaves the approval unused.
 - **The KEK's own rotation has no operation.** It is a
@@ -393,8 +396,11 @@ issued only to a client whose `audience` lists it. See
 A resource server also has a `name`, an `owner` and a `status` (#605). `owner` is the developer
 who registered it through the developer API, or `null` for one an operator registered (the admin
 API, the realm file, the seed). `status` is `approved`, `pending`, `rejected` or `disabled`, and
-only `approved` is in force: a resource server in any other status binds no scope and is the
-audience of no token, so a request that names it is refused with `invalid_target`. One a
+only `approved` is in force: a resource server in any other status binds no scope. A request that
+names a `disabled` one, or one out of force that an operator registered or an admin approved
+before, is refused with `invalid_target`. One a developer registered that no admin has ever
+approved changes nothing for its URL: a request that names it is answered as if no one had
+registered it. An admin who wants no token issued for that URL disables it. One a
 developer registers is `pending` while the realm's `resourceServers.approvalRequired` policy is
 on, as it is by default, and `approved` otherwise; one an admin registers is `approved`.
 `resourceServers.update` sets `status` and `name`, and a change of `status` goes through the
@@ -406,10 +412,12 @@ rejected, its owner is told by mail (`resource_server_reviewed`); the mail names
 with it.
 
 A developer cannot register a URL the realm registers, or one a client the developer does not own
-names as its `audience` or `client_id`. A URL that clients name only in a request's `resource`, such
-as an MCP server the realm does not register, is stored nowhere, so a developer can register it,
-and while that registration is not approved no token names the URL. Register the realm's own
-resource servers (this API, the realm file or the seed), so no developer can. To remove a
+names as its `audience`, an ID-JAG target or `client_id`, nor the realm's issuer or an endpoint
+under it. A URL that clients name only in a request's `resource`, such as an MCP server the realm
+does not register, is stored nowhere, so a developer can register it: read whose URL it is before
+approving one. Register the realm's own resource servers (this API, the realm file or the seed), so
+no developer can. A realm holds at most 1,000 pending ones; a developer who registers one more is
+refused until some are reviewed. To remove a
 registration that was not the developer's to make, and keep them from making it again, disable
 their account, which the developer API refuses at once, then delete the registration with
 `resourceServers.delete`; deleting the account instead leaves its resource servers to the operator
@@ -537,7 +545,16 @@ pixels. The server decodes an uploaded PNG and stores only the one it wrote itse
 `GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}`, whose `digest` is the SHA-256 of the image.
 `marksVerified`, on by default, is the verified switch: an account created through the provider
 counts as verified, and an email address the provider says is verified is stored as verified. With
-it off, neither is.
+it off, neither is. It also decides, at every read, whether QAuth asserts such an address: from the
+moment it is turned off, the `email` and `email_verified` claims and the account's profile take
+another verified source of the account, or leave the address out, and turning it on again brings the
+address back. Tokens already issued keep their claims until they expire. Whether an account made
+through the provider counts as verified stays as it was when the account was made. An address the
+person proved by a code QAuth sent there stays asserted, whatever the switch says. Turning the
+provider off or unlinking an account from it changes no address, and neither does deleting it with
+the switch on. Deleting it with the switch off, or changing what its links stand on then, is final
+for the addresses that rest on the provider alone: they stay out of the claims, also under a later
+provider of the same alias.
 
 **What a link stands on.** An account is linked to a provider by the subject the provider gives the
 person. So a change of who gives that subject ends the links: another `issuer`, another key set or
@@ -857,12 +874,19 @@ custom role need a second admin wherever the realm makes any operation mandatory
   realm give. Anything more is `403` when the operation runs, and already when its approval is
   filed for every one but `adminRoles.create`. A disabled role, and the permissions only an
   operator admin uses in a realm-local admin's role, count for nothing.
+- **Making an admin of an account that is not one needs authority over accounts.** Once a person's
+  account holds an admin grant, `admins.credentials.update` and `admins.delete` act on it. So the
+  first grant to such an account needs `users.security` and `users.delete` on the account's realm,
+  beside `admins.security`; without them it is `403`, already when its approval is filed.
+  `security-admin` holds all three. A service account, and an account that holds a grant not
+  revoked, need `admins.security` alone.
 - **An admin account has no password.** `admins.create` answers a one-time enrolment link, at
   which the person enrols a passkey; the link is in that answer alone, with
   `Cache-Control: no-store`, and no audit row, event or log keeps it.
   `admins.credentials.update` removes passkeys and authenticator apps and can issue a new link in
-  place of any the account had (not for a disabled account); a removal ends every session of the
-  account, as `admins.delete` does. A person's account that holds an admin grant changes its
+  place of any the account had (not for a disabled account). Either deletes the account's recovery
+  codes and ends a link nobody used yet; the next sign-in shows new codes. A removal also ends every
+  session, refresh token, unredeemed code and sign-in in progress of the account. A person's account that holds an admin grant changes its
   passkeys and authenticator apps through it; a password, which holds the sign-in address, is
   refused. Neither changes a sign-in or contact address yet.
 - **`approvesFrom`** says from when the admin may give another admin's request its second

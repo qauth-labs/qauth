@@ -283,9 +283,10 @@ export function createSessionsRepository(
         )
       );
     const sorted = [...ended].sort((a, b) => compare(a.id, b.id));
+    const served = clientsBySession(clients);
     for (const session of sorted) {
-      for (const { detail, notify } of clients) {
-        if (!notify || detail.sessionId !== session.id) continue;
+      for (const { detail, notify } of served.get(session.id) ?? []) {
+        if (!notify) continue;
         await events.emit(t as DbTransaction, {
           type: CLIENT_SESSION_ENDED_EVENT,
           realm: session.realmId,
@@ -297,9 +298,7 @@ export function createSessionsRepository(
     }
     return sorted.map((session) => ({
       session,
-      clients: clients
-        .filter(({ detail }) => detail.sessionId === session.id)
-        .map(({ detail }) => detail),
+      clients: (served.get(session.id) ?? []).map(({ detail }) => detail),
     }));
   }
 
@@ -410,8 +409,9 @@ export function createSessionsRepository(
       new Map(locked.map((session) => [session.id, session.realmId]))
     );
     const ended: EndedClientSession[] = [];
+    const served = clientsBySession(clients);
     for (const session of locked) {
-      const part = clients.find(({ detail }) => detail.sessionId === session.id);
+      const part = served.get(session.id)?.[0];
       if (part === undefined) continue;
       if (part.notify) {
         await events.emit(t as DbTransaction, {
@@ -479,11 +479,10 @@ export function createSessionsRepository(
       registry,
       new Map(rows.map((row) => [row.id, row.realmId]))
     );
+    const served = clientsBySession(clients);
     return rows.map((session) => ({
       session,
-      clients: clients
-        .filter(({ detail }) => detail.sessionId === session.id)
-        .map(({ detail }) => detail),
+      clients: (served.get(session.id) ?? []).map(({ detail }) => detail),
     }));
   }
 
@@ -657,6 +656,24 @@ export function createSessionsRepository(
         .values({ sessionId: live.id, oauthClientId })
         .onConflictDoNothing();
       return true;
+    },
+
+    async lockLive(realmId: string, sessionId: string, tx: DbTransaction): Promise<boolean> {
+      // As `recordClient`: a revocation waits for `tx`, and one that
+      // committed first leaves no row that still matches.
+      const [live] = await tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.realmId, realmId),
+            eq(sessions.id, sessionId),
+            isNull(sessions.revokedAt),
+            gt(sessions.expiresAt, Date.now())
+          )
+        )
+        .for('share');
+      return live !== undefined;
     },
 
     listClientsForSession(
@@ -1022,6 +1039,19 @@ const DEADLOCK_ATTEMPTS = 3;
 interface ClientDetailWithLogout {
   readonly detail: SessionClientDetail;
   readonly notify: boolean;
+}
+
+/** `clients` by the session they were served in, each session's in the order given. */
+function clientsBySession(
+  clients: readonly ClientDetailWithLogout[]
+): ReadonlyMap<string, readonly ClientDetailWithLogout[]> {
+  const bySession = new Map<string, ClientDetailWithLogout[]>();
+  for (const client of clients) {
+    const served = bySession.get(client.detail.sessionId);
+    if (served === undefined) bySession.set(client.detail.sessionId, [client]);
+    else served.push(client);
+  }
+  return bySession;
 }
 
 /** Whether `error`, or the driver error drizzle wrapped in it, is a deadlock (40P01). */

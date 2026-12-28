@@ -522,8 +522,12 @@ The developer portal's system client, as the migration runner provisions it:
 
 ## Validation
 
-The parser refuses a file with every issue it has, each with the path of the
-member at fault, such as `/clients/0/client_secret`. No message quotes a value
+The parser refuses a file with every issue it has, up to the first 100 and how
+many are left out, each with the path of the
+member at fault, such as `/clients/0/client_secret`. A file that nests deeper than
+32 levels, or names a member with more than 1,024 characters, is refused for that
+alone. An import through the admin API takes at most 5,000 entries in all sections
+together, and makes at most 5,000 changes. No message quotes a value
 that holds a secret. The published JSON Schema checks the shape: every member,
 type, enum, length and range, that no other member appears, that no JWK holds
 private material, and that no string is a URL with a user name or password in
@@ -610,6 +614,11 @@ nothing.
   `realms.policies.update` judges it, a client field as `clients.update`
   does, and creating or deleting a client is a security change with the
   effect `token-content`, as `clients.create` and `clients.delete` are.
+  A change of a client that holds a `qauth:admin:*` scope, or gets one, needs
+  `admins.security` beside `clients.security`, and the apply is refused (403)
+  when another admin of the realm holds more than the caller. So is one that
+  adds or changes an entry of `admin.workloadIssuers` whose service account
+  holds more than the caller, or no grant yet.
   A change of a client's `service_account_roles` is a security change with
   the effect `token-content` that needs `roles.security`, as
   `clients.serviceAccountRoles.assign` and `.remove` are; creating a client

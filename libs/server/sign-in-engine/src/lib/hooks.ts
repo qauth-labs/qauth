@@ -160,9 +160,13 @@ export interface LadderReservation {
    * codes, for a right code), and no other, and makes the attempt's end-user
    * IP known to the account unless `options.rememberIp` is `false`;
    * `failure` keeps the attempt counted, and says whether the hard action is
-   * due. Settled once.
+   * due; `withdrawn` takes the attempt back, as its credential was never
+   * checked. Settled once.
    */
-  settle(outcome: 'success' | 'failure', options?: LadderSuccessOptions): Promise<LadderSettlement>;
+  settle(
+    outcome: 'success' | 'failure' | 'withdrawn',
+    options?: LadderSuccessOptions
+  ): Promise<LadderSettlement>;
 }
 
 /** The ladder's answer to a reservation. */

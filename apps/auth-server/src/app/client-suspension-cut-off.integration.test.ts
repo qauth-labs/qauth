@@ -306,6 +306,22 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
     return rows.map((row) => row.data['reason']);
   }
 
+  it('ends the access tokens of a client that is deleted, suspended before or not', async () => {
+    const app = server();
+    for (const suspended of [true, false]) {
+      await resetE2eState(app);
+      await seed(app);
+      const held = await signInAndObtainTokens(app);
+      expect(await introspect(app, held.accessToken)).toBe(true);
+      expect(await userinfoStatus(app, held.accessToken)).toBe(200);
+
+      if (suspended) await setSuspendedByHand(app, true);
+      await app.dbPool.query('DELETE FROM oauth_clients WHERE client_id = $1', [CLIENT_ID]);
+      expect(await introspect(app, held.accessToken), `suspended: ${suspended}`).toBe(false);
+      expect(await userinfoStatus(app, held.accessToken)).toBe(401);
+    }
+  });
+
   it('refuses the refresh token, the code and the access token held before a suspension by hand, once lifted by hand', async () => {
     const app = server();
     await seed(app);

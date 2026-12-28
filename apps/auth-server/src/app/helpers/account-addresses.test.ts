@@ -67,7 +67,7 @@ async function startWith(holder: { readonly userId: string } | undefined): Promi
         },
       }),
     },
-    redis: { eval: redisEval },
+    redis: { eval: redisEval, get: step('read the answers left', () => null) },
   } as unknown as FastifyInstance;
 
   const sendCode = step('ask the send caps', () => ({ kind: 'accepted', passUsed: false }));
@@ -105,6 +105,7 @@ describe('startAddressChange — a taken address costs what a free one does (#69
 
     expect(free.steps).toEqual([
       'read the own password',
+      'read the answers left',
       'look the new address up',
       'digest the code',
       'ask the send caps',

@@ -166,7 +166,7 @@ export const PROVIDER_CONFIG_RULES: RuleTable = Object.freeze({
   passMaxAge: whenSet({
     status: 'unsupported',
     detail:
-      'QAuth does not pass an app’s `max_age` on to a provider, which may sign a person in from an old session.',
+      'QAuth asks a provider for a new sign-in by itself (`prompt=login` and `max_age=0`) where a request needs one, and never passes an app’s own `max_age` on.',
   }),
   forwardParameters: whenSet({
     status: 'unsupported',

@@ -249,8 +249,10 @@ of the carrier do not change ([draft](#5-the-internet-draft), Verification).
   and the SSF configuration carry `pqc_signature_endpoint`, the endpoint's URL. A verifier takes it
   from there; `@qauth-labs/resource-guard` falls back to `<issuer>/pqc/signature` when the metadata
   lacks it.
-- **Limits.** The per-address rate limit of the server's other public endpoints applies. A miss and
-  a hit cost one store read each.
+- **Limits.** The endpoint has a rate limit of its own, 600 requests a minute per realm and client
+  address (amended 2026-12-26: this said the limit of the server's other public endpoints). The
+  discovery documents and the key sets have one each too, 300 a minute, so none of them spends
+  another's. A miss and a hit cost one store read each.
 - **Size.** About 4.5 KB per answer for ML-DSA-65, nearly all of it the signature. Computed, not
   measured: the size bench (#1194) measures it once the endpoint is built.
 

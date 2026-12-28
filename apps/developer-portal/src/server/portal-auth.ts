@@ -16,6 +16,7 @@ import {
 } from '@qauth-labs/node';
 
 import { flowTestRuns } from './flow-test-runs';
+import { withForwardedFor } from './forwarded-for';
 import { type PortalSettings, rawPortalSettings, readPortalSettings } from './settings';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
 
@@ -204,6 +205,8 @@ export interface PortalAuthOptions {
   readonly store?: SessionStore;
   /** The limit on the sign-ins a browser starts; one of its own by default. */
   readonly signInLimit?: SignInLimit;
+  /** The limit on the sign-ins a browser finishes, of the same size; one of its own by default. */
+  readonly callbackLimit?: SignInLimit;
   /** How long {@link PortalAuth.signUpOffered} waits; {@link SIGN_UP_OFFER_TIMEOUT_MS} by default. */
   readonly signUpOfferTimeoutMs?: number;
   /** The address of a request's browser, as srvx reports it. */
@@ -272,6 +275,7 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
   const secure = new URL(settings.publicOrigin).protocol === 'https:';
   const cookieName = secure ? SESSION_COOKIE_NAME : DEVELOPMENT_SESSION_COOKIE_NAME;
   const signInLimit = options.signInLimit ?? createSignInLimit();
+  const callbackLimit = options.callbackLimit ?? createSignInLimit();
   const clientAddress = options.clientAddress ?? srvxAddress;
   const signedOutUrl = `${settings.publicOrigin}${SIGNED_OUT_PATH}`;
   const callbackUrl = `${settings.publicOrigin}${CALLBACK_PATH}`;
@@ -363,6 +367,15 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
     signUpOffered,
 
     async callback(request) {
+      // Each callback makes a token request to the realm: a browser may make
+      // only as many as it may start sign-ins.
+      const decision = callbackLimit(clientAddress(request));
+      if (!decision.allowed) {
+        if (decision.firstRefusal) log('warn', 'a browser finished too many sign-ins');
+        return plain(429, 'Too many sign-ins. Try again in a minute.', {
+          'retry-after': String(decision.retryAfterSeconds),
+        });
+      }
       let result;
       try {
         result = await client.login.callback(request);
@@ -574,6 +587,7 @@ export function portalAuth(): PortalAuth | undefined {
           ? undefined
           : createPortalAuth({
               settings,
+              fetch: withForwardedFor(),
               // A session's flow test run ends with it (#715).
               onSessionEnd: (sessionId) => flowTestRuns.drop(sessionId),
             }),

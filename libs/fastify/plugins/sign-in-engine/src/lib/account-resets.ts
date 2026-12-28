@@ -49,6 +49,8 @@ export interface AccountResetRepositories<Tx> {
       id: string,
       tx?: Tx
     ): Promise<{ readonly id: string; readonly enabled: boolean } | undefined>;
+    /** Delete the unused set-up or reset link of an account that holds a password. */
+    endSetupLink(realmId: string, userId: string, tx: Tx): Promise<void>;
   };
   readonly userAttributes: {
     setVerified(
@@ -186,10 +188,14 @@ export const RESET_REFRESH_REVOCATION_REASON = 'password_reset';
  *   A copied link proved no mailbox, so the address keeps the proof it had:
  *   `email_verified` as it was, and the attribute untouched;
  * - removes the `update_password` required action;
- * - revokes every refresh family of the user;
+ * - deletes the account's unused reset link, which would replace the new
+ *   password again; the link this reset came through is used by then;
  * - invalidates every authorization code of the user not yet exchanged: a
  *   code a sign-in with the old password minted would otherwise start a new
  *   refresh family after the reset;
+ * - then revokes every refresh family of the user: a redemption in flight
+ *   holds its code's row until its family is committed, so the revocation,
+ *   coming after the codes, sees that family;
  * - advances the user's session epoch;
  * - records the reset's event.
  *
@@ -269,8 +275,9 @@ export function createRepositoryAccountResets<Tx>(
         }
         if (input.within !== undefined) await input.within(credential.id, tx);
         await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
-        await stores.refreshTokens.revokeAllForUser(userId, RESET_REFRESH_REVOCATION_REASON, tx);
+        await stores.users.endSetupLink(realmId, userId, tx);
         await stores.authorizationCodes.invalidateForUser(userId, tx);
+        await stores.refreshTokens.revokeAllForUser(userId, RESET_REFRESH_REVOCATION_REASON, tx);
         const { epoch, advancedAt } = await stores.userSessionEpochs.advance(
           { realmId, userId, at: now() },
           tx

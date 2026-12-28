@@ -9,6 +9,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -166,7 +167,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
   /** A token for the account API, as the account console's backend holds it. */
   async function accountToken(userId: string): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: await realmId() },
       { sub: userId, clientId: 'account-console', aud: ACCOUNT_AUDIENCE, scope: ACCOUNT_SCOPES }
     );
@@ -306,7 +308,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
     it("refuses a portal token minted before #524, whose audience was the system client's id", async () => {
       const dev = await developer();
-      const legacy = await app().jwtUtils.signAccessToken(
+      const legacy = await signTestAccessToken(
+        app(),
         { id: await realmId() },
         { sub: dev.userId, clientId: 'system', aud: 'system' }
       );
@@ -843,7 +846,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const dev = await developer();
       const created = await oldClient(dev.token);
       const consentId = await consentTo(dev.userId, created['id'] as string);
-      const delegated = await app().jwtUtils.signAccessToken(
+      const delegated = await signTestAccessToken(
+        app(),
         { id: await realmId() },
         {
           sub: dev.userId,
@@ -869,7 +873,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         },
       ]);
       // The developer family refuses a delegated token outright.
-      const developerToken = await app().jwtUtils.signAccessToken(
+      const developerToken = await signTestAccessToken(
+        app(),
         { id: await realmId() },
         {
           sub: dev.userId,
@@ -885,7 +890,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
   describe('the family scopes (#933)', () => {
     /** A developer-audience token of `userId`, as an operator's client gets it. */
     async function developerToken(userId: string, scope?: string): Promise<string> {
-      return app().jwtUtils.signAccessToken(
+      return signTestAccessToken(
+        app(),
         { id: await realmId() },
         {
           sub: userId,
@@ -965,7 +971,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const none = await call(
         'DELETE',
         `${ACCOUNT}/consents/${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}`,
-        await app().jwtUtils.signAccessToken(
+        await signTestAccessToken(
+          app(),
           { id: await realmId() },
           {
             sub: dev.userId,
@@ -985,7 +992,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
   describe('the family scopes on the deprecated routes (#933)', () => {
     /** A portal (system-client) token of `userId`, with `scope` or none at all. */
     async function portalToken(userId: string, scope?: string): Promise<string> {
-      return app().jwtUtils.signAccessToken(
+      return signTestAccessToken(
+        app(),
         { id: await realmId() },
         {
           sub: userId,

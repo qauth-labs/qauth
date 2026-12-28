@@ -228,6 +228,8 @@ export class Stack {
         // A /24 of its own, so a stack of docker-compose.yml already running
         // on this host does not collide with it.
         QAUTH_NETWORK_PREFIX: `172.30.${randomInt(100, 250)}`,
+        DB_PASSWORD: randomBytes(24).toString('hex'),
+        REDIS_PASSWORD: randomBytes(24).toString('hex'),
         KEK: randomBytes(32).toString('base64'),
         SESSION_COOKIE_SECRET: randomBytes(48).toString('base64'),
       },

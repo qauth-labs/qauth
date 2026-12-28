@@ -1,5 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, eq, getTableColumns, gt, gte, inArray, lt } from 'drizzle-orm';
+import { and, eq, getTableColumns, gt, gte, inArray, lt, ne } from 'drizzle-orm';
 
 import type {
   AuthorizationCode,
@@ -42,7 +42,8 @@ export function createAuthorizationCodesRepository(
      * `authorization_codes` has no realm column (#489): the client the code
      * was issued to pins the realm, so the read joins it and filters on its
      * realm. A code of another realm is then no row at all, from the same
-     * single query an unknown code gets.
+     * single query an unknown code gets. Neither is a device's approval
+     * (`device_authorization`), which is no code of this grant.
      *
      * @param realmId - Realm the request was resolved to
      * @param code - Authorization code value
@@ -65,6 +66,7 @@ export function createAuthorizationCodesRepository(
           and(
             eq(oauthClients.realmId, realmId),
             eq(authorizationCodes.code, code),
+            ne(authorizationCodes.issuedVia, 'device_authorization'),
             eq(authorizationCodes.used, false),
             gt(authorizationCodes.expiresAt, now)
           )
@@ -103,7 +105,13 @@ export function createAuthorizationCodesRepository(
         .select(getTableColumns(authorizationCodes))
         .from(authorizationCodes)
         .innerJoin(oauthClients, eq(authorizationCodes.oauthClientId, oauthClients.id))
-        .where(and(eq(oauthClients.realmId, realmId), eq(authorizationCodes.code, code)))
+        .where(
+          and(
+            eq(oauthClients.realmId, realmId),
+            eq(authorizationCodes.code, code),
+            ne(authorizationCodes.issuedVia, 'device_authorization')
+          )
+        )
         .limit(1);
 
       return result;
@@ -256,6 +264,35 @@ export function createAuthorizationCodesRepository(
           )
           .returning({ id: authorizationCodes.id })
       );
+      return result.length;
+    },
+
+    /**
+     * Invalidate all unredeemed codes a user holds from sign-ins through one
+     * upstream provider. Same predicate as `invalidateForUser`, narrowed to
+     * the provider.
+     *
+     * @param userId - User ID whose codes should be invalidated
+     * @param upstream - The provider's type, as the code records it
+     * @param tx - Optional transaction client
+     * @returns Number of invalidated codes
+     */
+    async invalidateForUserAndUpstream(
+      userId: string,
+      upstream: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const result = await (tx ?? defaultDb)
+        .update(authorizationCodes)
+        .set({ used: true, usedAt: Date.now() })
+        .where(
+          and(
+            eq(authorizationCodes.userId, userId),
+            eq(authorizationCodes.upstream, upstream),
+            eq(authorizationCodes.used, false)
+          )
+        )
+        .returning({ id: authorizationCodes.id });
       return result.length;
     },
 

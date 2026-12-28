@@ -70,13 +70,15 @@ and for RS256 keys.
 # Copy the example environment file
 cp .env.docker.example .env
 
-# Edit .env: set DB_PASSWORD, JWT_ISSUER and KEK
+# Edit .env: set DB_PASSWORD, REDIS_PASSWORD, JWT_ISSUER and KEK
 ```
 
 Example `.env` content:
 
 ```bash
-DB_PASSWORD=your_secure_password
+# One password each for PostgreSQL and Redis: openssl rand -hex 24
+DB_PASSWORD=...
+REDIS_PASSWORD=...
 
 JWT_ISSUER=http://localhost:3000
 
@@ -85,6 +87,10 @@ JWT_ISSUER=http://localhost:3000
 KEK=...
 ```
 
+> **Set both passwords.** `docker compose` stops while `DB_PASSWORD` or
+> `REDIS_PASSWORD` is unset or empty. `DB_PASSWORD` is part of a URL, so keep it
+> to letters and digits.
+>
 > **Set a KEK.** At its first boot the server imports the JWT keys and
 > `SESSION_COOKIE_SECRET`, when set, into the realm's encrypted key store,
 > wrapped with `KEK`, and refuses to start without one. See
@@ -201,7 +207,8 @@ docker compose ps developer-portal
 ### PostgreSQL
 
 - **Image**: `postgres:18-alpine`
-- **Port**: 5432 (mapped to host)
+- **Port**: 5432, published on the host's loopback address (`127.0.0.1`) alone
+- **Password**: `DB_PASSWORD`
 - **Database**: `qauth`
 - **User**: `qauth`
 - **Features**: `uuidv7()` native support (PostgreSQL 18+)
@@ -212,10 +219,24 @@ Connect via psql:
 docker exec -it qauth-postgres psql -U qauth -d qauth
 ```
 
+PostgreSQL keeps the password its volume was made with, so a new `DB_PASSWORD`
+in `.env` alone locks the services out. Change both. `\password` asks for the
+new one and keeps it out of the logs:
+
+```bash
+docker compose exec postgres psql -U qauth -d qauth -c '\password qauth'
+# Set the same password as DB_PASSWORD in .env, then:
+docker compose up -d
+```
+
+Keep both ports on the loopback address. A program on another machine that needs
+the database reaches it through a tunnel, such as SSH's.
+
 ### Redis
 
 - **Image**: `redis:7-alpine` (Redis 7)
-- **Port**: 6379 (mapped to host)
+- **Port**: 6379, published on the host's loopback address (`127.0.0.1`) alone
+- **Password**: `REDIS_PASSWORD`; `redis-cli` in the container signs in with it by itself
 
 Connect via redis-cli:
 
@@ -422,11 +443,11 @@ other path to the auth server, so a browser sign-in works after
 Three defaults of `docker-compose.yml` go with it. Each address is a fixed one on
 the Compose network, where `<prefix>` is `QAUTH_NETWORK_PREFIX`:
 
-| Variable                       | Default                    | What it does                                                                                                                                                                                        |
-| ------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CEREMONY_INTERACTION_API_URL` | `http://realm-origin:3001` | Where the ceremony app reads each step: a listener of this service that passes on step reads only, as `localhost`. With a `JWT_ISSUER` whose host is not `localhost`, set the realm's public origin |
-| `TRUST_PROXY`                  | `<prefix>.30`              | The proxies whose forwarded headers the auth server believes: this service's address. A list of your own names it too while the service runs                                                        |
-| `CEREMONY_APP_PEERS`           | `<prefix>.40`              | The ceremony app's address: its step reads count per interaction (`CEREMONY_APP_PEER_RATE_LIMIT`, 60 a minute), not against one address                                                             |
+| Variable                       | Default                           | What it does                                                                                                                                                                                                             |
+| ------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CEREMONY_INTERACTION_API_URL` | `http://realm-origin:3001`        | Where the ceremony app reads each step: a listener of this service that passes on step reads only, as `localhost`. With a `JWT_ISSUER` whose host is not `localhost`, set the realm's public origin                      |
+| `TRUST_PROXY`                  | `<prefix>.10,.30,.50,.60` in full | The proxies whose forwarded headers the auth server believes: this service, the developer portal and the consoles, which report the visitor each request is for. A list of your own names each of them too while it runs |
+| `CEREMONY_APP_PEERS`           | `<prefix>.40`                     | The ceremony app's address: its step reads count per interaction (`CEREMONY_APP_PEER_RATE_LIMIT`, 60 a minute), not against one address                                                                                  |
 
 **With a reverse proxy of your own,** do not put it in front of port 3000. This
 service replaces `X-Forwarded-For` with the address that connected to it, and
@@ -436,9 +457,13 @@ limits. Let your proxy take this service's place:
 1. Run it on `qauth-network`, at a fixed address below `<prefix>.128`, and send
    `/ui/*` to `ceremony-app:3000` and every other path to `auth-server:3000`, by
    [the proxy's rules](/operate/reverse-proxy/#the-rules).
-2. Name its address in `TRUST_PROXY`, beside the portal's, and in
-   `CEREMONY_TRUST_PROXY`.
-3. Set `CEREMONY_INTERACTION_API_URL` to the realm's public origin.
+2. Name its address in `TRUST_PROXY`, beside the portal's and the consoles', and
+   in `CEREMONY_TRUST_PROXY`.
+3. Set `CEREMONY_INTERACTION_API_URL` to the realm's public origin, and make the
+   realm's host lead to your proxy on `qauth-network` (a network alias), so the
+   ceremony app's step reads reach it from the address `CEREMONY_APP_PEERS`
+   names. By another way they arrive from the network's gateway, and every
+   browser shares one limit of step reads.
 4. Take away the published ports of `realm-origin` and `ceremony-app`
    (`ports: !reset []` in an override file).
 
@@ -601,6 +626,7 @@ See `.env.docker.example` for all available variables. Key variables:
 | Variable                       | Required | Description                                                                                                                                                      |
 | ------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DB_PASSWORD`                  | Yes      | PostgreSQL password                                                                                                                                              |
+| `REDIS_PASSWORD`               | Yes      | Redis password                                                                                                                                                   |
 | `JWT_PRIVATE_KEY`              | No       | EdDSA private key (PEM format), imported into the realm key store; unset, the first boot generates the signing keys                                              |
 | `JWT_PUBLIC_KEY`               | No       | EdDSA public key (PEM format); derived from the private key when unset                                                                                           |
 | `KEK`                          | Yes      | Key-encryption key, the base64 of 32 random bytes; wraps every key in the realm key store (or `KEK_PATH`, a file holding it, mounted into the container)         |
@@ -689,6 +715,21 @@ UPDATE realms
 
 The update raises the realm's `policies_version`, and every node applies it within the realm resolver's cache time (30 s by default), with no restart; a client may hold the realm's discovery documents for up to an hour (`max-age=3600`). Write a domain in lower case, with at least two labels and no IP address: a value the [policy schema](/reference/realm-policies/#registration) refuses fails the realm's token, authorization and discovery requests until it is corrected. `policies_version > 0` leaves alone a realm that has no policies yet, which runs on the environment until a boot fills it.
 
+#### New clients of one domain
+
+A CIMD client is stored in the realm when its document first resolves there. Under `accept-any-https`,
+one registrable domain (`example.com`, whatever the host names under it) adds at most 50 new clients to
+a realm in an hour; all IP addresses count as one domain. Past that, a new client of the domain is
+answered `503` with `Retry-After`, and the event of the refusal has the reason `cimd_new_client_limit`.
+Clients the realm already has are not counted, and neither is any client under the `allowlist` policy.
+A realm caches at most 1,000 documents an hour of clients that never obtained a token; past that such
+a client still resolves, from a fetch at each use until the hour ends.
+
+A client that obtains no token within a day of being stored is deleted by the hourly `purge-expired`
+job, unless something refers to it (a consent, a code, a session, a role) or an operator configured,
+disabled or suspended it. It is stored again when its document next resolves. Clients of dynamic
+registration are not deleted.
+
 #### Hostile document hosts
 
 Under `accept-any-https`, anyone can make the server fetch a document from a host they choose, by
@@ -696,21 +737,25 @@ sending its URL as a `client_id`. The fetch includes a TLS handshake with that h
 host can keep the TLS library busy for seconds per handshake, in one call nothing interrupts. QAuth
 never runs that handshake on the thread that serves requests:
 
-- The CIMD and `jwks_uri` fetches run on worker threads, at most 8 at a time and 2 per host name. A
-  thread a host keeps busy holds its slot until the handshake ends, so a caller with many host names
-  can fill all 8. Other documents that are not cached then fail to load, and their clients are
-  refused, until the slots free.
-- The SSRF-safe egress client, which these fetches move to (#481), runs each exchange in a fetch
-  process of its own instead. A process is killed at its deadline and a fresh one takes its place,
+- The SSRF-safe egress client, which makes the CIMD and `jwks_uri` fetches and every other call to a
+  configured or named host, runs each exchange in a fetch process of its own. A process is killed at its deadline and a fresh one takes its place,
   so a hostile host holds a slot for no longer than the deadline. At most 8 processes run, and the
   host names under one registrable domain (`a.example.com`, `b.example.com`) share 2 of them. A
   process starts with an empty environment and, on Linux, none of the server's open files (on
   other systems, a descriptor the server inherited without close-on-exec reaches it). Each takes about
   70 MB, so a full pool needs about 600 MB beside the server; Linux ends a fetch process first
   when memory runs out.
+- The fetches of hosts a client names (CIMD documents and `jwks_uri` key sets) hold at most 4 of the 8
+  processes, and at most 32 of the 64 places in the queue. They count per registrable domain apart
+  from the other calls, and all IP addresses among them count as one domain. So sign-in at an
+  upstream provider, webhooks, back-channel logout and event deliveries keep the other 4 processes
+  however many hosts clients name.
+- SMTP mail is sent the same way, each mail in a process of its own that is killed after 60 seconds:
+  at most 12 at a time, about 60 MB each, and 4 for the hosts under one registrable domain.
 
-Neither makes a hostile host free: a caller who names enough domains still keeps fetches busy until
-their deadlines. The mitigation is the `allowlist` trust policy, in every realm that accepts CIMD
+This does not make a hostile host free: a caller who names enough domains still keeps the 4 processes
+of the client fetches busy until their deadlines. CIMD documents and key sets that are not cached then
+load late or not at all, and their clients are asked to try again. The mitigation is the `allowlist` trust policy, in every realm that accepts CIMD
 clients: the server then fetches a Client ID Metadata Document only from the realm's trusted
 domains, so an unauthenticated caller can no longer pick the host. `CIMD_TRUST_POLICY=allowlist`
 and `CIMD_TRUSTED_DOMAINS` seed it for a new realm; set an existing realm's as in
@@ -774,7 +819,7 @@ An MCP server, or any resource server, whose clients are whoever its users bring
 - The token endpoint applies the rule again when it redeems a code and on every refresh: a `resource` that narrows the audience drops the scopes of the resources it leaves out, and closing a resource to a client drops its scopes from the client's next token. Removing a scope from the resource, or the resource itself, makes a refresh that still carries the scope fail with `invalid_scope`, as taking a scope off a client's own list does: the client goes on by narrowing `scope`, or asks the user again.
 - Register a resource only once every node runs a release that has this section: during a rolling upgrade, a node of an earlier release grants a scope by the client's own list alone, with any `resource` or none.
 - `access_token_signing_alg: "RS256"` has the resource's access tokens signed with the realm's RS256 key, for a resource server that verifies RSA signatures only; `"ML-DSA-44"`, `"ML-DSA-65"` or `"ML-DSA-87"` has them signed as plain ML-DSA tokens with the realm's key of that set ([Keys for plain ML-DSA tokens](/operate/keys/#keys-for-plain-ml-dsa-tokens)); left out, they take the realm's own algorithm, EdDSA or ES384. Such a token is issued only to a client whose `audience` lists the resource, whatever `clients` says, and a request whose audiences take different algorithms is refused with `invalid_target`: ask for a token per resource. See [Access tokens for a resource that verifies RSA only](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only). Set it only once every node runs a release that reads it: a node of an earlier release signs the resource's tokens with the realm's own algorithm.
-- `name` is what the consoles call the resource server, and `status` where it stands (#605): `approved`, or `pending`, `rejected` or `disabled`, in which it binds no scope and no token names it (`invalid_target`). The seed registers an entry without a `status` approved, and a run leaves the stored name and status as they are unless the entry states them, so a resource an admin disabled stays disabled. The seed refuses an entry whose indicator a developer registered through the developer API.
+- `name` is what the consoles call the resource server, and `status` where it stands (#605): `approved`, or `pending`, `rejected` or `disabled`, in which it binds no scope and no token names it (`invalid_target`); one a developer registered that no admin has ever approved binds no scope either, and refuses no request unless it is `disabled`. The seed registers an entry without a `status` approved, and a run leaves the stored name and status as they are unless the entry states them, so a resource an admin disabled stays disabled. The seed refuses an entry whose indicator a developer registered through the developer API.
 
 #### Granting scopes to a CIMD client
 
@@ -1345,7 +1390,7 @@ lsof -i :3000
 
 # Modify port mappings in docker-compose.yml
 ports:
-  - '5433:5432'  # Map to different host port
+  - '127.0.0.1:5433:5432'  # Map to different host port
 ```
 
 Port 3000 is the `realm-origin` service's, and part of the issuer: with another
@@ -1441,16 +1486,18 @@ This Docker setup is designed for **local development**. For production:
    per-IP rate limit, the sign-in's round limits among them, keys on the client
    address. With a proxy that `TRUST_PROXY` does not name, the auth-server sees
    every request as coming from the proxy, so all users share one bucket and one
-   caller can lock everyone out. The developer portal counts as a proxy too: it
-   forwards one address, the client of the connection it is serving. List only
+   caller can lock everyone out. The developer portal and the consoles count as
+   proxies too: each forwards one address, the client of the connection it is
+   serving. List only
    the addresses of the proxies in front of the auth-server and of the developer
    portal, never a range that clients can connect from. A broad private range
    such as `uniquelocal`, or the whole Docker network, also covers the bridge
    gateway, which host-local and published-port clients appear from. In this
-   Compose stack the portal has a fixed address, `172.30.80.10`, and the
-   `realm-origin` service has `172.30.80.30`, the default. Name the portal and
-   the proxy in front of the auth-server, such as
-   `TRUST_PROXY=172.30.80.10,172.30.80.20`. `TRUST_PROXY=true` and hop counts
+   Compose stack the portal has a fixed address, `172.30.80.10`, as have the
+   `realm-origin` service, `172.30.80.30`, the account console, `172.30.80.50`,
+   and the admin console, `172.30.80.60`: the default names all four. With a
+   proxy of your own, name it in place of `realm-origin`, such as
+   `TRUST_PROXY=172.30.80.10,172.30.80.20,172.30.80.50,172.30.80.60`. `TRUST_PROXY=true` and hop counts
    are rejected, because they would let any caller choose its own address. With
    a TLS proxy in front of the portal, set `PORTAL_TRUST_PROXY` on the portal to
    that proxy's address, so the portal forwards each visitor's address rather
@@ -1501,7 +1548,9 @@ This Docker setup is designed for **local development**. For production:
    concurrent check holds `PASSWORD_MEMORY_COST` (64 MiB by default), so raise
    the memory limit with it.
 
-   Checks beyond the running ones wait in a queue. A client-secret check
+   Checks beyond the running ones wait in queues: one for client secrets, one
+   for sign-ins and one for the rest, such as the hash of a new password. A
+   free thread goes to each in turn. A client-secret check
    (`/oauth/token`, `/oauth/introspect`, `/oauth/revoke`) that would wait
    behind `PASSWORD_HASH_QUEUE_LIMIT` others (32 by default) is refused at
    once, before any hash, with `503 Service Unavailable`,
@@ -1509,10 +1558,13 @@ This Docker setup is designed for **local development**. For production:
    waiting until its caller times out. Each refusal is logged at `warn` with
    the client and the queue length, and counted in
    `qauth_client_secret_checks_shed_total` (see
-   [Observability](/operate/observability/#metrics-get-internalmetrics)). Sign-ins and
-   registrations are not refused: they wait their turn, and count toward the
-   queue while they wait. Raise the limit if legitimate clients see these
-   refusals while the host has CPU to spare; lower it to fail faster.
+   [Observability](/operate/observability/#metrics-get-internalmetrics)). A
+   sign-in that would wait behind `PASSWORD_SIGN_IN_QUEUE_LIMIT` others (64 by
+   default) is refused with `503` and `Retry-After` too, whether or not its
+   address has an account, and logged at `error` as
+   `sign-in engine store unavailable` with `The Argon2 queue is full`. Raise a
+   limit if legitimate clients or people see these refusals while the host has
+   CPU to spare; lower it to fail faster.
 
 7. **Set up monitoring** (Prometheus, Grafana)
 8. **Enable logging aggregation** (ELK, Loki)

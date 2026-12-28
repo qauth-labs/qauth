@@ -9,7 +9,7 @@ import type { EmailCodePurpose } from './email-code';
 import type { AuditSink, SignInAuditReason, UpstreamProviderEntry } from './ports';
 import type { RoundEnvironment } from './round-limits';
 import type { ProvedAccount } from './steps/handler';
-import type { SignInTransaction } from './transaction';
+import type { SignInTransaction, WalletSignIn } from './transaction';
 
 /** The answer a round carries, as the transport received it. */
 export interface RoundAnswer {
@@ -116,6 +116,25 @@ export interface UpstreamProof {
    * emailed code when the account is not verified. Absent when it gave none.
    */
   readonly address?: string;
+  /**
+   * The provider showed that it signed the person in just now, not that they
+   * have a session there. Absent, the proof says who the person is, and never
+   * that this is a new sign-in ({@link RoundContext.newSignIn}).
+   */
+  readonly fresh?: true;
+}
+
+/** The `refused` code of a sign-in that must be a new one and was not shown to be. */
+export const SIGN_IN_NOT_FRESH = 'sign_in_not_fresh';
+
+/**
+ * What a wallet's credential proved (#620), for `SignInEngine.completeWallet`:
+ * the transport validated the presentation and found the account the
+ * credential is linked to.
+ */
+export interface WalletProof extends WalletSignIn {
+  /** The user id of the account the credential is linked to. */
+  readonly userId: string;
 }
 
 /** What a round is for: the transport's view of the request, already checked by its own rules 1 and 2. */
@@ -213,6 +232,15 @@ export interface RoundContext {
    */
   readonly freshSignIn?: boolean;
   /**
+   * Only a sign-in that happens now completes this transaction. An upstream
+   * provider's proof that does not show it ({@link UpstreamProof.fresh}) is
+   * then not enough alone: a factor of the account proved beside it is, and
+   * without one the round is refused ({@link SIGN_IN_NOT_FRESH}). An
+   * enrolment the person asked for ({@link enrol}) needs it whatever this
+   * says.
+   */
+  readonly newSignIn?: boolean;
+  /**
    * An enrolment the person asked for (#844), such as the passkey
    * set-up an app starts for them (`qauth_action`, #686), passed on every round of the
    * transaction. Rule 8 binds the factor it names after every factor the
@@ -261,6 +289,13 @@ export interface SignedIn {
    */
   readonly recoveryCode?: true;
   /**
+   * The `endedBefore` of the forced password update this sign-in made
+   * (`PasswordReplacement`): the cutoff it left is not for this sign-in, which
+   * the transport must know when it asks whether a change overtook it. Absent
+   * otherwise.
+   */
+  readonly ownPasswordChange?: number;
+  /**
    * The account's new credentials (#1064) the sign-in bound or proved: a
    * passkey or an authenticator app inside the window that follows a
    * binding after a password-only sign-in. The transport records them on the
@@ -279,6 +314,20 @@ export interface SignedIn {
    * finished another way.
    */
   readonly upstream?: string;
+  /**
+   * What the wallet's credential that signed the person in proved (#620). It
+   * adds no `amr` value, so this is the one place the transport learns it: the
+   * assurance level goes to the browser session, the verifier profile to the
+   * sign-in's event. Absent for every other sign-in.
+   */
+  readonly wallet?: WalletSignIn;
+  /**
+   * The sign-in rests on an upstream provider's proof alone, which did not
+   * show that the person signed in there just now ({@link UpstreamProof.fresh}).
+   * `authTime` is then when the proof was taken, and the transport records
+   * this on the browser session, which never counts as a recent sign-in.
+   */
+  readonly silent?: true;
   readonly registered?: undefined;
   readonly recovered?: undefined;
 }

@@ -71,14 +71,15 @@ const BODY_OPTIONAL_KEY = 'x-qauth-body-optional';
 
 /**
  * The error statuses one operation's document lists (#513): the ones it
- * declares, 429 unless the route has `rateLimit: false`, and 421 and 500,
+ * declares, 429 unless the route has `rateLimit: false` and no plugin that
+ * counts it (`countedByPlugin`), and 421 and 500,
  * which every operation of a realm may answer (the realm resolver and an
  * unexpected failure). A `none` route such as `/health` belongs to no realm
  * and answers its own failures, so it adds only the 429.
  */
 function documentedErrorStatuses(
   declared: readonly number[] | undefined,
-  config: { surface?: string; rateLimit?: unknown } | undefined,
+  config: { surface?: string; rateLimit?: unknown; countedByPlugin?: boolean } | undefined,
   securityOperation = false
 ): number[] {
   const statuses = new Set(declared ?? []);
@@ -86,7 +87,7 @@ function documentedErrorStatuses(
   // `approval_unavailable` where its realm requires a second admin no one can
   // be now (#521).
   if (securityOperation) statuses.add(409);
-  if (config?.rateLimit !== false) statuses.add(429);
+  if (config?.rateLimit !== false || config.countedByPlugin === true) statuses.add(429);
   if (config?.surface !== 'none') {
     statuses.add(421);
     statuses.add(500);
@@ -229,7 +230,7 @@ const transformRoute: SwaggerPlugin.SwaggerTransform = (input) => {
     'x-qauth-errors'?: readonly number[];
   };
   const config = input.route.config as
-    | { surface?: string; rateLimit?: unknown; errorFormat?: string }
+    | { surface?: string; rateLimit?: unknown; countedByPlugin?: boolean; errorFormat?: string }
     | undefined;
   return {
     url,

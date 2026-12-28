@@ -39,6 +39,13 @@ export {
   isEgressError,
 } from './lib/errors';
 export { EGRESS_TLS_GROUPS } from './lib/exchange';
+export { hostFamily } from './lib/host-family';
 export { DEFAULT_EGRESS_LIMITS, type EgressLimits } from './lib/limits';
-export { type EgressPoolStats, egressPoolStats } from './lib/process-pool';
+export {
+  type EgressPoolStats,
+  egressPoolStats,
+  inheritedDescriptors,
+  type OpensslSetup,
+  opensslSetup,
+} from './lib/process-pool';
 export { EGRESS_SOURCES, type EgressSource } from './lib/source';

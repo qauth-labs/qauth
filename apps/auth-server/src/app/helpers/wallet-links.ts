@@ -9,9 +9,9 @@ import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
 import { ownerCredentialStore, removeAccountCredential } from './credential-removal';
 import type { EngineMailer } from './engine-mail';
+import { endAfterLinkedAccountRemoval, endLinkedCodesAndFamilies } from './linked-account-endings';
 import type { RealmRow } from './request-realm';
 import { tellAccount } from './security-notice';
-import type { UpstreamLinkServer } from './upstream-links';
 
 /**
  * THE ACCOUNT'S WALLETS (#1507; ADR-009, ADR-020 Appendix "Wallets"): the
@@ -117,22 +117,25 @@ export type UnlinkWalletResult =
  * account API, has checked a fresh sign-in and refused an act-chain token.
  * The removal is `credential-removal`'s, as an upstream identity's is
  * (`unlinkUpstreamIdentity`): under the account's lock, refused for its last
- * way in, with `user.wallet_unlinked` in the same transaction, and the owner
- * told by email after it.
+ * way in, with `user.wallet_unlinked` in the same transaction. The account's
+ * other sessions, codes and refresh tokens end with it
+ * (`linked-account-endings.ts`), and the owner is told by email after it.
  */
 export async function unlinkWallet(
-  fastify: UpstreamLinkServer,
+  fastify: FastifyInstance,
   request: FastifyRequest,
   input: {
     readonly realm: RealmRow;
     readonly userId: string;
     readonly credentialId: string;
+    /** The browser session the removal was made in, which stays signed in. */
+    readonly exceptSid?: string;
     readonly mailer: EngineMailer;
   }
 ): Promise<UnlinkWalletResult> {
   const account = { realmId: input.realm.id, userId: input.userId };
-  const outcome = await fastify.db.transaction((tx) =>
-    removeAccountCredential(
+  const outcome = await fastify.db.transaction(async (tx) => {
+    const removal = await removeAccountCredential(
       fastify,
       request,
       tx,
@@ -140,12 +143,17 @@ export async function unlinkWallet(
       ownerCredentialStore(fastify, account, tx),
       { type: 'wallet', id: input.credentialId },
       { lastWayIn: true, secondFactorRequired: false, event: { actor: 'user' } }
-    )
-  );
+    );
+    if (removal.kind === 'removed') {
+      await endLinkedCodesAndFamilies(fastify, { ...account, upstream: null }, tx);
+    }
+    return removal;
+  });
   if (outcome.kind === 'second_factor_required') {
     throw new Error('the removal of a wallet refused it as a second factor');
   }
   if (outcome.kind !== 'removed') return outcome;
+  await endAfterLinkedAccountRemoval(fastify, { ...account, upstream: null }, input.exceptSid);
   await tellAccount(fastify, input.mailer, input.realm, input.userId, {
     template: 'wallet_unlinked',
   });

@@ -26,6 +26,7 @@ import {
 } from '../testing/memory-recovery-codes';
 import { createProofOfWorkProvider, PROOF_OF_WORK_MIN_DIFFICULTY } from './bot-challenge';
 import { createSignInEngine, type SignInEngineDependencies } from './engine';
+import type { LimitsHook } from './hooks';
 import type { Clock } from './ports';
 import { generateRecoveryCode, RECOVERY_CODE_PATTERN } from './recovery-codes';
 import type { RoundAnswer, RoundContext, RoundResult } from './round';
@@ -437,9 +438,14 @@ describe('the recovery-code ladder', () => {
 
 describe('a new set of recovery codes, shown once', () => {
   /** An account with TOTP whose policy asks for it, and no set yet. */
-  function enrolled(serves: readonly StepName[] = STEP_NAMES) {
+  function enrolled(serves: readonly StepName[] = STEP_NAMES, limits?: LimitsHook) {
     const totp = fakeTotp();
-    const built = build(totpAccount(), { steps: [totp.handler] });
+    const built = build(totpAccount(), {
+      steps: [totp.handler],
+      ...(limits === undefined
+        ? {}
+        : { hooks: { ladder: createMemoryLadder(manualClock().now), limits } }),
+    });
     built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context({ serves });
     return { built, ctx };
@@ -582,6 +588,36 @@ describe('a new set of recovery codes, shown once', () => {
         code: fresh[0] as string,
       })
     ).toEqual({ kind: 'redeemed' });
+  });
+
+  it('counts each set after the first on the limiters, and issues none past them', async () => {
+    let reserved = 0;
+    const limits: LimitsHook = {
+      round: async () => ({ kind: 'continue' }),
+      reserve: async () => {
+        reserved += 1;
+        return reserved > 4
+          ? { kind: 'throttled', retryAfterSeconds: 30 }
+          : { kind: 'reserved', settle: async () => undefined };
+      },
+    };
+    const { built, ctx } = enrolled(STEP_NAMES, limits);
+    let mine = await provedTotp(built, ctx);
+    // The password and the TOTP; the first set counts nothing more.
+    expect(reserved).toBe(2);
+    const issue = vi.spyOn(built.codes, 'issue');
+    for (let n = 0; n < 2; n += 1) {
+      mine = await built.engine.advance(kept(mine), answer('password', { password: 'x' }), ctx);
+      expect(mine).toMatchObject({ kind: 'step', offer: { current: { step: 'recovery_codes' } } });
+    }
+    expect(issue).toHaveBeenCalledTimes(2);
+    const over = await built.engine.advance(kept(mine), answer('password', { password: 'x' }), ctx);
+    expect(over).toMatchObject({ kind: 'refused', reason: 'throttled', retryAfterSeconds: 30 });
+    expect(issue).toHaveBeenCalledTimes(2);
+    // The set shown last can still be confirmed.
+    expect(
+      await built.engine.advance(kept(over), answer('recovery_codes', { acknowledged: true }), ctx)
+    ).toMatchObject({ kind: 'complete' });
   });
 
   it('replaces no set the person confirmed in another sign-in meanwhile', async () => {

@@ -1,7 +1,8 @@
 /**
- * An admin deletion of a client a service account binds (#522): the service
- * account is its client's, and goes first. 409, as the database's foreign key
- * would refuse the deletion anyway.
+ * An admin change or deletion of a client a service account binds (#522): the
+ * client is the service account's, which only the operations of service
+ * accounts manage. 409, as the database's foreign key would refuse the
+ * deletion anyway.
  */
 export class ClientOfServiceAccountError extends Error {
   readonly statusCode = 409;
@@ -9,7 +10,7 @@ export class ClientOfServiceAccountError extends Error {
 
   constructor() {
     super(
-      "The client is a service account's: remove or disable the service account first, and the client goes with it"
+      "The client is a service account's, so it is neither changed nor deleted on its own: disable the service account, or delete it and the client goes with it"
     );
     this.name = 'ClientOfServiceAccountError';
   }

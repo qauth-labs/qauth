@@ -17,11 +17,17 @@ import type { FastifyInstance } from 'fastify';
  * every call that does not pass it: the call throws, so the handler fails, its
  * transaction rolls back, and the call is `failed`.
  *
- * Outside a handler, in the stages before it and the audit row after it, the
- * repositories work as everywhere else.
+ * The handler may not wait on another host either, while it holds that
+ * connection: the admin listener's `egress` ({@link adminHandlerEgress})
+ * refuses every call inside the scope. What needs one runs before the
+ * transaction, in the operation's state read or a `preHandler` of its route.
+ *
+ * Outside a handler, in the stages before it and the audit row after it, both
+ * work as everywhere else.
  */
 
 type Repositories = FastifyInstance['repositories'];
+type Egress = FastifyInstance['egress'];
 
 /** The transaction of the admin handler that runs, in its async context. */
 const handlerTransactions = new AsyncLocalStorage<object>();
@@ -58,6 +64,28 @@ export function adminHandlerRepositories(repositories: Repositories): Repositori
       return view;
     },
   });
+}
+
+/** The egress client of the admin listener: `egress`, which refuses every call inside an admin handler. */
+export function adminHandlerEgress(egress: Egress): Egress {
+  const outsideHandlers = (method: string): void => {
+    if (handlerTransactions.getStore() !== undefined) {
+      throw new Error(
+        `An admin handler waits on no other host while it holds its transaction: egress.${method} was called inside it, not in a state read or a preHandler`
+      );
+    }
+  };
+  return {
+    ...egress,
+    request: async (...args) => {
+      outsideHandlers('request');
+      return egress.request(...args);
+    },
+    validateDestination: async (...args) => {
+      outsideHandlers('validateDestination');
+      return egress.validateDestination(...args);
+    },
+  };
 }
 
 /** `repository`, whose methods refuse a call without the handler's transaction. */

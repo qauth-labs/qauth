@@ -309,7 +309,7 @@ entities:
       userId: { type: string, format: uuid, references: User, column: { name: user_id, type: uuid } }
       issuedVia:
         type: string
-        enum: [authorize, authorization_challenge]
+        enum: [authorize, authorization_challenge, device_authorization]
         default: authorize
         column: { name: issued_via, type: authorization_code_issued_via }
       redirectUri: { type: [string, "null"], column: { name: redirect_uri, type: text } }
@@ -347,11 +347,11 @@ entities:
     checks:
       authorization_codes_amr_valid: "amr IS NULL OR (auth_time IS NOT NULL AND jsonb_typeof(amr) = 'array' AND amr <> '[]'::jsonb)"
       authorization_codes_assurance_level_valid: "assurance_level IS NULL OR assurance_level IN ('substantial', 'high')"
-      authorization_codes_browser_code_pkce: "code_challenge IS NOT NULL OR issued_via = 'authorization_challenge'"
+      authorization_codes_browser_code_pkce: "code_challenge IS NOT NULL OR issued_via::text IN ('authorization_challenge', 'device_authorization')"
       authorization_codes_challenge_redirect_uri_challenge_only: "challenge_redirect_uri IS NULL OR issued_via = 'authorization_challenge'"
       authorization_codes_code_challenge_method_paired: "(code_challenge IS NULL) = (code_challenge_method IS NULL)"
       authorization_codes_dpop_jkt_format: "dpop_jkt IS NULL OR dpop_jkt ~ '^[A-Za-z0-9_-]{43}$'"
-      authorization_codes_redirect_uri_issued_via: "(issued_via = 'authorization_challenge') = (redirect_uri IS NULL)"
+      authorization_codes_redirect_uri_issued_via: "(issued_via::text IN ('authorization_challenge', 'device_authorization')) = (redirect_uri IS NULL)"
       authorization_codes_upstream_valid: "upstream IS NULL OR (auth_time IS NOT NULL AND upstream ~ '^[a-z][a-z0-9_]{0,62}$')"
     source: libs/infra/db/src/lib/schema/tokens.ts
   Client:
@@ -447,12 +447,17 @@ entities:
       createdAt: { type: integer, column: { name: created_at, type: bigint, default: "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)" } }
       updatedAt: { type: integer, column: { name: updated_at, type: bigint, default: "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)" } }
       lastUsedAt: { type: [integer, "null"], column: { name: last_used_at, type: bigint } }
+      unusedSince: { type: [integer, "null"], column: { name: unused_since, type: bigint } }
     refs:
       developer: { fields: [developerId], target: User, cardinality: many-to-one, onDelete: set null }
       realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
     indexes:
+      idx_oauth_clients_backchannel_logout_realm:
+        fields: [realmId]
+        where: backchannel_logout_uri is not null and enabled and not suspended
       idx_oauth_clients_enabled: { fields: [enabled], where: "enabled = true" }
       idx_oauth_clients_realm_client_id_unique: { fields: [realmId, clientId], unique: true }
+      idx_oauth_clients_unused_since: { fields: [unusedSince], where: unused_since is not null }
       oauth_clients_id_realm_id_unique: { fields: [id, realmId], unique: true }
     checks:
       oauth_clients_access_token_lifespan_bounds: access_token_lifespan_seconds IS NULL OR access_token_lifespan_seconds BETWEEN 1 AND 86400
@@ -549,6 +554,8 @@ entities:
       user: { fields: [userId], target: User, cardinality: many-to-one, onDelete: cascade }
     indexes:
       idx_oauth_consents_user_client_active: { fields: [userId, oauthClientId], unique: true, where: revoked_at IS NULL }
+    checks:
+      oauth_consents_resource_scopes_size: "octet_length(resource_scopes::text) <= 1048576"
     source: libs/infra/db/src/lib/schema/consents.ts
   DeploymentNode:
     table: deployment_nodes
@@ -831,7 +838,7 @@ entities:
     source: libs/infra/db/src/lib/schema/oid4vp.ts
   ProtectedResource:
     table: protected_resources
-    required: [id, realmId, resource, scopes, anyClient, clientIds, status, version, createdAt, updatedAt]
+    required: [id, realmId, resource, scopes, anyClient, clientIds, status, vouched, version, createdAt, updatedAt]
     fields:
       id: { type: string, format: uuid, column: { name: id, type: uuid, default: uuidv7() } }
       realmId: { type: string, format: uuid, references: Realm, column: { name: realm_id, type: uuid } }
@@ -843,6 +850,7 @@ entities:
       name: { type: [string, "null"], maxLength: 200, column: { name: name, type: varchar(200) } }
       ownerUserId: { type: [string, "null"], format: uuid, references: User, column: { name: owner_user_id, type: uuid } }
       status: { type: string, maxLength: 16, default: approved, column: { name: status, type: varchar(16) } }
+      vouched: { type: boolean, default: true, column: { name: vouched, type: boolean } }
       version: { type: integer, default: 1, column: { name: version, type: integer } }
       createdAt: { type: integer, column: { name: created_at, type: bigint, default: "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)" } }
       updatedAt: { type: integer, column: { name: updated_at, type: bigint, default: "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)" } }
@@ -1382,6 +1390,7 @@ entities:
       recoveryCodeUsed: { type: boolean, default: false, column: { name: recovery_code_used, type: boolean } }
       newCredentialIds: { column: { name: new_credential_ids, type: jsonb, default: "'[]'::jsonb" } }
       upstream: { type: [string, "null"], column: { name: upstream, type: text } }
+      silentSignIn: { type: [boolean, "null"], column: { name: silent_sign_in, type: boolean } }
       assuranceLevel: { type: [string, "null"], column: { name: assurance_level, type: text } }
       ipAddress: { type: [string, "null"], maxLength: 45, column: { name: ip_address, type: varchar(45) } }
       userAgent: { type: [string, "null"], column: { name: user_agent, type: text } }
@@ -1471,6 +1480,7 @@ entities:
       eventSubjectType: { type: [string, "null"], maxLength: 32, column: { name: event_subject_type, type: varchar(32) } }
       eventSubjectId: { type: [string, "null"], maxLength: 255, column: { name: event_subject_id, type: varchar(255) } }
       verified: { type: boolean, default: true, column: { name: verified, type: boolean } }
+      endedAt: { type: [integer, "null"], column: { name: ended_at, type: bigint } }
       createdAt: { type: integer, column: { name: created_at, type: bigint, default: "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)" } }
     refs:
       stream: { fields: [streamId], target: SsfStream, cardinality: many-to-one, onDelete: cascade }
@@ -1590,6 +1600,7 @@ entities:
       lastLoginAt: { type: [integer, "null"], column: { name: last_login_at, type: bigint } }
       operatorVerifiedAt: { type: [integer, "null"], column: { name: operator_verified_at, type: bigint } }
       operatorVerifiedBy: { type: [string, "null"], maxLength: 320, column: { name: operator_verified_by, type: varchar(320) } }
+      claimedAt: { type: [integer, "null"], column: { name: claimed_at, type: bigint } }
       isServiceAccount: { type: boolean, default: false, column: { name: is_service_account, type: boolean } }
     refs:
       realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }

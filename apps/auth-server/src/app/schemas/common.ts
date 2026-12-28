@@ -75,6 +75,11 @@ export function exactUrl(maxLength: number = OAUTH_URI_PARAM_MAX_LENGTH) {
 /** RFC 6749 Appendix A.1: `client-id = *VSCHAR`, `VSCHAR = %x20-7E`. */
 const CLIENT_ID_CHARACTERS = /^[\x20-\x7E]*$/;
 
+/** Whether `value` holds only the characters of a `client_id` (RFC 6749 VSCHAR). */
+export function hasOnlyClientIdCharacters(value: string): boolean {
+  return CLIENT_ID_CHARACTERS.test(value);
+}
+
 /**
  * `client_id` as a request parameter: 1 to {@link OAUTH_CLIENT_ID_MAX_LENGTH}
  * characters of RFC 6749 VSCHAR, the length checked first.

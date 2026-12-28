@@ -121,6 +121,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     url.startsWith('/interaction/v1-rc.0/client/') ||
     url.startsWith('/interaction/v1-rc.0/brand/') ||
     url === '/interaction/v1-rc.0/account/status' ||
+    url.startsWith('/interaction/v1-rc.0/authorization-error/') ||
     url === '/oauth/authorize' ||
     url === '/oauth/end-session' ||
     url.startsWith('/oauth/end-session/') ||
@@ -235,6 +236,60 @@ describe('route surface classes of the assembled app (#486)', () => {
   it('classes /health and /ready, and nothing else, as none', () => {
     const none = routes.filter((route) => route.config?.surface === 'none');
     expect(new Set(none.map((route) => route.url))).toEqual(new Set(['/health', '/ready']));
+  });
+});
+
+describe('request bodies of the assembled app', () => {
+  /** The routes that count a request themselves, in an `onRequest` hook of their own. */
+  const COUNTS_ITSELF = new Set([
+    'POST /oauth/introspect',
+    'POST /oauth/token',
+    'POST /oauth/revoke',
+    'POST /interaction/v1-rc.0/:interactionId/answer',
+    'POST /interaction/v1-rc.0/:interactionId/cancel',
+    'POST /interaction/v1-rc.0/:interactionId/locale',
+  ]);
+  const bodyRoutes = () =>
+    routes.flatMap((route) =>
+      [route.method]
+        .flat()
+        .filter((method) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method))
+        .map((method) => ({ route, label: `${method} ${route.url}` }))
+    );
+
+  it('counts every request that may carry one before the body is read', () => {
+    const labels = bodyRoutes().map(({ label }) => label);
+    for (const label of COUNTS_ITSELF) expect(labels).toContain(label);
+    for (const { route, label } of bodyRoutes()) {
+      // A route's own hook runs before the rate limiter's: what it refuses is
+      // counted only when it counts itself.
+      const own = route.onRequest !== undefined && [route.onRequest].flat().length > 0;
+      expect(own, label).toBe(COUNTS_ITSELF.has(label));
+      if (own) continue;
+      // The account API's plugin counts all of its routes, in one `onRequest`
+      // hook (`account-request-counts.ts`).
+      if (route.config?.rateLimit === false && route.url.startsWith('/account/v1-rc.1/')) continue;
+      const limit = route.config?.rateLimit as false | { hook?: string } | undefined;
+      expect(limit, label).not.toBe(false);
+      expect((limit || {}).hook ?? 'onRequest', label).toBe('onRequest');
+    }
+  });
+
+  it('keeps the account API out of the general count per address, which its console would share', () => {
+    // Its OpenAPI document is public, and no console reads it.
+    const account = routes.filter(
+      ({ url }) => url.startsWith('/account/v1-rc.1/') && !url.endsWith('/openapi.json')
+    );
+    expect(account.length).toBeGreaterThan(30);
+    const shared = account.filter(({ config }) => config?.rateLimit === undefined);
+    expect(shared.map(({ method, url }) => `${String(method)} ${url}`).join()).toBe('');
+  });
+
+  it('bounds the forms of the OAuth endpoints', () => {
+    for (const url of ['token', 'introspect', 'revoke', 'device_authorization', 'userinfo']) {
+      const found = bodyRoutes().find(({ label }) => label === `POST /oauth/${url}`);
+      expect(found?.route.bodyLimit, url).toBe(64 * 1024);
+    }
   });
 });
 

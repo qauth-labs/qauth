@@ -10,6 +10,7 @@ import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-
 
 import { createAdminServer } from './app/admin/listener';
 import { app } from './app/app';
+import { DEFAULT_BODY_LIMIT_BYTES } from './app/constants';
 import { databasePoolSettings } from './app/helpers/database-pool';
 import {
   answerClientError,
@@ -71,6 +72,8 @@ const server = Fastify({
   routerOptions: {
     ignoreTrailingSlash: true,
   },
+  // The largest body a route takes unless it names its own bound.
+  bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
   // A request body is buffered until it is complete. Bound how long it may stay
   // incomplete (REQUEST_TIMEOUT_MS, 60 s by default): Fastify's default is for
   // ever, which let a caller park unfinished requests until the heap ran out.

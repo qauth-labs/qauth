@@ -204,7 +204,7 @@ function requestOf(body: Record<string, unknown>, headers: Record<string, string
 /** Run the route's request guard, its pre-validation guard, then its handler, as Fastify would. */
 async function run(registered: Registered, request: ReturnType<typeof requestOf>) {
   const reply = makeReply();
-  await registered.options.onRequest(request, reply);
+  await registered.options.preParsing(request, reply);
   await registered.options.preValidation(request, reply);
   await registered.handler!(request, reply);
   return reply;
@@ -360,7 +360,7 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     if (headers['content-type'] === '')
       delete (request.headers as Record<string, string>)['content-type'];
 
-    await expect(registered.options.onRequest(request, makeReply())).rejects.toBeInstanceOf(
+    await expect(registered.options.preParsing(request, makeReply())).rejects.toBeInstanceOf(
       InvalidRequestError
     );
     expect(emitUserEventMock).toHaveBeenCalledWith(
@@ -471,7 +471,7 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       await authorizeChallengeRoute(fastify);
       const browser = requestOf(await assertionBody(), { origin: 'https://notes.example.com' });
       const refusedRequest: unknown = await registered.options
-        .onRequest(browser, makeReply())
+        .preParsing(browser, makeReply())
         .catch((error: unknown) => error);
       const gated = requestOf(await assertionBody());
       const refusedClient: unknown = await call(registered, gated.body).catch(

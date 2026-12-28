@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   allowConsentStep,
   baseEnvironment,
@@ -18,6 +19,7 @@ import {
   type PemKeyPair,
   pkcePair,
   registerPasswordAccount,
+  signedInSession,
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -460,15 +462,21 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
 
     // The password change on api counts on the failure ladder, keyed with a key
     // the signer derives from the cookie key, which api may not hold.
-    const accountToken = await api.jwtUtils.signAccessToken(
+    const signedInAt = (Math.floor(Date.now() / 1000) - 5) * 1000;
+    const session = {
+      sid: await signedInSession(api, realm.id, userId, { authTime: signedInAt }),
+    };
+    const accountToken = await signTestAccessToken(
+      api,
       { id: realm.id },
       {
         sub: userId,
         clientId: 'account-console',
         aud: API_FAMILY_AUDIENCES.account,
         scope: `${API_FAMILY_SCOPES.account.read} ${API_FAMILY_SCOPES.account.write}`,
-        authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
+        authTime: signedInAt,
         amr: ['pwd'],
+        ...session,
       }
     );
     const changed = await api.inject({

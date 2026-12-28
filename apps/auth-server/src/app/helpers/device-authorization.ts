@@ -111,6 +111,12 @@ const recordSchema = z.object({
 export type DeviceAuthorizationRecord = z.infer<typeof recordSchema>;
 
 const approvalSchema = z.object({
+  /**
+   * The approval's row in `authorization_codes` (`device_authorization`),
+   * which the redemption spends: what ends the person's access spends it
+   * first, and the device then gets nothing.
+   */
+  grantId: z.uuid(),
   userId: z.string().min(1),
   authTime: z.int().min(1).nullable(),
   amr: z.array(z.string()).nullable(),
@@ -131,7 +137,8 @@ const approvalSchema = z.object({
  * for this grant (ADR-020 §3), so the approval is always the user's own, and
  * a refresh family starts only under a stored consent that covers it.
  * Neither is a browser session's `sid`: the session that approved is on the
- * other device, and the device's tokens do not name it.
+ * other device, and the device's tokens do not name it. The approval's row
+ * (`grantId`) names it, so the end of that session ends the approval.
  */
 export type DeviceAuthorizationApproval = z.infer<typeof approvalSchema>;
 

@@ -30,6 +30,8 @@ import {
   REALM_POLICIES_REFUSED_MESSAGE,
   unprocessablePolicyField,
 } from '../../helpers/realm-policy-update';
+import { refuseWorkloadIssuersBeyondGranter } from '../administration/operations';
+import { policyChangeLines, policyLinesProblem } from './approval-lines';
 
 /**
  * THE REALM OPERATIONS OF THE ADMIN API (ADR-019 Decisions 7 and 10, issue
@@ -309,7 +311,8 @@ export async function readPolicyStateOf(
  * Refuse a patch the policies cannot take, as `realms.policies.update` does
  * before it classifies one: a patch that sets or clears a secret on a server
  * with no secret store, and one whose merged document the policy schema
- * refuses, are answered 422 naming each field. The preview refuses the same
+ * refuses, are answered 422 naming each field. So is a security change that
+ * needs more lines than an approval shows (`./approval-lines.ts`). The preview refuses the same
  * patches the same way.
  *
  * @throws UnprocessableContentError naming each refused field
@@ -333,8 +336,9 @@ export function checkPolicyPatch(
       );
     }
   }
+  let diff: PolicyPatchDiff;
   try {
-    policyPatchDiff(body, state);
+    diff = policyPatchDiff(body, state);
   } catch (error) {
     if (error instanceof PolicyValidationError) {
       throw new UnprocessableContentError(
@@ -344,6 +348,14 @@ export function checkPolicyPatch(
     }
     throw error;
   }
+  // Only a security change has an approver, who is shown the whole patch.
+  const unshowable = diff.class === 'security' ? policyLinesProblem(diff.changes) : undefined;
+  if (unshowable !== undefined) {
+    throw new UnprocessableContentError(
+      [unprocessablePolicyField({ path: '', message: unshowable })],
+      REALM_POLICIES_REFUSED_MESSAGE
+    );
+  }
 }
 
 /**
@@ -351,7 +363,9 @@ export function checkPolicyPatch(
  * patch is checked against them ({@link checkPolicyPatch}). A patch it
  * refuses is answered 422 here, before it is classified or authorized
  * further, and is never filed for an approval: the fields it names are what
- * it would change, and there is no change to approve. Inside an admin
+ * it would change, and there is no change to approve. Nor is one that
+ * trusts a workload issuer for a service account that holds more than the
+ * caller (403, {@link refuseWorkloadIssuersBeyondGranter}). Inside an admin
  * handler it reads in the handler's transaction.
  *
  * @throws UnprocessableContentError naming each refused field
@@ -366,7 +380,7 @@ async function loadPolicyState(
   if (caller === undefined) {
     throw new Error('realms.policies.update reads its realm only behind the admin pipeline');
   }
-  // Inside a handler (approvals.create files the patch from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction: a second connection from the pool
   // would be held beside it, outside the audited transaction (#887).
   const state = await readPolicyState(
@@ -375,38 +389,27 @@ async function loadPolicyState(
     request.adminPipeline?.transaction
   );
   checkPolicyPatch(request, input.body, state);
-  return state;
-}
-
-/** The longest value an approver is shown, before the display caps it. */
-const MAX_RENDERED_VALUE = 500;
-
-/** A policy value as an approver reads it: JSON, capped. */
-function shownValue(value: unknown): string {
-  const text = JSON.stringify(value) ?? 'null';
-  return text.length > MAX_RENDERED_VALUE ? `${text.slice(0, MAX_RENDERED_VALUE)}…` : text;
-}
-
-/** The most changed fields one approval shows, under the display's cap of 50 lines. */
-const MAX_RENDERED_CHANGES = 48;
-
-/** One changed field, side by side; a secret by whether it is set, never by a value. */
-function renderedChange(change: PolicyChange): RenderedField {
-  if (change.secret) {
-    return {
-      label: change.path,
-      before: change.before === true ? 'set (not shown)' : 'not set',
-      value: change.after === true ? 'set to a new sealed value (not shown)' : 'cleared',
-    };
+  // A caller that may not make the change is refused by its classification,
+  // and learns nothing here of the service accounts.
+  if (caller.permissions.has('realms.policies.security')) {
+    await refuseWorkloadIssuersBeyondGranter(
+      request.server,
+      caller,
+      caller.targetRealm,
+      policyPatchDiff(input.body, state).changes,
+      request.adminPipeline?.transaction
+    );
   }
-  return { label: change.path, before: shownValue(change.before), value: shownValue(change.after) };
+  return state;
 }
 
 /**
  * What an approver is shown of a policy patch (#517): each field it changes,
  * the stored value beside the new one, judged on the merged document against
  * the policies the approval was filed against (`RenderInput.state`). A secret
- * shows only whether it was set and whether the patch sets or clears it.
+ * shows only whether it was set and whether the patch sets or clears it. Every
+ * change is shown in full (`./approval-lines.ts`): {@link checkPolicyPatch}
+ * refused a patch that is not.
  */
 function renderPolicyPatch(input: RenderInput) {
   const state = input.state as RealmPolicyState | undefined;
@@ -414,17 +417,12 @@ function renderPolicyPatch(input: RenderInput) {
     throw new Error('A policy patch is shown against the policies it was filed against');
   }
   const diff = policyPatchDiff(input.body, state);
-  const shown = diff.changes.slice(0, MAX_RENDERED_CHANGES);
+  const problem = policyLinesProblem(diff.changes);
+  if (problem !== undefined) throw new Error(problem);
   const fields: RenderedField[] = [
     { label: 'replaces the policies of version', value: String(state.version) },
-    ...shown.map(renderedChange),
+    ...policyChangeLines(diff.changes),
   ];
-  if (diff.changes.length > shown.length) {
-    fields.push({
-      label: 'and more',
-      value: `${diff.changes.length - shown.length} more changed fields, not shown`,
-    });
-  }
   return {
     title:
       diff.changes.length === 1

@@ -195,6 +195,9 @@ export class FakePasswordUpdates implements PasswordUpdates {
     readonly normalization: PasswordNormalization;
   }[] = [];
 
+  /** The cutoff the next replacements say they left for the account's other sign-ins. */
+  endedBefore: number | undefined;
+
   constructor(
     readonly directory: FakeDirectory,
     public minimum = 15
@@ -244,7 +247,10 @@ export class FakePasswordUpdates implements PasswordUpdates {
         (action) => action !== 'update_password'
       ),
     });
-    return { kind: 'replaced' };
+    return {
+      kind: 'replaced',
+      ...(this.endedBefore === undefined ? {} : { endedBefore: this.endedBefore }),
+    };
   }
 }
 

@@ -244,6 +244,8 @@ describe('realm policies at boot on the auth server (#516)', () => {
         operator_verified_at: null,
         operator_verified_by: null,
         is_service_account: false,
+        // Migration 0138: no admin changed this account's address.
+        claimed_at: null,
       }))
     );
 

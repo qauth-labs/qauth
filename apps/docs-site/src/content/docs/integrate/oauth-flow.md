@@ -323,8 +323,9 @@ shows the request a console sends.
 (#1507), so that they can sign in with it. The person signs in again, with the
 account's strongest factor, whatever session the browser already has. Then the
 hosted pages run the [wallet link](/integrate/wallet-login/#account-linking-238)
-on the realm's own origin, for a wallet on the same device alone, and the
-request goes on to the consent or the code as after any sign-in.
+on the realm's own origin, for a wallet on the same device alone: the person
+confirms the credential the wallet sent before it is linked. The request then goes
+on to the consent or the code as after any sign-in.
 
 The code comes back whether or not a wallet was linked: one that was refused, or
 that another account already has, is said on the hosted page, which then goes
@@ -436,7 +437,9 @@ apps: a **loopback** redirect may carry **any port**.
 QAuth flow: if there's no active session it shows the **login** page; then a
 **consent** screen for the requested scopes, naming each requested `resource`
 as the audience (skipped if a prior consent already covers those scopes for
-every requested `resource`). See [Hosted UI](/integrate/hosted-ui/) for the
+every requested `resource`, but
+[never for some clients](/integrate/hosted-ui/#a-stored-consent-that-does-not-skip-the-screen),
+among them a public client on a loopback redirect URI, as here). See [Hosted UI](/integrate/hosted-ui/) for the
 screens and how the browser moves through them. On approval it redirects:
 
 ```
@@ -503,7 +506,9 @@ Notes:
   row they can review and revoke in the account console. A client registered for
   `authorization_code` alone gets no refresh token, however its consent was
   given: the `refresh_token` grant would refuse it with `unauthorized_client`.
-  A consent remembered for one resource server does not cover another. If they
+  A consent remembered for one resource server does not cover another. One
+  consent remembers at most 100 resources, and about 64 KiB of them; past that
+  it forgets others, and the user is asked again when you next name one. If they
   untick **Remember this decision** on the consent screen, the approval is
   one-time: the member is absent, and you send them through `/oauth/authorize`
   again once the access token expires. For an AI agent client (`is_agent`)
@@ -1808,7 +1813,10 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > unauthenticated `prompt=none`, or `invalid_request` for a missing
 > `code_challenge`) is rendered on an issuer page, with HTTP 400
 > and a link that carries the full error response to the redirect URI, instead
-> of a 302. An owner who changes the redirect URIs of an operator-provisioned
+> of a 302. The same holds for an error the request ends in after the user signed
+> in, which is shown at `/interaction/v1-rc.0/authorization-error/{errorId}`. What
+> the user answers goes to the redirect URI: a cancel, and a consent refused or
+> allowed. An owner who changes the redirect URIs of an operator-provisioned
 > client through `PATCH /api/clients/{id}` removes that trust.
 
 | Code                      | Meaning                                                                                                                                                                                                                                           |

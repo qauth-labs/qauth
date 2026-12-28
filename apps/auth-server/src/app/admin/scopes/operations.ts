@@ -236,7 +236,7 @@ async function scopeOfRequest(
   const caller = pipelineCaller(request, operationId);
   const { scopeId } = (input.params ?? {}) as { scopeId?: unknown };
   if (typeof scopeId !== 'string') throw new NotFoundError(SCOPE_ENTITY, String(scopeId));
-  // Inside a handler (approvals.create files the request from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readScopeState(
     request.server,

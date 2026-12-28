@@ -10,6 +10,9 @@
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -21,6 +24,7 @@ import {
   type RealmUpstreamProvidersRepository,
 } from './realm-upstream-providers.repository';
 import { createUpstreamProviderIconsRepository } from './upstream-provider-icons.repository';
+import { createUserAttributesRepository } from './user-attributes.repository';
 import { createUserCredentialsRepository } from './user-credentials.repository';
 
 /** A stored config; its client secret is a sealed value, never plaintext. */
@@ -392,6 +396,87 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       []
     );
     expect(await credentials.findById(alpha, left.credentialId)).toBeDefined();
+  });
+
+  it('ends what rests on a provider alone with its links, once its verified switch is off (#714)', async () => {
+    const alpha = await realm('alpha');
+    const beta = await realm('beta');
+    const attributes = createUserAttributesRepository(database().db);
+    for (const realmId of [alpha, beta]) {
+      for (const type of ['oidc_corp', 'oidc_other']) {
+        await repo.create({ realmId, type, displayName: type, config: CONFIG });
+      }
+    }
+    const holder = async (realmId: string, source: string, proved = false) => {
+      const [user] = await database().db.insert(users).values({ realmId }).returning();
+      assert.isDefined(user);
+      await attributes.upsertMany(user.id, [
+        { source, attrKey: 'email', attrValue: 'ada@example.com', verified: !proved },
+      ]);
+      if (proved) {
+        await attributes.setProved(user.id, source, 'email', { addressProved: true });
+      }
+      return user.id;
+    };
+    const rests = await holder(alpha, 'oidc_corp');
+    const kept = [
+      await holder(alpha, 'oidc_corp', true),
+      await holder(alpha, 'oidc_other'),
+      await holder(alpha, 'self_reported'),
+      await holder(beta, 'oidc_corp'),
+    ];
+    const verified = async (userId: string) =>
+      (await attributes.findVerifiedByUserIdAndKey(userId, 'email')).length === 1;
+    const end = () => database().db.transaction((tx) => repo.endLinks(alpha, 'oidc_corp', tx));
+
+    await end();
+    expect(await verified(rests)).toBe(true);
+
+    await repo.update(alpha, 'oidc_corp', { marksVerified: false });
+    await end();
+    expect(await verified(rests)).toBe(false);
+    for (const userId of kept) expect(await verified(userId)).toBe(true);
+  });
+
+  it('marks the addresses proved by a code before migration 0135, and no other', async () => {
+    const alpha = await realm('alpha');
+    const attributes = createUserAttributesRepository(database().db);
+    const holder = async (
+      source: string,
+      verified: boolean,
+      provenance: Record<string, unknown> | null = null
+    ) => {
+      const [user] = await database().db.insert(users).values({ realmId: alpha }).returning();
+      assert.isDefined(user);
+      await attributes.upsertMany(user.id, [
+        { source, attrKey: 'email', attrValue: 'ada@example.com', verified, provenance },
+      ]);
+      return user.id;
+    };
+    const preset = { builtFrom: 'upstream-oidc-preset' };
+    const vouched = await holder('oidc_corp', true);
+    const proved = await holder('oidc_corp', false);
+    const provedPreset = await holder('sdk_idp', false, preset);
+    const own = await holder('self_reported', false);
+    // Longer than the clock's step, as the answer to an emailed code is.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await attributes.setVerified(proved, 'oidc_corp', 'email', true);
+    await attributes.setVerified(provedPreset, 'sdk_idp', 'email', true);
+    await attributes.setVerified(own, 'self_reported', 'email', true);
+
+    const [backfill] = readFileSync(
+      path.resolve(__dirname, '../../../drizzle/0135_upstream_address_proof.sql'),
+      'utf8'
+    ).split('--> statement-breakpoint');
+    assert.isDefined(backfill);
+    await database().pool.query(backfill);
+
+    const provenanceOf = async (userId: string) =>
+      (await attributes.findVerifiedByUserIdAndKey(userId, 'email'))[0]?.provenance;
+    expect(await provenanceOf(vouched)).toBeNull();
+    expect(await provenanceOf(proved)).toEqual({ addressProved: true });
+    expect(await provenanceOf(provedPreset)).toEqual({ ...preset, addressProved: true });
+    expect(await provenanceOf(own)).toBeNull();
   });
 
   it('makes a change of the trust wait for a sign-in that uses it (#714)', async () => {

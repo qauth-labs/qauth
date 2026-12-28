@@ -571,3 +571,20 @@ export function defaultCompanionOf(
   );
   return (chosen as KeyAlgorithm | undefined) ?? definition.hybridCompanion ?? companions[0];
 }
+
+/**
+ * The purposes whose keys an emergency retirement retires: the ones that sign
+ * the realm's tokens, whose `kid` every verify site checks the denylist for.
+ */
+export const RETIRABLE_KEY_PURPOSES = Object.freeze([
+  'token_signing',
+  'ml_dsa_token_signing',
+] as const satisfies readonly KeyPurpose[]);
+
+/** A purpose of {@link RETIRABLE_KEY_PURPOSES}. */
+export type RetirableKeyPurpose = (typeof RETIRABLE_KEY_PURPOSES)[number];
+
+/** Whether an emergency retirement retires keys of `purpose`. */
+export function isRetirableKeyPurpose(purpose: string): purpose is RetirableKeyPurpose {
+  return (RETIRABLE_KEY_PURPOSES as readonly string[]).includes(purpose);
+}

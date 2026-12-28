@@ -30,9 +30,11 @@ import type {
 import { FUNCTION_GRANTS, TABLE_GRANTS } from '../database-users/grants-map';
 import { eventDeliveryGrantStatements } from '../events/delivery-grants';
 import { decodeEventPosition } from '../events/position';
+import { createBackchannelLogoutClientsRepository } from './backchannel-logout-clients.repository';
 import {
   ATTEMPT_INTERRUPTED,
   createEventDeliveriesRepository,
+  offeredPosition,
 } from './event-deliveries.repository';
 import { createEventsRepository } from './events.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -47,6 +49,7 @@ const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const NOW = 1_800_000_000_000;
 const LEASE = 60_000;
+const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
 /** The route kinds the suite's fan-outs serve. */
 const KINDS = ['test', 'other'];
 
@@ -908,6 +911,213 @@ describe('event deliveries integration (real Postgres)', () => {
     });
   });
 
+  describe('destinations that stand for every client (back-channel logout)', () => {
+    async function realmRow(): Promise<string> {
+      const realm = randomUUID();
+      await pool().query(`INSERT INTO realms (id, name) VALUES ($1, $2)`, [realm, `r-${realm}`]);
+      return realm;
+    }
+
+    /** `count` clients `<prefix>1`…, as a registration writes them. */
+    async function clients(
+      realm: string,
+      prefix: string,
+      count = 1,
+      state: { uri?: boolean; enabled?: boolean; suspended?: boolean } = {}
+    ): Promise<void> {
+      await pool().query(
+        `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris,
+           backchannel_logout_uri, backchannel_logout_uri_source, enabled, suspended)
+         SELECT $1::uuid, $2 || i, 'unused', 'c', '["https://a.example/cb"]'::jsonb,
+           CASE WHEN $4 THEN 'https://rp.example/logout' END, CASE WHEN $4 THEN 'client' END, $5, $6
+         FROM generate_series(1, $3::int) i`,
+        [realm, prefix, count, state.uri ?? true, state.enabled ?? true, state.suspended ?? false]
+      );
+    }
+
+    async function rowId(realm: string, clientId: string): Promise<string> {
+      const { rows: found } = await pool().query(
+        `SELECT id::text FROM oauth_clients WHERE realm_id = $1 AND client_id = $2`,
+        [realm, clientId]
+      );
+      return found[0].id;
+    }
+
+    const ended = (
+      realm: string,
+      clientId: string
+    ): EmitEvent<'urn:qauth:event:user.client_session_ended:v1-rc.0'> => {
+      const userId = randomUUID();
+      return {
+        type: CLIENT_SESSION_ENDED,
+        realm,
+        actor: { type: 'user', id: userId },
+        subject: { type: 'user', id: userId },
+        client: { id: clientId },
+        data: { sid: randomUUID(), reason: 'sign_out' },
+      };
+    };
+
+    const eachClient = (realm: string): EventDeliveryDestination =>
+      destination(realm, realm, {
+        types: [CLIENT_SESSION_ENDED],
+        eachClient: 'backchannel_logout',
+      });
+
+    it('names the owner of a due notice whose client set its own URI, and none for an admin’s', async () => {
+      const realm = await realmRow();
+      await clients(realm, 'own');
+      await clients(realm, 'admin');
+      await pool().query(
+        `UPDATE oauth_clients SET backchannel_logout_uri_source = 'admin'
+         WHERE realm_id = $1 AND client_id = 'admin1'`,
+        [realm]
+      );
+      const kinds = ['backchannel_logout'];
+      const destinations = [{ ...eachClient(realm), kind: 'backchannel_logout' }];
+      await queue.fanOut({ kinds, destinations, now: NOW });
+      const notice = ended(realm, 'own1');
+      await store.emitInOwnTransaction(notice);
+      await store.emitInOwnTransaction(ended(realm, 'admin1'));
+      await queue.fanOut({ kinds, destinations, now: NOW });
+
+      const due = await queue.dueDestinations(kinds, NOW);
+      expect(new Set(due)).toEqual(
+        new Set([
+          {
+            kind: 'backchannel_logout',
+            id: await rowId(realm, 'own1'),
+            owner: notice.subject?.id,
+          },
+          { kind: 'backchannel_logout', id: await rowId(realm, 'admin1') },
+        ])
+      );
+    });
+
+    it('lists a client once for each user with a notice due there, and claims by user', async () => {
+      const realm = await realmRow();
+      await clients(realm, 'own');
+      const id = await rowId(realm, 'own1');
+      const kinds = ['backchannel_logout'];
+      const kind = 'backchannel_logout';
+      const destinations = [{ ...eachClient(realm), kind }];
+      await queue.fanOut({ kinds, destinations, now: NOW });
+      const [first, second] = [ended(realm, 'own1'), ended(realm, 'own1')];
+      const about = (notice: typeof first): string => notice.subject?.id as string;
+      await store.emitInOwnTransaction(first);
+      await store.emitInOwnTransaction(first);
+      await store.emitInOwnTransaction(second);
+      await queue.fanOut({ kinds, destinations, now: NOW });
+
+      expect(new Set(await queue.dueDestinations(kinds, NOW))).toEqual(
+        new Set([
+          { kind, id, owner: about(first) },
+          { kind, id, owner: about(second) },
+        ])
+      );
+      const claims = await queue.claim({
+        picks: [
+          { kind, id, limit: 1, owner: about(second) },
+          { kind, id, limit: 1, owner: about(first) },
+        ],
+        now: NOW,
+        leaseMs: 60_000,
+        maxAttempts: 3,
+      });
+      expect(claims.map((claim) => [claim.owner, claim.event?.subject?.id]).sort()).toEqual(
+        [about(first), about(second)].sort().map((user) => [user, user])
+      );
+    });
+
+    it('lists a realm once, however many of its clients have a URI', async () => {
+      const source = createBackchannelLogoutClientsRepository(db());
+      const [many, one, none, off] = [
+        await realmRow(),
+        await realmRow(),
+        await realmRow(),
+        await realmRow(),
+      ];
+      await clients(many, 'rp', 500);
+      await clients(one, 'rp');
+      await clients(none, 'rp', 3, { uri: false });
+      await clients(off, 'disabled', 1, { enabled: false });
+      await clients(off, 'suspended', 1, { suspended: true });
+
+      expect(await source.listRealms()).toEqual([many, one].sort());
+    });
+
+    it('reads one entry of the partial index per realm', async () => {
+      await clients(await realmRow(), 'rp', 5_000);
+      await clients(await realmRow(), 'plain', 5_000, { uri: false });
+      await clients(await realmRow(), 'rp', 5_000);
+      await pool().query('ANALYZE oauth_clients');
+      const queries: string[] = [];
+      const recording = drizzle(pool(), {
+        logger: { logQuery: (query) => void queries.push(query) },
+      }) as unknown as Database;
+      await createBackchannelLogoutClientsRepository(recording).listRealms();
+
+      const { rows: plan } = await pool().query(`EXPLAIN (ANALYZE) ${defined(queries[0])}`);
+      const text = plan.map((row) => row['QUERY PLAN']).join('\n');
+      expect(text).toContain('idx_oauth_clients_backchannel_logout_realm');
+      expect(text).not.toContain('Seq Scan on oauth_clients');
+      // The first realm, then one descent after each of the two found.
+      const read = [
+        ...text.matchAll(
+          /backchannel_logout_realm on .*actual time=\S+ rows=([\d.]+) loops=(\d+)/g
+        ),
+      ];
+      expect(read).toHaveLength(2);
+      for (const [, perLoop] of read) expect(Number(perLoop)).toBeLessThanOrEqual(1);
+    });
+
+    it('writes one delivery, to the client the event names, and none to the others', async () => {
+      const [realm, other] = [await realmRow(), await realmRow()];
+      await clients(realm, 'rp', 300);
+      await clients(realm, 'plain', 1, { uri: false });
+      await clients(realm, 'disabled', 1, { enabled: false });
+      await clients(realm, 'suspended', 1, { suspended: true });
+      await clients(other, 'elsewhere');
+      const destinations = [eachClient(realm)];
+      await start(destinations);
+
+      const first = await store.emitInOwnTransaction(ended(realm, 'rp7'));
+      const second = await store.emitInOwnTransaction(ended(realm, 'rp7'));
+      for (const name of ['plain1', 'disabled1', 'suspended1', 'elsewhere1', 'unknown']) {
+        await store.emitInOwnTransaction(ended(realm, name));
+      }
+      await store.emitInOwnTransaction(signedIn(realm));
+
+      expect(await queue.fanOut({ kinds: KINDS, destinations, now: NOW })).toMatchObject({
+        events: 8,
+        deliveries: 2,
+      });
+      const target = await rowId(realm, 'rp7');
+      expect((await rows()).map((row) => [row.destination_id, row.event_id])).toEqual([
+        [target, first],
+        [target, second],
+      ]);
+    });
+
+    it('holds an event back for retention while its client has not finished it', async () => {
+      const realm = await realmRow();
+      await clients(realm, 'rp');
+      const destinations = [eachClient(realm)];
+      await start(destinations);
+      const event = await store.emitInOwnTransaction(ended(realm, 'rp1'));
+      await queue.fanOut({ kinds: KINDS, destinations, now: NOW });
+      const served = { kinds: ['test'], destinations };
+
+      const held = decodeEventPosition(await queue.minOffered(realm));
+      expect(await offeredPosition(db(), realm, served)).toEqual(held);
+      const { rows: at } = await pool().query(
+        `SELECT xid::text, seq::text FROM events WHERE id = $1`,
+        [event]
+      );
+      expect(held).toMatchObject({ xid: BigInt(at[0].xid), seq: BigInt(at[0].seq) - 1n });
+    });
+  });
+
   describe('a role holding only the delivery grants', () => {
     const ROLE = 'qauth_event_delivery';
     let delivery: Pool | undefined;
@@ -955,6 +1165,31 @@ describe('event deliveries integration (real Postgres)', () => {
       expect(await deliveryQueue.deliveryLagSeconds(NOW)).toBeGreaterThanOrEqual(0);
       expect(decodeEventPosition(await deliveryQueue.minOffered(realm)).realmId).toBe(realm);
       expect(await deliveryQueue.listForEvent(first.eventId)).toHaveLength(1);
+
+      // The clients an event names, and the realms that have such a client.
+      await deliveryQueue.fanOut({
+        kinds: KINDS,
+        destinations: [
+          ...destinations,
+          { kind: 'other', id: realm, realmId: realm, eachClient: 'backchannel_logout' },
+        ],
+        now: NOW,
+      });
+      await store.emitInOwnTransaction({ ...signedIn(realm), client: { id: 'rp' } });
+      expect(
+        await deliveryQueue.fanOut({
+          kinds: KINDS,
+          destinations: [
+            { kind: 'other', id: realm, realmId: realm, eachClient: 'backchannel_logout' },
+          ],
+          now: NOW,
+        })
+      ).toMatchObject({ events: 1, deliveries: 0 });
+      expect(
+        await createBackchannelLogoutClientsRepository(
+          drizzle(defined(delivery)) as unknown as Database
+        ).listRealms()
+      ).toEqual([]);
       await deliveryQueue.fanOut({ kinds: KINDS, destinations: [], now: NOW });
     });
 

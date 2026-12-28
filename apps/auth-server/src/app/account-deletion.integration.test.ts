@@ -6,6 +6,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -242,7 +243,8 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     claims: { amr?: readonly string[]; act?: { sub: string }; sid?: string | null } = {}
   ): Promise<string> {
     const { sid = await session(userId, []), ...rest } = claims;
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

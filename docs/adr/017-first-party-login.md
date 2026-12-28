@@ -1077,7 +1077,9 @@ Any other rule that needs a step the client did not list answers `redirect_to_we
   disabled authenticator (Decision 7) still counts as bound, so disabling a factor never lowers what
   a login must prove; so does one of a method the realm does not allow (#1504). Wallet credentials are outside the ranking
   ([ADR-009 §6](./009-wallet-account-resolution.md) "Wallet presentation is onboarding and
-  assurance-raising, not session authentication"). An upstream sign-in ranks with the password,
+  assurance-raising, not session authentication"): a wallet sign-in never lowers what the account
+  must prove. The credential counts as a first factor, and the realm's MFA policy then asks for a
+  second one, a passkey or an authenticator app's code (amended 2026-12-27, maintainer). An upstream sign-in ranks with the password,
   below a passkey (decided 2026-10-23, maintainer). After an upstream sign-in on a passkey-bound
   account the next step is `webauthn_get`, as after a correct password. Linking proved both
   identities once (#670), but it bounds nothing that happens later. Whoever takes over the upstream
@@ -1170,7 +1172,9 @@ no `amr` or `auth_time`, and it cannot satisfy `max_age` or `prompt=login`.
   transactions, for existing and unknown addresses alike. From 5 consecutive wrong codes the soft
   ladder of Decision 7 applies, with a bot challenge from F1b. It has no hard stop. It never
   suppresses mail, and a correct code answered outside a wait is accepted. So this counter cannot
-  close the reset that Decision 7's disable relies on, and it cannot block a sign-up.
+  close a sign-up or the reset that Decision 7's disable relies on for good, but its waits, up to 15
+  minutes each, can delay both. A reset's code from a known IP skips them, within the bound of
+  Decision 7; a sign-up's has no account whose IPs are known.
 - Send limits count every request that would send if the account existed, unknown addresses
   included. Only the tiers that a third party cannot spend for the owner are quiet.
   - Per address and end-user IP (3 per 15 minutes and 10 per 24 hours): at the cap the response is
@@ -1414,7 +1418,9 @@ values):
   correct password (ADR-020 "Emails"). TOTP is disabled only while the hosted pages are on and the
   account keeps an unused recovery code, or while it keeps another usable second factor. So the
   disable is not a permanent lockout in the sense of ADR-020: it ends at the owner's next reset or
-  recovery code, which no third party can block.
+  recovery code. No third party can stop either for good. Wrong codes can hold the reset's code
+  behind the email-code ladder's wait, up to 15 minutes at a time, for an owner on an unknown IP; an
+  owner on a known IP skips that wait.
 - Fail closed: on every transport of the engine, and on every legacy password surface once the
   engine's counter exists, an error from any counter, session or bot-challenge store refuses the
   round before any credential is checked: 503 `temporarily_unavailable` at this endpoint, and each
@@ -1426,7 +1432,7 @@ values):
 - Input bounds, in the route schema before any handler work: a 16 KiB body (64 KiB only for a
   `webauthn_create` answer); `password` and `new_password` at 1–256 UTF-16 code units
   (`PASSWORD_MAX_LENGTH`) on the raw input, before normalisation, strength estimation or hashing,
-  with zxcvbn seeing at most 100 characters (`ZXCVBN_MAX_INPUT_LENGTH`); `login_hint` 1–254 bytes;
+  with zxcvbn seeing at most 50 characters (`ZXCVBN_MAX_INPUT_LENGTH`); `login_hint` 1–254 bytes;
   `otp` exactly `length` digits; `auth_session` exactly 43 characters; `captcha_token` 4096 bytes;
   `webauthn_response` 16 KiB; `client_assertion` 8192 characters (`ASSERTION_MAX_LENGTH`); the other
   parameters as at `/oauth/authorize`.
@@ -1519,7 +1525,8 @@ decided 2026-10-09). The Interaction API's hosted sign-in offers one, `register`
   inside the flow.
 - Unclaimed accounts. An account is unclaimed when it holds a password credential and is not yet
   verified (its address is unproved). An account that a wallet presentation created is never
-  unclaimed.
+  unclaimed. Nor is one whose proved address an admin changed: its owner claimed it with the old
+  mailbox, so a proof of the new one neither ends it nor resets it (amended 2026-12-27).
   - Ending an unclaimed account. The first successful mailbox proof (registration or reset) on an
     unclaimed account ends that account and gives the mailbox owner a new one, with a new `sub`.
     This is a new identity, not a match on the address: the new account is never linked to the old
@@ -1800,6 +1807,13 @@ refresh_tokens.authorization_code_id uuid NULL → authorization_codes(id) ON DE
   So a token from a transaction that proved only a mailbox never passes a resource server's
   `max_age` check. OpenID Connect Core 1.0 §2 "ID Token" requires `auth_time` when `max_age` is
   requested, and these paths are never offered under `max_age`.
+- Where a request needs a new sign-in (`prompt=login`, `max_age`, a set-up, a scope the step-up
+  guards, or the sign-in that links an account), QAuth asks an upstream provider for one with
+  `prompt=login` and `max_age=0` (OpenID Connect Core 1.0 §3.1.2.1 "Authentication Request") and
+  takes its answer alone only when the ID token's `auth_time` is not before the start. An answer
+  that does not show it needs a factor of the account beside it. The browser session records a
+  sign-in that rests on such an answer alone, and never counts as a recent one (amended
+  2026-12-27).
 - Every challenge code names a logout-only session that the mint writes in the code's transaction,
   since no browser holds one there (amended 2026-12-18, #665; #1144 for a registration or a reset).
   A sign-in's is of kind `app_sign_in` and records the sign-in's `amr`, `auth_time` and upstream

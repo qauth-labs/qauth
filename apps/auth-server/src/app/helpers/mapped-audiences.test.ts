@@ -15,7 +15,7 @@ function stub() {
     repositories: {
       tokenMappers: { listForToken },
       protectedResources: {
-        listByRealm: vi.fn().mockResolvedValue([
+        listForRequest: vi.fn().mockResolvedValue([
           {
             resource: RESOURCE,
             scopes: [],

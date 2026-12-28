@@ -20,7 +20,7 @@ import {
   BRAND_LOGO_MAX_DIMENSION,
   BRAND_LOGO_MAX_UPLOAD_BYTES,
   decodeLogoUpload,
-  reencodeLogo,
+  reencodeLogoAside,
 } from './brand-logo-image';
 import { BRAND_LOGO_OPERATION_IDS, NO_BRAND_LOGO_VERSION } from './brand-logo-operations';
 
@@ -205,7 +205,8 @@ const reencoded = new WeakMap<FastifyRequest, ReencodedPng>();
 async function reencodeUpload(request: FastifyRequest): Promise<void> {
   const { image } = request.body as z.infer<typeof uploadBodySchema>;
   try {
-    reencoded.set(request, reencodeLogo(decodeLogoUpload(image)));
+    const { id } = requestAdminCaller(request).targetRealm;
+    reencoded.set(request, await reencodeLogoAside(id, decodeLogoUpload(image)));
   } catch (error) {
     throw logoRefusal(error);
   }
@@ -317,7 +318,7 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
         ...common,
         summary: "Upload a realm's brand logo",
         description: `Stores the realm’s logo for the colour scheme, replacing the one If-Match names: its ETag (the SHA-256, quoted), "none" when the scheme has none, or * for whatever is stored (428 without it, 412 when another is stored). The image is a PNG of at most ${BRAND_LOGO_MAX_UPLOAD_BYTES} bytes, sent as base64 in a JSON body; the server checks its structure and CRCs, refuses a width or height outside 1 to ${BRAND_LOGO_MAX_DIMENSION} before decoding it, and stores a PNG it re-encodes itself, 8-bit RGBA with no ancillary chunk, so text, EXIF, ICC and anything after its end are dropped. A body over the limit, or an image over ${BRAND_LOGO_MAX_UPLOAD_BYTES} bytes, is 413; an image that is not a PNG, is malformed, is too large in pixels or re-encodes to more than 1 MiB is 422, naming /image. A write with realms.policies.write: the brand is no security setting. The audit log records the logo's dimensions, size and SHA-256, never its bytes.`,
-        'x-qauth-errors': [400, 401, 403, 404, 412, 413, 415, 422, 428],
+        'x-qauth-errors': [400, 401, 403, 404, 412, 413, 415, 422, 428, 503],
         params: logoParams,
         headers: logoIfMatchHeaders,
         body: uploadBodySchema,

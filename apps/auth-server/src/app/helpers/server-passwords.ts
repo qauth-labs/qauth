@@ -12,6 +12,7 @@ import { accountPoliciesOf } from './account-policies';
 import type { AccountSetupPasswords } from './account-setup';
 import type { EngineMailer } from './engine-mail';
 import { eventClientIdOfEngineClient } from './interaction-record';
+import { endAfterPasswordChange, endCodesAndFamiliesOf } from './password-change-endings';
 import { tellAccount } from './security-notice';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
@@ -55,6 +56,9 @@ async function realmOf(fastify: FastifyInstance, realmId: string) {
  * `user.password_changed` event commits with the new password (ADR-019
  * Decision 8), and the account's owner is told after it, as after any other
  * change of the password (#693): whoever answered the step may not be them.
+ * What the old password opened ends as with that change
+ * (`password-change-endings.ts`), every browser session included: the sign-in
+ * that made the update gets its own once it completes.
  *
  * @param options.requestOf - The request of the round that runs.
  */
@@ -79,6 +83,7 @@ export function createServerPasswordUpdates(
         if (request === undefined) {
           throw new Error('a password updated outside the request that signed in with it');
         }
+        await endCodesAndFamiliesOf(fastify, userId, tx);
         await emitUserEvent(
           request,
           'urn:qauth:event:user.password_changed:v1-rc.0',
@@ -92,7 +97,8 @@ export function createServerPasswordUpdates(
           }
         );
       },
-      committed: async ({ realmId, userId }) => {
+      committed: async ({ realmId, userId, startedAt }) => {
+        const cutoff = await endAfterPasswordChange(fastify, { realmId, userId });
         try {
           await tellAccount(fastify, options.mailer, await realmOf(fastify, realmId), userId, {
             template: 'password_changed',
@@ -103,6 +109,11 @@ export function createServerPasswordUpdates(
             'a password was updated at a sign-in, but its security notice failed'
           );
         }
+        // A change that ended this sign-in too while the round ran still ends
+        // it: only a cutoff from before it began may give way to its own.
+        const own =
+          cutoff !== undefined && (cutoff.previous === null || cutoff.previous < startedAt);
+        return own ? { endedBefore: cutoff.at } : {};
       },
     }
   );

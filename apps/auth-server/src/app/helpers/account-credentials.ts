@@ -118,8 +118,20 @@ export async function removeCredential(
   if (outcome.whileNew) {
     // Each live session's clients are queued a back-channel logout by its
     // revocation (#624). A `reset`: a credential's removal ended it.
-    await endWhatTheRemovalOpened(fastify, owner, outcome.opened, (sessionId) =>
-      endBrowserSession(fastify, realmId, sessionId, 'reset', { type: 'user', id: userId }, userId)
+    await endWhatTheRemovalOpened(
+      fastify,
+      owner,
+      outcome.credential.id,
+      outcome.opened,
+      (sessionId) =>
+        endBrowserSession(
+          fastify,
+          realmId,
+          sessionId,
+          'reset',
+          { type: 'user', id: userId },
+          userId
+        )
     );
   }
   await tellAccount(fastify, mailer, requestRealm(request), userId, {

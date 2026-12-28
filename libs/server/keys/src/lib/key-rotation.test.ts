@@ -176,9 +176,13 @@ async function kidOf(token: string): Promise<string> {
 }
 
 /** Verify `token` with the keys `signer` accepts, as a verifier would; `false` when none is its key. */
-async function verifies(signer: Signer, token: string): Promise<boolean> {
+async function verifies(
+  signer: Signer,
+  token: string,
+  purpose: 'token_signing' | 'ml_dsa_token_signing' = 'token_signing'
+): Promise<boolean> {
   const { kid, alg } = decodeProtectedHeader(token);
-  const keys = await signer.getVerificationKeys('local', REALM, 'token_signing');
+  const keys = await signer.getVerificationKeys('local', REALM, purpose);
   const found = keys.find((key) => key.kid === kid);
   if (found === undefined) return false;
   await compactVerify(token, await importJWK(found.publicJwk as JWK, alg));
@@ -1995,6 +1999,49 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     });
     expect(approval.uses).toEqual([]);
     expect(snapshot(w)).toEqual(before);
+  });
+
+  it('retires a key of plain ML-DSA tokens at once, and replaces it with one of its purpose and parameter set', async () => {
+    const w = await world({ hybrid: true });
+    for (const algorithm of ['ML-DSA-87', 'ML-DSA-65'] as const) {
+      await w.factory.createKey({ realmId: REALM, purpose: 'ml_dsa_token_signing', algorithm });
+    }
+    const plain = (status: string) =>
+      w.keys.rows
+        .filter((row) => row.key.purpose === 'ml_dsa_token_signing' && row.key.status === status)
+        .map((row) => row.key);
+    const others = () =>
+      snapshot(w).rows.filter((row) => !plain('active').some((key) => key.kid === row.kid));
+    const [retiring] = plain('active').filter((key) => key.algorithm === 'ML-DSA-65');
+    const [kept] = plain('active').filter((key) => key.algorithm === 'ML-DSA-87');
+    assert.isDefined(retiring);
+    assert.isDefined(kept);
+    const tokenKeysBefore = others();
+    const signer = w.signer(0);
+    const token = await signer.signJws('local', {
+      ...accessToken(w.clock.now),
+      algorithm: 'ML-DSA-65',
+    });
+    expect(await kidOf(token)).toBe(retiring.kid);
+    expect(await verifies(signer, token, 'ml_dsa_token_signing')).toBe(true);
+
+    const record = await retireNow(w, retiring.kid);
+    expect(record).toMatchObject({
+      purpose: 'ml_dsa_token_signing',
+      kid: retiring.kid,
+      retired: [{ kid: retiring.kid, algorithm: 'ML-DSA-65', previousStatus: 'active' }],
+      replacements: [{ algorithm: 'ML-DSA-65' }],
+    });
+    expect(record.replacements).toHaveLength(1);
+    expect(plain('compromised').map((key) => key.kid)).toEqual([retiring.kid]);
+    expect(plain('active').map((key) => key.kid)).toEqual(
+      expect.arrayContaining([kept.kid, record.replacements[0]?.kid])
+    );
+    expect(w.keys.denied).toEqual([`${REALM} ${retiring.kid}`]);
+    expect(await jwksKids(signer)).not.toContain(retiring.kid);
+    expect(await verifies(signer, token, 'ml_dsa_token_signing')).toBe(false);
+    // The keys of the realm's other tokens stay as they were.
+    expect(others().filter((row) => row.kid !== retiring.kid)).toEqual(tokenKeysBefore);
   });
 
   it('refuses a key of another purpose, with the approval unused', async () => {

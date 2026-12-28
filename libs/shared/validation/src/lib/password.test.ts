@@ -42,7 +42,7 @@ import {
 describe('createPasswordValidator — l33t substitution bound', () => {
   const validator = createPasswordValidator();
   // The 20 distinct substitute characters of zxcvbn's L33T_TABLE, repeated to
-  // ZXCVBN_MAX_INPUT_LENGTH.
+  // at least ZXCVBN_MAX_INPUT_LENGTH.
   const everyL33tCharacter = '4@8({[<369!|1+7%2$50'.repeat(5);
 
   it('gives the l33t matcher at most 16 substitution maps', () => {
@@ -339,6 +339,12 @@ describe('createPasswordPolicyValidator (#634)', () => {
     });
     expect(policy.check(`${STRONG_14}4\uDE00`)).toMatchObject({ reasons: ['too_weak'] });
     expect(policy.check(`${STRONG_14}4\u{1F600}`).valid).toBe(true);
+  });
+
+  it('does not score a password with an unpaired surrogate', () => {
+    zxcvbnSpy.mockClear();
+    expect(policy.check(`${'4@8({[<3'.repeat(12)}\uD83D`)).toMatchObject({ reasons: ['too_weak'] });
+    expect(zxcvbnSpy).not.toHaveBeenCalled();
   });
 
   it('counts the minimum in code points, not code units', () => {

@@ -431,7 +431,7 @@ each list as **open** — a new call site can add a value without a schema chang
 - `qauth_client_secret_checks_shed_total` counts the client-secret checks at
   `/oauth/token`, `/oauth/introspect` and `/oauth/revoke` that were answered
   `503` with `Retry-After` before any hash, because `PASSWORD_HASH_QUEUE_LIMIT`
-  Argon2id checks were already waiting. A steady rise means the host checks
+  client-secret checks were already waiting. A steady rise means the host checks
   secrets more slowly than clients present them; see
   [Production considerations](/operate/docker/#production-considerations)
   for `UV_THREADPOOL_SIZE` and the limit.
@@ -965,11 +965,11 @@ jobs, and each job runs on one node at a time. The exception is a run that keeps
 going past its time limit (below): it can overlap the next node's run, which is
 why every job must be safe to repeat.
 
-| Job                 | Interval | Time limit | What it does                                                                                                                                                                                                  |
-| ------------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `purge-expired`     | 1 hour   | 5 minutes  | Deletes expired authorization codes, email verification tokens and OID4VP requests, and each refresh-token family whose every token has expired.                                                              |
-| `approval-purge`    | 1 hour   | 5 minutes  | Deletes each closed approval for a security operation 90 days after it expired (see [Approval retention](#approval-retention)).                                                                               |
-| `ssf-subject-sweep` | 1 hour   | 5 minutes  | Deletes each SSF user subject whose receiver is no longer related to the user, once every event about the user has reached the stream (see [SSF transmitter](/operate/ssf-transmitter/#register-a-receiver)). |
+| Job                 | Interval | Time limit | What it does                                                                                                                                                                                                                                      |
+| ------------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `purge-expired`     | 1 hour   | 5 minutes  | Deletes expired authorization codes, email verification tokens and OID4VP requests, each refresh-token family whose every token has expired, and each CIMD client that obtained no token within a day of being stored and that nothing refers to. |
+| `approval-purge`    | 1 hour   | 5 minutes  | Deletes each closed approval for a security operation 90 days after it expired (see [Approval retention](#approval-retention)).                                                                                                                   |
+| `ssf-subject-sweep` | 1 hour   | 5 minutes  | Deletes each SSF user subject whose receiver is no longer related to the user, once every event about the user has reached the stream (see [SSF transmitter](/operate/ssf-transmitter/#register-a-receiver)).                                     |
 
 How a run is placed:
 

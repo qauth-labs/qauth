@@ -1,8 +1,27 @@
 import { relations, sql } from 'drizzle-orm';
-import { bigint, index, jsonb, pgTable, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, index, jsonb, pgTable, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 import { oauthClients, realms, users } from './core';
 import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY, JSONB_EMPTY_OBJECT } from './sql-helpers';
+
+/**
+ * The most RFC 8707 resources one consent remembers. A grant past it is
+ * stored, and other resources of the record are forgotten: the user is asked
+ * again when the client next names one.
+ */
+export const CONSENT_MAX_RESOURCES = 100;
+
+/**
+ * The bytes of `resource_scopes`, as JSON, past which a grant forgets other
+ * resources. The grant itself is always stored: its request bounds it.
+ */
+export const CONSENT_RESOURCE_SCOPES_TARGET_BYTES = 64 * 1024;
+
+/**
+ * The bytes of `resource_scopes` the table refuses (CHECK
+ * `oauth_consents_resource_scopes_size`), well above the target and one grant.
+ */
+export const CONSENT_RESOURCE_SCOPES_MAX_BYTES = 1024 * 1024;
 
 /**
  * OAuth user consent records.
@@ -38,7 +57,8 @@ export const oauthConsents = pgTable(
      * `resource` becomes the token's `aud` and overrides the client's
      * configured audience, so it is part of what was consented to, like the
      * scopes. Kept per resource, not as a second flat union: approving scope A
-     * at X and scope B at Y does not cover A at Y.
+     * at X and scope B at Y does not cover A at Y. Bounded: see
+     * {@link CONSENT_MAX_RESOURCES}.
      */
     resourceScopes: jsonb('resource_scopes')
       .notNull()
@@ -56,6 +76,10 @@ export const oauthConsents = pgTable(
     index('idx_oauth_consents_user_id').on(t.userId),
     index('idx_oauth_consents_client_id').on(t.oauthClientId),
     index('idx_oauth_consents_realm_id').on(t.realmId),
+    check(
+      'oauth_consents_resource_scopes_size',
+      sql`octet_length(${t.resourceScopes}::text) <= ${sql.raw(String(CONSENT_RESOURCE_SCOPES_MAX_BYTES))}`
+    ),
   ]
 );
 

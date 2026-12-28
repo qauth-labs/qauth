@@ -2,6 +2,7 @@ import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/
 import { decodeProtectedHeader, importSPKI, jwtVerify } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -216,7 +217,7 @@ describe('the verifier key cannot sign a QAuth access or ID token (#377)', () =>
         'ES256'
       );
 
-      const accessToken = await server.app.jwtUtils.signAccessToken(server.realm, {
+      const accessToken = await signTestAccessToken(server.app, server.realm, {
         sub: 'user-1',
         clientId: 'client-1',
         scope: 'openid',

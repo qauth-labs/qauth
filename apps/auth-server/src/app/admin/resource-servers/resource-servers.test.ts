@@ -74,6 +74,7 @@ function row(overrides: Partial<ProtectedResourceRecord> = {}): ProtectedResourc
     name: null,
     ownerUserId: null,
     status: 'approved',
+    vouched: true,
     version: 3,
     createdAt: Date.UTC(2026, 10, 1),
     updatedAt: Date.UTC(2026, 10, 2),
@@ -768,6 +769,8 @@ describe('the preview of a resource server update (#1087)', () => {
     expect(statusDirection('approved', 'disabled')).toBe('tightening');
     expect(statusDirection('approved', 'rejected')).toBe('tightening');
     expect(statusDirection('pending', 'rejected')).toBe('neutral');
+    expect(statusDirection('pending', 'disabled')).toBe('tightening');
+    expect(statusDirection('disabled', 'rejected')).toBe('loosening');
     expect(statusDirection('approved', 'approved')).toBe('neutral');
     const pending = server({ status: 'pending', name: 'Notes', ownerUserId: SERVER });
     const preview = previewResourceServerPatch(

@@ -42,13 +42,12 @@
       }
     },
     "migrate": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "dependsOn": ["build"],
       "cache": false,
       "options": {
-        "command": "node dist/apps/migration-runner/main.js",
-        "cwd": "{workspaceRoot}",
-        "forwardAllArgs": true
+        "script": "dist/apps/migration-runner/main.js",
+        "cwd": "."
       },
       "description": "Build the migration runner and run it against DATABASE_URL, from a checkout: `pnpm nx run migration-runner:migrate`, or `-- --check` to report pending migrations and change nothing. Nx reports every failure as exit 1; run `node dist/apps/migration-runner/main.js` for the runner's own exit codes."
     },

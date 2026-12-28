@@ -297,10 +297,12 @@ export {
 // The upstream sign-in writes the provenance of a preset-built method's rows,
 // which the rank reads (#671).
 export {
+  ADDRESS_PROVED_PROVENANCE,
   buildPasswordCredentialData,
   buildReplacedPasswordHash,
   createPasswordProvider,
   EMAIL_ATTR_KEY,
+  isAddressProvedProvenance,
   isUpstreamPresetProvenance,
   PASSWORD_PROVIDER_TYPE,
   passwordCredentialDataSchema,

@@ -90,7 +90,7 @@ context:
         the host is one of an enabled realm's, the address is under its limit, the body is read, and it passes the
         schema of its grant
       unknownHost: 'the host names no realm, a disabled realm or a realm with no issuer'
-      rateLimited: 'the address has used up its TOKEN_RATE_LIMIT requests for the window'
+      rateLimited: 'the address has used up its TOKEN_RATE_LIMIT requests that prove no client, or its 600 in all, for the window'
       mediaUnsupported: >-
         the body is of a media type the server has no parser for (it has one for a form, for JSON and for text/plain),
         or it names none
@@ -641,7 +641,9 @@ states:
     title: Count the request against the token limit
     description: >-
       TOKEN_RATE_LIMIT requests per TOKEN_RATE_WINDOW seconds for each client address and realm, the lenient
-      TOKEN_RATE_LIMIT_LENIENT where the realm's ceiling permits a development environment (ADR-008 §5). A backend
+      TOKEN_RATE_LIMIT_LENIENT where the realm's ceiling permits a development environment (ADR-008 §5). A request
+      whose client proves a credential an operator or a developer gave it is not counted there: an address may make 600
+      requests a window in all, or the limit where it is higher. A backend
       whose address is in FIRST_PARTY_BACKEND_PEERS is counted on its own, under its own limit a minute (ADR-017
       Decision 7).
     source: apps/auth-server/src/app/routes/oauth/token.ts:333

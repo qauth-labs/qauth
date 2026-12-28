@@ -15,6 +15,7 @@ import {
 import {
   type RoundContext,
   type RoundResult,
+  SIGN_IN_NOT_FRESH,
   signInAuditEvent,
   type SignInEngine,
   type UpstreamProof,
@@ -66,6 +67,7 @@ import {
   type KeptUpstreamAttribute,
   type UpstreamLink,
 } from './interaction-record';
+import { needsNewSignIn, newSignInRoundOf, signedInSince } from './new-sign-in';
 import { ladderEndUserIp } from './password-attempts';
 import { realmRateLimitKey } from './realm-rate-limit';
 import { buildRealmUrl } from './realm-url';
@@ -82,7 +84,7 @@ import {
 } from './upstream-links';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { mappedUpstreamAttributes } from './upstream-mappers';
-import { sendUpstreamPage, upstreamErrorPage, upstreamWaitingPage } from './upstream-pages';
+import { sendUpstreamErrorPage, sendUpstreamPage, upstreamWaitingPage } from './upstream-pages';
 import { holdUpstreamProviderTrust } from './upstream-provider-trust';
 import {
   allowedUpstreamProvider,
@@ -168,6 +170,8 @@ const pendingSchema = z.strictObject({
   interactionId: z.string().min(1).max(64),
   revision: z.int().min(0),
   flowBinding: z.string().min(1).max(128),
+  /** When the provider was started, in epoch milliseconds. Absent on a record an older release wrote. */
+  startedAt: z.int().positive().optional(),
 });
 
 /** A started upstream sign-in, until its callback takes it. */
@@ -211,6 +215,8 @@ export interface UpstreamStartTarget {
   readonly interactionId: string;
   /** The interaction's revision once the round that starts the provider is written. */
   readonly revision: number;
+  /** The interaction's sign-in must be a new one (`helpers/new-sign-in.ts`). */
+  readonly newSignIn: boolean;
 }
 
 /** What a start answered the browser: where it goes, and the provider's button name. */
@@ -239,10 +245,11 @@ export function upstreamStarter(
     const provider = await catalog.find(realm.id, entry.provider);
     if (provider === undefined) return { kind: 'unavailable' };
     let start: Awaited<ReturnType<typeof startUpstreamStep>>;
+    const startedAt = Date.now();
     try {
       start = await startUpstreamStep(
         provider.method,
-        { uiLocales: [] },
+        { uiLocales: [], ...(target.newSignIn ? { freshSignIn: true } : {}) },
         await provider.context(request)
       );
     } catch (error) {
@@ -261,6 +268,7 @@ export function upstreamStarter(
       interactionId: target.interactionId,
       revision: target.revision,
       flowBinding: await interactionFlowBinding(request, target.interactionId),
+      startedAt,
     };
     await fastify.redis.set(
       pendingKey(realm.id, start.binding),
@@ -428,29 +436,19 @@ export function upstreamRoundDecision(
   if (round.kind === 'refused' && round.reason === 'transaction_ended') {
     throw new UpstreamSignInRefusal('transaction_ended', true);
   }
+  if (
+    round.kind === 'refused' &&
+    round.reason === 'request_refused' &&
+    round.code === SIGN_IN_NOT_FRESH
+  ) {
+    throw new UpstreamSignInRefusal(SIGN_IN_NOT_FRESH, true);
+  }
   return decisionOf(reply, round, receivedAt);
 }
 
 /** The user an account the flow found or created names, if any. */
 function accountIdOf(account: ResolvedAccount | null): string | undefined {
   return account?.userId;
-}
-
-/** The one error page, with the request's trace id. */
-export function sendUpstreamErrorPage(
-  request: FastifyRequest,
-  reply: FastifyReply,
-  wayBack?: string
-): FastifyReply {
-  return sendUpstreamPage(
-    reply,
-    upstreamErrorPage({
-      cspNonce: reply.cspNonce.style,
-      traceId: request.id,
-      ...(wayBack === undefined ? {} : { wayBack }),
-    }),
-    400
-  );
 }
 
 /** The waiting page of a started provider. */
@@ -811,6 +809,7 @@ export async function decideUpstreamLinkChoice(
         // the provider sent (#1506), before the client gets anything.
         ...(account.created ? { created: true as const } : {}),
         ...(address === undefined ? {} : { address }),
+        ...(link.fresh === true ? { fresh: true as const } : {}),
       },
       input.context(receivedAt, { linking: false })
     );
@@ -1093,6 +1092,9 @@ export function upstreamRouteHost(
     const type = method.type;
     const attributes = keptAttributesOf(completion.attributes);
     const claims = completion.identity.rawClaims;
+    // Whether it signed the person in for this start, or answered from a
+    // session they had there.
+    const fresh = signedInSince(completion.identity.authenticatedAt, pending.startedAt, Date.now());
     // Read before the interaction's turn is taken; nothing is written until
     // it is: a new account only once the turn is this callback's.
     const known = await lookUpAccount(fastify, request, realm, type, subject);
@@ -1189,7 +1191,10 @@ export function upstreamRouteHost(
               state.purpose === 'authorization' &&
               !asksForSetUp(state.request) &&
               newAccountRefusal(fastify, realm, provider, attributes) === null &&
-              keepsUpstreamAttributes(attributes);
+              keepsUpstreamAttributes(attributes) &&
+              // Where the sign-in must be a new one, an answer that shows none
+              // starts no account: it could not finish the request.
+              (fresh || !(await needsNewSignIn(fastify, realm, state)));
             const kept = create ? attributes : [];
             return {
               kind: 'step',
@@ -1203,6 +1208,7 @@ export function upstreamRouteHost(
                 trust: provider.trust,
                 ...upstreamAccountLabel(attributes),
                 create,
+                ...(fresh ? { fresh: true as const } : {}),
                 attributes: kept,
                 // For the account either choice leads to.
                 ...(await keptMapped(provider, claims, kept)),
@@ -1218,6 +1224,7 @@ export function upstreamRouteHost(
               verified: account.verified,
             },
             ...(address === undefined ? {} : { address }),
+            ...(fresh ? { fresh: true as const } : {}),
           };
           const round: RoundResult = await engine.completeUpstream(
             state.signInTransaction,
@@ -1225,6 +1232,7 @@ export function upstreamRouteHost(
             upstreamRoundContext(request, state, {
               receivedAt,
               environment,
+              ...(await newSignInRoundOf(fastify, realm, state)),
               // A link's sign-in (#1080) goes on as its rounds do.
               ...(link?.state === 'signing_in'
                 ? linkSignInRound(engines, request, link.provider)

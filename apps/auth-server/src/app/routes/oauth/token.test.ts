@@ -289,6 +289,7 @@ function createFastifyStub() {
       oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
         findByClientId: vi.fn(),
+        markCimdClientUsed: vi.fn().mockResolvedValue(undefined),
       },
       authorizationCodes: {
         findByCodeIncludingUsed: vi.fn(),
@@ -306,6 +307,8 @@ function createFastifyStub() {
         // The passkey rule's read (#623): an account holds no passkey.
         findAllByUserIdAndType: vi.fn().mockResolvedValue([]),
       },
+      // The verified switch of a provider (#714): the realm has none here.
+      realmUpstreamProviders: { findSummary: vi.fn().mockResolvedValue(undefined) },
       userAttributes: {
         // #229 claim resolution: default fixture is ONE verified self_reported
         // email attribute matching the auth-code user fixture, so pre-#229
@@ -351,7 +354,7 @@ function createFastifyStub() {
         findById: vi.fn().mockResolvedValue(undefined),
       },
       // No registered protected resource (#1087): the client's list alone.
-      protectedResources: { listByRealm: async () => [] },
+      protectedResources: { listForRequest: async () => [] },
       realmScopes: { listByRealm: async () => [] },
       // No token mapper (#703): the claim step adds nothing.
       tokenMappers: { listForToken: vi.fn().mockResolvedValue([]) },
@@ -511,7 +514,7 @@ function withRsaResource(
 ): Mock {
   Object.assign(fastify.repositories, {
     protectedResources: {
-      listByRealm: async () => [
+      listForRequest: async () => [
         {
           resource,
           scopes: [],
@@ -604,6 +607,61 @@ describe('POST /oauth/token route — client_credentials grant', () => {
     expect(fastify.policyStore.ofRealm).toHaveBeenCalledExactlyOnceWith(REALM_WITH_POLICIES);
     expect(realmReads).toEqual([]);
     expect(fastify.jwtUtils.getAccessTokenLifespan).not.toHaveBeenCalled();
+  });
+
+  it('records the first token of a client stored as unused, and hands it out if that fails', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    await tokenRoute(fastify);
+    const { oauthClients } = fastify.repositories;
+    const client = {
+      id: 'client-uuid-1',
+      clientId: 'test-client-1',
+      clientSecretHash: 'hash',
+      enabled: true,
+      grantTypes: ['client_credentials'],
+      scopes: ['read:foo'],
+      audience: null,
+      unusedSince: 1_800_000_000_000,
+    };
+    (oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+    (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue('signed.jwt.token');
+    if (!ctx.handler) throw new Error('Handler missing');
+    const { handler } = ctx;
+    const ask = (scope: string) =>
+      handler(
+        {
+          body: {
+            grant_type: 'client_credentials',
+            client_id: client.clientId,
+            client_secret: 'secret',
+            scope,
+          },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+          log: { error: vi.fn() },
+        },
+        createReply()
+      );
+
+    // A refused request is no use.
+    await expect(ask('write:bar')).rejects.toThrow();
+    expect(oauthClients.markCimdClientUsed).not.toHaveBeenCalled();
+
+    await expect(ask('read:foo')).resolves.toMatchObject({ access_token: 'signed.jwt.token' });
+    expect(oauthClients.markCimdClientUsed).toHaveBeenCalledExactlyOnceWith('client-uuid-1');
+
+    (oauthClients.markCimdClientUsed as unknown as Mock).mockRejectedValue(new Error('down'));
+    await expect(ask('read:foo')).resolves.toMatchObject({ access_token: 'signed.jwt.token' });
+
+    // A client in use costs no write.
+    (oauthClients.markCimdClientUsed as unknown as Mock).mockClear();
+    (oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+      ...client,
+      unusedSince: null,
+    });
+    await ask('read:foo');
+    expect(oauthClients.markCimdClientUsed).not.toHaveBeenCalled();
   });
 
   it("carries the roles the client's service account holds, through its role mapper (#1511)", async () => {
@@ -1681,7 +1739,7 @@ describe('POST /oauth/token route — client_credentials grant', () => {
       'client id with space'
     );
     expect(fastify.passwordHasher.verifyPassword).toHaveBeenCalledWith('hash', 'p@ss:word', {
-      shedWhenQueueFull: true,
+      queue: 'client_secret',
     });
   });
 
@@ -2064,7 +2122,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       // A client that refreshes: only one registered for the `refresh_token`
       // grant is given a refresh token (#1078).
       grantTypes: ['authorization_code', 'refresh_token'],
-      scopes: ['read:foo', 'write:foo'],
+      scopes: ['openid', 'profile', 'email', 'read:foo', 'write:foo'],
       audience: ['https://api.example.com'],
     };
 
@@ -2183,6 +2241,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
   ) {
     const stub = setupAuthCodeStub();
     const { fastify, client, authCode } = stub;
+    client.scopes = [...new Set([...client.scopes, ...scopes])];
     client.audience = ['https://api.example.com', ADMIN_API_AUDIENCE];
     // Only a private_key_jwt client may hold the admin audience (#522).
     Object.assign(client, keyedClient({}));
@@ -3214,6 +3273,25 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         );
       }
     );
+  });
+
+  it('refuses a scope taken off the client since the consent, and spends the code', async () => {
+    const { fastify, ctx, client, authCode } = setupAuthCodeStub();
+    (
+      fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+    ).mockResolvedValue({ ...authCode, scopes: ['openid', 'write:foo'] });
+    client.scopes = ['openid', 'read:foo'];
+    await tokenRoute(fastify);
+    if (!ctx.handler) throw new Error('Handler missing');
+
+    await expect(ctx.handler(baseRequest(), createReply())).rejects.toThrow(InvalidScopeError);
+
+    expect(fastify.repositories.authorizationCodes.markUsed).toHaveBeenCalledWith(authCode.id);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(
+      emittedData(TOKEN_REQUEST_FAILED).map((data) => (data as Record<string, unknown>)['reason'])
+    ).toEqual(['scope_not_allowed_for_client']);
   });
 
   it('issues an id_token when the granted scope includes openid (OIDC Core §3.1.3.3)', async () => {
@@ -4810,7 +4888,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
           },
         ],
       ])(
-        'throws the schema’s own refusal for %s presented without a code_verifier, before the client authenticates',
+        'throws the schema’s own refusal for %s presented without a code_verifier, and spends no code',
         async (_label, code) => {
           const { fastify, ctx } = challengeStub(code, false);
           await tokenRoute(fastify);
@@ -4821,7 +4899,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
             .catch((error: unknown) => error);
 
           expect(refused).toBe(SCHEMA_REFUSAL);
-          expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+          expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
           expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([]);
         }
       );
@@ -4837,7 +4915,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         await expect(ctx.handler(await refusedRequest(), createReply())).rejects.toBe(
           SCHEMA_REFUSAL
         );
-        expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+        expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
       });
 
       it('throws the schema’s own refusal for a code it does not know, and for a body with another fault, without reading a code for the latter', async () => {
@@ -10575,7 +10653,7 @@ describe('POST /oauth/token — response serialization (union schema, ADR-011)',
         clientSecretHash: 'hash',
         enabled: true,
         grantTypes: ['authorization_code', 'refresh_token'],
-        scopes: [] as string[],
+        scopes: ['openid', 'email'],
         audience: null,
         tokenEndpointAuthMethod: 'client_secret_post',
       };
@@ -11779,6 +11857,7 @@ describe('POST /oauth/token — the CI workload token exchange (#526)', () => {
 
 describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () => {
   const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+  const DEVICE_GRANT_ID = '0199a000-0000-7000-8000-0000000000d1';
 
   function deviceClient(overrides: Record<string, unknown> = {}) {
     return {
@@ -11856,6 +11935,7 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
       decide({
         kind: 'approved',
         approval: {
+          grantId: DEVICE_GRANT_ID,
           userId: user.id,
           authTime: Date.now(),
           amr: ['pwd'],
@@ -11943,6 +12023,30 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
       DENYLIST_OWNER
     );
     expect(reasons()).toEqual(['device_code_replay']);
+  });
+
+  it('spends the approval’s row in the transaction that issues, and refuses one spent already', async () => {
+    const { fastify, poll, approve } = await deviceStub();
+    const markUsed = fastify.repositories.authorizationCodes.markUsed as unknown as Mock;
+    markUsed.mockRejectedValue(new NotFoundError('AuthorizationCode', DEVICE_GRANT_ID));
+    await approve();
+
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    expect(markUsed).toHaveBeenCalledWith(DEVICE_GRANT_ID, expect.anything());
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(reasons()).toEqual(['device_approval_ended']);
+    // The device code is spent with it.
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+  });
+
+  it('refuses a scope taken off the client since the approval, and spends its code', async () => {
+    const { fastify, client, poll, approve } = await deviceStub();
+    await approve();
+    client.scopes = ['agent:readonly'];
+
+    await expect(poll()).rejects.toThrow(InvalidScopeError);
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(reasons()).toEqual(['scope_not_allowed_for_client']);
   });
 
   it('refuses the approval of a sign-in a realm-wide sign-out ended, and spends its code (#1510)', async () => {

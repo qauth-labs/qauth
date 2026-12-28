@@ -11,7 +11,7 @@
  *
  *   DATABASE_URL=postgresql://qauth:pw@host:5432/qauth \
  *     pnpm nx run infra-db:db:suspend-oauth-client -- \
- *     --realm=<realm name> --client-id=<client_id> [--lift]
+ *     '--realm=<realm name>' '--client-id=<client_id>' [--lift]
  *
  * A suspension revokes, in its transaction, every refresh token of the
  * client and spends its unredeemed authorization codes (#893): lifting it

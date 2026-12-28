@@ -220,8 +220,7 @@ An MCP server, or any API that takes the realm's access tokens, is registered as
   here.
 - **Detail** (`/resource-servers/$resourceServerId`) says where the server stands: pending until an
   admin approves it while the realm asks for an approval (`resourceServers.approvalRequired`, on by
-  default), and no token names it until then (a request for one is refused with
-  `invalid_target`); approved; rejected, which a change submits again; or disabled, which only an
+  default), and its scopes are not granted for it until then; approved; rejected, which a change submits again; or disabled, which only an
   admin undoes. It lists the scopes, and gives the protected resource metadata (RFC 9728) the
   server publishes, with its URL, and the `@qauth-labs/resource-guard` configuration that publishes
   them, each ready to copy. The metadata is what resource-guard serves for that configuration

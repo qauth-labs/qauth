@@ -1,0 +1,9 @@
+{
+  "executors": {
+    "run": {
+      "implementation": "./run.mjs",
+      "schema": "./schema.json",
+      "description": "Run a script with the arguments of the command line, each passed as it was typed."
+    }
+  }
+}

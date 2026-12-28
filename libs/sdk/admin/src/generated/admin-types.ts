@@ -207,7 +207,7 @@ export interface AdminUpstreamProviderCreateRequestInput {
   hidden?: boolean;
   /** Whether anyone can sign in through it. */
   enabled?: boolean;
-  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is. */
+  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is, and an address stored as verified before is asserted no more while it stays off. */
   marksVerified?: boolean;
   oidc: AdminUpstreamProviderOidcSettingsInput;
   /** A secret, sealed with secrets.seal for this member of this operation in the realm: never the value itself. */
@@ -300,7 +300,7 @@ export interface AdminServiceAccountCreateRequestInput {
       [key: string]: unknown;
     }>;
   };
-  /** An https URL its public keys are fetched from, in place of jwks. */
+  /** An https URL its public keys are fetched from, in place of jwks; at most 1,000 characters, which an approver is shown in full. */
   jwksUri?: string;
 }
 

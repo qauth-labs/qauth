@@ -149,6 +149,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /device/status',
   // The page an account ceremony that no app started ends on (#709).
   'GET /interaction/v1-rc.0/account/status',
+  // The page of an authorization error at the end of an interaction.
+  'GET /interaction/v1-rc.0/authorization-error/:errorId',
   // The form of the emailed verification link's page (#709).
   'POST /auth/verify/form',
   // The upstream sign-in flow (#639): the start of a routed provider, and the

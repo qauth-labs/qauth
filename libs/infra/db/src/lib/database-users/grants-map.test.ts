@@ -168,6 +168,15 @@ describe('the grants map (#498)', () => {
     ]);
   });
 
+  it("lets api read a plugin's verified switch, and never its config or secrets", () => {
+    expect(privilegesOf('api', 'realm_auth_method_plugins')).toEqual([]);
+    expect(COLUMN_GRANTS['realm_auth_method_plugins']?.api).toEqual([
+      'realm_id',
+      'plugin_type',
+      'marks_verified',
+    ]);
+  });
+
   it("lets the mail senders of web and api read a realm's secrets, never write one (#529, #711)", () => {
     expect(TABLE_GRANTS['realm_secrets']).toEqual({
       web: ['SELECT'],

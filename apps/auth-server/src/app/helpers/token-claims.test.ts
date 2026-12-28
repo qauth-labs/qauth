@@ -36,7 +36,7 @@ function stub(options: StubOptions) {
           ),
       },
       protectedResources: {
-        listByRealm: vi.fn().mockResolvedValue(options.resources ?? []),
+        listForRequest: vi.fn().mockResolvedValue(options.resources ?? []),
       },
       userAttributes: {
         listForAccount: vi.fn().mockResolvedValue(options.attributes ?? []),
@@ -79,7 +79,7 @@ describe('resolveMappedClaims (#703)', () => {
     });
     expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
     expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
-    expect(server.repositories.protectedResources.listByRealm).not.toHaveBeenCalled();
+    expect(server.repositories.protectedResources.listForRequest).not.toHaveBeenCalled();
   });
 
   it("maps an attribute that is a field of the realm's profile schema, and no other", async () => {
@@ -232,14 +232,30 @@ describe('resolveMappedClaims (#703)', () => {
     expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
   });
 
-  it('uses the resources the caller read already', async () => {
-    const { server, fastify } = stub({ mappers: [{ type: 'audience', resource: RESOURCE }] });
-    const mapped = await resolveMappedClaims(fastify, {
-      ...request,
-      registered: [{ resource: RESOURCE, scopes: [], anyClient: true, clientIds: [] }],
+  it('reads the resources its audience mappers name, and no others (#703)', async () => {
+    const { server, fastify } = stub({
+      mappers: [
+        { type: 'audience', resource: RESOURCE },
+        { type: 'role', claim: ['roles'], tokens: ['access_token'] },
+      ],
+      resources: [
+        {
+          resource: RESOURCE,
+          scopes: [],
+          anyClient: true,
+          clientIds: [],
+          accessTokenSigningAlg: null,
+          status: 'approved',
+        },
+      ],
     });
+    const mapped = await resolveMappedClaims(fastify, request);
     expect(mapped.audiences).toEqual([RESOURCE]);
-    expect(server.repositories.protectedResources.listByRealm).not.toHaveBeenCalled();
+    expect(server.repositories.protectedResources.listForRequest).toHaveBeenCalledWith(
+      REALM,
+      { resources: [RESOURCE], scopes: [] },
+      undefined
+    );
   });
 });
 
@@ -260,7 +276,7 @@ describe('applyMappersFor, the engine a dry run shares (#704)', () => {
       userinfo: {},
     });
     expect(server.repositories.roles.effectiveAccessOf).toHaveBeenCalledWith(REALM, USER, 'tx');
-    expect(server.repositories.protectedResources.listByRealm).toHaveBeenCalledWith(REALM, 'tx');
+    expect(server.repositories.protectedResources.listForRequest).not.toHaveBeenCalled();
     expect(server.repositories.tokenMappers.listForToken).not.toHaveBeenCalled();
     expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
   });

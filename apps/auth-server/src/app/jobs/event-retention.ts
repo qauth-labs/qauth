@@ -63,7 +63,9 @@ export interface EventRetentionJobOptions {
 }
 
 /** Whether a listed destination has the fields the offered rule reads. */
-function wellFormed(value: unknown): value is { kind?: unknown; id: string; realmId: string } {
+function wellFormed(
+  value: unknown
+): value is { id: string; realmId: string; eachClient?: 'backchannel_logout' } {
   const destination = value as { id?: unknown; realmId?: unknown } | null;
   return (
     typeof destination === 'object' &&
@@ -86,7 +88,7 @@ async function listServed(
   // A kind no node serves is listed with no destination, so nothing of it
   // holds events back.
   const kinds = unservedKinds.filter((kind) => !routes.some((route) => route.kind === kind));
-  const destinations: Array<{ kind: string; id: string; realmId: string }> = [];
+  const destinations: Array<OfferedDestinations['destinations'][number]> = [];
   for (const route of routes) {
     let listed: readonly unknown[];
     try {
@@ -107,7 +109,13 @@ async function listServed(
     }
     kinds.push(route.kind);
     for (const destination of listed) {
-      destinations.push({ kind: route.kind, id: destination.id, realmId: destination.realmId });
+      const { id, realmId, eachClient } = destination;
+      destinations.push({
+        kind: route.kind,
+        id,
+        realmId,
+        ...(eachClient === undefined ? {} : { eachClient }),
+      });
     }
   }
   return { kinds, destinations };

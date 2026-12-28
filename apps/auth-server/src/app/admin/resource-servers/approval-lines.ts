@@ -111,7 +111,8 @@ function algorithmLine(algorithm: string | null | undefined): string {
 const STATUS_LINES: Readonly<Record<AdminResourceServer['status'], string>> = Object.freeze({
   pending: 'pending: waiting for an admin, not in force',
   approved: 'approved: in force, its scopes bound to it and tokens issued for it',
-  rejected: 'rejected: not in force, no token issued for it',
+  rejected:
+    'rejected: not in force, its scopes granted to no one; only disabled stops every token for it',
   disabled: 'disabled: not in force, no token issued for it',
 });
 

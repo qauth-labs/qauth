@@ -116,6 +116,11 @@ export const ssfStreams = pgTable(
  * subject the identifier stands for, when QAuth can tell (a user of the realm
  * as `iss_sub`, a client by its `client_id`); a subject QAuth cannot place is
  * kept and matches no event.
+ *
+ * `ended_at` marks a user the receiver is no longer related to (#540) while a
+ * delivery about the user still waits: the fan-out leaves the subject out, and
+ * the queued deliveries still find it. The hourly sweep sets it, and deletes
+ * the row once nothing waits.
  */
 export const ssfStreamSubjects = pgTable(
   'ssf_stream_subjects',
@@ -133,6 +138,8 @@ export const ssfStreamSubjects = pgTable(
     eventSubjectId: varchar('event_subject_id', { length: 255 }),
     /** `verified`: whether the receiver verified the subject; true when it did not say. */
     verified: boolean('verified').notNull().default(true),
+    /** When the sweep saw the relation end, epoch ms; `null` while events may be queued for it. */
+    endedAt: bigint('ended_at', { mode: 'number' }),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
   },
   (t) => [

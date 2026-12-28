@@ -113,8 +113,12 @@ was taken over back in this order:
 
    ```bash
    DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
-     pnpm nx run infra-db:db:suspend-oauth-client -- --realm=<realm name> --client-id=<client_id>
+     pnpm nx run infra-db:db:suspend-oauth-client -- '--realm=<realm name>' '--client-id=<client_id>'
    ```
+
+   Keep the single quotes: a `client_id` may be a URL its owner chose, and your
+   shell reads what is not quoted. Write a single quote inside the value as
+   `'\''`, or suspend the client in the admin console.
 
    Once the owner has signed in again, they replace the secret, every other
    one retired at once, the one added since the takeover included
@@ -135,8 +139,8 @@ was taken over back in this order:
    theirs alone.
 
    For an account that holds an admin grant, `users.links.copy` answers `409`.
-   Once it is enabled, `admins.credentials.update` removes its passkeys and
-   authenticator apps and issues a new enrolment link
+   Once it is enabled, `admins.credentials.update` removes its passkeys,
+   authenticator apps and recovery codes and issues a new enrolment link
    ([Admins](/reference/admin-api/#admins-admin-roles-and-service-accounts)).
    If it has a password too, its owner replaces that with "Forgot password?".
 
@@ -241,7 +245,7 @@ that holds the database credentials:
 
 ```bash
 DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
-  pnpm nx run infra-db:db:disable-user -- --realm=<realm name> --user-id=<user id>
+  pnpm nx run infra-db:db:disable-user -- '--realm=<realm name>' '--user-id=<user id>'
 ```
 
 Add `--enable` to enable the account again. The tool changes the account and
@@ -346,7 +350,10 @@ mailed reset link works only while the account holds no passkey and no
 authenticator app (ADR-017 Decision 8: a mailbox never stands in for them);
 otherwise it opens the page of a link no longer valid and is not spent.
 Copy a link for such an account instead. The person is not signed in by the
-reset either: they sign in with the new password next.
+reset either: they sign in with the new password next. An unused reset link
+stops when the account's password is changed or reset another way, and any
+unused link of an account stops when the account is disabled: send or copy a
+new one after you enable it again.
 
 **Edit** (`users.update`; `users.write`). A JSON Merge Patch of the first and
 last name, with `Content-Type: application/merge-patch+json` and the
@@ -414,6 +421,10 @@ account with a password, the password signs in with the new address, which
 counts as unconfirmed until its mailbox proves it: where the realm requires a
 verified account, the next sign-in on the hosted pages asks for a code sent to
 it first, and [verifying the account](#verify-an-account) attests it instead.
+An account whose old address was proved stays the person's: until the new one
+is proved, no password reset reaches it, and no proof of the new mailbox
+[ends it](#unclaimed-accounts). If the person has lost the password too, copy
+a reset link for them.
 Any link, and every sign-in or reset in progress, stops working. For an
 account with no password, a new set-up link goes to the new address. The old
 address is told. An address another account's password signs in with is
@@ -493,7 +504,9 @@ with no usable second factor sets one up, and is never asked for a code in its
 place. An account that holds a usable authenticator app or a passkey has done
 `setup_mfa`, and one that holds a passkey has done `setup_passkey`: the
 sign-in clears it and asks nothing. An action leaves the account's list once
-the person has done it. A sign-in on a client that cannot show the step, such
+the person has done it. A new password asked for this way ends the account's
+other sessions, its refresh tokens and its unused reset link, as any change of
+the password does, and the sign-in goes on. A sign-in on a client that cannot show the step, such
 as the first-party login endpoint's set-up, is sent to the hosted pages.
 
 A required action adds a duty and takes no protection away, so it is a write:
@@ -711,6 +724,9 @@ Some accounts are never ended this way, whatever their address's proof:
 - an account an admin made, or one a wallet, a passkey or an upstream provider
   created, even when a password was added later;
 - an account an operator verified, which claims it;
+- an account whose proved address an admin
+  [changed](#manage-accounts-through-the-admin-api), while the new address is
+  unproved;
 - a disabled account, a service account, an account with a live admin grant,
   and one that owns a client a service account is bound to.
 
@@ -731,6 +747,7 @@ SELECT u.id, c.external_sub AS address, u.created_at,
  WHERE u.realm_id = '<realm id>'
    AND u.enabled
    AND u.operator_verified_at IS NULL
+   AND u.claimed_at IS NULL
    AND c.provider_type = 'password'
    AND c.is_primary
    AND c.credential_data -> 'email_verified' IS DISTINCT FROM 'true'::jsonb;

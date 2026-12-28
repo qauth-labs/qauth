@@ -27,6 +27,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { destinationChecksOf } from '../testing/idle-pool';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
@@ -482,6 +483,64 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     // No secret was made for a refused subscription.
     expect(await webhookKeys()).toBe(keysBefore);
   });
+
+  it('holds no database connection while it looks up a host an admin names', async () => {
+    const { id: realmId } = await defaultRealm();
+    const by = await adminWith('security-admin');
+    const checks = await destinationChecksOf(app(), async () => {
+      // One check: the creation's own, since its filing reads no state.
+      const { id } = await created(realmId, by);
+      // Two: the filing's, and the change's own.
+      const body = { url: 'https://hooks.example.com/other' };
+      const approval = await fileAndApprove(
+        realmId,
+        by,
+        'webhooks.update',
+        { subscriptionId: id },
+        body
+      );
+      const changed = await send(
+        'PATCH',
+        subscriptionPath(realmId, id),
+        by.token,
+        JSON.stringify(body),
+        {
+          'content-type': 'application/merge-patch+json',
+          'if-match': await etagOf(realmId, id, by),
+          'qauth-approval': approval,
+        }
+      );
+      expect(changed.statusCode, changed.body).toBe(200);
+    });
+    expect(checks).toEqual([true, true, true]);
+  }, 120_000);
+
+  it('holds a bounded number of subscriptions a realm, disabled ones among them', async () => {
+    const { id: realmId } = await defaultRealm();
+    const by = await adminWith('security-admin');
+    const row = await storedSubscription(realmId);
+    await app().dbPool.query(
+      `INSERT INTO webhook_subscriptions (id, realm_id, url, categories, enabled, disabled_reason, secret_ref)
+       SELECT uuidv7(), realm_id, url, categories, false, 'disabled_by_admin', secret_ref
+         FROM webhook_subscriptions, generate_series(1, 48) WHERE id = $1`,
+      [row.id]
+    );
+    const body = { url: PUBLIC_URL, categories: ['user'] };
+    const approvals = [
+      await fileAndApprove(realmId, by, 'webhooks.create', {}, body),
+      await fileAndApprove(realmId, by, 'webhooks.create', {}, body),
+    ];
+    // Two at once, for the one place left.
+    const answers = await Promise.all(
+      approvals.map((approval) =>
+        send('POST', subscriptionsPath(realmId), by.token, body, { 'qauth-approval': approval })
+      )
+    );
+    expect(answers.map(({ statusCode }) => statusCode).sort()).toEqual([201, 422]);
+    expect(answers.find(({ statusCode }) => statusCode === 422)?.body).toContain(
+      'the realm holds the most subscriptions one holds, 50'
+    );
+  }, 120_000);
 
   it('signs with both secrets after a rotation until its overlap ends, then with the new one alone', async () => {
     const realm = await defaultRealm();

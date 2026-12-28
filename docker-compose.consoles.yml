@@ -34,6 +34,10 @@ services:
     ports:
       - '127.0.0.1:3003:3003'
       - '127.0.0.1:3004:3004'
+    environment:
+      # The consoles call this server on loopback here, which no other
+      # container reaches: each reports the visitor a request is for.
+      TRUST_PROXY: ${TRUST_PROXY:-${QAUTH_NETWORK_PREFIX:-172.30.80}.10,${QAUTH_NETWORK_PREFIX:-172.30.80}.30,127.0.0.1,::1}
 
   account-console:
     network_mode: service:auth-server

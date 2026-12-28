@@ -5,7 +5,9 @@ import {
   assertApprovable,
   assertDeveloperResourceIndicator,
   assertIndicatorUnused,
+  assertPendingRoom,
   assertScopesUnused,
+  MAX_PENDING_RESOURCE_SERVERS_PER_REALM,
   type RegistrationUseSources,
   resourceServerApprovalRequired,
   statusAfterDeveloperChange,
@@ -61,14 +63,11 @@ describe('the status of a developer’s resource server (#605)', () => {
 });
 
 describe('the indicator a developer registers (#605)', () => {
-  const production = { maxEnvironmentLaxity: 'production' } as Pick<
-    RealmRow,
-    'maxEnvironmentLaxity'
-  >;
-  const development = { maxEnvironmentLaxity: 'development' } as Pick<
-    RealmRow,
-    'maxEnvironmentLaxity'
-  >;
+  const production: Pick<RealmRow, 'maxEnvironmentLaxity' | 'issuer'> = {
+    maxEnvironmentLaxity: 'production',
+    issuer: 'https://auth.example.com',
+  };
+  const development = { ...production, maxEnvironmentLaxity: 'development' as const };
 
   it('is https, or loopback http in a development realm only', () => {
     expect(() =>
@@ -96,6 +95,55 @@ describe('the indicator a developer registers (#605)', () => {
     expect(() =>
       assertDeveloperResourceIndicator({ maxEnvironmentLaxity: null } as never, 'http://localhost/')
     ).toThrow(expect.objectContaining({ statusCode: 422 }));
+  });
+});
+
+describe('an indicator of the realm itself (#605)', () => {
+  const refused = (issuer: string, resource: string) => () =>
+    assertDeveloperResourceIndicator({ maxEnvironmentLaxity: 'production', issuer }, resource);
+
+  it('is refused: the issuer, in any spelling, and what the auth server answers under it', () => {
+    for (const [issuer, resource] of [
+      ['https://auth.example.com', 'https://auth.example.com'],
+      ['https://auth.example.com', 'https://AUTH.example.com:443'],
+      ['https://auth.example.com', 'https://auth.example.com/oauth/userinfo'],
+      ['https://auth.example.com', 'https://auth.example.com/developer/v1-rc.1'],
+      ['https://auth.example.com', 'https://auth.example.com/x/../oauth/token'],
+      ['https://auth.example.com/realms/a', 'https://auth.example.com/realms/a'],
+      ['https://auth.example.com/realms/a', 'https://auth.example.com/realms/a/oauth/token'],
+    ] as const) {
+      expect(refused(issuer, resource), resource).toThrow(
+        expect.objectContaining({
+          statusCode: 422,
+          fields: [expect.objectContaining({ pointer: '/resource' })],
+        })
+      );
+    }
+  });
+
+  it('is not another path of its host, nor another host', () => {
+    for (const [issuer, resource] of [
+      ['https://auth.example.com', 'https://auth.example.com/mcp'],
+      ['https://auth.example.com', 'https://api.example.com/oauth'],
+      ['https://auth.example.com/realms/a', 'https://auth.example.com/realms/ab'],
+    ] as const) {
+      expect(refused(issuer, resource), resource).not.toThrow();
+    }
+  });
+});
+
+describe('the pending resource servers of a realm (#605)', () => {
+  const holding = (pending: number) => ({
+    protectedResources: { countPending: async () => pending },
+  });
+
+  it('are bounded: one more is refused with 403 once the realm holds the most', async () => {
+    await expect(
+      assertPendingRoom(holding(MAX_PENDING_RESOURCE_SERVERS_PER_REALM - 1), 'realm-1', {} as never)
+    ).resolves.toBeUndefined();
+    await expect(
+      assertPendingRoom(holding(MAX_PENDING_RESOURCE_SERVERS_PER_REALM), 'realm-1', {} as never)
+    ).rejects.toMatchObject({ statusCode: 403 });
   });
 });
 
@@ -158,11 +206,12 @@ describe('what a developer may not take from the realm (#605)', () => {
             ? ({ resource, ownerUserId: OTHER } as never)
             : undefined;
         },
-        listByRealm: async () =>
-          (options.registrations ?? []).map((row) => ({
-            ownerUserId: row.ownerUserId,
-            scopes: row.scopes.map((scope) => ({ scope, text: { en: scope } })),
-          })) as never,
+        scopesDefinedByOthers: async (realmId, developerId, scopes, tx) => {
+          expect([realmId, developerId, tx]).toEqual([REALM, OWNER, TX]);
+          return (options.registrations ?? [])
+            .filter((row) => row.ownerUserId !== developerId)
+            .flatMap((row) => row.scopes.filter((scope) => scopes.includes(scope)));
+        },
       },
       realmScopes: {
         listByRealm: async () => (options.catalog ?? []).map((scope) => ({ scope })) as never,

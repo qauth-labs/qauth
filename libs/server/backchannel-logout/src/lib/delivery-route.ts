@@ -15,15 +15,6 @@ import {
 } from './constants';
 import { logoutRequestBody, logoutTokenClaims } from './logout-token';
 
-/** A client the route lists for the fan-out. */
-export interface BackchannelLogoutDestination {
-  /** The client's row id (`oauth_clients.id`): the delivery's destination. */
-  readonly id: string;
-  readonly realmId: string;
-  /** The client's public `client_id`: the events the fan-out matches name it. */
-  readonly clientId: string;
-}
-
 /** A client as one delivery attempt reads it. */
 export interface BackchannelLogoutClient {
   readonly id: string;
@@ -52,8 +43,11 @@ export interface BackchannelLogoutClient {
 
 /** Where the route reads its clients: the delivery role's view of `oauth_clients`. */
 export interface BackchannelLogoutClientSource {
-  /** The clients the route serves: enabled, not suspended, with a `backchannel_logout_uri`. */
-  listDestinations(): Promise<readonly BackchannelLogoutDestination[]>;
+  /**
+   * The ids of the realms with a client the route serves: enabled, not
+   * suspended, with a `backchannel_logout_uri`.
+   */
+  listRealms(): Promise<readonly string[]>;
   /** One client, whatever its state, or `undefined` when it no longer exists. */
   findForDelivery(id: string): Promise<BackchannelLogoutClient | undefined>;
 }
@@ -103,9 +97,10 @@ function stringMember(data: Readonly<Record<string, unknown>>, name: string): st
  *
  * - **What it sends.** A session revocation writes one
  *   `user.client_session_ended` event per client the session served that has
- *   a `backchannel_logout_uri`, in its own transaction. The route lists those
- *   clients, each taking only the events that name it (`typeRules.clientId`),
- *   so the fan-out writes one delivery per client and session. A realm the
+ *   a `backchannel_logout_uri`, in its own transaction. The route lists the
+ *   realms with such a client, never the clients: the fan-out looks up the
+ *   client each event names (`eachClient`) and writes one delivery per client
+ *   and session. A realm the
  *   role fans out for the first time starts a day back
  *   ({@link BACKCHANNEL_LOGOUT_BACKFILL_MS}), so a notice committed before
  *   the role listed it is sent late rather than lost.
@@ -143,14 +138,13 @@ export function createBackchannelLogoutRoute(
     backfillMs: BACKCHANNEL_LOGOUT_BACKFILL_MS,
 
     async destinations(): Promise<RouteDestination[]> {
-      const clients = await options.clients.listDestinations();
-      return clients.map((client) => ({
-        id: client.id,
-        realmId: client.realmId,
+      const realmIds = await options.clients.listRealms();
+      return realmIds.map((realmId) => ({
+        id: realmId,
+        realmId,
         types: [CLIENT_SESSION_ENDED_EVENT],
-        // Only the events that name this client: each event is one client's
-        // notice, never another client's.
-        typeRules: { [CLIENT_SESSION_ENDED_EVENT]: { clientId: client.clientId } },
+        // Each event is one client's notice, and goes to the client it names.
+        eachClient: 'backchannel_logout',
       }));
     },
 

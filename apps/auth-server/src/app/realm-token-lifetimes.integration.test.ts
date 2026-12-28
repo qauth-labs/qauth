@@ -4,6 +4,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -256,9 +257,10 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
       headers: { cookie },
     });
     expect(authorize.statusCode, authorize.body).toBe(302);
-    const code = new URL(String(authorize.headers['location'])).searchParams.get('code');
-    if (code === null)
-      throw new Error(`authorize returned no code: ${authorize.headers['location']}`);
+    // A native app's request always asks (draft-ietf-oauth-v2-1@17 §7.3.1).
+    const location = await allowConsentStep(app, cookie, authorize);
+    const code = new URL(location).searchParams.get('code');
+    if (code === null) throw new Error(`authorize returned no code: ${location}`);
 
     const exchange = await tokenRequest(app, {
       grant_type: 'authorization_code',

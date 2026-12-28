@@ -179,6 +179,11 @@ function decodeCanonical(value: unknown, maxBytes: number): Uint8Array | undefin
   }
 }
 
+/** Whether `part` of a compact JWS is written the one way base64url encodes its bytes. */
+function isCanonicalBase64url(part: string): boolean {
+  return decodeCanonical(part, part.length) !== undefined;
+}
+
 /**
  * The classical checks of a bearer token, and the key set they use. Internal:
  * {@link JwtValidator} is its public face, and the guard's post-quantum check
@@ -267,6 +272,10 @@ export class AccessTokenVerifier {
     const plainMlDsa = this.plainMlDsaAlgorithmOf(token);
     if (plainMlDsa !== undefined) {
       return this.verifyPlainMlDsa(token, plainMlDsa);
+    }
+    // A token has one form, as RFC 7515 §2 writes it.
+    if (!token.split('.').every(isCanonicalBase64url)) {
+      throw new InvalidTokenError('token is malformed');
     }
     let payload: JoseJWTPayload;
     let protectedHeader: Record<string, unknown>;

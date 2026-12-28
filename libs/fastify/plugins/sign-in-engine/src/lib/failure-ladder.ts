@@ -447,6 +447,18 @@ export function createRedisFailureLadder(
           );
           return NOTHING_DUE;
         }
+        if (outcome === 'withdrawn') {
+          // Taken back as a `withdraw` success is, with no IP made known. A
+          // wait the reservation set stays.
+          await run(
+            SETTLE_SUCCESS_SCRIPT,
+            SETTLE_SUCCESS_SCRIPT_SHA,
+            [counter, known],
+            [now(), 'withdraw', runId, policy.knownIpMs, '', LADDER_MAX_KNOWN_IPS],
+            'settle'
+          );
+          return NOTHING_DUE;
+        }
         // A failure stays counted. The hard action is due only when this
         // failure counted at the ceiling, in a run no success has ended since.
         if (policy.hardCeiling === null || failures < policy.hardCeiling) return NOTHING_DUE;
