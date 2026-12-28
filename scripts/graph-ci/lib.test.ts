@@ -155,6 +155,33 @@ describe('shortened', () => {
   });
 });
 
+describe('graphs:verify', () => {
+  type Input = string | { externalDependencies: string[] };
+  const { targets } = JSON.parse(readFileSync(join(ROOT, 'graphs/project.json'), 'utf8')) as {
+    targets: Record<string, { inputs?: Input[]; dependsOn?: string[] }>;
+  };
+  const inputsOf = (target: string) =>
+    (targets[target]?.inputs ?? []).flatMap((input) =>
+      typeof input === 'string' ? [input] : input.externalDependencies
+    );
+  const checks = targets['verify']?.dependsOn ?? [];
+
+  it('runs the three checks that need no server', () => {
+    expect(checks).toEqual(['check', 'kit-check', 'domain-drift']);
+  });
+
+  // `nx affected -t verify` selects it by its own inputs alone.
+  it.each(checks)('is selected by every input of %s', (check) => {
+    expect(inputsOf(check)).not.toHaveLength(0);
+    // The whole of graphs/ holds its folders.
+    const missing = inputsOf(check).filter(
+      (input) => !input.startsWith('{projectRoot}/') && !inputsOf('verify').includes(input)
+    );
+    expect(missing).toEqual([]);
+    expect(inputsOf('verify')).toContain('{projectRoot}/**/*');
+  });
+});
+
 describe('the wire-suite job', () => {
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   const vars = (flow: string) =>
