@@ -4,7 +4,9 @@
  * delur.io walks a few replays of a workspace at once, and so many an hour. Two pull requests whose CI
  * runs meet pass that together, and delurio then refuses the second at once: nothing was replayed, and
  * nothing is wrong with the change. So a refused replay is asked for again until there is a place, for
- * as long as `patience` says, and only then does it fail as delurio does.
+ * as long as `patience` says, and only then does it fail as delurio does. A replay that could not run
+ * for another reason, such as a connection to delur.io that broke, is started again as often as
+ * `retries` says. One that ran and did not match never is.
  *
  * delurio 0.29.0 can also stay after its last result, with every report written and deaf to signals: it
  * does after each replay of `core.token`, the largest flow. A caller that knows which reports it waits
@@ -38,8 +40,10 @@ export interface ReplayOptions {
   readonly patience?: number;
   /** How often to ask for one, in ms. */
   readonly every?: number;
-  /** Whether every report of the replay is written. */
-  readonly reported?: () => boolean;
+  /** How often to start a replay again that could not run for another reason. */
+  readonly retries?: number;
+  /** Whether every report of the replay that started then (in ms) is written. */
+  readonly reported?: (since: number) => boolean;
   /** How long delurio may stay once they are, in ms. */
   readonly grace?: number;
 }
@@ -75,12 +79,15 @@ export async function replay(
     command = DELURIO,
     patience = 10 * 60_000,
     every = 30_000,
+    retries = 0,
     reported,
     grace = 30_000,
   } = options;
   const [file = '', ...before] = command;
   const until = Date.now() + patience;
+  let left = retries;
   for (;;) {
+    const since = Date.now();
     const child = spawn(file, [...before, 'replay', ...args], {
       cwd,
       stdio: ['inherit', 'inherit', 'pipe'],
@@ -90,13 +97,15 @@ export async function replay(
       said += text;
       process.stderr.write(text);
     });
-    const watch = reported && endAfterReports(child, reported, grace);
+    const watch = reported && endAfterReports(child, () => reported(since), grace);
     const [code] = (await once(child, 'close')) as [number | null];
     watch?.stop();
     if (watch?.ended) return ENDED_AFTER_REPORTS;
-    if (code !== COULD_NOT_RUN || !said.includes(NO_PLACE)) return code ?? COULD_NOT_RUN;
-    if (Date.now() + every > until) return code;
-    console.error(`waiting ${Math.round(every / 1000)} seconds for a place at delur.io`);
+    if (code !== COULD_NOT_RUN) return code ?? COULD_NOT_RUN;
+    const full = said.includes(NO_PLACE);
+    if (full ? Date.now() + every > until : left-- <= 0) return code;
+    const why = full ? 'for a place at delur.io' : 'and starting the replay again';
+    console.error(`waiting ${Math.round(every / 1000)} seconds ${why}`);
     await sleep(every);
   }
 }

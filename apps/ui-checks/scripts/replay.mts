@@ -84,7 +84,8 @@ async function main(): Promise<number> {
     for (const [at, { graphs, flows }] of folders.entries()) {
       // delurio reads the folder called `graphs` where it runs.
       const args = [...flows.map(({ id }) => id), '--out', join(OUTPUT, String(at))];
-      status = Math.max(status, await replay(args, { cwd: dirname(graphs) }));
+      const retries = process.env['CI'] === 'true' ? 1 : 0;
+      status = Math.max(status, await replay(args, { cwd: dirname(graphs), retries }));
     }
     const reports = filesNamed('coverage.json', OUTPUT).flatMap((file) => ['--report', file]);
     if (reports.length > 0) {
