@@ -4,10 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "forceConsistentCasingInFileNames": true,
-    "strict": true,
-    "importHelpers": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true
+    "importHelpers": true
   },
   "files": [],
   "include": [],

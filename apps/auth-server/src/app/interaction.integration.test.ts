@@ -184,14 +184,13 @@ async function interactionRoutes(app: FastifyInstance): Promise<void> {
 
 /** One browser, driving the test routes with its own cookie jar. */
 class Browser {
+  private readonly app: FastifyInstance;
   readonly jar: CookieJar;
   /** Every flow cookie value the browser was given. */
   readonly flowValues: string[] = [];
 
-  constructor(
-    private readonly app: FastifyInstance,
-    jar = new CookieJar()
-  ) {
+  constructor(app: FastifyInstance, jar = new CookieJar()) {
+    this.app = app;
     this.jar = jar;
   }
 

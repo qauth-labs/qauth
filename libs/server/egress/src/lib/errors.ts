@@ -42,12 +42,13 @@ export type EgressOutcome = 'blocked' | 'failed';
  * @internal
  */
 export class EgressFailure extends Error {
-  constructor(
-    readonly reason: EgressErrorReason,
-    readonly outcome: EgressOutcome,
-    message: string
-  ) {
+  readonly reason: EgressErrorReason;
+  readonly outcome: EgressOutcome;
+
+  constructor(reason: EgressErrorReason, outcome: EgressOutcome, message: string) {
     super(message);
+    this.reason = reason;
+    this.outcome = outcome;
     this.name = 'EgressFailure';
     Object.setPrototypeOf(this, EgressFailure.prototype);
   }

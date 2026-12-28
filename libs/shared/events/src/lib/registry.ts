@@ -84,14 +84,13 @@ export function eventSchemaFor(definition: EventTypeDefinition) {
 
 /** An event refused by {@link parseEvent}. */
 export class EventValidationError extends Error {
+  /** Where and why, one line each. */
+  readonly problems: readonly string[];
   override readonly name = 'EventValidationError';
 
-  constructor(
-    message: string,
-    /** Where and why, one line each. */
-    readonly problems: readonly string[]
-  ) {
+  constructor(message: string, problems: readonly string[]) {
     super(`${message}: ${problems.join('; ')}`);
+    this.problems = problems;
   }
 }
 

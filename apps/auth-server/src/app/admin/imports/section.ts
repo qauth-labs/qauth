@@ -240,12 +240,14 @@ export interface ImportPlanIssue {
 
 /** A file the import cannot plan, with every reason. No message quotes a value. */
 export class ImportPlanError extends Error {
+  readonly issues: readonly ImportPlanIssue[];
   override readonly name = 'ImportPlanError';
 
-  constructor(readonly issues: readonly ImportPlanIssue[]) {
+  constructor(issues: readonly ImportPlanIssue[]) {
     super(
       `The realm file cannot be imported: ${issues.map((issue) => `${issue.pointer}: ${issue.message}`).join('; ')}`
     );
+    this.issues = issues;
   }
 }
 

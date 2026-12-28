@@ -106,13 +106,12 @@ export interface MigrationRunReport {
 
 /** A run that failed after it connected. Nothing it began was committed. */
 export class MigrationRunError extends Error {
-  constructor(
-    message: string,
-    /** The migration that failed, when one did; not when the run failed around them. */
-    readonly tag: string | undefined,
-    options?: { cause?: unknown }
-  ) {
+  /** The migration that failed, when one did; not when the run failed around them. */
+  readonly tag: string | undefined;
+
+  constructor(message: string, tag: string | undefined, options?: { cause?: unknown }) {
     super(message, options);
+    this.tag = tag;
     this.name = 'MigrationRunError';
   }
 }

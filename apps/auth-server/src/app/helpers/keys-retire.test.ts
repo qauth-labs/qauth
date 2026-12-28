@@ -359,12 +359,15 @@ describe('the keys:retire command', () => {
 describe('describeKeysRetireError', () => {
   it("prints a failed query's database error, never its parameters", () => {
     class DrizzleQueryError extends Error {
-      constructor(
-        readonly query: string,
-        readonly params: unknown[],
-        override readonly cause: Error
-      ) {
+      readonly query: string;
+      readonly params: unknown[];
+      override readonly cause: Error;
+
+      constructor(query: string, params: unknown[], cause: Error) {
         super(`Failed query: ${query}\nparams: ${params.join(',')}`);
+        this.query = query;
+        this.params = params;
+        this.cause = cause;
       }
     }
     const secret = Buffer.alloc(40, 0x5a).toString('hex');

@@ -409,9 +409,12 @@ const MAX_SAMPLED_REASONS = 32;
  * they share one count.
  */
 class LogSampler {
+  private readonly intervalMs: number;
   private readonly reasons = new Map<string, { last: number; skipped: number }>();
 
-  constructor(private readonly intervalMs: number) {}
+  constructor(intervalMs: number) {
+    this.intervalMs = intervalMs;
+  }
 
   /** The count of events of `reason` skipped since the last one let through, or `undefined` to skip this one. */
   take(reason: string, now: number): number | undefined {

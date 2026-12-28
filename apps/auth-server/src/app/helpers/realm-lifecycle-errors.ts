@@ -51,11 +51,13 @@ const MESSAGES: Readonly<Record<RealmLifecycleRefusal, string>> = Object.freeze(
  * for it.
  */
 export class RealmLifecycleConflictError extends Error {
+  readonly refusal: RealmLifecycleRefusal;
   readonly statusCode = 409;
   readonly code = 'CONFLICT';
 
-  constructor(readonly refusal: RealmLifecycleRefusal) {
+  constructor(refusal: RealmLifecycleRefusal) {
     super(MESSAGES[refusal]);
+    this.refusal = refusal;
     this.name = 'RealmLifecycleConflictError';
   }
 }

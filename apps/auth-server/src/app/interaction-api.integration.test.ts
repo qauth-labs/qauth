@@ -134,9 +134,12 @@ interface Answer {
  * socket, the realm's host in `Host`, as a form post sends them.
  */
 class Browser {
+  private readonly port: number;
   readonly cookies = new Map<string, string>();
 
-  constructor(private readonly port: number) {}
+  constructor(port: number) {
+    this.port = port;
+  }
 
   absorb(header: string | string[] | undefined): void {
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {

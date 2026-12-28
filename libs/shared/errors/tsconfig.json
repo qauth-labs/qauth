@@ -4,11 +4,7 @@
     "module": "commonjs",
     "composite": true,
     "forceConsistentCasingInFileNames": true,
-    "strict": true,
-    "importHelpers": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
-    "erasableSyntaxOnly": true
+    "importHelpers": true
   },
   "files": [],
   "include": [],

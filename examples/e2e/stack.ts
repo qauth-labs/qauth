@@ -156,11 +156,15 @@ async function waitFor(
 
 /** One run of the stack. */
 export class Stack {
-  private constructor(
-    private readonly project: string,
-    private readonly env: Readonly<Record<string, string>>,
-    readonly workDir: string
-  ) {}
+  private readonly project: string;
+  private readonly env: Readonly<Record<string, string>>;
+  readonly workDir: string;
+
+  private constructor(project: string, env: Readonly<Record<string, string>>, workDir: string) {
+    this.project = project;
+    this.env = env;
+    this.workDir = workDir;
+  }
 
   private compose(args: readonly string[], timeoutMs?: number): Promise<CommandResult> {
     return run(

@@ -32,10 +32,12 @@ import { type SmtpProcess, smtpProcesses } from './smtp-process';
  * its session is set up, after STARTTLS too (#1210), so it is logged.
  */
 export class SmtpEmailProvider implements EmailProvider {
+  private readonly config: SmtpProviderConfig;
   private readonly defaultFrom?: string;
   private readonly connection: SmtpConnectionPolicy;
 
-  constructor(private readonly config: SmtpProviderConfig) {
+  constructor(config: SmtpProviderConfig) {
+    this.config = config;
     this.defaultFrom = config.fromAddress;
     this.connection = config.connection ?? STRICT_SMTP_CONNECTION_POLICY;
   }

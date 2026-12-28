@@ -69,11 +69,11 @@ export interface DatabaseUserGrantsTarget {
 
 /** A run that changed nothing, and why: each problem in one line. */
 export class DatabaseUserGrantsError extends Error {
-  constructor(
-    message: string,
-    readonly problems: readonly string[]
-  ) {
+  readonly problems: readonly string[];
+
+  constructor(message: string, problems: readonly string[]) {
     super(`${message}\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
+    this.problems = problems;
     this.name = 'DatabaseUserGrantsError';
   }
 }

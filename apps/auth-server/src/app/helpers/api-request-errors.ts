@@ -53,14 +53,16 @@ export interface UnprocessableField {
  * `errors` name each failing field.
  */
 export class UnprocessableContentError extends Error {
+  readonly fields: readonly UnprocessableField[];
   readonly statusCode = 422;
   readonly code = 'UNPROCESSABLE_CONTENT';
 
   constructor(
-    readonly fields: readonly UnprocessableField[],
+    fields: readonly UnprocessableField[],
     message = 'The merged result is not a valid representation of the resource.'
   ) {
     super(message);
+    this.fields = fields;
     this.name = 'UnprocessableContentError';
   }
 }

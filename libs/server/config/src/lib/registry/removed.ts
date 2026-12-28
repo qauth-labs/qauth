@@ -155,11 +155,11 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
  * Removed keys that are set. The boot fails, naming every one at once.
  */
 export class RemovedConfigKeyError extends Error {
-  constructor(
-    readonly keys: readonly string[],
-    messages: readonly string[]
-  ) {
+  readonly keys: readonly string[];
+
+  constructor(keys: readonly string[], messages: readonly string[]) {
     super(messages.join(' '));
+    this.keys = keys;
     this.name = 'RemovedConfigKeyError';
   }
 }

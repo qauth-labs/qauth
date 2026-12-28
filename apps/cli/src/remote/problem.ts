@@ -57,10 +57,9 @@ export function problemOf(status: number, body: string): Problem {
 
 /** A refusal of the admin API, as the CLI reports it. */
 export class AdminApiError extends CliError {
-  constructor(
-    readonly problem: Problem,
-    what: string
-  ) {
+  readonly problem: Problem;
+
+  constructor(problem: Problem, what: string) {
     const said = problem.detail ?? problem.title ?? 'the server gave no reason';
     const tags = [
       `HTTP ${problem.status}`,
@@ -72,6 +71,7 @@ export class AdminApiError extends CliError {
       lines.push(`  ${pointer === '' ? '(the body)' : pointer}: ${message}`);
     }
     super(lines.map(printable).join('\n'));
+    this.problem = problem;
     this.name = 'AdminApiError';
   }
 }

@@ -5,7 +5,6 @@
     "types": ["node", "vite/client"],
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true
   }
 }

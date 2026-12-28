@@ -53,6 +53,7 @@ const ipDigest = vi.fn(async ({ identifier }: { realmId: string; identifier: str
  * reply. The container suite runs the Lua itself.
  */
 class FakeRedis implements LadderRedis {
+  private readonly now: () => number;
   readonly hashes = new Map<string, Map<string, string>>();
   readonly sets = new Map<string, Map<string, number>>();
   readonly expiries = new Map<string, number>();
@@ -60,7 +61,9 @@ class FakeRedis implements LadderRedis {
   readonly sent: string[] = [];
   readonly loaded = new Set<string>();
 
-  constructor(private readonly now: () => number) {}
+  constructor(now: () => number) {
+    this.now = now;
+  }
 
   clock(): number {
     return this.now();

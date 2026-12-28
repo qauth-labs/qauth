@@ -36,11 +36,13 @@ const SERVICE_ACCOUNT_ROLE_REFUSALS: Readonly<Record<ServiceAccountRoleRefusal, 
  * `409`, the `conflict` problem document, saying what the client is.
  */
 export class ServiceAccountRolesConflictError extends Error {
+  readonly refusal: ServiceAccountRoleRefusal;
   readonly statusCode = 409;
   readonly code = 'CONFLICT';
 
-  constructor(readonly refusal: ServiceAccountRoleRefusal) {
+  constructor(refusal: ServiceAccountRoleRefusal) {
     super(SERVICE_ACCOUNT_ROLE_REFUSALS[refusal]);
+    this.refusal = refusal;
     this.name = 'ServiceAccountRolesConflictError';
   }
 }
@@ -54,13 +56,15 @@ export class ServiceAccountRolesConflictError extends Error {
  * instead. Its URL is the client's `client_id`, no secret.
  */
 export class ClientManagedByDocumentError extends Error {
+  readonly document: string;
   readonly statusCode = 409;
   readonly code = 'CONFLICT';
 
-  constructor(readonly document: string) {
+  constructor(document: string) {
     super(
       `The client's settings come from its Client ID Metadata Document, ${document}: change the document, not the client`
     );
+    this.document = document;
     this.name = 'ClientManagedByDocumentError';
   }
 }

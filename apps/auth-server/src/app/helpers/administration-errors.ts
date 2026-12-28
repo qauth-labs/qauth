@@ -71,11 +71,13 @@ const MESSAGES: Readonly<Record<AdministrationRefusal, string>> = Object.freeze(
  * problem document. Nothing is changed, and no approval is filed for it.
  */
 export class AdministrationConflictError extends Error {
+  readonly refusal: AdministrationRefusal;
   readonly statusCode = 409;
   readonly code = 'CONFLICT';
 
-  constructor(readonly refusal: AdministrationRefusal) {
+  constructor(refusal: AdministrationRefusal) {
     super(MESSAGES[refusal]);
+    this.refusal = refusal;
     this.name = 'AdministrationConflictError';
   }
 }

@@ -844,13 +844,15 @@ export async function signOutBrowserAccount(
  * signed out of every account.
  */
 export class BrowserSignOutIncompleteError extends Error {
+  readonly ended: readonly { readonly sid: string; readonly userId: string }[];
   override readonly name = 'BrowserSignOutIncompleteError';
 
   constructor(
-    readonly ended: readonly { readonly sid: string; readonly userId: string }[],
+    ended: readonly { readonly sid: string; readonly userId: string }[],
     options?: { readonly cause?: unknown }
   ) {
     super('not every account of the browser could be signed out', options);
+    this.ended = ended;
   }
 }
 

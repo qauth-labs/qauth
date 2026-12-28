@@ -12,13 +12,13 @@ import {
 
 /** A pool client that answers each statement from `answers`, in order. */
 class FakeClient extends EventEmitter {
+  private readonly answers: Array<() => Promise<{ rows: Array<Record<string, unknown>> }>>;
   readonly statements: Array<{ text: string; values: unknown[] }> = [];
   readonly release = vi.fn<(destroy?: Error | boolean) => void>();
 
-  constructor(
-    private readonly answers: Array<() => Promise<{ rows: Array<Record<string, unknown>> }>>
-  ) {
+  constructor(answers: Array<() => Promise<{ rows: Array<Record<string, unknown>> }>>) {
     super();
+    this.answers = answers;
   }
 
   query(text: string, values: unknown[]) {

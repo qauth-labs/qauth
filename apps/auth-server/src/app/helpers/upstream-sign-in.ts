@@ -316,13 +316,15 @@ export function upstreamRoundContext(
 
 /** Why the flow refused: a `user.sign_in_failed` reason, and whether the engine audited it already. */
 export class UpstreamSignInRefusal extends Error {
+  readonly reason: string;
+  readonly audited: boolean;
+  readonly userId?: string;
   override readonly name = 'UpstreamSignInRefusal';
-  constructor(
-    readonly reason: string,
-    readonly audited = false,
-    readonly userId?: string
-  ) {
+  constructor(reason: string, audited = false, userId?: string) {
     super(`upstream sign-in refused: ${reason}`);
+    this.reason = reason;
+    this.audited = audited;
+    this.userId = userId;
   }
 }
 

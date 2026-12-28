@@ -73,15 +73,15 @@ export function describePending(pending: readonly MigrationEntry[]): string {
 
 /** The database still lacks migrations this code needs once the wait is over. */
 export class MigrationsPendingError extends Error {
-  constructor(
-    readonly pending: readonly MigrationEntry[],
-    waitMs: number
-  ) {
+  readonly pending: readonly MigrationEntry[];
+
+  constructor(pending: readonly MigrationEntry[], waitMs: number) {
     super(
       `The database lacks ${pending.length} migration${pending.length === 1 ? '' : 's'} ` +
         `this release needs: ${describePending(pending)}. Waited ${Number((waitMs / 1000).toFixed(1))} s ` +
         'for the migration runner. Run it against this database, then start the server again.'
     );
+    this.pending = pending;
     this.name = 'MigrationsPendingError';
   }
 }

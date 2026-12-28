@@ -89,14 +89,12 @@ const NONCE_REASONS: ReadonlySet<DpopRejectionReason> = new Set([
  * holds the value for the response's `DPoP-Nonce` header.
  */
 export class DpopProofError extends Error {
+  public readonly reason: DpopRejectionReason;
+  /** A fresh nonce for the `DPoP-Nonce` header; set only with `use_dpop_nonce`. */
+  public readonly nonce?: string;
   readonly error: DpopErrorCode;
 
-  constructor(
-    public readonly reason: DpopRejectionReason,
-    /** A fresh nonce for the `DPoP-Nonce` header; set only with `use_dpop_nonce`. */
-    public readonly nonce?: string,
-    options?: { cause?: unknown }
-  ) {
+  constructor(reason: DpopRejectionReason, nonce?: string, options?: { cause?: unknown }) {
     const error: DpopErrorCode = NONCE_REASONS.has(reason)
       ? 'use_dpop_nonce'
       : 'invalid_dpop_proof';
@@ -106,6 +104,8 @@ export class DpopProofError extends Error {
         : 'The DPoP proof was refused',
       options
     );
+    this.reason = reason;
+    this.nonce = nonce;
     this.name = 'DpopProofError';
     this.error = error;
     Object.setPrototypeOf(this, DpopProofError.prototype);

@@ -109,8 +109,11 @@ export const CIMD_TRANSIENT_RETRY_AFTER_SECONDS = 10;
  * No `statusCode`: callers turn it into a `TemporarilyUnavailableError`.
  */
 export class CimdTransientFailure extends Error {
-  constructor(readonly detail: string) {
+  readonly detail: string;
+
+  constructor(detail: string) {
     super('CIMD document temporarily unavailable');
+    this.detail = detail;
     this.name = 'CimdTransientFailure';
     Object.setPrototypeOf(this, CimdTransientFailure.prototype);
   }

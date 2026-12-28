@@ -154,11 +154,13 @@ const TAG_BYTES = 16;
 
 /** Thrown inside the double to answer with a status. */
 class Refusal extends Error {
-  constructor(
-    readonly status: number,
-    readonly errors: readonly string[]
-  ) {
+  readonly status: number;
+  readonly errors: readonly string[];
+
+  constructor(status: number, errors: readonly string[]) {
     super(errors.join('; '));
+    this.status = status;
+    this.errors = errors;
   }
 }
 

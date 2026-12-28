@@ -1,9 +1,7 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "composite": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true
+    "composite": true
   },
   "files": [],
   "include": [],

@@ -385,42 +385,46 @@ export interface PolicyStoreOptions<Row, Tx> {
 
 /** There is no realm of the id. */
 export class RealmPolicyNotFoundError extends Error {
+  readonly realmId: string;
   override readonly name = 'RealmPolicyNotFoundError';
 
-  constructor(readonly realmId: string) {
+  constructor(realmId: string) {
     super(`There is no realm ${realmId}`);
+    this.realmId = realmId;
   }
 }
 
 /** The realm's policy counter is not the one the caller read (`If-Match`). */
 export class PolicyVersionConflictError extends Error {
+  readonly realmId: string;
+  readonly expectedVersion: number;
+  /** The counter the realm has, or `undefined` when it moved during the write. */
+  readonly currentVersion: number | undefined;
   override readonly name = 'PolicyVersionConflictError';
 
-  constructor(
-    readonly realmId: string,
-    readonly expectedVersion: number,
-    /** The counter the realm has, or `undefined` when it moved during the write. */
-    readonly currentVersion: number | undefined
-  ) {
+  constructor(realmId: string, expectedVersion: number, currentVersion: number | undefined) {
     super(
       currentVersion === undefined
         ? `The policies of realm ${realmId} changed while they were written; read them again`
         : `The policies of realm ${realmId} are at version ${currentVersion}, not ${expectedVersion}; read them again`
     );
+    this.realmId = realmId;
+    this.expectedVersion = expectedVersion;
+    this.currentVersion = currentVersion;
   }
 }
 
 /** A write sets or clears a secret field, and the store has no secret store. */
 export class PolicySecretStoreUnavailableError extends Error {
+  /** The secret field paths the write names; never their values. */
+  readonly paths: readonly string[];
   override readonly name = 'PolicySecretStoreUnavailableError';
 
-  constructor(
-    /** The secret field paths the write names; never their values. */
-    readonly paths: readonly string[]
-  ) {
+  constructor(paths: readonly string[]) {
     super(
       `${paths.join(', ')}: a secret field is set only through the realm's secret store, which this server does not have yet`
     );
+    this.paths = paths;
   }
 }
 
@@ -430,35 +434,44 @@ export class PolicySecretStoreUnavailableError extends Error {
  * upgrades reaches (`no-upgrade`).
  */
 export class PolicySchemaVersionError extends Error {
+  readonly realmId: string;
+  readonly storedVersion: string | null;
+  readonly schemaVersion: string;
+  readonly reason: PolicySchemaVersionReason;
   override readonly name = 'PolicySchemaVersionError';
 
   constructor(
-    readonly realmId: string,
-    readonly storedVersion: string | null,
-    readonly schemaVersion: string,
-    readonly reason: PolicySchemaVersionReason
+    realmId: string,
+    storedVersion: string | null,
+    schemaVersion: string,
+    reason: PolicySchemaVersionReason
   ) {
     super(
       reason === 'newer'
         ? `The policies of realm ${realmId} follow schema version ${String(storedVersion)}, later than ${schemaVersion}; a node of the release that wrote them must change them`
         : `The policies of realm ${realmId} follow schema version ${String(storedVersion)}, which no upgrade to ${schemaVersion} reaches`
     );
+    this.realmId = realmId;
+    this.storedVersion = storedVersion;
+    this.schemaVersion = schemaVersion;
+    this.reason = reason;
   }
 }
 
 /** A realm's policies cannot be filled or completed at boot. The issues name paths, never values. */
 export class RealmPolicySeedRefusedError extends Error {
+  readonly realmName: string;
+  readonly issues: readonly PolicyIssue[];
   override readonly name = 'RealmPolicySeedRefusedError';
 
-  constructor(
-    readonly realmName: string,
-    readonly issues: readonly PolicyIssue[]
-  ) {
+  constructor(realmName: string, issues: readonly PolicyIssue[]) {
     super(
       `The policies of the realm "${realmName}" cannot be filled from the environment: ${issues
         .map((issue) => `${issue.path || '(document)'}: ${issue.message}`)
         .join('; ')}`
     );
+    this.realmName = realmName;
+    this.issues = issues;
   }
 }
 

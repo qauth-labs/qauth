@@ -24,10 +24,13 @@ const PAGE_TIMEOUT_MS = 60_000;
  * and the ceremony are the browser's own; the person only presses buttons.
  */
 export class Person {
-  private constructor(
-    private readonly browser: Browser,
-    readonly page: Page
-  ) {}
+  private readonly browser: Browser;
+  readonly page: Page;
+
+  private constructor(browser: Browser, page: Page) {
+    this.browser = browser;
+    this.page = page;
+  }
 
   static async open(): Promise<Person> {
     const browser = await chromium.launch();

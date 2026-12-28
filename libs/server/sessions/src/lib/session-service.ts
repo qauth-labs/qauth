@@ -126,8 +126,11 @@ export interface SessionServiceOptions {
 
 /** Thrown by {@link SessionService.create} for a realm id with no realm row. */
 export class UnknownSessionRealmError extends Error {
-  constructor(readonly realmId: string) {
+  readonly realmId: string;
+
+  constructor(realmId: string) {
     super(`No realm with id ${realmId}: a session cannot be created in it`);
+    this.realmId = realmId;
     this.name = 'UnknownSessionRealmError';
   }
 }
