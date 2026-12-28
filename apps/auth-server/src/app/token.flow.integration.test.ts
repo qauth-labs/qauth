@@ -497,8 +497,11 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
     });
 
     describe('when the signer fails', () => {
+      /** What the server signs an access token through: the signer itself is a frozen object. */
       const signerFails = (error: Error) =>
-        vi.spyOn(app.signer, 'signJws').mockRejectedValue(error);
+        (['signAccessToken', 'signHybridAccessToken'] as const).map((method) =>
+          vi.spyOn(app.jwtUtils, method).mockRejectedValue(error)
+        );
 
       it.for([
         { fails: 'FAIL.busy', ends: 'temporarily_unavailable.signer_busy' },
@@ -519,7 +522,7 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
         await walk({ given: OPEN, events: ['REDEEM_CODE', fails], ends }, async () => {
           const sign = signerFails(error);
           const answer = await redeem(code);
-          expect(sign).toHaveBeenCalled();
+          expect(sign.flatMap(({ mock }) => mock.calls)).toHaveLength(1);
           expect(await codeIsSpent(code)).toBe(false);
           return answer;
         });

@@ -11,12 +11,13 @@
  */
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { ROOT } from '../graph-bindings/flows.mjs';
 
+/** Vitest's command, which the package does not export. */
+const VITEST = join(ROOT, 'node_modules/vitest/vitest.mjs');
 const REPORTS = join(ROOT, 'dist/flow-reports');
 const FLOW_WALK = "from '@qauth-labs/shared-testing/flow-walk'";
 const NOT_SOURCE = new Set(['node_modules', 'dist', 'coverage', '.next', '.output']);
@@ -45,12 +46,11 @@ export function flowTests() {
 }
 
 function main() {
-  const vitest = createRequire(join(ROOT, 'package.json')).resolve('vitest/vitest.mjs');
   rmSync(REPORTS, { recursive: true, force: true });
   let failed = false;
   for (const [config, files] of Object.entries(flowTests())) {
     if (files.length === 0) throw new Error(`no test of ${config} walks a flow`);
-    const { status } = spawnSync(process.execPath, [vitest, 'run', '--config', config, ...files], {
+    const { status } = spawnSync(process.execPath, [VITEST, 'run', '--config', config, ...files], {
       cwd: ROOT,
       stdio: 'inherit',
       env: { ...process.env, QAUTH_FLOW_REPORTS: REPORTS },

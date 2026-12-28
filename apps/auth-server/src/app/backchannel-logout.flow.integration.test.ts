@@ -306,7 +306,7 @@ describe(`${id}, an app is told that a session it served ended`, () => {
       async () => {
         // A column that only an attempt's read of the client takes.
         await rows(
-          'ALTER TABLE oauth_clients RENAME COLUMN backchannel_logout_uri_source TO source_away'
+          'ALTER TABLE oauth_clients RENAME COLUMN backchannel_logout_session_required TO sid_away'
         );
         try {
           await signOut(who);
@@ -316,7 +316,7 @@ describe(`${id}, an app is told that a session it served ended`, () => {
           return answer;
         } finally {
           await rows(
-            'ALTER TABLE oauth_clients RENAME COLUMN source_away TO backchannel_logout_uri_source'
+            'ALTER TABLE oauth_clients RENAME COLUMN sid_away TO backchannel_logout_session_required'
           );
         }
       }

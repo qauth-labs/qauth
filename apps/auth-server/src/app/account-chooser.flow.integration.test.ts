@@ -65,7 +65,12 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
   beforeAll(async () => {
     if (!(await requireDockerOrSkip())) return;
     infra = await startE2eInfrastructure();
-    server = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    server = await bootAuthServer({
+      ...baseEnvironment(infra, await generateJwtPem()),
+      // Every browser here has one address. One test goes past this limit, from another.
+      AUTHORIZE_RATE_LIMIT: '400',
+      LOGIN_RATE_LIMIT: '400',
+    });
     app = server.app;
     realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
     const client = await app.repositories.oauthClients.create({

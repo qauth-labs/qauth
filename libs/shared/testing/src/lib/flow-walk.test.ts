@@ -78,6 +78,19 @@ describe('walk', () => {
 });
 
 describe('differences', () => {
+  it('takes a header with parameters after its value, and no other text that starts so', () => {
+    const type = 'application/problem+json';
+    const sent = `${type}; charset=utf-8`;
+
+    expect(
+      differences({ headers: { 'Content-Type': type } }, { headers: { 'Content-Type': sent } })
+    ).toEqual([]);
+    expect(
+      differences({ headers: { 'Content-Type': sent } }, { headers: { 'Content-Type': type } })
+    ).toHaveLength(1);
+    expect(differences({ body: { type } }, { body: { type: sent } })).toHaveLength(1);
+  });
+
   it('holds a value exactly, and of words about one only that it is there', () => {
     const declared = { status: 200, body: { code: 'gone', at: 'when it ended', list: [1, null] } };
 

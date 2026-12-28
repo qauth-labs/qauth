@@ -53,11 +53,12 @@ export interface WalkPath {
 }
 
 /** Whether a text of a response is a value and not words about one ("the request id"). */
-const isValue = (text: string): boolean => !/\s|</.test(text);
+const isValue = (text: string): boolean =>
+  !/\s|</.test(text) || /^[\w-]+\/[\w.+-]+; [\w-]+=\S+$/.test(text);
 
 /**
  * Where an answer differs from what a state's `response` declares: a number, a boolean, `null` and a
- * text without spaces is held exactly, and words about a value only ask that there is one.
+ * text without spaces, or a media type, is held exactly, and words about a value only ask that there is one.
  */
 export function differences(declared: unknown, answered: unknown, at = 'answer'): string[] {
   if (typeof declared === 'object' && declared !== null && !Array.isArray(declared)) {
@@ -78,7 +79,12 @@ export function differences(declared: unknown, answered: unknown, at = 'answer')
   if (typeof declared === 'string' && !isValue(declared)) {
     return answered === undefined ? [`${at} is missing: ${declared}`] : [];
   }
-  return declared === answered
+  // A header may have parameters after the value, as delurio's replay reads one (SPEC.md §7).
+  const withParameters =
+    /^answer\.headers\.[^.]+$/.test(at) &&
+    typeof answered === 'string' &&
+    answered.startsWith(`${String(declared)};`);
+  return declared === answered || withParameters
     ? []
     : [`${at} is ${JSON.stringify(answered)}, not ${JSON.stringify(declared)}`];
 }
