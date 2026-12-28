@@ -529,7 +529,8 @@ jobs:
 
   # The checks of the docs, on every pull request, one that changes prose alone
   # included, and on every push to main: the vector files against the
-  # qauth-vectors format, and the issue-state check. When the pull request
+  # qauth-vectors format, the upgrade guide's grants against the grants map,
+  # and the issue-state check. When the pull request
   # changes prose alone, `coverage` is skipped and this job runs the unit tests
   # that read prose: the docs site's (links, anchors, status claims, the
   # decision records), apps/docs-checks (#1044: the generated pages, the realm
@@ -548,6 +549,9 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           filter: tree:0
+          # The upgrade guide's grants are compared with the latest release tag's,
+          # and the versions on the generated pages with every release's.
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: pnpm/action-setup@v6.1.1
@@ -568,6 +572,14 @@ jobs:
       # file against the qauth-vectors format. It takes about a second, so it
       # runs on every PR rather than affected-scoped.
       - run: pnpm exec nx run test-vectors:validate
+
+      # A grant that is new since the last release needs its GRANT line in the
+      # upgrade guide, where a deployment that applies grants by hand finds it.
+      - run: node scripts/upgrade-grants/check.mjs
+
+      # Each configuration key and event type names the first release that has
+      # it, compared with the pages at every release tag.
+      - run: node scripts/since-versions/check.mjs
 
       # `node` is the project of vitest.unit.config.mts without a browser.
       - name: The unit tests that read prose

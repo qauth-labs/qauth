@@ -164,7 +164,7 @@ describe('the lockout settings the failure ladder has no use for (#1603)', () =>
     '%s=%s stops the boot, naming the keys that seed the ladder',
     (name, value) => {
       const refuse = () => refuseRemovedKeys({ [name]: value });
-      expect(refuse).toThrow(`${name} was removed in 0.3.2 and is set.`);
+      expect(refuse).toThrow(`${name} was removed in 0.4.0 and is set.`);
       expect(refuse).toThrow('FAILED_LOGIN_MAX_ATTEMPTS and FAILED_LOGIN_LOCKOUT_DURATION');
       expect(refuse).toThrow(`Unset ${name}.`);
     }
@@ -180,7 +180,7 @@ describe('the lockout settings the failure ladder has no use for (#1603)', () =>
 describe('the limits of the removed /auth routes (#711)', () => {
   it.each(AUTH_ROUTE_LIMITS)('refuses %s, naming the route that is gone', (name) => {
     const refuse = () => refuseRemovedKeys({ [name]: '10' });
-    expect(refuse).toThrow(`${name} was removed in 0.3.2 and is set.`);
+    expect(refuse).toThrow(`${name} was removed in 0.4.0 and is set.`);
     expect(refuse).toThrow(/POST \/auth\/(verify|resend-verification|logout) is gone/);
     expect(refuse).toThrow(`Unset ${name}.`);
   });
@@ -215,7 +215,7 @@ describe('refuseRemovedKeys (ACCOUNT_CHOOSER_ENABLED)', () => {
     (value) => {
       const refuse = () => refuseRemovedKeys({ ACCOUNT_CHOOSER_ENABLED: value });
       expect(refuse).toThrow(RemovedConfigKeyError);
-      expect(refuse).toThrow('ACCOUNT_CHOOSER_ENABLED was removed in 0.3.2 and is set.');
+      expect(refuse).toThrow('ACCOUNT_CHOOSER_ENABLED was removed in 0.4.0 and is set.');
       expect(refuse).toThrow('The account chooser is always served');
       expect(refuse).toThrow('Unset ACCOUNT_CHOOSER_ENABLED.');
     }
@@ -240,7 +240,7 @@ describe('refuseRemovedKeys (the ceremony app cut-over, #709)', () => {
   ])('%s=%s stops the boot, naming where the ceremony app is described', (name, value) => {
     const refuse = () => refuseRemovedKeys({ [name]: value });
     expect(refuse).toThrow(RemovedConfigKeyError);
-    expect(refuse).toThrow(`${name} was removed in 0.3.2 and is set.`);
+    expect(refuse).toThrow(`${name} was removed in 0.4.0 and is set.`);
     expect(refuse).toThrow('operate/reverse-proxy.md');
     expect(refuse).toThrow(`Unset ${name}.`);
   });

@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-28'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -1321,7 +1321,7 @@ At sign-in the list is checked, and a new password asked for, only in the
 Interaction API: a user whose password is on the list is asked for a new one at
 their next sign-in, after a code mailed to their address (or their second
 factor). `POST /auth/login` checks neither the list nor a pending update. Before
-0.3.2 a sign-in ran in the Interaction API only with `INTERACTION_UI_ENABLED`
+0.4.0 a sign-in ran in the Interaction API only with `INTERACTION_UI_ENABLED`
 on ([below](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui)).
 
 Migration 0059 adds the `user_required_actions` table, which holds the
@@ -3077,6 +3077,35 @@ of an account (`users.sessions.delete`) or of a client
 (`clients.sessions.delete`) fails the same way, and changes nothing. Listing
 sessions, and revoking all of an account's or a client's, need neither grant.
 
+### Required actions for an account or a group: migration 0106
+
+An admin now requires an action of an account at its next sign-in, alone or
+for every member of a group
+([#700](https://github.com/qauth-labs/qauth/issues/700)). Migration 0106 adds
+the table `required_action_jobs`, one row per request for a group, and two
+nullable columns to `user_required_actions` that say who asked. It rewrites no
+row, and a node of the previous release works on the new schema.
+
+**Run it at a quiet hour.** It locks three tables until the runner commits, on
+nodes of either version. Reads and writes of `user_required_actions` wait, and
+so does a sign-in that reads the account's required actions. Writes to `realms`
+and `groups` wait; reads of them go on.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON TABLE "required_action_jobs" TO <admin_role>;
+GRANT DELETE ON TABLE "user_required_actions" TO <admin_role>;
+```
+
+Without the first, requiring an action of a group's members
+(`groups.requiredActionJobs.create`) and reading that job fail with `500` and
+log `permission denied`. Without the second, clearing an account's required
+action fails the same way. Neither changes anything then.
+
 ### Scripts move to an operator-listed CLI client
 
 `POST /auth/login` is gone in this release
@@ -3126,6 +3155,53 @@ Without them, a password reset at the endpoint, or a registration or a reset
 of an unclaimed account's address, fails with `permission denied` in the log,
 and the endpoint answers `503`.
 
+### A realm's brand logos: migration 0112
+
+An admin uploads a realm's logos, one for the light and one for the dark
+scheme ([#695](https://github.com/qauth-labs/qauth/issues/695),
+[The brand logo](/reference/admin-api/#the-brand-logo)), and the sign-in pages
+and the realm's mail show them. Migration 0112 adds the table
+`realm_brand_logos` and rewrites no row. Its foreign key makes writes to
+`realms` wait until the runner commits; reads go on.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "realm_brand_logos" TO <admin_role>;
+GRANT SELECT ON TABLE "realm_brand_logos" TO <web_role>, <api_role>;
+```
+
+**Without the `web` role's grant nobody signs in on the hosted pages:** every
+step of a sign-in reads the realm's logos, uploaded or not, so each fails with
+`500` and logs `permission denied for table realm_brand_logos`. Without the
+`admin` role's, the logo operations fail the same way. Without the `api` role's,
+the mail that role sends goes out without the logo, with a warning.
+
+### Profile values: migration 0113
+
+A realm's user profile schema names the fields its accounts have
+([#697](https://github.com/qauth-labs/qauth/issues/697)). Migration 0113 adds
+the function `user_attributes_set_profile_value`, which writes one field's
+value as the table's owner. The `admin` role runs it when an admin edits an
+account's profile, and the `web` role when a person fills in the `profile` step
+of a sign-in or a registration. It changes no table and locks none.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint) TO <admin_role>, <web_role>;
+```
+
+Without it an edited profile is not saved: the request fails and logs
+`permission denied`. The `api` role needs the same grant for a person's own
+edits ([below](#the-account-console-edits-the-persons-profile-upgrade-the-auth-server-first)).
+
 ### Each realm's scope catalog: migration 0114
 
 Each realm now holds a scope catalog: its scopes, their consent texts by
@@ -3162,6 +3238,31 @@ request, discovery and the consent page fail with `500` and log
 `permission denied`, as do the scope catalog operations and an import of a
 realm file.
 
+### The event viewers: migration 0115
+
+The admin console shows a realm's user events and admin events, and the admin
+API's `events.list` filters by four more members
+([#706](https://github.com/qauth-labs/qauth/issues/706),
+[Events](/reference/admin-api/#events)). Migration 0115 adds the function
+`events_oldest_kept` and a second `events_read_page`, with thirteen arguments.
+The one with nine arguments stays for the nodes of the previous release. It
+changes no table and locks none.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint, text, text, text, bigint) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "events_oldest_kept"(uuid) TO <admin_role>;
+```
+
+Without the first, **every** `events.list` request fails with `500` and logs
+`permission denied`, with a new filter or without one: a consumer that reads the
+event API stops. Its cursor stays good, so it reads on once the grant is there.
+Without the second, `eventRetention.get` fails the same way.
+
 ### Resource servers a developer registers: migration 0116
 
 A developer now registers resource servers through the developer API and the portal
@@ -3190,6 +3291,37 @@ During a rolling upgrade, a node of the previous release reads every resource as
 grants the scopes of a resource server that is pending, rejected or disabled. Finish the rollout
 before developers register resource servers, or keep the portal's new pages from them until it is
 done.
+
+### Token mappers: migration 0117
+
+A realm turns an account's attributes, roles and groups into claims of its
+tokens with mappers
+([#703](https://github.com/qauth-labs/qauth/issues/703),
+[Token mappers](/reference/admin-api/#token-mappers)). No realm has one after
+the upgrade, so no token changes. Migration 0117 adds the table `token_mappers`
+and a unique constraint to `realm_scopes`, and rewrites no row. Its foreign keys
+make writes to `realms` and `oauth_clients`, such as a client registration, wait
+until the runner commits; reads go on.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT ON TABLE "token_mappers" TO <web_role>, <api_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "token_mappers" TO <admin_role>;
+GRANT SELECT ON TABLE "roles", "user_roles", "groups", "group_members", "group_roles" TO <api_role>;
+```
+
+**Without the first, no user gets a token:** the token endpoint looks for
+mappers at every grant that names an account, whether the realm has one or not,
+and fails with `500` and `permission denied for table token_mappers` in the log.
+The userinfo endpoint and the consent page fail too. Without the second, the
+mapper operations and the export of a realm file fail. Without the third, these
+fail: a token with a role or group mapper, every `client_credentials` token,
+which reads the roles of the client's service account, and a person's profile in
+the account API, which lists their groups.
 
 ### The security log and device recognition: migration 0118
 
@@ -3282,6 +3414,34 @@ pages carries its own. A link that the JSON API started and the upgrade
 interrupted, six minutes at most, ends on the refusal page and links nothing;
 the person starts again. If your reverse proxy routes `/consents` or
 `/auth/link/wallet` by name, take those rules out.
+
+### A person changes their own address: migration 0119
+
+A person changes the address they sign in with, or their contact address, in
+the account console ([#690](https://github.com/qauth-labs/qauth/issues/690)).
+**It is on in every realm after the upgrade.** To keep changes of the sign-in
+address for an admin, set the realm policy `accounts.allowIdentifierChange` to
+`false`; the contact address stays the person's to change.
+
+Migration 0119 adds three functions that run as their owner,
+`users_change_own_password_identifier`, `users_own_contact_address` and
+`users_change_own_contact_address`. It changes no table and locks none.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "users_change_own_password_identifier"(uuid, uuid, varchar, varchar) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "users_own_contact_address"(uuid, uuid) TO <api_role>, <web_role>;
+GRANT EXECUTE ON FUNCTION "users_change_own_contact_address"(uuid, uuid, varchar, varchar) TO <api_role>;
+```
+
+Without them the console's address page and the change fail with `500` and log
+`permission denied`. Without the second, a person cannot delete their own
+account either, and the
+[security notices](#security-notices-and-mail-in-the-realms-brand) are not sent.
 
 ### A person can delete their own account: migration 0120
 
@@ -3587,6 +3747,31 @@ If you write a plugin, see [The manifest](/extend/auth-method-contract/#the-mani
 `secretDestinationMembers` replaces the `secretDestination()` hook, and a preset whose client signs
 with the signer's key adds `clientAssertions`.
 
+### Identity-provider mappers: migration 0121
+
+A realm copies claims an upstream identity provider sends into the attributes of
+the accounts that sign in through it
+([#713](https://github.com/qauth-labs/qauth/issues/713),
+[Identity-provider mappers](/reference/admin-api/#identity-provider-mappers)).
+Migration 0121 adds the table `upstream_provider_mappers` and rewrites no row.
+Its foreign keys make writes to `realms`, `realm_upstream_providers` and
+`realm_auth_method_plugins` wait until the runner commits; reads go on.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT ON TABLE "upstream_provider_mappers" TO <web_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "upstream_provider_mappers" TO <admin_role>;
+```
+
+Without the first, a sign-in through a provider goes on, but copies no claim, and
+logs `the claim mappers of an upstream provider could not run`. Without the
+second, the mapper operations and the export of a realm file fail with `500` and log
+`permission denied`.
+
 ### A weaker password hash is replaced at sign-in: migration 0122
 
 A sign-in with the right password now replaces a stored hash weaker than the
@@ -3605,7 +3790,14 @@ server's own ([#1342](https://github.com/qauth-labs/qauth/issues/1342),
   an imported PBKDF2 hash, without giving the `admin` role's user the hashes.
   `EXECUTE` on it is revoked from `PUBLIC`. In a deployment with one
   [user per role](/operate/topology/#one-user-per-role), the migration runner
-  grants it to `admin` after its migrations. The migration changes no table.
+  grants it to `admin` after its migrations. One that applies the grants by hand
+  adds the one below: without it, the admin API's list of accounts and its read
+  of one answer `500` and log `permission denied`. The migration changes no
+  table.
+
+```sql
+GRANT EXECUTE ON FUNCTION "user_credentials_imported_hash_formats"(uuid, uuid[]) TO <admin_role>;
+```
 
 ### The account console manages linked sign-ins: upgrade the auth server first
 
@@ -4578,7 +4770,9 @@ GRANT SELECT ON "realm_brand_logos" TO <web_role>, <api_role>;
 
 Without the first, the notices the hosted pages raise are not sent; each is
 logged as an error and counted as `failed` in `qauth_security_notices_total`.
-Without the second, mail goes out without the logo, with a warning.
+Without the second, mail goes out without the logo, with a warning, and the
+hosted sign-in pages fail
+([migration 0112](#a-realms-brand-logos-migration-0112)).
 
 A proxy that lists the paths of the `web` role adds `/auth/security-log`
 (the reference proxy's `realms.conf` has it).

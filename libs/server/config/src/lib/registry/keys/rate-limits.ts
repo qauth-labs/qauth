@@ -220,7 +220,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     digest: 'shared',
     owner: 'rate-limits',
     default: '30',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'Per client address, the most device authorization requests (`POST /oauth/device_authorization`, RFC 8628) per window.',
   },
   {
@@ -230,7 +230,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     digest: 'shared',
     owner: 'rate-limits',
     default: '60',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'The most device authorization requests one confidential client may make per window, whatever address they come from; a public client, whose `client_id` anyone may send, is counted per address alone.',
   },
   {
@@ -240,7 +240,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     digest: 'shared',
     owner: 'rate-limits',
     default: '60',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'The window, in seconds, of `DEVICE_AUTHORIZATION_RATE_LIMIT` and `DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT`.',
   },
   {
@@ -250,7 +250,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     digest: 'shared',
     owner: 'rate-limits',
     default: '30',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'Per client address, the most CIMD validations (`POST /developer/v1-rc.1/cimd/validate`) per window, each of which fetches the URL its caller names through the egress client.',
   },
   {
@@ -260,7 +260,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     digest: 'shared',
     owner: 'rate-limits',
     default: '10',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'The most CIMD validations one signed-in developer may make per window, whatever address they come from.',
   },
   {
@@ -270,7 +270,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     digest: 'shared',
     owner: 'rate-limits',
     default: '60',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'The window, in seconds, of `CIMD_VALIDATE_RATE_LIMIT` and `CIMD_VALIDATE_USER_RATE_LIMIT`.',
   },
   {
@@ -280,7 +280,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     digest: 'shared',
     owner: 'rate-limits',
     default: '30',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'The most tokens one caller may inspect per window: one admin at `POST /admin/v1-rc.0/realms/{realmId}/tokens/inspect`, or one signed-in developer at `POST /developer/v1-rc.1/tokens/inspect`.',
   },
   {
@@ -290,7 +290,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     digest: 'shared',
     owner: 'rate-limits',
     default: '60',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'The window, in seconds, of `TOKEN_INSPECT_RATE_LIMIT`.',
   },
   ...rateLimit('USERINFO_RATE_LIMIT', 'USERINFO_RATE_WINDOW', 'userinfo requests', '60', '60'),
