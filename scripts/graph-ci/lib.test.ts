@@ -160,7 +160,7 @@ describe('the wire-suite job', () => {
   const vars = (flow: string) =>
     (
       readYaml(readFileSync(join(ROOT, `graphs/flows/core/${flow}/binding.yaml`), 'utf8')) as {
-        vars: Record<string, unknown>;
+        vars: Record<string, string | number>;
       }
     ).vars;
 
