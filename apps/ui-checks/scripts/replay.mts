@@ -117,7 +117,7 @@ main().then(
     process.exitCode = status;
   },
   (error: unknown) => {
-    console.error(`ui-checks:replay: ${error instanceof Error ? error.message : error}`);
+    console.error(`ui-checks:replay: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 2;
   }
 );

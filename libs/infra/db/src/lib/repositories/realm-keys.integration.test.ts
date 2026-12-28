@@ -988,7 +988,7 @@ describe('realm_keys integration (real Postgres)', () => {
     });
 
     it('lists a denied kid while a node may still hold its key, and counts the retirements since a time', async () => {
-      const publicRepo = createRealmPublicKeysRepository(ctx!.database.db);
+      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
       const realmId = await seedRealm();
       const other = await seedRealm();
       const now = Date.now();
@@ -1014,13 +1014,15 @@ describe('realm_keys integration (real Postgres)', () => {
         key: keyRow(realmId, { publishAt: now }),
         publicJwk: PUBLIC_JWK,
       });
-      await ctx!.database.db.insert(realmKeyDenylist).values({
-        realmId,
-        kid: revived.kid,
-        purpose: 'token_signing',
-        algorithm: 'EdDSA',
-        deniedAt: now - 400 * day,
-      });
+      await defined(ctx)
+        .database.db.insert(realmKeyDenylist)
+        .values({
+          realmId,
+          kid: revived.kid,
+          purpose: 'token_signing',
+          algorithm: 'EdDSA',
+          deniedAt: now - 400 * day,
+        });
       const kids = (await publicRepo.listDenied()).map(({ kid }) => kid);
       expect(kids).toContain(revived.kid);
       expect(kids).not.toContain(old);

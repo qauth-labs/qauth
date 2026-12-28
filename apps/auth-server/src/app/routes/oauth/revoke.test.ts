@@ -489,7 +489,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: { token: 'a.b.c', client_id: client.clientId, client_secret: 'secret' },
           ip: '127.0.0.1',

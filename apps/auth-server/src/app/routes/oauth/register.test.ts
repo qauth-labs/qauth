@@ -284,7 +284,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     );
 
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: {
             redirect_uris: ['https://client.example/callback'],

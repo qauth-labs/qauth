@@ -55,7 +55,7 @@ function pointedAt(value, names) {
 export function secretsOf(domain) {
   return [...mergedFields(parse(domain))]
     .filter(([, { schema }]) => schema.sensitivity === 'credential')
-    .map(([name]) => name)
+    .map(([name]) => String(name))
     .sort();
 }
 

@@ -1,5 +1,5 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Button, Card, CopyField, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
+import { Button, Card, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
