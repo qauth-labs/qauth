@@ -485,12 +485,12 @@ describe('every pre-change seed manifest fixture produces the same rows (golden)
       const rows = new Map(created.map((data) => [data['clientId'], data] as const));
       for (const { secret, ...expected } of golden.clients) {
         const actual = rows.get(expected['clientId']);
-        expect(actual, `${expected['clientId']}`).toBeDefined();
+        expect(actual, String(expected['clientId'])).toBeDefined();
         const written = actual as Record<string, unknown>;
         const columns = Object.fromEntries(
           Object.keys(expected).map((column) => [column, written[column]])
         );
-        expect(comparable(columns), `${expected['clientId']}`).toEqual(comparable(expected));
+        expect(comparable(columns), String(expected['clientId'])).toEqual(comparable(expected));
         expect(given.has(expected['clientId'] as string)).toBe(secret === 'issued');
         // The columns the seed's insert left to the database's defaults.
         expect(written).toMatchObject({

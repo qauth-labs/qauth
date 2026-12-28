@@ -6,6 +6,7 @@ import {
   InvalidRedirectUriError,
   MisdirectedRequestError,
 } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -60,8 +61,17 @@ import { env } from '../../../config/env';
 import { dynamicClientRegistrationRequestSchema } from '../../schemas/oauth';
 import registerRoute from './register';
 
+/** A route handler as a test calls it: with only the request fields the route reads. */
+type Handler = (
+  request: { realm?: unknown; [key: string]: unknown },
+  reply: unknown
+) => Promise<unknown>;
+
+/** The row the route hands to `oauthClients.create`. */
+type NewClient = Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0];
+
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: Handler;
 }
 
 function createReply() {
@@ -116,15 +126,11 @@ function createFastifyStub(
     ],
   });
 
-  const createdClients: any[] = [];
+  const createdClients: NewClient[] = [];
 
-  const fastify: any = {
+  const fastify = {
     withTypeProvider: () => ({
-      post: (
-        _url: string,
-        _opts: unknown,
-        handler: (request: any, reply: any) => Promise<unknown>
-      ) => {
+      post: (_url: string, _opts: unknown, handler: Handler): unknown => {
         ctx.handler = (request, reply) => {
           // The realm resolver's decoration (#486): a request reaches its
           // handler with the realm of its host.
@@ -142,7 +148,7 @@ function createFastifyStub(
       },
       oauthClients: {
         countByDeveloper: vi.fn(async () => 0),
-        create: vi.fn(async (row: any) => {
+        create: vi.fn(async (row: NewClient) => {
           const persisted = {
             ...row,
             id: `client-row-${createdClients.length + 1}`,
@@ -192,7 +198,7 @@ function createFastifyStub(
   };
 
   return {
-    fastify: fastify as FastifyInstance,
+    fastify: fastify as unknown as FastifyInstance,
     ctx,
     state: { createdClients, realm },
   };
@@ -207,7 +213,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
 
     const { reply, state: replyState } = createReply();
 
-    const result = await handler!(
+    const result = await defined(handler)(
       {
         body: {
           client_name: 'My MCP Client',
@@ -239,7 +245,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     expect(result).not.toHaveProperty('client_secret_expires_at');
 
     // Persisted row reflects public-client posture
-    const persisted = state.createdClients[0];
+    const persisted = defined(state.createdClients[0]);
     expect(persisted.tokenEndpointAuthMethod).toBe('none');
     expect(persisted.requirePkce).toBe(true);
     // No secret, so nothing to hash: anyone may register one.
@@ -301,7 +307,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: {
           client_name: 'Confidential Service',
@@ -328,7 +334,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     const { reply } = createReply();
 
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: {
             redirect_uris: ['https://app.example/cb'],
@@ -358,7 +364,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     // advertised `scopes_supported`, which can include privileged scopes a
     // public dynamic client may not hold (here `example:admin`). Rather than
     // failing the whole registration, we register the permitted subset.
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: {
           redirect_uris: ['https://app.example/cb'],
@@ -383,7 +389,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     const { reply } = createReply();
 
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: {
             redirect_uris: ['http://app.example/cb'],
@@ -406,7 +412,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       await registerRoute(fastify);
 
       await expect(
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             body: { redirect_uris: ['https://app.example/cb', uri] },
             ip: '127.0.0.1',
@@ -427,7 +433,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       await registerRoute(fastify);
       const { reply, state: replyState } = createReply();
       const run = () =>
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             body: { redirect_uris: ['https://app.example/cb', redirectUri] },
             ip: '127.0.0.1',
@@ -476,7 +482,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       await registerRoute(fastify);
       const { reply, state: replyState } = createReply();
       const run = () =>
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             body: { client_name: 'Native MCP Client', redirect_uris: [redirectUri] },
             ip: '127.0.0.1',
@@ -499,7 +505,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       await expect(run()).resolves.toMatchObject({ redirect_uris: [cursorCallback] });
       expect(replyState.statusCode).toBe(201);
       expect(state.createdClients).toHaveLength(1);
-      expect(state.createdClients[0].redirectUris).toEqual([cursorCallback]);
+      expect(state.createdClients[0]?.redirectUris).toEqual([cursorCallback]);
     });
 
     it('still refuses a bare scheme that is not listed', async () => {
@@ -517,7 +523,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     const { reply } = createReply();
 
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: {
             grant_types: ['client_credentials'],
@@ -537,7 +543,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: {
           client_name: 'test-native-client',
@@ -565,7 +571,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: {
           client_name: 'Autonomous Agent',
@@ -584,7 +590,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     // Echoed back in the registration response.
     expect(result['is_agent']).toBe(true);
     // Persisted on the client row.
-    expect(state.createdClients[0].isAgent).toBe(true);
+    expect(state.createdClients[0]?.isAgent).toBe(true);
     // Captured in the registration event.
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
@@ -598,7 +604,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     const registerWith = async (body: Record<string, unknown>) => {
       const { fastify, ctx, state } = createFastifyStub();
       await registerRoute(fastify);
-      const result = (await ctx.handler!(
+      const result = (await defined(ctx.handler)(
         {
           body: dynamicClientRegistrationRequestSchema.parse({
             redirect_uris: ['https://app.example/cb'],
@@ -615,13 +621,13 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     it('stores the list and echoes it in the response (RFC 7591 §3.2.1)', async () => {
       const uris = ['https://app.example/signed-out', 'com.example.app:/signed-out'];
       const { result, state } = await registerWith({ post_logout_redirect_uris: uris });
-      expect(state.createdClients[0].postLogoutRedirectUris).toEqual(uris);
+      expect(state.createdClients[0]?.postLogoutRedirectUris).toEqual(uris);
       expect(result['post_logout_redirect_uris']).toEqual(uris);
     });
 
     it('stores [] and echoes nothing when the request names none', async () => {
       const { result, state } = await registerWith({});
-      expect(state.createdClients[0].postLogoutRedirectUris).toEqual([]);
+      expect(state.createdClients[0]?.postLogoutRedirectUris).toEqual([]);
       expect(result).not.toHaveProperty('post_logout_redirect_uris');
     });
 
@@ -629,7 +635,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       const { fastify, ctx, state } = createFastifyStub();
       await registerRoute(fastify);
       await expect(
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             body: {
               redirect_uris: ['https://app.example/cb'],
@@ -663,7 +669,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       const { fastify, ctx, state } = createFastifyStub();
       await registerRoute(fastify);
       const run = () =>
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             body: dynamicClientRegistrationRequestSchema.parse({
               redirect_uris: ['https://app.example/cb'],
@@ -740,7 +746,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       }
       await registerRoute(fastify);
       const run = () =>
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             body: dynamicClientRegistrationRequestSchema.parse({
               redirect_uris: ['https://app.example/cb'],
@@ -830,7 +836,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: {
           client_name: 'Standard Client',
@@ -847,7 +853,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     // Omitted from the response (matches the optional-field echo convention).
     expect('is_agent' in result).toBe(false);
     // Stored as the backward-compatible default.
-    expect(state.createdClients[0].isAgent).toBe(false);
+    expect(state.createdClients[0]?.isAgent).toBe(false);
   });
 
   it('ignores a self-asserted environment in the DCR body (ADR-008 §4 — operator-set only)', async () => {
@@ -855,7 +861,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: {
           client_name: 'Sneaky Client',
@@ -875,7 +881,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
 
     // Never echoed back, and never persisted as the self-asserted value.
     expect('environment' in result).toBe(false);
-    expect(state.createdClients[0].environment).toBe('production');
+    expect(state.createdClients[0]?.environment).toBe('production');
   });
 
   it('never marks a registration operator-provisioned, whatever the body says (ANT-2026-O8U3P920)', async () => {
@@ -885,7 +891,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: {
           client_name: 'Sneaky Client',
@@ -899,7 +905,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       reply
     );
 
-    expect(state.createdClients[0].provisionedByOperator).toBe(false);
+    expect(state.createdClients[0]?.provisionedByOperator).toBe(false);
   });
 
   it('never stores a first-party profile, whatever the body says (ADR-017 Decision 2, #631)', async () => {
@@ -909,7 +915,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: {
           client_name: 'Claims to be ours',
@@ -940,7 +946,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: {
           client_name: 'Sneaky Client',
@@ -957,7 +963,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     )) as Record<string, unknown>;
 
     expect('id_jag_targets' in result).toBe(false);
-    expect(state.createdClients[0].idJagTargets).toEqual([]);
+    expect(state.createdClients[0]?.idJagTargets).toEqual([]);
   });
 
   it('never stores dpop_bound_access_tokens from the body (RFC 9449 §5.2, #480 — seed manifest only)', async () => {
@@ -968,7 +974,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: {
           client_name: 'DPoP Client',
@@ -985,7 +991,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     )) as Record<string, unknown>;
 
     expect('dpop_bound_access_tokens' in result).toBe(false);
-    expect(state.createdClients[0].dpopBoundAccessTokens).toBe(false);
+    expect(state.createdClients[0]?.dpopBoundAccessTokens).toBe(false);
   });
 
   it('caps a realm with no policies yet with the list of its fill, and writes nothing (#516)', async () => {
@@ -1001,7 +1007,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: {
           redirect_uris: ['https://app.example/cb'],
@@ -1026,7 +1032,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     await registerRoute(fastify);
 
     const { reply } = createReply();
-    const result = (await ctx.handler!(
+    const result = (await defined(ctx.handler)(
       {
         body: { redirect_uris: ['https://app.example/cb'], scope: 'openid profile' },
         ip: '127.0.0.1',
@@ -1068,7 +1074,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     expect(fastify.repositories.realms.findById).toHaveBeenCalledWith('realm-tenant');
     expect(fastify.repositories.realms.update).not.toHaveBeenCalled();
     expect(result['scope']).toBe('openid');
-    expect(state.createdClients[0].realmId).toBe('realm-tenant');
+    expect(state.createdClients[0]?.realmId).toBe('realm-tenant');
   });
 
   it('refuses a realm deleted within the resolver cache time, before the hash (#487)', async () => {
@@ -1128,7 +1134,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       await registerRoute(fastify);
 
       const { reply } = createReply();
-      await ctx.handler!(
+      await defined(ctx.handler)(
         {
           body: {
             client_name: 'Sneaky Client',
@@ -1142,7 +1148,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
         reply
       );
 
-      const persisted = state.createdClients[0];
+      const persisted = defined(state.createdClients[0]);
       expect(persisted.jwks).toBeNull();
       expect(persisted.jwksUri).toBeNull();
       expect(persisted.tokenEndpointAuthMethod).toBe('none');

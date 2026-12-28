@@ -341,7 +341,7 @@ describe('the consents of a person', () => {
   it('are read from GET /api/consents on a release that has it, with the developer token', async () => {
     const seen: string[] = [];
     const baseUrl = await start(({ method, url, headers }) => {
-      seen.push(`${method} ${url.pathname} ${headers['authorization']}`);
+      seen.push(`${method} ${url.pathname} ${String(headers['authorization'])}`);
       return json({ consents: [{ clientId: 'app', scopes: ['openid'] }] });
     });
 

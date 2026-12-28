@@ -877,7 +877,7 @@ describe('realm_keys integration (real Postgres)', () => {
 
     it('markCompromised ends a key at once, unpublishes it and denies its kid, whatever its status (#551)', async () => {
       const realmId = await seedRealm();
-      const publicRepo = createRealmPublicKeysRepository(ctx!.database.db);
+      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
       const active = await keys.create({
         key: keyRow(realmId, { publishAt: PUBLISH_AT, activateAt: PUBLISH_AT }),
         publicJwk: PUBLIC_JWK,
@@ -952,7 +952,7 @@ describe('realm_keys integration (real Postgres)', () => {
     });
 
     it('gives up a denylist read stuck behind a lock, freeing its connection (#551)', async () => {
-      const publicRepo = createRealmPublicKeysRepository(ctx!.database.db);
+      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
       const holder = await pool().connect();
       try {
         await holder.query('BEGIN');
@@ -975,7 +975,7 @@ describe('realm_keys integration (real Postgres)', () => {
 
     it('keeps a denied kid with no key behind it, and drops it with the realm', async () => {
       const realmId = await seedRealm();
-      const publicRepo = createRealmPublicKeysRepository(ctx!.database.db);
+      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
       const key = await keys.create({
         key: keyRow(realmId, { purpose: 'webhook_signing', scopeId: 'sub-1' }),
       });
@@ -983,7 +983,7 @@ describe('realm_keys integration (real Postgres)', () => {
       await keys.deleteByScope(realmId, 'webhook_signing', 'sub-1');
       expect((await publicRepo.listDenied()).map((row) => row.kid)).toEqual([key.kid]);
 
-      await ctx!.database.db.delete(realms).where(eq(realms.id, realmId));
+      await defined(ctx).database.db.delete(realms).where(eq(realms.id, realmId));
       expect(await publicRepo.listDenied()).toEqual([]);
     });
 

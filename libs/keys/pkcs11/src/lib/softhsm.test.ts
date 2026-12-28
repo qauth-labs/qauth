@@ -118,7 +118,9 @@ function everythingIn(value: unknown): string {
   return [
     inspect(value, { depth: Infinity, showHidden: true, getters: true }),
     JSON.stringify(value, (_key, field: unknown) =>
-      field instanceof Error ? { ...field, message: field.message, stack: field.stack } : field
+      field instanceof Error
+        ? Object.assign({}, field, { message: field.message, stack: field.stack })
+        : field
     ),
     String(value),
   ].join('\n');

@@ -1,4 +1,5 @@
 import { generateSigningKeyPair, type SigningKey } from '@qauth-labs/core-crypto';
+import type { FastifyInstance } from 'fastify';
 import { exportJWK, type JWK, SignJWT } from 'jose';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -72,11 +73,10 @@ function fastifyStub() {
   const redis = createExpiringRedis();
   return {
     redis,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     fastify: {
       redis,
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    } as any,
+    } as unknown as FastifyInstance,
   };
 }
 

@@ -101,7 +101,7 @@ async function run(text: string, env: Record<string, string> = {}) {
 }
 
 const report = (...advisories: object[]) =>
-  JSON.stringify({ advisories: { ...advisories }, metadata: {} });
+  JSON.stringify({ advisories: Object.fromEntries(advisories.entries()), metadata: {} });
 
 const calls = () => seen.map(({ call }) => call);
 

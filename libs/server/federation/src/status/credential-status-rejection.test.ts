@@ -54,10 +54,11 @@ describe('credentialStatusRejection (#297)', () => {
 
   it('never leaks the reason into the error', () => {
     for (const reason of ALL_REASONS) {
-      const serialized = JSON.stringify({
-        ...credentialStatusRejection(reason),
-        message: credentialStatusRejection(reason).message,
-      });
+      const serialized = JSON.stringify(
+        Object.assign({}, credentialStatusRejection(reason), {
+          message: credentialStatusRejection(reason).message,
+        })
+      );
       expect(serialized).not.toContain(reason);
     }
   });

@@ -1010,7 +1010,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const readOnly = await portalToken(dev.userId, DEVELOPER_READ);
 
       expect((await call('GET', '/api/clients', readOnly)).statusCode).toBe(200);
-      expect((await call('GET', `/api/clients/${created['id']}`, readOnly)).statusCode).toBe(200);
+      expect(
+        (await call('GET', `/api/clients/${String(created['id'])}`, readOnly)).statusCode
+      ).toBe(200);
       const writes = [
         await call('POST', '/api/clients', readOnly, {
           payload: {
@@ -1020,8 +1022,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
             tokenEndpointAuthMethod: 'client_secret_post',
           },
         }),
-        await call('POST', `/api/clients/${created['id']}/regenerate-secret`, readOnly),
-        await call('DELETE', `/api/clients/${created['id']}`, readOnly),
+        await call('POST', `/api/clients/${String(created['id'])}/regenerate-secret`, readOnly),
+        await call('DELETE', `/api/clients/${String(created['id'])}`, readOnly),
       ];
       for (const response of writes) {
         expect(response.statusCode, response.body).toBe(403);
@@ -1030,7 +1032,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         );
       }
       // Nothing changed: the client is still there.
-      expect((await call('GET', `/api/clients/${created['id']}`, dev.token)).statusCode).toBe(200);
+      expect(
+        (await call('GET', `/api/clients/${String(created['id'])}`, dev.token)).statusCode
+      ).toBe(200);
 
       // The write scope alone does not read.
       const writeOnly = await portalToken(dev.userId, DEVELOPER_WRITE);
@@ -1067,7 +1071,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const before = await portalToken(dev.userId);
       const created = await oldClient(before);
       expect((await call('GET', `${DEVELOPER}/clients`, before)).statusCode).toBe(200);
-      const deleted = await call('DELETE', `/api/clients/${created['id']}`, before);
+      const deleted = await call('DELETE', `/api/clients/${String(created['id'])}`, before);
       expect(deleted.statusCode, deleted.body).toBe(204);
     });
   });

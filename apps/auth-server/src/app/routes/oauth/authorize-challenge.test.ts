@@ -7,8 +7,9 @@ import {
   UnauthorizedClientError,
   UseDpopNonceError,
 } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import {
   CLIENT_ASSERTION_TYPE,
@@ -81,8 +82,19 @@ const PUBLIC_IP = '203.0.113.9';
 /** What the route registered: its options and its handler. */
 interface Registered {
   url?: string;
-  options?: any;
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  options: RouteOptions;
+  handler?: (request: unknown, reply: unknown) => Promise<unknown>;
+}
+
+/** The route options a test reads or runs. */
+interface RouteOptions {
+  bodyLimit: number;
+  config: unknown;
+  schema: Record<string, unknown>;
+  preParsing: (request: unknown, reply: unknown) => Promise<unknown>;
+  preValidation: (request: unknown, reply: unknown) => Promise<unknown>;
+  onError: (request: unknown, reply: unknown, error: unknown) => Promise<unknown>;
+  onSend: (request: unknown, reply: unknown, payload: string) => Promise<string>;
 }
 
 let key: ClientAssertionKey;
@@ -131,11 +143,12 @@ function backendClient(overrides: Record<string, unknown> = {}) {
 }
 
 function createFastifyStub(client: unknown) {
-  const registered: Registered = {};
+  // Filled when the route registers; reading `options` before that throws.
+  const registered = {} as Registered;
   const written = new Map<string, string>();
-  const fastify: any = {
+  const fastify = {
     withTypeProvider: () => ({
-      post: (url: string, options: unknown, handler: Registered['handler']) => {
+      post: (url: string, options: RouteOptions, handler: Registered['handler']): unknown => {
         registered.url = url;
         registered.options = options;
         registered.handler = handler;
@@ -157,7 +170,12 @@ function createFastifyStub(client: unknown) {
     metrics: { firstPartySteps: { inc: vi.fn() } },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
-  return { fastify: fastify as FastifyInstance & { metrics: any }, registered };
+  return {
+    fastify: fastify as unknown as FastifyInstance & {
+      metrics: { firstPartySteps: { inc: Mock } };
+    },
+    registered,
+  };
 }
 
 function makeReply() {
@@ -206,7 +224,7 @@ async function run(registered: Registered, request: ReturnType<typeof requestOf>
   const reply = makeReply();
   await registered.options.preParsing(request, reply);
   await registered.options.preValidation(request, reply);
-  await registered.handler!(request, reply);
+  await defined(registered.handler)(request, reply);
   return reply;
 }
 

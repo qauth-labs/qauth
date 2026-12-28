@@ -1,5 +1,5 @@
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { validatedFixtureCredential } from '../../testing/subject-resolution.fixture';
 import { VERIFIER_PROFILES } from '../profiles/verifier-profiles';
@@ -208,10 +208,12 @@ describe('resolveSubjectResolution — the fully-specified configuration', () =>
       ),
     ];
 
-    expect(configs.map((config) => createSubjectResolutionStrategy(config!).id)).toEqual([
-      'asserted-lookup',
-      'issuer-scoped-claim',
-    ]);
+    expect(
+      configs.map((config) => {
+        assert.isDefined(config);
+        return createSubjectResolutionStrategy(config).id;
+      })
+    ).toEqual(['asserted-lookup', 'issuer-scoped-claim']);
   });
 
   it('returns undefined — not a default — when the selection is unrecognised', () => {
@@ -261,20 +263,20 @@ describe('switching the configured strategy changes resolution, with no protocol
       lookup,
     };
 
-    const asserted = createSubjectResolutionStrategy(
-      resolveSubjectResolution(null, envOf(), BASE)!
+    const assertedConfig = resolveSubjectResolution(null, envOf(), BASE);
+    assert.isDefined(assertedConfig);
+    const asserted = createSubjectResolutionStrategy(assertedConfig);
+    const issuerScopedConfig = resolveSubjectResolution(
+      null,
+      envOf({
+        OID4VP_SUBJECT_RESOLUTION: 'issuer-scoped-claim',
+        OID4VP_SUBJECT_CLAIM: 'employee_number',
+        OID4VP_SUBJECT_CLAIM_ISSUERS: ['https://hr.example.com'],
+      }),
+      BASE
     );
-    const issuerScoped = createSubjectResolutionStrategy(
-      resolveSubjectResolution(
-        null,
-        envOf({
-          OID4VP_SUBJECT_RESOLUTION: 'issuer-scoped-claim',
-          OID4VP_SUBJECT_CLAIM: 'employee_number',
-          OID4VP_SUBJECT_CLAIM_ISSUERS: ['https://hr.example.com'],
-        }),
-        BASE
-      )!
-    );
+    assert.isDefined(issuerScopedConfig);
+    const issuerScoped = createSubjectResolutionStrategy(issuerScopedConfig);
 
     await expect(asserted.resolve(credential, context)).resolves.toEqual({
       kind: 'matched',

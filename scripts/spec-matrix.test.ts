@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, 'spec-matrix.mjs');
@@ -570,8 +570,9 @@ describe('spec-matrix — waived and n/a rows must carry their justification', (
     // The row still has exactly the columns the header declares.
     const dataRow = markdown
       .split('\n')
-      .find((line) => line.includes('as one token'))!
-      .trim();
+      .find((line) => line.includes('as one token'))
+      ?.trim();
+    assert.isDefined(dataRow);
     const cells = dataRow.split(/(?<!\\)\|/).slice(1, -1);
     expect(cells).toHaveLength(5);
   });

@@ -772,14 +772,18 @@ function serialised(value: unknown): string {
         if (member instanceof Error) {
           if (seen.has(member)) return '[cycle]';
           seen.add(member);
-          return {
-            ...member,
-            name: member.name,
-            message: member.message,
-            stack: member.stack,
-            cause: member.cause,
-            ...(member instanceof AggregateError ? { errors: member.errors } : {}),
-          };
+          // Not a spread: the Error's own enumerable fields are wanted, and only those.
+          return Object.assign(
+            {},
+            member,
+            {
+              name: member.name,
+              message: member.message,
+              stack: member.stack,
+              cause: member.cause,
+            },
+            member instanceof AggregateError ? { errors: member.errors } : {}
+          );
         }
         if (typeof member === 'object' && member !== null) {
           if (seen.has(member)) return '[cycle]';

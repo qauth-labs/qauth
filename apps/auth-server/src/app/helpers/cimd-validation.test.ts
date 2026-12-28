@@ -1,3 +1,4 @@
+import type { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The deployment's CIMD tuning keys only: the switch and the trust policy are
@@ -270,7 +271,7 @@ function fastifyStub(fixture: (typeof FIXTURES)[number]) {
     },
     passwordHasher: { hashPassword: vi.fn(async () => 'argon2id$sentinel') },
     policyStore: testPolicyStore({}, { registration: { cimd: CIMD } }),
-  } as any;
+  } as unknown as FastifyInstance & { store: Map<string, string> };
 }
 
 function answer(fixture: (typeof FIXTURES)[number]) {

@@ -7,6 +7,7 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, {
   type FastifyInstance,
   type FastifyRequest,
@@ -1565,7 +1566,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
 
     it('a confirmed logout_all that cannot end an account fails, records the one it ended and keeps the cookie', async () => {
       const { browser, id, csrf, other } = await atConfirmWithAnother();
-      const revoke = sessions.service.revoke.getMockImplementation()!;
+      const revoke = defined(sessions.service.revoke.getMockImplementation());
       sessions.service.revoke.mockImplementation(async (input) => {
         if (input.sid === other.sid) throw new Error('database unavailable');
         return revoke(input);
@@ -1585,7 +1586,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
 
     it('a confirmed logout_all that cannot end its own session still records the other account it ended', async () => {
       const { browser, id, csrf, other } = await atConfirmWithAnother();
-      const revoke = sessions.service.revoke.getMockImplementation()!;
+      const revoke = defined(sessions.service.revoke.getMockImplementation());
       // Fails in the loop over the cookie, and again when the logout's own session is retried.
       sessions.service.revoke.mockImplementation(async (input) => {
         if (input.sid === LOGOUT_SID) throw new Error('database unavailable');
@@ -3377,7 +3378,7 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       const [alice] = await listOf(browser, id);
       const cookie = browser.cookies.get(SESSION_COOKIE_NAME);
       const body = { type: SELECT_ACCOUNT, csrf, account: alice?.account, decision: 'sign_out' };
-      const get = sessions.service.get.getMockImplementation()!;
+      const get = defined(sessions.service.get.getMockImplementation());
       // The service answers a failed read as no session unless asked to throw it.
       sessions.service.get.mockImplementation(async (query) => {
         if (query.throwOnStoreError === true) throw new Error('database unavailable');
@@ -3403,8 +3404,8 @@ describe('the account chooser (prompt=select_account, #657)', () => {
     it('records the sign-out when the cookie cannot be rewritten after it', async () => {
       const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);
       const [alice, bob] = await listOf(browser, id);
-      const revoke = sessions.service.revoke.getMockImplementation()!;
-      const get = sessions.service.get.getMockImplementation()!;
+      const revoke = defined(sessions.service.revoke.getMockImplementation());
+      const get = defined(sessions.service.get.getMockImplementation());
       // The store fails right after the session ended.
       sessions.service.revoke.mockImplementation(async (input) => {
         const outcome = await revoke(input);
@@ -3435,7 +3436,7 @@ describe('the account chooser (prompt=select_account, #657)', () => {
     it('records nothing for a session another tab ended first', async () => {
       const { browser, id, csrf } = await atChooser([ALICE, BOB]);
       const [alice, bob] = await listOf(browser, id);
-      const revoke = sessions.service.revoke.getMockImplementation()!;
+      const revoke = defined(sessions.service.revoke.getMockImplementation());
       sessions.service.revoke.mockImplementation(async (input) => {
         await revoke(input);
         // The other tab's sign-out won: this one finds the session ended.

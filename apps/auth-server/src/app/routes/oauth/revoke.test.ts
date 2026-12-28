@@ -50,8 +50,12 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 
 import revokeRoute from './revoke';
 
+/** What a test hands the captured handler: only the realm is read by the stub itself. */
+type StubRequest = Record<string, unknown> & { realm?: ReturnType<typeof testRealm> };
+type StubHandler = (request: StubRequest, reply: unknown) => Promise<unknown>;
+
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: StubHandler;
 }
 
 const ISSUER = 'https://auth.example.com';
@@ -65,7 +69,7 @@ function createFastifyStub() {
   // The transactions whose callback returned: what a real database commits.
   const committed: unknown[] = [];
 
-  const fastify: any = {
+  const fastify: Record<string, unknown> = {
     db: {
       transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
         const result = await callback(TX);
@@ -74,11 +78,7 @@ function createFastifyStub() {
       }),
     },
     withTypeProvider: () => ({
-      post: (
-        _url: string,
-        _opts: unknown,
-        handler: (request: any, reply: any) => Promise<unknown>
-      ) => {
+      post: (_url: string, _opts: unknown, handler: StubHandler) => {
         ctx.handler = (request, reply) => {
           // The realm resolver's decoration (#486): a request reaches its
           // handler with the realm of its host.
@@ -126,7 +126,7 @@ function createFastifyStub() {
   };
   const written = new Map<string, string>();
 
-  return { fastify: fastify as FastifyInstance, ctx, committed };
+  return { fastify: fastify as unknown as FastifyInstance, ctx, committed };
 }
 
 const client = {
@@ -138,7 +138,7 @@ const client = {
 };
 
 function makeReply() {
-  const replies: any[] = [];
+  const replies: unknown[] = [];
   let statusCode = 200;
   const reply = {
     code(c: number) {
@@ -172,7 +172,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     });
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -224,7 +224,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
           ip: '127.0.0.1',
@@ -260,7 +260,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     (fastify.repositories.refreshTokens.revokeFamily as unknown as Mock).mockResolvedValue(0);
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -386,7 +386,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     );
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -413,7 +413,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     );
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: { token: 'garbage', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -441,7 +441,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: { token: 'a.b.c', client_id: client.clientId, client_secret: 'secret' },
           ip: '127.0.0.1',
@@ -466,7 +466,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: { token: 'a.b.c', client_id: client.clientId, client_secret: 'secret' },
           ip: '127.0.0.1',
@@ -520,7 +520,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     });
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: {
           token: 'access-token',
@@ -574,7 +574,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: {
             token: 'access-token',
@@ -612,7 +612,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     });
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: {
           token: 'access-token',
@@ -652,7 +652,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     });
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: {
           token: 'access-token',
@@ -679,7 +679,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: { token: 'whatever', client_id: client.clientId, client_secret: 'wrong' },
           ip: '127.0.0.1',
@@ -774,7 +774,7 @@ describe('POST /oauth/revoke — private_key_jwt client authentication (RFC 7009
     headers: Record<string, string> = {}
   ) {
     const { reply } = makeReply();
-    const pending = ctx.handler!(
+    const pending = defined(ctx.handler)(
       { id: 'req-1', body, ip: '127.0.0.1', headers: { 'user-agent': 'vitest', ...headers } },
       reply
     );

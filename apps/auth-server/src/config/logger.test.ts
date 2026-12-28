@@ -838,7 +838,7 @@ describe('serializeErrorForLog', () => {
       ),
       { code: '23505', constraint: 'idx_user_credentials_realm_provider_sub_unique' }
     );
-    return Object.assign(new Error(`Failed query: ${query}\nparams: ${params}`), {
+    return Object.assign(new Error(`Failed query: ${query}\nparams: ${String(params)}`), {
       query,
       params,
       cause: pgError,

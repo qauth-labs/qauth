@@ -21,6 +21,7 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -92,7 +93,7 @@ describe('webhook secrets integration (real Postgres)', () => {
 
   /** The signatures the signer puts in the `webhook-signature` header for the subscription. */
   async function signatures(subscriptionId: string): Promise<string[]> {
-    const header = await app!.signer.signWebhook('local', {
+    const header = await defined(app).signer.signWebhook('local', {
       realmId,
       subscriptionId,
       ...MESSAGE,
@@ -102,7 +103,7 @@ describe('webhook secrets integration (real Postgres)', () => {
 
   /** The stored keys of the subscription, as `status` by `kid`. */
   async function keyStatuses(subscriptionId: string): Promise<Record<string, string>> {
-    const { rows } = await database!.pool.query<{ kid: string; status: string }>(
+    const { rows } = await defined(database).pool.query<{ kid: string; status: string }>(
       `select kid, status from realm_keys where realm_id = $1 and scope_id = $2 and purpose = 'webhook_signing'`,
       [realmId, subscriptionId]
     );
@@ -116,7 +117,7 @@ describe('webhook secrets integration (real Postgres)', () => {
     expect(await signatures(subscriptionId)).toEqual([expectedSignature(created.secret)]);
     expect(await keyStatuses(subscriptionId)).toEqual({ [created.kid]: 'active' });
     // The stored row holds the secret sealed, never in the clear.
-    const { rows } = await database!.pool.query<{ row: string }>(
+    const { rows } = await defined(database).pool.query<{ row: string }>(
       `select row_to_json(k)::text as row from realm_keys k where kid = $1`,
       [created.kid]
     );

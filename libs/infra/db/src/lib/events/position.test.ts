@@ -59,7 +59,7 @@ describe('event positions (#457)', () => {
     const bytes = Buffer.from(position, 'base64url');
     // The last character carries unused low bits; a decoder ignores them, so
     // other last characters spell the same bytes.
-    const siblings = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_']
+    const siblings = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_')
       .map((last) => position.slice(0, -1) + last)
       .filter((spelling) => spelling !== position)
       .filter((spelling) => Buffer.from(spelling, 'base64url').equals(bytes));

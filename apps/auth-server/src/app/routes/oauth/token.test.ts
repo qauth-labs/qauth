@@ -247,17 +247,21 @@ afterEach(() => {
   egressGet.mockReset();
 });
 
+/** What a test hands the captured handler: only the realm is read by the stub itself. */
+type StubRequest = Record<string, unknown> & { realm?: ReturnType<typeof testRealm> };
+type StubHandler = (request: unknown, reply: unknown) => Promise<unknown>;
+
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: StubHandler;
 }
 
 /** Minimal reply stub supporting chainable .header() and .send(). */
 function createReply(onSend?: (body: unknown) => void): {
-  header: (k: string, v: string) => any;
+  header: (k: string, v: string) => unknown;
   send: (b: unknown) => unknown;
 } {
   const reply = {
-    header(_k: string, _v: string) {
+    header(_k: string, _v: string): unknown {
       return reply;
     },
     send(body: unknown) {
@@ -274,17 +278,13 @@ function createFastifyStub() {
   // The browser-session service (#488): no grant may reach it.
   const sessionService = createFakeSessionService();
 
-  const fastify: any = {
+  const fastify: Record<string, unknown> = {
     withTypeProvider: () => ({
-      post: (
-        _url: string,
-        _opts: unknown,
-        handler: (request: any, reply: any) => Promise<unknown>
-      ) => {
+      post: (_url: string, _opts: unknown, handler: StubHandler) => {
         ctx.handler = (request, reply) => {
           // The realm resolver's decoration (#486): a request reaches its
           // handler with the realm of its host.
-          request.realm ??= REALM;
+          (request as StubRequest).realm ??= REALM;
           return handler(request, reply);
         };
         return fastify;
@@ -431,7 +431,7 @@ function createFastifyStub() {
     },
   };
 
-  return { fastify: fastify as FastifyInstance, ctx, redisStore, sessionService };
+  return { fastify: fastify as unknown as FastifyInstance, ctx, redisStore, sessionService };
 }
 
 /** A realm with its policies: a token flow reads its lifetimes from the row (#527). */

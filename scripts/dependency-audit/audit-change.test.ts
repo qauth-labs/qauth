@@ -34,7 +34,7 @@ const OLD = 'GHSA-aaaa-aaaa-aaaa';
 const NEW = 'GHSA-bbbb-bbbb-bbbb';
 
 const report = (...ids: string[]) =>
-  JSON.stringify({ advisories: { ...ids.map(advisory) }, metadata: {} });
+  JSON.stringify({ advisories: Object.fromEntries(ids.map(advisory).entries()), metadata: {} });
 
 let root: string;
 let repository: string;

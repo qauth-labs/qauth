@@ -1316,6 +1316,12 @@ test.describe('the passkey screens', () => {
 // never answers on `WALLET_HERE_ID` and has answered on the page the scan leads to, so the first
 // shows what a wait looks like and the second goes on by itself. No page leaves the realm origin
 // but by the wallet's own link and the client's.
+/** The address of a page a test cannot go on without. */
+function urlOf(target: { url: string } | undefined): string {
+  if (target === undefined) throw new Error('the page is not among the targets');
+  return target.url;
+}
+
 const WITH_WALLET = TARGETS.find((target) => target.id === 'ceremony-app/start/wallet');
 const WALLET_HERE = TARGETS.find((target) => target.id === 'ceremony-app/wallet-wait/this-device');
 const WALLET_SCAN = TARGETS.find((target) => target.id === 'ceremony-app/wallet-wait');
@@ -1330,7 +1336,7 @@ test.describe('the wallet screens', () => {
     const policy = await watchPolicy(page);
     const asked: string[] = [];
     page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-    await page.goto(WITH_WALLET!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(WITH_WALLET), { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Sign in with your wallet' }).click();
     await page.getByLabel('Email or username').fill('alice@example.com');
     await page.getByRole('button', { name: 'Scan with a wallet on another device' }).click();
@@ -1350,7 +1356,7 @@ test.describe('the wallet screens', () => {
   });
 
   test('draw the QR code, and keep waiting while the wallet has not answered', async ({ page }) => {
-    await page.goto(WALLET_SCAN!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(WALLET_SCAN), { waitUntil: 'networkidle' });
     const code = page.getByRole('img', { name: 'QR code of a wallet request' });
     await expect(code).toBeVisible();
     expect(await code.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -1362,13 +1368,13 @@ test.describe('the wallet screens', () => {
       page.getByRole('button', { name: 'Check whether your wallet has responded' })
     ).toBeHidden();
     await page.waitForResponse((response) => response.url().endsWith('/wallet-status'));
-    await expect(page).toHaveURL(WALLET_SCAN!.url);
+    await expect(page).toHaveURL(urlOf(WALLET_SCAN));
   });
 
   test('give the link its address from the personal read, and keep it out of the page the server sent', async ({
     page,
   }) => {
-    const response = await page.goto(WALLET_HERE!.url, { waitUntil: 'networkidle' });
+    const response = await page.goto(urlOf(WALLET_HERE), { waitUntil: 'networkidle' });
     expect(await response?.text()).not.toContain('openid4vp');
     const link = page.getByRole('link', { name: 'Open my wallet' });
     await expect(link).toBeVisible();
@@ -1378,9 +1384,9 @@ test.describe('the wallet screens', () => {
 
   test('press nothing by itself in a browser that did not start the sign-in', async ({ page }) => {
     // The stub refuses this page's personal read, as the auth server does without the flow cookie.
-    await page.goto(WALLET_DONE!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(WALLET_DONE), { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('You’re signed in');
-    await expect(page).toHaveURL(WALLET_DONE!.url);
+    await expect(page).toHaveURL(urlOf(WALLET_DONE));
     await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
   });
 });
@@ -1405,7 +1411,7 @@ test.describe('the account chooser', () => {
   }) => {
     const policy = await watchPolicy(page);
     const answers = answersOf(page);
-    const response = await page.goto(CHOOSER!.url, { waitUntil: 'networkidle' });
+    const response = await page.goto(urlOf(CHOOSER), { waitUntil: 'networkidle' });
     // The app's server knows nobody: the names are the browser's own read's.
     expect(await response?.text()).not.toContain('alice@');
     await expect(accounts(page)).toHaveCount(2);
@@ -1432,7 +1438,7 @@ test.describe('the account chooser', () => {
 
   test('sign out of one account: its row goes, and the other stays', async ({ page }) => {
     const answers = answersOf(page);
-    await page.goto(CHOOSER!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(CHOOSER), { waitUntil: 'networkidle' });
     await page
       .getByRole('button', { name: 'Sign out of this account alice@work.example', exact: true })
       .click();
@@ -1445,7 +1451,7 @@ test.describe('the account chooser', () => {
   });
 
   test('reach the sign-in with "Use another account"', async ({ page }) => {
-    await page.goto(CHOOSER!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(CHOOSER), { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Use another account' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
     await expect(page.getByLabel('Email address')).toBeVisible();
@@ -1453,7 +1459,7 @@ test.describe('the account chooser', () => {
 
   test('say why nobody is listed without JavaScript', async ({ page, request }) => {
     // Read from the markup parsed with scripting off, as the bot challenge's warning above is.
-    const html = await (await request.get(CHOOSER!.url)).text();
+    const html = await (await request.get(urlOf(CHOOSER))).text();
     const line = await page.evaluate(
       (markup) =>
         new DOMParser().parseFromString(markup, 'text/html').querySelector('noscript p')
@@ -1467,16 +1473,16 @@ test.describe('the account chooser', () => {
   });
 
   test('move on to the sign-in by itself when no account is left', async ({ page }) => {
-    await page.goto(new URL(CHOOSER_EMPTY, CHOOSER!.url).href);
+    await page.goto(new URL(CHOOSER_EMPTY, urlOf(CHOOSER)).href);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
     await expect(page.getByLabel('Email address')).toBeVisible();
   });
 
   test('offer nothing to press once the sign-in has ended', async ({ page }) => {
-    await page.goto(CHOOSER_ENDED!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(CHOOSER_ENDED), { waitUntil: 'networkidle' });
     await expect(page.getByRole('alert')).toContainText('This sign-in has ended');
     await expect(page.getByRole('button', { name: 'Use another account' })).toBeHidden();
-    await expect(page).toHaveURL(CHOOSER_ENDED!.url);
+    await expect(page).toHaveURL(urlOf(CHOOSER_ENDED));
   });
 
   test('send the flow cookie with the list request alone, never to the app’s server', async ({
@@ -1484,7 +1490,7 @@ test.describe('the account chooser', () => {
     context,
   }) => {
     // By name: a browser keeps a `Secure` cookie of http://localhost, as the realm's is on https.
-    const url = CHOOSER!.url.replace('127.0.0.1', 'localhost');
+    const url = urlOf(CHOOSER).replace('127.0.0.1', 'localhost');
     await page.goto(new URL('/', url).href);
     await page.evaluate(() => {
       document.cookie = '__Host-qauth_flow=ui-checks-flow; Secure; Path=/';

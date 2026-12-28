@@ -1559,7 +1559,9 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
     ['ended', async (browser: Browser) => void browser.cookies.delete(SESSION_COOKIE_NAME)],
     [
       'became another person’s',
-      async (browser: Browser) => void (await browser.signIn(OTHER_USER_ID)),
+      async (browser: Browser) => {
+        await browser.signIn(OTHER_USER_ID);
+      },
     ],
   ])('starts nothing once the browser’s session %s', async (_label, change) => {
     const browser = new Browser();
@@ -1680,7 +1682,9 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
     ['no session', async (browser: Browser) => void browser.cookies.delete(SESSION_COOKIE_NAME)],
     [
       'another user’s session',
-      async (browser: Browser) => void (await browser.signIn(OTHER_USER_ID)),
+      async (browser: Browser) => {
+        await browser.signIn(OTHER_USER_ID);
+      },
     ],
   ])(
     '(HAIP 1.0 §5.1) refuses a return with %s, discards the presentation, and links nothing',
@@ -1825,7 +1829,9 @@ describe('wallet link: the answer to the page its return leg shows (ADR-013 as a
     ['no session', async (browser: Browser) => void browser.cookies.delete(SESSION_COOKIE_NAME)],
     [
       'another user’s session',
-      async (browser: Browser) => void (await browser.signIn(OTHER_USER_ID)),
+      async (browser: Browser) => {
+        await browser.signIn(OTHER_USER_ID);
+      },
     ],
   ])('refuses an answer with %s, and discards the presentation', async (_label, change) => {
     const { browser, flow, page } = await asked();
