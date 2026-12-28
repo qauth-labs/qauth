@@ -788,6 +788,7 @@ export async function decideUpstreamLinkChoice(
     iss: link.iss,
     ...(link.trust === undefined ? {} : { trust: link.trust }),
     ...(link.label === undefined ? {} : { label: link.label }),
+    ...(link.labelVerified === true ? { labelVerified: true as const } : {}),
     ...(link.mapped === undefined ? {} : { mapped: link.mapped }),
   };
   try {
