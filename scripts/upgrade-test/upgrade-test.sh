@@ -381,7 +381,7 @@ all() {
   stop_server baseline
   migrate
   start_server head
-  upgrade_step verify
+  upgrade_step verify-upgrade
   upgrade_step smoke
   wire_suite
   stop_server head
@@ -401,7 +401,8 @@ case "$command" in
   migrate) migrate ;;
   start) start_server "${1:?start needs a role: baseline, head or rolling}" ;;
   stop) stop_server "${1:?stop needs a role: baseline, head or rolling}" ;;
-  populate | verify | smoke) upgrade_step "$command" ;;
+  populate | smoke) upgrade_step "$command" ;;
+  verify) upgrade_step verify-upgrade ;;
   wire-suite) wire_suite ;;
   logs) logs ;;
   down) down ;;
