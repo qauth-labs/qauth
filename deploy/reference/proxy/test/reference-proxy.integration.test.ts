@@ -976,6 +976,22 @@ describe('the reference proxy (#482)', () => {
       expect(logs).not.toContain('p4ss-in');
       expect(logs).not.toContain('alice');
     });
+
+    it('censor the id of an interaction and the handle of a wallet request', async () => {
+      if (!prerequisites || stack === undefined) return;
+      await send('/oid4vp/request/wallet-handle-in-path');
+      await send('/interaction/v1-rc.0/interaction-id-in-path/answer');
+      await send('/ui/interaction/interaction-id-in-path');
+      await send('/interaction/v1-rc.0/openapi.json');
+
+      const { proxy } = stack.containers;
+      await until('the access log', async () => /openapi\.json/.test(await logsOf(proxy)));
+      const logs = await logsOf(proxy);
+      expect(logs).toContain('"GET /oid4vp/request/[Redacted] HTTP/1.1"');
+      expect(logs).toContain('"GET /interaction/v1-rc.0/[Redacted]/answer HTTP/1.1"');
+      expect(logs).toContain('"GET /ui/interaction/[Redacted] HTTP/1.1"');
+      expect(logs).not.toContain('-in-path');
+    });
   });
 
   describe('forwarded headers', () => {

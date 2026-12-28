@@ -180,8 +180,10 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
 
 14. **Log no query string and no `Referer`.** A set-up or reset link, an authorization code, an ID
     token hint and an address travel in the query, and a link that was opened and not finished still
-    works. Log the method, the path, the status and the time. The auth server leaves the same values
-    out of its own log. Look at the error log too: nginx writes the whole request line beside each
+    works. Log the method, the path, the status and the time. In the path, censor the segment after
+    `/interaction/<version>/`, `/ui/interaction/` and `/oid4vp/request/`: it is the id of a sign-in in
+    progress, or the handle of a wallet request. The auth server leaves the same values out of its own
+    log. Look at the error log too: nginx writes the whole request line beside each
     error of a request, so the reference configuration logs such errors from the level `crit` on, and
     its access log shows an upstream that did not answer as a `502` or a `504` with the upstream's
     address. A rarer error of that level can still hold a request line, so keep the error log private.
