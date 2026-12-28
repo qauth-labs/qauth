@@ -510,6 +510,8 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     const resume = { action: 'resume', id: idOf(url) } as const;
     const authTime = Math.ceil(Date.now() / 1000) + 1;
     expect((await runner.run(api, PERSON, resume, '/sessions', { authTime })).kind).toBe('confirm');
+    // As is one whose sign-in does not say when it was.
+    expect((await runner.run(api, PERSON, resume, '/sessions', {})).kind).toBe('confirm');
     expect(calls).toEqual([]);
     tokens.named = true;
     expect(
