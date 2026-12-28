@@ -560,11 +560,11 @@ export interface AccountRegistrations {
    * credential id the realm holds by then is a `conflict`, with nothing
    * written. Absent: the engine registers password accounts alone.
    */
-  createWithPasskey?(input: {
+  readonly createWithPasskey?: (input: {
     readonly realmId: string;
     readonly clientId: string;
     readonly registration: string;
-  }): Promise<AccountRegistration>;
+  }) => Promise<AccountRegistration>;
 }
 
 /** One end of an unclaimed account (#641): the account, and the address its mailbox proof proved. */
@@ -787,10 +787,10 @@ export interface RecoveryCodes {
    * engine read the account. The work costs the same for any answer.
    * Absent: no code is redeemed before a first factor.
    */
-  findAccount?(input: {
+  readonly findAccount?: (input: {
     readonly realmId: string;
     readonly code: string;
-  }): Promise<{ readonly userId: string } | null>;
+  }) => Promise<{ readonly userId: string } | null>;
 }
 
 /** How a realm or a client sets MFA (ADR-020): off, optional, required, or required for admins. */

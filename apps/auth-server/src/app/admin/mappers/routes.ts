@@ -36,7 +36,6 @@ import {
   assertMapperUpdate,
   definitionProblem,
   MAPPER_CHANGE_REFUSED_MESSAGE,
-  MAPPER_ENTITY,
   MAPPER_OPERATION_IDS,
   readMapperState,
 } from './operations';

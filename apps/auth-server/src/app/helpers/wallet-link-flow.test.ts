@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 /**
@@ -59,7 +59,6 @@ import { testRealm } from '../../testing/request-realm';
 import { WALLET_RETURN_CODE_TTL_MS } from '../constants';
 import type { EngineMailer } from './engine-mail';
 import type { RealmRow } from './request-realm';
-import { readWalletFlowBindings } from './session-cookie';
 import { emitUserEvent } from './user-events';
 import { startWalletFlow } from './wallet-flow-start';
 import { advanceWalletLinkFlow } from './wallet-link-flow';
@@ -116,7 +115,7 @@ function createRedis() {
 
 function makeFastify() {
   const sessionUtils = createSessionUtils();
-  const fastify: any = {
+  const fastify = {
     repositories: {
       oid4vpRequestStates: { create: vi.fn(async (row: unknown) => row) },
       // The account's contact address, where its owner is told of a link.
@@ -128,26 +127,27 @@ function makeFastify() {
     signer: createFakeCookieSigner(),
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
-  return { fastify: fastify as FastifyInstance, sessionUtils };
+  return { fastify: fastify as unknown as FastifyInstance, sessionUtils };
 }
 
 /**
  * A request as the state machine sees it: a cookie header, an address and the
  * realm of its host.
  */
-function makeRequest(cookie?: string, realm: RealmRow = REALM): any {
-  return { headers: cookie === undefined ? {} : { cookie }, ip: '127.0.0.1', realm };
+function makeRequest(cookie?: string, realm: RealmRow = REALM): FastifyRequest {
+  const headers = cookie === undefined ? {} : { cookie };
+  return { headers, ip: '127.0.0.1', realm } as unknown as FastifyRequest;
 }
 
 /** A reply that records only what the state machine touches: Set-Cookie. */
 function makeReply() {
   const setCookies: string[] = [];
-  const reply: any = {
+  const reply: FastifyReply = {
     header(k: string, v: string) {
       if (k.toLowerCase() === 'set-cookie') setCookies.push(v);
       return reply;
     },
-  };
+  } as unknown as FastifyReply;
   return { reply, setCookies };
 }
 
@@ -176,11 +176,11 @@ async function startLink(opts: { userId?: string } = {}) {
 
   const flow = context.sessionUtils.store.get(`wallet-login:${started.handle}`) as Record<
     string,
-    any
-  >;
+    unknown
+  > & { stateHash: string };
   const row = defined(
     (context.fastify.repositories.oid4vpRequestStates.create as unknown as Mock).mock.calls[0]
-  )[0] as Record<string, any>;
+  )[0] as Record<string, unknown>;
 
   return {
     ...context,

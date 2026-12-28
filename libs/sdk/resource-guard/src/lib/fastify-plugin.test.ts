@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, assert, beforeAll, describe, expect, it } from 'vitest';
 
 import { ResourceGuardConfigError, ResourceGuardError } from './errors';
 import { resourceGuardPlugin, sendBearerChallenge } from './fastify-plugin';
@@ -331,8 +331,9 @@ describe('resource-guard Fastify plugin — multiple resources on one instance',
     });
     await app.ready();
 
+    const booted = app;
     const withToken = async (token: string) =>
-      app!.inject({
+      booted.inject({
         method: 'GET',
         url: '/mcp/admin',
         headers: { authorization: `Bearer ${token}` },
@@ -645,7 +646,8 @@ describe('resource-guard Fastify plugin — scopesSupported', () => {
     perTool.post('/mcp', { preHandler: perTool.requireBearer }, async (request, reply) => {
       const tool = (request.body as { tool: string }).tool;
       try {
-        perTool.resourceGuard.assertScopes(request.tokenClaims!, [TOOL_SCOPES[tool]]);
+        assert.isDefined(request.tokenClaims);
+        perTool.resourceGuard.assertScopes(request.tokenClaims, [TOOL_SCOPES[tool]]);
       } catch (error) {
         if (error instanceof ResourceGuardError) {
           return sendBearerChallenge(perTool.resourceGuard, reply, error);

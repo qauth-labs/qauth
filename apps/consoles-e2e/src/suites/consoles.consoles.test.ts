@@ -185,7 +185,7 @@ describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout'
   });
 
   it('signs the admin in to the admin console with the passkey', async () => {
-    const own = stack();
+    stack();
     // As the page says it: the passkey, the recovery codes, the consent.
     expect(await browser().signIn(ADMIN_CONSOLE)).toEqual(['passkey', 'recovery codes', 'consent']);
 

@@ -41,7 +41,7 @@ import {
  * a raw string from the DB, so it is parsed fail-closed rather than trusted.
  */
 export interface SubjectResolutionRealmLike {
-  subjectResolution?: SubjectResolutionStrategyId | string | null;
+  subjectResolution?: string | null;
 }
 
 /**
@@ -54,7 +54,7 @@ export interface SubjectResolutionRealmLike {
  */
 export interface SubjectResolutionEnvLike {
   /** `OID4VP_SUBJECT_RESOLUTION`; absent means "use the profile default". */
-  OID4VP_SUBJECT_RESOLUTION?: SubjectResolutionStrategyId | string | null;
+  OID4VP_SUBJECT_RESOLUTION?: string | null;
   /** `OID4VP_SUBJECT_BINDING_CLAIMS`; the `asserted-lookup` entitlement check. */
   OID4VP_SUBJECT_BINDING_CLAIMS?: readonly string[] | null;
   /** `OID4VP_SUBJECT_CLAIM`; the `issuer-scoped-claim` subject claim. */

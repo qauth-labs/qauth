@@ -187,7 +187,9 @@ describe('a request no action answers', () => {
     const received: string[] = [];
     const upstream = createServer((request, response) => {
       request.setEncoding('utf8').on('data', (body: string) => {
-        received.push(`${request.method} ${request.url} ${request.headers['x-app']} ${body}`);
+        received.push(
+          `${request.method} ${request.url} ${String(request.headers['x-app'])} ${body}`
+        );
         response.writeHead(201, { 'x-upstream': 'yes' }).end('made');
       });
     }).listen(0, '127.0.0.1');

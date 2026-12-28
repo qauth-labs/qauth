@@ -460,7 +460,7 @@ export async function verifyHybrid(
       detail:
         signedVersion === undefined
           ? 'signed PQC header carries no pqc_ver'
-          : `unsupported signed pqc_ver: ${String(signedVersion)}`,
+          : `unsupported signed pqc_ver: ${typeof signedVersion === 'string' ? signedVersion : JSON.stringify(signedVersion)}`,
     });
   }
   // v1-rc.0 has no hash-based signature: a verifier of v1-rc.0 would ignore
@@ -638,7 +638,7 @@ async function verifyHbsSignature(
     return refuse(
       signedHbsAlg === undefined
         ? 'signed header asserts the hash-based signature but carries no pqc_hbs_alg'
-        : `unsupported signed pqc_hbs_alg: ${String(signedHbsAlg)}`
+        : `unsupported signed pqc_hbs_alg: ${typeof signedHbsAlg === 'string' ? signedHbsAlg : JSON.stringify(signedHbsAlg)}`
     );
   }
   const signedHbsKid = protectedHeader[PQC_HBS_HEADER_KID_MEMBER];

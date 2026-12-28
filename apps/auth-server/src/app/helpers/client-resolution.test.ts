@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The deployment's CIMD tuning keys only: the switch and the trust policy are
 // the realm's (#534), read through `fastify.policyStore` from `CIMD` below.
@@ -56,11 +57,28 @@ function ok(body: unknown, headers: Record<string, string> = {}) {
   return { status: 200, body: JSON.stringify(body), headers };
 }
 
+type UpsertInput = Parameters<
+  FastifyInstance['repositories']['oauthClients']['upsertCimdClient']
+>[0];
+type UpsertedRow = UpsertInput & {
+  id: string;
+  audience: null;
+  dynamicRegisteredAt: null;
+  createdAt: number;
+  updatedAt: number;
+  unusedSince: number | null;
+};
+
+/** The partial fake as the instance the code takes, its mocks still in reach. */
+function asFastify<T extends object>(fake: T): FastifyInstance & T {
+  return fake as unknown as FastifyInstance & T;
+}
+
 function fastifyStub() {
-  const upserted: any[] = [];
+  const upserted: UpsertedRow[] = [];
   const store = new Map<string, string>();
   return {
-    fastify: {
+    fastify: asFastify({
       redis: {
         get: vi.fn(async (k: string) => store.get(k) ?? null),
         set: vi.fn(async (k: string, v: string) => {
@@ -87,8 +105,8 @@ function fastifyStub() {
         },
         oauthClients: {
           findByClientId: vi.fn(),
-          upsertCimdClient: vi.fn(async (row: any) => {
-            const persisted = {
+          upsertCimdClient: vi.fn(async (row: UpsertInput) => {
+            const persisted: UpsertedRow = {
               ...row,
               id: '11111111-1111-1111-1111-111111111111',
               audience: null,
@@ -104,7 +122,7 @@ function fastifyStub() {
       },
       passwordHasher: { hashPassword: vi.fn(async () => 'argon2id$sentinel') },
       policyStore: testPolicyStore({}, { registration: { cimd: CIMD } }),
-    } as any,
+    }),
     upserted,
     store,
   };
@@ -174,7 +192,7 @@ describe('resolveClient — pre-registered → CIMD priority (MCP 2025-11-25)', 
       const { client } = await resolveClient(fastify, REALM, CIMD_ID);
 
       expect(fastify.repositories.oauthClients.upsertCimdClient).toHaveBeenCalledOnce();
-      expect(client!.redirectUris).toEqual(['https://app.example.com/new-cb']);
+      expect(client?.redirectUris).toEqual(['https://app.example.com/new-cb']);
     });
 
     it('writes nothing when the document is unchanged', async () => {
@@ -311,7 +329,7 @@ describe('resolveClient — pre-registered → CIMD priority (MCP 2025-11-25)', 
 
       await resolveClient(fastify, REALM, CIMD_ID);
 
-      const write = fastify.repositories.oauthClients.upsertCimdClient.mock.calls[0][0];
+      const write = fastify.repositories.oauthClients.upsertCimdClient.mock.calls[0]?.[0];
       expect(write).not.toHaveProperty('suspended');
       expect(write).not.toHaveProperty('suspendedAt');
     });
@@ -343,12 +361,13 @@ describe('resolveClient — pre-registered → CIMD priority (MCP 2025-11-25)', 
     const { client } = await resolveClient(fastify, REALM, CIMD_ID);
 
     expect(client).not.toBeNull();
-    expect(client!.clientId).toBe(CIMD_ID);
-    expect(client!.redirectUris).toEqual(['https://app.example.com/cb']);
+    assert.isNotNull(client);
+    expect(client.clientId).toBe(CIMD_ID);
+    expect(client.redirectUris).toEqual(['https://app.example.com/cb']);
     // Persisted as a public client so auth-code / refresh / audit FKs hold.
-    expect(upserted[0].tokenEndpointAuthMethod).toBe('none');
-    expect(upserted[0].requirePkce).toBe(true);
-    expect(isCimdClient(client!)).toBe(true);
+    expect(upserted[0]?.tokenEndpointAuthMethod).toBe('none');
+    expect(upserted[0]?.requirePkce).toBe(true);
+    expect(isCimdClient(client)).toBe(true);
   });
 
   // Regression (DoS / OWASP API4): the unauthenticated CIMD resolution path
@@ -369,7 +388,7 @@ describe('resolveClient — pre-registered → CIMD priority (MCP 2025-11-25)', 
 
     expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
     // Sentinel is shaped like a genuine argon2id PHC string.
-    expect(upserted[0].clientSecretHash).toMatch(/^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$/);
+    expect(upserted[0]?.clientSecretHash).toMatch(/^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$/);
   });
 
   it('returns null + reason when CIMD resolution fails (client_id ≠ URL)', async () => {
@@ -544,7 +563,7 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
     expect(client).toBeNull();
     expect(failure).toBe('refused');
     expect(fastify.repositories.refreshTokens.revokeAllForClient).toHaveBeenCalledExactlyOnceWith(
-      upserted[0].id,
+      upserted[0]?.id,
       'cimd_client_id_mismatch'
     );
     expect(fastify.log.warn).toHaveBeenCalledWith(
@@ -583,7 +602,7 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
 
       expect(client).toBe(upserted[0]);
       expect(revoke).toHaveBeenCalledTimes(2);
-      expect(revoke).toHaveBeenLastCalledWith(upserted[0].id, 'cimd_client_id_mismatch');
+      expect(revoke).toHaveBeenLastCalledWith(upserted[0]?.id, 'cimd_client_id_mismatch');
       expect([...store.keys()].some((key) => key.startsWith('cimd:revoke-owed:'))).toBe(false);
       // Settled: the next resolution revokes nothing.
       await resolveClient(fastify, REALM, CIMD_ID);
@@ -716,9 +735,11 @@ describe('resolveClient — the CIMD policy of the realm it is given (#534)', ()
         testPolicyStore({}, { registration: { cimd } }),
       ])
     );
-    stub.fastify.policyStore = {
-      ofRealm: vi.fn((row: { id: string }) => defined(stores[row.id]).ofRealm(row as never)),
-    };
+    Object.assign(stub.fastify, {
+      policyStore: {
+        ofRealm: vi.fn((row: { id: string }) => defined(stores[row.id]).ofRealm(row as never)),
+      },
+    });
     stub.fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
     egressGet.mockResolvedValue(ok(DOC));
     return stub;
@@ -895,7 +916,7 @@ describe('resolveClient — new CIMD clients of one domain', () => {
     expect(cached(store)).toBe(1_000);
 
     // A client that obtained a token is cached whatever the count.
-    upserted[1_004].unusedSince = null;
+    defined(upserted[1_004]).unusedSince = null;
     await resolveClient(fastify, REALM, idOf('app.domain-1004.com'));
     expect(cached(store)).toBe(1_001);
   });

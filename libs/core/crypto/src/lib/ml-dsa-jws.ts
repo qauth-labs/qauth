@@ -205,7 +205,8 @@ export async function verifyMlDsaJwsWithHeader(
   }
   const signingInput = new Uint8Array(Buffer.from(`${encodedHeader}.${encodedPayload}`, 'ascii'));
   try {
-    backend.verify(publicKey, signingInput, new Uint8Array(signature));
+    // Awaited, so a registered backend that rejects refuses the token too.
+    await backend.verify(publicKey, signingInput, new Uint8Array(signature));
   } catch (cause) {
     if (cause instanceof CryptoVerificationError) throw cause;
     // A registered backend (the native addon) is outside this library's

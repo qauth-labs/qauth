@@ -943,7 +943,9 @@ describe('a sign-in that finishes the interaction (#616)', () => {
   it('leaves no session when the password changed or was reset while the answer was checked', async () => {
     const changedKey = REDIS_KEYS.PASSWORD_CHANGED(REALM.id, USER_A);
     for (const overtake of [
-      async () => void (await harness.app.redis.set(changedKey, String(Date.now()))),
+      async () => {
+        await harness.app.redis.set(changedKey, String(Date.now()));
+      },
       async () => {
         await harness.app.redis.del(changedKey);
         harness.sessions.epochs.reset(REALM.id, USER_A, Date.now());

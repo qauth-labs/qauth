@@ -271,7 +271,7 @@ export function createInteractionStub(options: StubOptions) {
 
   return {
     stepReads,
-    handler(request: IncomingMessage, response: ServerResponse): void {
+    handler: (request: IncomingMessage, response: ServerResponse): void => {
       handle(request, response).catch(() => {
         if (!response.headersSent) problem(response, 500);
         else response.destroy();

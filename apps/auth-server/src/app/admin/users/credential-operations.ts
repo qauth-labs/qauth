@@ -119,7 +119,10 @@ export async function loadCredentialState(
   );
   refuseCredentialChange(state);
   if (holds !== undefined && !holds(state, params)) {
-    throw new NotFoundError('Credential', String(params.credentialId ?? 'none'));
+    throw new NotFoundError(
+      'Credential',
+      typeof params.credentialId === 'string' ? params.credentialId : 'none'
+    );
   }
   return state;
 }
@@ -197,7 +200,7 @@ function renderCopyLink(input: RenderInput): RenderedOperation {
     title: kind === 'reset' ? 'Copy a password reset link' : 'Copy a set-up link',
     fields: [
       ...accountFields(state),
-      { label: 'link', value: `${kind}, one use, for ${String(minutes)} minutes` },
+      { label: 'link', value: `${kind}, one use, for ${JSON.stringify(minutes)} minutes` },
       {
         label: 'effect',
         value:

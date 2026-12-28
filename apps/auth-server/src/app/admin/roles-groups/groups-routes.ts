@@ -53,6 +53,10 @@ import {
   stateIfMatchHeaders,
 } from './representation';
 
+/** A group's attributes in the order of their names, to compare two sets of them. */
+const byName = (attributes: Readonly<Record<string, unknown>>): [string, unknown][] =>
+  Object.entries(attributes).sort(([one], [other]) => (one < other ? -1 : 1));
+
 /**
  * THE GROUP ROUTES OF THE ADMIN API (ADR-020 §2 D, issue #1324):
  *
@@ -348,8 +352,7 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
         settings.name === before.name &&
         settings.description === before.description &&
         settings.isDefault === before.default &&
-        JSON.stringify(Object.entries(settings.attributes).sort()) ===
-          JSON.stringify(Object.entries(before.attributes).sort());
+        JSON.stringify(byName(settings.attributes)) === JSON.stringify(byName(before.attributes));
       if (!unchanged) {
         await assertGroupNameFree(request.server, realmId, before, settings.name, tx);
         const updated = await request.server.repositories.groups.update(

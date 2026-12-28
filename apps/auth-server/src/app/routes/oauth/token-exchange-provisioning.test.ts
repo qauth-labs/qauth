@@ -25,6 +25,7 @@ import {
   InvalidClientMetadataError,
   UnauthorizedClientError,
 } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -86,8 +87,12 @@ const REALM = testRealm({
   dynamicRegistrationAllowedScopes: ['openid', 'profile', 'email', 'offline_access'],
 });
 
+/** What a test hands the captured handler: only the realm is read by the stub itself. */
+type StubRequest = Record<string, unknown> & { realm?: ReturnType<typeof testRealm> };
+type StubHandler = (request: StubRequest, reply: unknown) => Promise<unknown>;
+
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: StubHandler;
   /**
    * The route's own declared options. Captured so the body schema under test is
    * the one `register.ts` actually wires into Fastify, not a second copy
@@ -112,9 +117,9 @@ interface TestContext {
 }
 
 function createReply() {
-  const reply: any = {
-    code: () => reply,
-    header: () => reply,
+  const reply = {
+    code: (): unknown => reply,
+    header: (): unknown => reply,
     send: (body: unknown) => body,
   };
   return reply;
@@ -124,13 +129,20 @@ function createReply() {
 /*                     Stage 1 — the REAL registration path                    */
 /* -------------------------------------------------------------------------- */
 
+/** The fields of a registered client row that the exchange reads back. */
+interface PersistedClient {
+  grantTypes: string[];
+  isAgent?: boolean;
+  maxAgentMode?: string | null;
+}
+
 function createRegisterStub() {
   const ctx: TestContext = {};
-  const createdClients: any[] = [];
+  const createdClients: PersistedClient[] = [];
 
-  const fastify: any = {
+  const fastify: Record<string, unknown> = {
     withTypeProvider: () => ({
-      post: (_url: string, opts: any, handler: TestContext['handler']) => {
+      post: (_url: string, opts: TestContext['opts'], handler: TestContext['handler']) => {
         ctx.opts = opts;
         ctx.handler = handler;
         return fastify;
@@ -144,7 +156,7 @@ function createRegisterStub() {
       },
       oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
-        create: vi.fn(async (row: any) => {
+        create: vi.fn(async (row: PersistedClient) => {
           const persisted = { ...row, id: `client-row-${createdClients.length + 1}` };
           createdClients.push(persisted);
           return persisted;
@@ -157,7 +169,7 @@ function createRegisterStub() {
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
 
-  return { fastify: fastify as FastifyInstance, ctx, createdClients };
+  return { fastify: fastify as unknown as FastifyInstance, ctx, createdClients };
 }
 
 /**
@@ -195,8 +207,8 @@ async function registerAgentThroughDcr(body: Record<string, unknown>) {
   const response = (await ctx.handler(
     { realm: REALM, body: parsed.data, ip: '127.0.0.1', headers: {} },
     createReply()
-  )) as any;
-  return { response, persisted: createdClients[0] };
+  )) as { grant_types: string[] };
+  return { response, persisted: defined(createdClients[0]) };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -207,11 +219,7 @@ async function registerAgentThroughDcr(body: Record<string, unknown>) {
  * A token-endpoint stub whose client row is supplied by the caller — in the
  * headline test, straight out of stage 1.
  */
-function createTokenStub(persistedClient: {
-  grantTypes: string[];
-  isAgent?: boolean;
-  maxAgentMode?: string | null;
-}) {
+function createTokenStub(persistedClient: PersistedClient) {
   const ctx: TestContext = {};
 
   const client = {
@@ -247,7 +255,7 @@ function createTokenStub(persistedClient: {
     exp: Math.floor(Date.now() / 1000) + 600,
   };
 
-  const fastify: any = {
+  const fastify: Record<string, unknown> = {
     withTypeProvider: () => ({
       post: (_url: string, _opts: unknown, handler: TestContext['handler']) => {
         ctx.handler = handler;
@@ -300,7 +308,7 @@ function createTokenStub(persistedClient: {
     metrics: { tokensIssued: { inc: vi.fn() } },
   };
 
-  return { fastify: fastify as FastifyInstance, ctx, client, user };
+  return { fastify: fastify as unknown as FastifyInstance, ctx, client, user };
 }
 
 async function exchange(fastify: FastifyInstance, ctx: TestContext) {
@@ -349,7 +357,10 @@ describe('the token-exchange grant is reachable through a shipped provisioning p
     // Now authenticate as exactly that row. Before #381 this line could not be
     // written at all: no provisioning path produced a row reaching this point.
     const { fastify, ctx, user } = createTokenStub(persisted);
-    const result = (await exchange(fastify, ctx)) as any;
+    const result = (await exchange(fastify, ctx)) as {
+      access_token: string;
+      refresh_token?: string;
+    };
 
     expect(result.access_token).toBe('delegated.jwt.token');
     // The subject token is verified in the request realm, its issuer pinned (#491).

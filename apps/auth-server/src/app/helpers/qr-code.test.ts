@@ -185,7 +185,6 @@ function functionMap(version: number): boolean[][] {
 
 /** Read the 15 format bits from the primary copy and validate the BCH code. */
 function readFormat(modules: readonly (readonly boolean[])[]): { ecc: number; mask: number } {
-  const size = modules.length;
   const bits: boolean[] = [];
   for (let i = 0; i <= 5; i++) bits.push(defined(modules[i]?.[8]));
   bits.push(defined(modules[7]?.[8]), defined(modules[8]?.[8]), defined(modules[8]?.[7]));
@@ -353,7 +352,7 @@ describe('qrAlignmentPatternPositions — pinned to ISO/IEC 18004 Annex E', () =
     // 694 bytes is the size of a live OID4VP invocation URI, which lands around
     // version 21 — the range where alignment patterns exist at all and where a
     // wrong step first becomes observable.
-    const qr = encodeQrCode('openid4vp://?' + 'a'.repeat(680))!;
+    const qr = defined(encodeQrCode('openid4vp://?' + 'a'.repeat(680)));
     expect(qr.version).toBeGreaterThanOrEqual(7);
     const centres = defined(ISO_ALIGNMENT_POSITIONS[qr.version]);
     for (const cy of centres) {
@@ -387,7 +386,7 @@ describe('encodeQrCode — round-trips through an independent reader', () => {
   it.each(PAYLOADS)('decodes %s back to the original text', (_label, text) => {
     const qr = encodeQrCode(text);
     expect(qr).toBeDefined();
-    expect(decodeQr(qr!)).toBe(text);
+    expect(decodeQr(defined(qr))).toBe(text);
   });
 
   it('selects the smallest version that fits', () => {
@@ -406,11 +405,11 @@ describe('encodeQrCode — round-trips through an independent reader', () => {
     // even though 15 CHARACTERS would fit version 2.
     const qr = encodeQrCode('✓'.repeat(15));
     expect(qr?.version).toBe(4);
-    expect(decodeQr(qr!)).toBe('✓'.repeat(15));
+    expect(decodeQr(defined(qr))).toBe('✓'.repeat(15));
   });
 
   it('places the three finder patterns and the always-dark module', () => {
-    const qr = encodeQrCode('https://auth.example.com')!;
+    const qr = defined(encodeQrCode('https://auth.example.com'));
     const { modules, size } = qr;
     for (const [ox, oy] of [
       [0, 0],
@@ -427,7 +426,7 @@ describe('encodeQrCode — round-trips through an independent reader', () => {
   });
 
   it('draws alternating timing patterns', () => {
-    const qr = encodeQrCode('https://auth.example.com')!;
+    const qr = defined(encodeQrCode('https://auth.example.com'));
     for (let i = 8; i < qr.size - 8; i++) {
       expect(qr.modules[6]?.[i]).toBe(i % 2 === 0);
       expect(qr.modules[i]?.[6]).toBe(i % 2 === 0);
@@ -437,7 +436,7 @@ describe('encodeQrCode — round-trips through an independent reader', () => {
 
 describe('renderQrCodeSvg', () => {
   it('renders a self-contained SVG with a quiet zone and no inline style', () => {
-    const qr = encodeQrCode('openid4vp://?x=1')!;
+    const qr = defined(encodeQrCode('openid4vp://?x=1'));
     const svg = renderQrCodeSvg(qr, 'Scan with your wallet');
     const dimension = qr.size + QR_QUIET_ZONE * 2;
 
@@ -450,7 +449,7 @@ describe('renderQrCodeSvg', () => {
   });
 
   it('escapes the accessible label', () => {
-    const qr = encodeQrCode('openid4vp://?x=1')!;
+    const qr = defined(encodeQrCode('openid4vp://?x=1'));
     const svg = renderQrCodeSvg(qr, '<img src=x onerror="alert(1)">');
     expect(svg).not.toContain('<img');
     expect(svg).toContain('&lt;img');

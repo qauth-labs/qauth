@@ -214,12 +214,12 @@ export function percentEncodingTolerantPattern(name: string): string {
     );
   }
 
-  return [...name]
+  return Array.from(name)
     .map((character) => {
       // `.` is the one unreserved character with a meaning inside a pattern.
       const literal = character === '.' ? '\\.' : character;
       const hex = character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
-      const encoded = [...hex]
+      const encoded = Array.from(hex)
         .map((digit) => (/[A-F]/.test(digit) ? `[${digit}${digit.toLowerCase()}]` : digit))
         .join('');
 

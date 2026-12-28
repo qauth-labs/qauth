@@ -697,7 +697,7 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         expect(response.status).toBe(401);
         expect(await response.json()).toMatchObject({ code: 'unauthorized' });
       } finally {
-        await admin().server.close();
+        admin().server.close();
       }
       expect(runs).toEqual([]);
     });

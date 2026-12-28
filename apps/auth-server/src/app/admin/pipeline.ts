@@ -1228,7 +1228,10 @@ function prepareAnswer(
   if (sentAsItIs(body) || (contentType !== undefined && !String(contentType).includes('json'))) {
     return { body };
   }
-  return { serialized: String(reply.serialize(body)) };
+  const serialized = reply.serialize(body);
+  return {
+    serialized: typeof serialized === 'string' ? serialized : new TextDecoder().decode(serialized),
+  };
 }
 
 /**
@@ -1400,6 +1403,7 @@ function earlyRouteHookProblem(route: RouteOptions): string | undefined {
  * so both reach every route module behind the pipeline.
  */
 function refuseEarlyScopeHooks(scope: FastifyInstance): void {
+  // oxlint-disable-next-line typescript/unbound-method -- applied below to the scope it is called on
   const addHook = scope.addHook;
   Object.defineProperty(scope, 'addHook', {
     value: function addAdminScopeHook(this: FastifyInstance, name: unknown, ...rest: unknown[]) {

@@ -182,12 +182,12 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
     // wrote, with no signal that it had been altered.
     const policy = resolveAssurancePolicy({ name: 'master' }, {
       OID4VP_ISSUER_ASSURANCE: {
-        master: {
-          'https://good.example': { level: 'high' },
-          ...(typeof configured === 'object' && configured !== null && !Array.isArray(configured)
+        master: Object.assign(
+          { 'https://good.example': { level: 'high' } },
+          typeof configured === 'object' && configured !== null && !Array.isArray(configured)
             ? configured
-            : {}),
-        },
+            : {}
+        ),
       },
     } as unknown as AssurancePolicyEnvLike);
 

@@ -13,6 +13,7 @@ import {
 import { OID4VP_RESPONSE_KEY_CONTEXT_PREFIX } from '@qauth-labs/fastify-plugin-signer';
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import { InvalidRequestError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { CompactEncrypt, importJWK, type JWK } from 'jose';
@@ -115,7 +116,10 @@ interface RouteOptions {
 }
 
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: (
+    request: ReturnType<typeof makeRequest>,
+    reply: ReturnType<typeof makeReply>['reply']
+  ) => Promise<unknown>;
   routeUrl?: string;
   routeOptions?: RouteOptions;
 }
@@ -133,13 +137,14 @@ function createFastifyStub() {
    */
   const store = new Map<string, unknown>();
 
-  const fastify: any = {
+  const stub = {
     withTypeProvider: () => ({
-      post: (url: string, opts: RouteOptions, handler: TestContext['handler']) => {
+      // What it gives back is typed `unknown`: the stub cannot name itself here.
+      post: (url: string, opts: RouteOptions, handler: TestContext['handler']): unknown => {
         ctx.routeUrl = url;
         ctx.routeOptions = opts;
         ctx.handler = handler;
-        return fastify;
+        return stub;
       },
     }),
     repositories: {
@@ -160,8 +165,14 @@ function createFastifyStub() {
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     signer: TEST_SIGNER.signer,
   };
+  // With the members the route must never find, so a test can say they are absent.
+  const fastify: typeof stub & {
+    providerRegistry?: unknown;
+    jwtUtils?: unknown;
+    repositories: { users?: unknown };
+  } = stub;
 
-  return { fastify: fastify as FastifyInstance, ctx, store };
+  return { fastify, ctx, store };
 }
 
 function makeReply() {
@@ -315,8 +326,8 @@ const HAIP_ENV = {
 async function register(env: Record<string, unknown> = ENABLED_ENV) {
   const route = await loadRoute(env);
   const { fastify, ctx, store } = createFastifyStub();
-  await route(fastify);
-  return { fastify: fastify as any, ctx, store };
+  await route(fastify as unknown as FastifyInstance);
+  return { fastify, ctx, store };
 }
 
 // Every test re-imports the route after `vi.resetModules()` (the env mock is
@@ -379,7 +390,7 @@ describe('POST /oid4vp/response — registration gate', () => {
 });
 
 describe('POST /oid4vp/response — accepted submission', () => {
-  let fastify: any;
+  let fastify: Awaited<ReturnType<typeof register>>['fastify'];
   let handler: NonNullable<TestContext['handler']>;
 
   beforeEach(async () => {
@@ -488,7 +499,7 @@ describe('POST /oid4vp/response — the profile gate on a provisioned deployment
   it('accepts a presentation under haip-1.0 rather than throwing an unprovisioned-profile error', async () => {
     const { fastify, ctx } = await register(HAIP_ENV);
     const handler = ctx.handler as NonNullable<TestContext['handler']>;
-    (fastify as any).repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
       pendingState({ verifierProfile: 'haip-1.0' })
     );
     const { reply, sent } = makeReply();
@@ -511,7 +522,7 @@ describe('POST /oid4vp/response — the profile gate on a provisioned deployment
       OID4VP_VERIFIER_PROFILE: 'haip-1.0',
     });
     const handler = ctx.handler as NonNullable<TestContext['handler']>;
-    (fastify as any).repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
       pendingState({ verifierProfile: 'haip-1.0' })
     );
     const { reply } = makeReply();
@@ -1019,7 +1030,7 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
     async function encryptedRefusalOf(
       body: Record<string, unknown>,
       redeemByKidResult: unknown,
-      redeemResult: unknown = undefined
+      redeemResult?: unknown
     ) {
       const { fastify, store, handler } = await registerHaip();
       fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid.mockResolvedValue(
@@ -1655,7 +1666,7 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
       expect(code).toMatch(RESPONSE_CODE_SHAPE);
       // The digest the row was consumed WITH is the digest of the code the
       // wallet was handed — the two halves of the return leg meet on it.
-      const [, , written] = fastify.repositories.oid4vpRequestStates.redeem.mock.calls[i];
+      const [, , written] = defined(fastify.repositories.oid4vpRequestStates.redeem.mock.calls[i]);
       expect(written.codeHash).toBe(sha256Hex(code));
       codes.add(code);
     }
@@ -1679,8 +1690,9 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     const { fastify, store, body } = await submit(accepted, sameDeviceState());
     const code = responseCodeOf(body);
 
-    const [realmId, stateHash, written] =
-      fastify.repositories.oid4vpRequestStates.redeem.mock.calls[0];
+    const [realmId, stateHash, written] = defined(
+      fastify.repositories.oid4vpRequestStates.redeem.mock.calls[0]
+    );
     expect(realmId).toBe(REALM.id);
     expect(stateHash).toBe(hashOid4vpState(STATE));
     expect(written).toEqual({ codeHash: sha256Hex(code), codeExpiresAt: expect.any(Number) });
@@ -1701,7 +1713,7 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     const { fastify } = await submit(accepted, sameDeviceState({ expiresAt: before + 999_999 }));
     const after = Date.now();
 
-    const [, , written] = fastify.repositories.oid4vpRequestStates.redeem.mock.calls[0];
+    const [, , written] = defined(fastify.repositories.oid4vpRequestStates.redeem.mock.calls[0]);
     expect(written.codeExpiresAt).toBeGreaterThanOrEqual(before + WALLET_RETURN_CODE_TTL_MS);
     expect(written.codeExpiresAt).toBeLessThanOrEqual(after + WALLET_RETURN_CODE_TTL_MS);
   });

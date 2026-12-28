@@ -15,6 +15,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -110,7 +111,7 @@ describe('admin enrolments (real Postgres, #602)', () => {
       usedAt: null,
     });
     // No column holds the token, in any spelling.
-    const { rows } = await ctx!.database.pool.query<{ row: string }>(
+    const { rows } = await defined(ctx).database.pool.query<{ row: string }>(
       `SELECT row_to_json(e)::text AS row FROM admin_enrolments e`
     );
     expect(rows[0]?.row).not.toContain(token);

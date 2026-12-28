@@ -34,16 +34,16 @@ export interface Translator {
    * The message `key` as plain text, its arguments filled from `values`. Tags in the message are
    * not read: a message with tags is formatted with {@link rich}.
    */
-  t(key: MessageKey, values?: MessageValues): string;
+  readonly t: (key: MessageKey, values?: MessageValues) => string;
   /**
    * The message `key` with its tags (`<strong>…</strong>`) rendered by the functions of the same
    * name in `values`, as React nodes. A tag the message holds and `values` lacks is an error.
    */
-  rich(key: MessageKey, values: RichValues): ReactNode;
+  readonly rich: (key: MessageKey, values: RichValues) => ReactNode;
   /** A date or time in the page's locale (`Intl.DateTimeFormat`). */
-  formatDate(value: Date | number, options?: Intl.DateTimeFormatOptions): string;
+  readonly formatDate: (value: Date | number, options?: Intl.DateTimeFormatOptions) => string;
   /** A number in the page's locale (`Intl.NumberFormat`). */
-  formatNumber(value: number | bigint, options?: Intl.NumberFormatOptions): string;
+  readonly formatNumber: (value: number | bigint, options?: Intl.NumberFormatOptions) => string;
 }
 
 type Formatted = string | ReactNode | (string | ReactNode)[];
@@ -167,7 +167,8 @@ export function createTranslator(
     locale,
     dir: textDirection(locale),
     t(key, values) {
-      const result = format(key, values, false);
+      // Without tags no part is a React element.
+      const result = format(key, values, false) as string | string[];
       return Array.isArray(result) ? result.join('') : String(result);
     },
     rich(key, values) {

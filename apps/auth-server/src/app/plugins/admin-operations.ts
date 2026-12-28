@@ -83,7 +83,11 @@ const SCHEMA_MEMBERS = [
 
 /** A list member as a sorted list: a single id and a one-item list say the same. */
 const asSortedList = (value: unknown): unknown =>
-  typeof value === 'string' ? [value] : Array.isArray(value) ? [...value].sort() : value;
+  typeof value === 'string'
+    ? [value]
+    : Array.isArray(value)
+      ? [...(value as string[])].sort()
+      : value;
 
 /** The members compared as sets: their order says nothing. */
 const LIST_MEMBERS: ReadonlySet<string> = new Set(['x-qauth-permission', 'x-qauth-effects']);

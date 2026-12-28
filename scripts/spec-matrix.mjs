@@ -938,7 +938,7 @@ function main() {
       {
         meta,
         counts: tally(matrix),
-        findings: findings.map((f) => ({ ...f })),
+        findings,
         specs: rendered,
       },
       null,

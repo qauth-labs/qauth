@@ -1,4 +1,4 @@
-import { Button, Card, CardContent, CardHeader, CardTitle } from '@qauth-labs/ui';
+import { Button, Card, CardHeader, CardTitle } from '@qauth-labs/ui';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 

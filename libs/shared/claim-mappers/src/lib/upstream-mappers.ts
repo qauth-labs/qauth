@@ -188,7 +188,7 @@ export function applyUpstreamClaimMapper(
         ? String(value)
         : undefined;
   if (text === undefined || text.length === 0) return undefined;
-  return [...text].length <= MAX_UPSTREAM_VALUE_LENGTH ? text : undefined;
+  return Array.from(text).length <= MAX_UPSTREAM_VALUE_LENGTH ? text : undefined;
 }
 
 /** The most mappers one upstream provider holds, the defaults not counted. */

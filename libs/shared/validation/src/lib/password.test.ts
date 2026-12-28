@@ -357,7 +357,7 @@ describe('createPasswordPolicyValidator (#634)', () => {
   it('counts the minimum after NFC normalisation', () => {
     // 15 code points as typed (e + U+0301), 14 once NFC composes them into é.
     const decomposed = 'Kx9#mQ2$vL7!pe\u0301';
-    expect([...decomposed]).toHaveLength(15);
+    expect(Array.from(decomposed)).toHaveLength(15);
 
     expect(policy.check(decomposed)).toMatchObject({ reasons: ['too_short'] });
   });

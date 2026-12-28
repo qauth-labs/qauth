@@ -577,7 +577,7 @@ export function canonicalOperationBytes(record: SecurityOperationRecord): Buffer
   }
   if (record.op !== KEY_ROTATE_OPERATION) {
     throw new TypeError(
-      `A record is for '${KEY_ROTATE_OPERATION}', '${KEK_ROTATE_OPERATION}' or '${KEY_RETIRE_OPERATION}'`
+      `A record is for '${String(KEY_ROTATE_OPERATION)}', '${KEK_ROTATE_OPERATION}' or '${KEY_RETIRE_OPERATION}'`
     );
   }
   const built = keyRotationOperation({

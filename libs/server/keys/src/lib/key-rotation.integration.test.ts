@@ -306,6 +306,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
     });
     expect(seenInside).toEqual([before]);
     const step = rotatedStep(report.steps, 'token_signing');
+    assert.isNotNull(step.retainedUntil);
     expect(step.activated.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
     expect(await statuses()).toEqual([
       'EdDSA:retired',
@@ -323,8 +324,8 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
     for (const at of [
       step.switchAt - 1,
       step.switchAt,
-      step.retainedUntil! - 1,
-      step.retainedUntil!,
+      step.retainedUntil - 1,
+      step.retainedUntil,
     ]) {
       w.clock.now = at;
       const shown = (await w.jwksKids()).filter((kid) => pairs.has(kid));
@@ -411,6 +412,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
     await w.run();
     w.clock.now = T0 + 90 * DAY;
     const step = rotatedStep((await w.run()).steps, 'cookie_hmac');
+    assert.isNotNull(step.retainedUntil);
 
     w.clock.now = step.switchAt;
     const after = await w.signer().getCookieSecrets('local', w.realmId);
@@ -418,11 +420,11 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
     expect(after.previous?.kid).toBe(first.current.kid);
     expect(after.previous?.secret.equals(first.current.secret)).toBe(true);
 
-    w.clock.now = step.retainedUntil! - 1;
+    w.clock.now = step.retainedUntil - 1;
     expect((await w.signer().getCookieSecrets('local', w.realmId)).previous?.kid).toBe(
       first.current.kid
     );
-    w.clock.now = step.retainedUntil!;
+    w.clock.now = step.retainedUntil;
     expect((await w.signer().getCookieSecrets('local', w.realmId)).previous).toBeNull();
     // The cookie key is never published.
     const { rows } = await db().query(
@@ -510,6 +512,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
       expect(await kidOf(await w.sign())).toBe(oldKid);
       w.clock.now = T0 + 17 * DAY;
       const step = rotatedStep((await w.run()).steps, 'token_signing');
+      assert.isNotNull(step.retainedUntil);
       expect(step).toMatchObject({ activated: [{ kid: newKid }], retired: [{ kid: oldKid }] });
       expect(step.switchAt).toBe(T0 + 17 * DAY + KEY_ACTIVATION_DELAY_MS);
       w.clock.now = step.switchAt - 1;
@@ -520,7 +523,7 @@ describe('scheduled key rotation (real Postgres, fake clock)', () => {
       expect(await w.verifies(newToken)).toBe(true);
       // The old key stays published for the retention after the switch.
       expect(step.retainedUntil).toBe(step.switchAt + 14 * DAY);
-      w.clock.now = step.retainedUntil! - 1;
+      w.clock.now = step.retainedUntil - 1;
       expect(await w.jwksKids()).toContain(oldKid);
     });
 

@@ -50,9 +50,10 @@ export interface SignatureBackend {
    * {@link import('./errors').CryptoVerificationError} (`reason: 'invalid'`) on
    * any failure — a forged/mismatched signature, a malformed input, or a
    * wrong-length key/signature — with one indistinguishable failure vocabulary
-   * (no error-shape oracle).
+   * (no error-shape oracle). A registered backend may return a promise, which
+   * every caller awaits: one that rejects refuses the signature too.
    */
-  verify(publicKey: MlDsaKey, message: Uint8Array, signature: Uint8Array): void;
+  verify(publicKey: MlDsaKey, message: Uint8Array, signature: Uint8Array): void | Promise<void>;
 
   /**
    * Serialize a key to a compact `base64url` string. For a private key this is

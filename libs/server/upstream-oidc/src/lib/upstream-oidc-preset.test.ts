@@ -633,6 +633,22 @@ describe('createUpstreamOidcPresetMethod (#951)', () => {
     clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' as const }],
   };
 
+  it("calls upstreamConfig as the preset's own method, so it may read `this`", () => {
+    const method = createUpstreamOidcPresetMethod({
+      ...base,
+      upstreamConfig(config: { clientId: string }) {
+        const [issuer] = this.origins;
+        assert.isDefined(issuer);
+        return {
+          issuer,
+          clientId: config.clientId,
+          clientAuthentication: { method: 'private_key_jwt' as const },
+        };
+      },
+    });
+    expect(parseAuthMethodConfig(method, { clientId: CLIENT_ID })).toEqual({ clientId: CLIENT_ID });
+  });
+
   it.each<[string, Record<string, unknown>]>([
     ["the generic client's id", { id: 'oidc' }],
     ['an id outside the contract', { id: 'Example IdP' }],

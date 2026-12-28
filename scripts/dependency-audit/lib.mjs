@@ -109,7 +109,7 @@ function readAdvisory(key, advisory) {
     url: advisory.url,
     vulnerableVersions: advisory.vulnerable_versions,
     patchedVersions: isString(patched) ? patched : null,
-    installedVersions: [...versions].sort(),
+    installedVersions: Array.from(versions, String).sort(),
     paths,
   };
 }

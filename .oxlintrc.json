@@ -1,11 +1,11 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  // The rule set the ESLint configuration enforced, rule for rule: Nx's
-  // flat/base, flat/typescript and flat/javascript configs (@eslint/js and
-  // typescript-eslint `recommended`, with Nx's changes), the module
-  // boundaries, the key custody guard, simple-import-sort and the
-  // stability library's type-only imports. Oxlint's own default category is
-  // turned off below so nothing runs that ESLint did not. Formatting, which
+  // Oxlint's `correctness` category (#1555) and the rule set the ESLint
+  // configuration enforced, rule for rule: Nx's flat/base, flat/typescript and
+  // flat/javascript configs (@eslint/js and typescript-eslint `recommended`,
+  // with Nx's changes), the module boundaries, the key custody guard,
+  // simple-import-sort and the stability library's type-only imports. A rule
+  // of the category that is off is named below with its reason. Formatting, which
   // ESLint checked through eslint-plugin-prettier, is Oxfmt's job
   // (.oxfmtrc.json). What a package.json must declare is a script's, since
   // Oxlint does not lint JSON (scripts/dependency-checks). Rules turned on
@@ -15,9 +15,14 @@
   // `nx lint` runs this through @nx/oxlint's inferred `lint` target. Comments
   // such as `eslint-disable-next-line` keep working: Oxlint reads them, and
   // maps `@typescript-eslint/<rule>` to its own `typescript/<rule>`.
-  // `jsx-a11y` is Oxlint's own port of eslint-plugin-jsx-a11y. Listing it turns
-  // no rule on; the accessibility block in `overrides` names the rules.
-  "plugins": ["eslint", "typescript", "jsx-a11y"],
+  // `jsx-a11y` is Oxlint's own port of eslint-plugin-jsx-a11y: the category
+  // brings most of its rules, and the accessibility block in `overrides` names
+  // the set that holds for the design system and the apps. The category covers
+  // the plugins listed here alone. `unicorn`, which Oxlint would add by default,
+  // is left out: its rules of the category ask for a style (`Array.from` over
+  // `new Array`), take a copy made before a loop changes the list for a useless
+  // one, and the `then` of a JSON Schema for a promise's.
+  "plugins": ["eslint", "typescript", "oxc", "jsx-a11y"],
   // ESLint plugins and rules Oxlint does not implement natively, run through
   // its JS-plugin API. That API is outside Oxlint's semver, so `oxlint` is
   // pinned exactly in the catalog.
@@ -28,7 +33,7 @@
   //   `no-restricted-syntax` for the key custody guard.
   "jsPlugins": ["eslint-plugin-simple-import-sort", "./tools/oxlint/qauth-plugin.mjs"],
   "categories": {
-    "correctness": "off"
+    "correctness": "error"
   },
   "ignorePatterns": [
     "**/.astro/**",
@@ -103,33 +108,41 @@
     "use-isnan": "error",
     "valid-typeof": "error",
 
-    // typescript-eslint `recommended`, as Nx's configs set it: no-explicit-any,
-    // no-non-null-assertion and no-unused-vars warn, no-empty-function and
-    // no-empty-interface added. Oxlint names the extension rules that replace
+    // typescript-eslint `recommended`, as Nx's configs set it, with
+    // no-empty-function and no-empty-interface added. Oxlint names the extension rules that replace
     // a core rule (no-array-constructor, no-empty-function,
     // no-unused-expressions, no-unused-vars) without the prefix; they cover
     // TypeScript syntax as typescript-eslint's do.
     "no-array-constructor": "error",
     "no-empty-function": "error",
     "no-unused-expressions": "error",
-    // typescript-eslint's defaults. Given no options, Oxlint would also skip
-    // names that start with `_`, which typescript-eslint reports.
+    // A name that starts with `_` says that nothing reads it: a parameter that
+    // only keeps the next one in its place, or a member taken out of a copy.
     "no-unused-vars": [
-      "warn",
-      { "vars": "all", "args": "after-used", "caughtErrors": "all", "ignoreRestSiblings": false }
+      "error",
+      {
+        "vars": "all",
+        "varsIgnorePattern": "^_",
+        "args": "after-used",
+        "argsIgnorePattern": "^_",
+        "caughtErrors": "all",
+        "caughtErrorsIgnorePattern": "^_",
+        "destructuredArrayIgnorePattern": "^_",
+        "ignoreRestSiblings": false
+      }
     ],
     "typescript/adjacent-overload-signatures": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/no-duplicate-enum-values": "error",
     "typescript/no-empty-interface": "error",
     "typescript/no-empty-object-type": "error",
-    "typescript/no-explicit-any": "warn",
+    "typescript/no-explicit-any": "error",
     "typescript/no-extra-non-null-assertion": "error",
     "typescript/no-inferrable-types": "error",
     "typescript/no-misused-new": "error",
     "typescript/no-namespace": "error",
     "typescript/no-non-null-asserted-optional-chain": "error",
-    "typescript/no-non-null-assertion": "warn",
+    "typescript/no-non-null-assertion": "error",
     "typescript/no-this-alias": "error",
     "typescript/no-unnecessary-type-constraint": "error",
     "typescript/no-unsafe-declaration-merging": "error",
@@ -141,6 +154,11 @@
 
     "simple-import-sort/imports": "error",
     "simple-import-sort/exports": "error",
+
+    // Of the `correctness` category, off everywhere: `void reason;` is how a
+    // function says that it drops a value on purpose, and how a compile-time
+    // check of a list keeps its constant.
+    "typescript/no-meaningless-void-operator": "off",
 
     // Rules that read types (`typeAware` below), which ESLint never ran here.
     // A promise nobody awaits loses its rejection and runs past the code that
@@ -157,12 +175,72 @@
   },
   "overrides": [
     {
+      // Rules of the `correctness` category that a test has no use for. A test
+      // names a method without calling it (`expect(store.read)`), and one that
+      // turns a value into text or sorts it to compare it fails by itself when
+      // the text or the order is wrong.
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/testing/**",
+        "**/e2e/**",
+        "apps/consoles-e2e/**",
+        "apps/distributed-e2e/**",
+        "apps/upgrade-test/**",
+        "apps/wire-suite/**",
+        "libs/sdk/*/vectors/**"
+      ],
+      "rules": {
+        "typescript/no-base-to-string": "off",
+        "typescript/require-array-sort-compare": "off",
+        "typescript/unbound-method": "off"
+      }
+    },
+    {
+      // The plugin SDK publishes its test kit: a plugin's author reads what it
+      // reports, so the rules above hold for it.
+      "files": ["libs/sdk/plugin-sdk/src/testing/**"],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "typescript/no-base-to-string": "error",
+        "typescript/require-array-sort-compare": "error",
+        "typescript/unbound-method": "error"
+      }
+    },
+    {
+      // Vendored components stay as their upstream wrote them.
+      "files": ["libs/server/email/src/lib/templates/components/**"],
+      "rules": {
+        "typescript/no-useless-default-assignment": "off"
+      }
+    },
+    {
+      // These tests run a page script as the browser does, from its text.
+      "files": ["apps/ceremony-app/src/enhance/*.browser.test.ts"],
+      "rules": {
+        "typescript/no-implied-eval": "off"
+      }
+    },
+    {
+      // Generated clients: the generator writes `'' | string`.
+      "files": ["libs/shared/*/src/generated/**"],
+      "rules": {
+        "typescript/no-redundant-type-constituents": "off"
+      }
+    },
+    {
       // Accessibility lint (#557, ADR-020 §5 criterion 6): the rules of
       // eslint-plugin-jsx-a11y's `recommended` set, as errors, on the design
       // system and every app's JSX. They catch in the editor what the browser
       // checks of apps/ui-checks catch later: an image without `alt`, a label
-      // with no control, a click handler with no keyboard. No other block
-      // sets a `jsx-a11y/` rule, so these options are the ones that apply.
+      // with no control, a click handler with no keyboard. No other
+      // block sets a `jsx-a11y/` rule, so these options are the ones that apply.
+      // Two rules of the `correctness` category are off. `prefer-tag-over-role`
+      // asks for `<output>` and `<search>` in place of `role="status"` and
+      // `role="search"`: both forms give the same role, and the roles sit on
+      // elements chosen for their layout. `control-has-associated-label`, which
+      // the `recommended` set leaves out, takes a table cell for a control and
+      // does not see a label inside a component.
       "files": ["libs/ui/**/*.tsx", "libs/ui/**/*.jsx", "apps/**/*.tsx", "apps/**/*.jsx"],
       "rules": {
         "jsx-a11y/alt-text": "error",
@@ -175,6 +253,7 @@
         "jsx-a11y/aria-unsupported-elements": "error",
         "jsx-a11y/autocomplete-valid": "error",
         "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/control-has-associated-label": "off",
         "jsx-a11y/heading-has-content": "error",
         "jsx-a11y/html-has-lang": "error",
         "jsx-a11y/iframe-has-title": "error",
@@ -192,6 +271,7 @@
         "jsx-a11y/no-noninteractive-tabindex": "error",
         "jsx-a11y/no-redundant-roles": "error",
         "jsx-a11y/no-static-element-interactions": "error",
+        "jsx-a11y/prefer-tag-over-role": "off",
         "jsx-a11y/role-has-required-aria-props": "error",
         "jsx-a11y/role-supports-aria-props": "error",
         "jsx-a11y/scope": "error",
@@ -458,8 +538,8 @@
     // The experimental-feature registry (#476). `scripts/experimental-status.mjs`
     // loads libs/shared/stability through Node's own type stripping, which keeps
     // an import of a type that is not marked `type` and then finds no such
-    // export at run time. So an import used only as a type says so. The
-    // library's tsconfig sets `erasableSyntaxOnly` for the other half: no enum,
+    // export at run time. So an import used only as a type says so.
+    // `tsconfig.base.json` sets `erasableSyntaxOnly` for the other half: no enum,
     // namespace or parameter property, which type stripping cannot remove.
     {
       "files": ["libs/shared/stability/src/**/*.ts"],
@@ -787,10 +867,10 @@
   // `typeAware` runs the rules that read types, through `oxlint-tsgolint`, on
   // the tsconfig that covers each file; without that package Oxlint fails.
   // `reportUnusedDisableDirectives` is ESLint's default since v9: a disable
-  // comment that suppresses nothing is a warning, so a stale one shows up
+  // comment that suppresses nothing is an error, so a stale one shows up
   // instead of waiting to hide a future finding.
   "options": {
     "typeAware": true,
-    "reportUnusedDisableDirectives": "warn"
+    "reportUnusedDisableDirectives": "error"
   }
 }

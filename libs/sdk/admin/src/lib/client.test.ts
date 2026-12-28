@@ -309,7 +309,9 @@ describe('pagination', () => {
         ? Response.json({ items: [{ id: OPERATOR_REALM_ID, name: 'x' }], nextCursor: 'same' })
         : undefined;
     const walk = async () => {
-      for await (const page of pages(client.realms.list, { path: REALM })) void page;
+      for await (const _page of pages(client.realms.list, { path: REALM })) {
+        // Only the walk matters.
+      }
     };
     await expect(walk()).rejects.toThrow(/never end/);
     expect(adminCalls()).toHaveLength(2);

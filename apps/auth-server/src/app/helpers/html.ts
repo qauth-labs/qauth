@@ -12,7 +12,10 @@
 
 import { extractUrlScheme, isScriptCapableUrl } from '@qauth-labs/shared-validation';
 
-export function esc(value: unknown): string {
+/** A value that has a text of its own; an object has none. */
+type HtmlText = string | number | boolean | null | undefined;
+
+export function esc(value: HtmlText): string {
   if (value === null || value === undefined) return '';
   const s = String(value);
   return s
@@ -48,13 +51,20 @@ function isSafe(x: unknown): x is SafeHtml {
   );
 }
 
-export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeHtml {
+/** What a template takes: text to escape, a finished fragment, or a list of either. */
+type HtmlValue = HtmlText | SafeHtml | HtmlList;
+type HtmlList = readonly (HtmlText | SafeHtml)[];
+
+/** `Array.isArray` alone does not narrow a read-only list. */
+const isList = (value: HtmlValue): value is HtmlList => Array.isArray(value);
+
+export function html(strings: TemplateStringsArray, ...values: HtmlValue[]): SafeHtml {
   let out = '';
   strings.forEach((chunk, i) => {
     out += chunk;
     if (i < values.length) {
       const v = values[i];
-      if (Array.isArray(v)) {
+      if (isList(v)) {
         for (const item of v) {
           out += isSafe(item) ? item.value : esc(item);
         }

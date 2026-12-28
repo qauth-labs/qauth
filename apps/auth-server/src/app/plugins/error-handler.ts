@@ -513,7 +513,7 @@ export interface ErrorHandlerOptions {
  * Global error handler plugin: turns every error a route throws into the
  * answer its error format defines.
  */
-export default fp(async function (fastify: FastifyInstance, options: ErrorHandlerOptions = {}) {
+export default fp(async function (fastify: FastifyInstance, options: ErrorHandlerOptions) {
   /**
    * Whether the challenge for `request` uses the `DPoP` scheme: on a server
    * that verifies proofs, for a request under that scheme, or for every

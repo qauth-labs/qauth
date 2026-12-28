@@ -1,4 +1,5 @@
 import { InvalidClientError } from '@qauth-labs/shared-errors';
+import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 // The deployment's CIMD tuning keys only: the switch and the trust policy are
@@ -56,7 +57,7 @@ function validDoc(overrides: Record<string, unknown> = {}) {
 
 function fastifyStub() {
   const store = new Map<string, string>();
-  return {
+  const fake = {
     redis: {
       get: vi.fn(async (k: string) => store.get(k) ?? null),
       set: vi.fn(async (k: string, v: string) => {
@@ -67,7 +68,8 @@ function fastifyStub() {
     },
     store,
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-  } as any;
+  };
+  return fake as unknown as FastifyInstance & typeof fake;
 }
 
 /** Expire the fresh copies the stub holds, keeping the last valid ones. */
@@ -878,12 +880,14 @@ describe('backchannel_logout_uri in a CIMD document (OpenID Connect Back-Channel
   /** A stub whose egress client refuses the hosts `refused` names. */
   function withEgress(refused: (url: string) => boolean = () => false) {
     const fastify = fastifyStub();
-    fastify.egress = {
-      validateDestination: vi.fn(async (url: string) => {
-        if (refused(url)) throw blockedEgress('resolves to a private address');
-        return { url, host: new URL(url).hostname, port: 443, addresses: ['203.0.113.10'] };
-      }),
-    };
+    Object.assign(fastify, {
+      egress: {
+        validateDestination: vi.fn(async (url: string) => {
+          if (refused(url)) throw blockedEgress('resolves to a private address');
+          return { url, host: new URL(url).hostname, port: 443, addresses: ['203.0.113.10'] };
+        }),
+      },
+    });
     return fastify;
   }
 
@@ -907,11 +911,13 @@ describe('backchannel_logout_uri in a CIMD document (OpenID Connect Back-Channel
 
   it('keeps a URI whose check failed rather than refused, such as a name that did not resolve now', async () => {
     const fastify = fastifyStub();
-    fastify.egress = {
-      validateDestination: vi.fn(async () => {
-        throw failedEgress('the name did not resolve');
-      }),
-    };
+    Object.assign(fastify, {
+      egress: {
+        validateDestination: vi.fn(async () => {
+          throw failedEgress('the name did not resolve');
+        }),
+      },
+    });
     egressGet.mockResolvedValue(ok(validDoc({ backchannel_logout_uri: URI })));
 
     const doc = await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY);

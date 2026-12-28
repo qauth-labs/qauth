@@ -19,7 +19,6 @@ import type { ConsoleView } from '../server/console-data';
 import type {
   EventCategory,
   EventFilterName,
-  EventFilters,
   EventParty,
   EventsView,
   ShownChange,

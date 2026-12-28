@@ -76,7 +76,7 @@ const held = (result: RoundResult): SignInTransaction => {
   }
   return result.transaction;
 };
-const stepOf = (result: RoundResult): StepName | string =>
+const stepOf = (result: RoundResult): string =>
   result.kind === 'step' ? result.offer.current.step : result.kind;
 const answer = (step: StepName, fields: Record<string, unknown>): RoundAnswer => ({
   step: STEP_URNS[step],

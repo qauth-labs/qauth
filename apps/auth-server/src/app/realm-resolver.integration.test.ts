@@ -315,7 +315,7 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
 
       for (const route of BROWSER_ROUTES) {
         const response = await app.inject({ ...route, headers: { host: 'auth-server:3000' } });
-        expect(response.statusCode, `${route.method} ${route.url}`).toBe(421);
+        expect(response.statusCode, `${String(route.method)} ${String(route.url)}`).toBe(421);
         expect(response.headers['set-cookie']).toBeUndefined();
       }
     });

@@ -177,7 +177,9 @@ const cases = [
       challenge: CHALLENGE,
       difficulty: 4,
       captcha_token: formOnly((n) =>
-        [...String(n)].map((digit) => ARABIC_INDIC[Number(digit)]).join('')
+        Array.from(String(n))
+          .map((digit) => ARABIC_INDIC[Number(digit)])
+          .join('')
       ),
     },
     notes:

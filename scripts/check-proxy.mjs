@@ -292,7 +292,7 @@ function directives(policy) {
   return { map, repeated };
 }
 
-const sorted = (sources) => [...sources].sort().join(' ');
+const sorted = (sources) => Array.from(sources, String).sort().join(' ');
 
 /**
  * How `policy` differs from {@link CEREMONY_POLICY}, directive by directive.

@@ -226,7 +226,7 @@ describe('a read of the accounts that fails (#658)', () => {
 
   /** The store fails for `sid`: `null`, unless the read asks for the failure. */
   function failReadsOf(sid: string): void {
-    const get = sessions.service.get.getMockImplementation()!;
+    const get = defined(sessions.service.get.getMockImplementation());
     sessions.service.get.mockImplementation(async (query) => {
       if (query.sid !== sid) return get(query);
       if (query.throwOnStoreError === true) throw new Error('database unavailable');
@@ -525,7 +525,7 @@ describe('signOutBrowserAccount (#548)', () => {
 
   it('keeps the cookie, and still answers the end, when another account cannot be read after it (#658)', async () => {
     const [a, b] = [seed(defined(USERS[0])), seed(defined(USERS[1]))];
-    const get = sessions.service.get.getMockImplementation()!;
+    const get = defined(sessions.service.get.getMockImplementation());
     // The service answers a failed read as no session unless asked to throw it.
     sessions.service.get.mockImplementation(async (query) => {
       if (query.sid !== b.sid) return get(query);
@@ -602,7 +602,7 @@ describe('signOutAllBrowserAccounts (#548)', () => {
 
   it('ends the other accounts when one cannot be signed out, keeps the cookie and says which ended', async () => {
     const [a, b] = [seed(defined(USERS[0])), seed(defined(USERS[1]))];
-    const revoke = sessions.service.revoke.getMockImplementation()!;
+    const revoke = defined(sessions.service.revoke.getMockImplementation());
     sessions.service.revoke.mockImplementation(async (input) => {
       if (input.sid === a.sid) throw new Error('database unavailable');
       return revoke(input);
@@ -627,7 +627,7 @@ describe('signOutAllBrowserAccounts (#548)', () => {
 
   it('ends nothing and keeps the cookie when a session cannot be read, rather than take it for one already ended', async () => {
     const [a, b] = [seed(defined(USERS[0])), seed(defined(USERS[1]))];
-    const get = sessions.service.get.getMockImplementation()!;
+    const get = defined(sessions.service.get.getMockImplementation());
     // The service answers a failed read as no session unless asked to throw it.
     sessions.service.get.mockImplementation(async (query) => {
       if (query.sid !== b.sid) return get(query);

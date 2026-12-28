@@ -63,7 +63,7 @@ export interface JobContext {
    */
   readonly signal: AbortSignal;
   /** The runner's clock, in epoch milliseconds. Tests inject it. */
-  now(): number;
+  readonly now: () => number;
   /** A logger bound to the job's name. */
   readonly log: FastifyBaseLogger;
 }
@@ -82,7 +82,7 @@ export interface JobSpec {
    */
   readonly timeoutMs?: number;
   /** One run. It must be safe to repeat. */
-  run(context: JobContext): Promise<void>;
+  readonly run: (context: JobContext) => Promise<void>;
 }
 
 /** A validated job, as {@link defineJob} returns it. */

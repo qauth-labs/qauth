@@ -426,7 +426,7 @@ export interface AgentScopeContext {
  * fails closed to `null` for any unrecognised value.
  */
 export function toAgentScopeContext(
-  client: { isAgent?: boolean; maxAgentMode?: string | AgentMode | null } | null | undefined
+  client: { isAgent?: boolean; maxAgentMode?: string | null } | null | undefined
 ): AgentScopeContext {
   return {
     isAgent: isAgentClient(client),
@@ -470,7 +470,7 @@ export function enforceAgentScopeCap(
  */
 export function findExceedingAgentScopesForClient(
   requestedScopeString: string | undefined,
-  client: { isAgent?: boolean; maxAgentMode?: string | AgentMode | null } | null | undefined
+  client: { isAgent?: boolean; maxAgentMode?: string | null } | null | undefined
 ): string[] {
   const requested = (requestedScopeString ?? '').split(/\s+/).filter((s) => s.length > 0);
   const ctx = toAgentScopeContext(client);

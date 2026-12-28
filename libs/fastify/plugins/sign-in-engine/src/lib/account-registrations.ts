@@ -55,10 +55,10 @@ export interface AccountRegistrationPolicy<Tx> {
    * (#643): the realm's `botChallenge.requiredAtSignUp`, or the client's own
    * requirement. Absent: none does.
    */
-  challengeRequired?(input: {
+  readonly challengeRequired?: (input: {
     readonly realmId: string;
     readonly clientId: string;
-  }): Promise<boolean>;
+  }) => Promise<boolean>;
   /** The Argon2id hash of a password already in its stored form. */
   hash(password: string): Promise<string>;
   /** Whether `error` is the database's refusal of a duplicate credential. */

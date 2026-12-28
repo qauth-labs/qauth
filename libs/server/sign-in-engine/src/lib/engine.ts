@@ -708,7 +708,8 @@ function buildHandlers(deps: SignInEngineDependencies) {
         });
   if (totp !== undefined) byStep.set('totp', totp);
   for (const handler of extra) {
-    if (!isStepName(handler.step)) throw new Error(`sign-in engine: unknown step ${handler.step}`);
+    if (!isStepName(handler.step))
+      throw new Error(`sign-in engine: unknown step ${String(handler.step)}`);
     if (byStep.has(handler.step)) {
       throw new Error(`sign-in engine: step ${handler.step} has a handler already`);
     }

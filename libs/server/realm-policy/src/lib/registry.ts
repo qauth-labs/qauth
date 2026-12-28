@@ -465,7 +465,7 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     for (const name of names) {
       if (!isMemberName(name)) {
         throw new PolicyDefinitionError(
-          `${where}.${name}: a member name is one lower camelCase word, and not one Object.prototype has`
+          `${where}.${String(name)}: a member name is one lower camelCase word, and not one Object.prototype has`
         );
       }
       const other = folded.get(name.toLowerCase());

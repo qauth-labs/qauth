@@ -263,7 +263,7 @@ export interface AdminOperationDefinition<State = unknown> {
    * no classification, and is never filed for an approval. Requires
    * `stateVersion`.
    */
-  loadState?(request: FastifyRequest, input: ClassifyInput): Promise<State>;
+  readonly loadState?: (request: FastifyRequest, input: ClassifyInput) => Promise<State>;
   /**
    * The version of a state `loadState` read, such as its row version or a
    * digest of it: an entity-tag's opaque value (`!` and `#` to `~`, at most
@@ -292,7 +292,7 @@ export interface AdminOperationDefinition<State = unknown> {
    * approval gets it, so it never shows a secret value of the request, such
    * as a credential the body sets: it says one is set.
    */
-  render?(request: RenderInput): RenderedOperation;
+  readonly render?: (request: RenderInput) => RenderedOperation;
   /**
    * The members of the request body that carry a secret (#984), each a JSON
    * Pointer (RFC 6901) into the body in which `*` stands for every member of
@@ -403,8 +403,10 @@ function assertOperation(operation: AdminOperationDefinition): void {
     permissions,
     conditionalPermissions,
     description,
+    // oxlint-disable-next-line typescript/unbound-method -- its presence and type are checked, it is not called
     classify,
     loadState,
+    // oxlint-disable-next-line typescript/unbound-method -- as above
     stateVersion,
     render,
     secretMembers,

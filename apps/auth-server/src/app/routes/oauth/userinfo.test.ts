@@ -4,6 +4,7 @@ import {
   JWTInvalidError,
   MissingAccessTokenError,
 } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -1049,8 +1050,8 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = { send: (body: unknown) => body } as unknown as FastifyReply;
 
-    await ctx.postOptions!.preHandler!(request, reply);
-    const result = await ctx.postHandler!(request, reply);
+    await defined(ctx.postOptions?.preHandler)(request, reply);
+    const result = await defined(ctx.postHandler)(request, reply);
 
     expect(fastify.requireJwt).toHaveBeenCalled();
     expect(result).toEqual({ sub: 'user-1', email: 'user@example.com', email_verified: true });
@@ -1083,8 +1084,8 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = { send: (body: unknown) => body } as unknown as FastifyReply;
 
-    await ctx.postOptions!.preHandler!(request, reply);
-    const result = await ctx.postHandler!(request, reply);
+    await defined(ctx.postOptions?.preHandler)(request, reply);
+    const result = await defined(ctx.postHandler)(request, reply);
 
     expect(result).toEqual({ sub: 'user-1', email: 'user@example.com', email_verified: true });
   });
@@ -1109,7 +1110,9 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = {} as unknown as FastifyReply;
 
-    await expect(ctx.postOptions!.preHandler!(request, reply)).rejects.toThrow(JWTInvalidError);
+    await expect(defined(ctx.postOptions?.preHandler)(request, reply)).rejects.toThrow(
+      JWTInvalidError
+    );
   });
 
   it('rejects the token being supplied by more than one method (RFC 6750 §2.2)', async () => {
@@ -1131,7 +1134,9 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = {} as unknown as FastifyReply;
 
-    await expect(ctx.postOptions!.preHandler!(request, reply)).rejects.toThrow(InvalidRequestError);
+    await expect(defined(ctx.postOptions?.preHandler)(request, reply)).rejects.toThrow(
+      InvalidRequestError
+    );
     expect(fastify.requireJwt).not.toHaveBeenCalled();
   });
 
@@ -1152,7 +1157,9 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = {} as unknown as FastifyReply;
 
-    await expect(ctx.postOptions!.preHandler!(request, reply)).rejects.toThrow(InvalidRequestError);
+    await expect(defined(ctx.postOptions?.preHandler)(request, reply)).rejects.toThrow(
+      InvalidRequestError
+    );
     expect(fastify.requireJwt).not.toHaveBeenCalled();
   });
 
@@ -1182,7 +1189,9 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = {} as unknown as FastifyReply;
 
-    await expect(ctx.postOptions!.preHandler!(request, reply)).rejects.toThrow(JWTInvalidError);
+    await expect(defined(ctx.postOptions?.preHandler)(request, reply)).rejects.toThrow(
+      JWTInvalidError
+    );
   });
 });
 

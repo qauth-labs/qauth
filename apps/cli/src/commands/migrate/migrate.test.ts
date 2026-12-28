@@ -370,7 +370,7 @@ describe.each(EXPORTS)(
     it('converts the protocol mappers, and says what became of each', async () => {
       const { file, report } = await converted(fixture);
       const mappers = (file['mappers'] as Record<string, unknown>[]).map(
-        ({ client_id, scope, name }) => `${client_id ?? scope}/${name}`
+        ({ client_id, scope, name }) => `${String(client_id ?? scope)}/${String(name)}`
       );
       expect(mappers.sort()).toEqual([
         'orders/approval limit',

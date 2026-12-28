@@ -145,11 +145,15 @@ describe('pages.json', () => {
       path: '/ui/error',
       states: [{ name: 'pseudo-locale', path: '/ui/error', locale: 'en-XA' }],
     };
-    const [target, inLocale] = targetsOf(parsePages(file(app({ pages: [page] }))).apps[0]!);
+    const [parsed] = parsePages(file(app({ pages: [page] }))).apps;
+    assert.isDefined(parsed);
+    const [target, inLocale] = targetsOf(parsed);
     expect(target).not.toHaveProperty('locale');
-    expect(hasBaseline(target!)).toBe(true);
+    assert.isDefined(target);
+    expect(hasBaseline(target)).toBe(true);
     expect(inLocale).toMatchObject({ id: 'gallery/error/pseudo-locale', locale: 'en-XA' });
-    expect(hasBaseline(inLocale!)).toBe(false);
+    assert.isDefined(inLocale);
+    expect(hasBaseline(inLocale)).toBe(false);
 
     const twice = { ...page, states: [...page.states, { ...page.states[0], name: 'again' }] };
     expect(() => parsePages(file(app({ pages: [twice] })))).toThrow(

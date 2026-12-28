@@ -85,7 +85,7 @@ interface UiAssetSources {
   readonly themeCss: string;
   readonly baseCss: string;
   /** The path of one of {@link FONT_STYLESHEETS}, its woff2 files under `files/` beside it. */
-  fontStylesheet(specifier: string): string;
+  readonly fontStylesheet: (specifier: string) => string;
 }
 
 /**

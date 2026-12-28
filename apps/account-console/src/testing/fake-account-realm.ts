@@ -2407,7 +2407,7 @@ document.getElementById('create').addEventListener('click', async () => {
       return problem(400, 'invalid_current_password', 'Bad Request');
     }
     const reasons = [
-      ...([...newPassword].length < methods.password.minLength ? ['too_short'] : []),
+      ...(Array.from(newPassword).length < methods.password.minLength ? ['too_short'] : []),
       ...(newPassword === FAKE_LISTED_PASSWORD ? ['breached'] : []),
     ];
     if (reasons.length > 0) {

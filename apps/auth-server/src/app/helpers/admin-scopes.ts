@@ -33,8 +33,6 @@ import {
   reservedQauthScopesIn,
 } from '@qauth-labs/shared-validation';
 
-import { API_FAMILY_AUDIENCES } from '../api-conventions/families';
-
 export { isReservedQauthScope, QAUTH_SCOPE_NAMESPACE, reservedQauthScopesIn };
 
 /**

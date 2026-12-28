@@ -51,7 +51,9 @@ describe('the memory store', () => {
     it(`passes the store contract: ${check.name}`, async () => {
       await check.run({
         makeStore: () => createMemoryFirstPartyStore(),
-        elapse: async (ms) => void (await vi.advanceTimersByTimeAsync(ms)),
+        elapse: async (ms) => {
+          await vi.advanceTimersByTimeAsync(ms);
+        },
       });
     });
   }

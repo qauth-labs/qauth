@@ -72,9 +72,14 @@ what its project's shipped source imports, and nothing more (`scripts/dependency
 formats with `.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
 except on the docs site, where it runs `astro check`.
 
-Oxlint also runs rules that read types, through `oxlint-tsgolint`. One of them,
-`typescript/no-floating-promises`, refuses a promise nobody awaits: await it, handle its
-rejection, or write `void` before it where nothing may wait for it.
+Oxlint runs the `correctness` category of its listed plugins as errors, and rules that read types, through
+`oxlint-tsgolint`. A rule of the category that is off is named in `.oxlintrc.json` with its reason.
+`typescript/no-floating-promises` refuses a promise nobody awaits: await it, handle its rejection, or
+write `void` before it where nothing may wait for it. `typescript/unbound-method` refuses a method
+taken from its object, which would lose its `this`: call it on the object, or declare it in the
+interface as a function property (`readonly read: (id: string) => Row`). A name that nothing reads on
+purpose starts with `_`. Only `qauth/jsx-no-literals` still warns, on the developer portal's pages,
+until each moves to the message catalog.
 
 Every project extends `tsconfig.base.json`, except the two under `libs/sdk/*/examples`, which
 stand alone as a reader's own project would. A new project does not set again a strict flag that

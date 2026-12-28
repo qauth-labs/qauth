@@ -74,6 +74,11 @@ interface RegisteredRoute {
   options: RouteOptions;
 }
 
+/** The route registrar the module is handed: each call gives it back. */
+type Chain = Record<
+  'get' | 'post' | 'patch' | 'delete',
+  (url: string, options: RouteOptions, handler: RouteHandler) => Chain
+>;
 interface TestContext {
   // The list route (GET /) — preserved for the original #85 tests.
   handler?: RouteHandler;
@@ -106,7 +111,7 @@ function createReply() {
   const state: { statusCode?: number; body?: unknown; headers: Record<string, string> } = {
     headers: {},
   };
-  const reply: any = {
+  const reply: FastifyReply = {
     code(n: number) {
       state.statusCode = n;
       return reply;
@@ -119,29 +124,31 @@ function createReply() {
       state.body = body;
       return body;
     },
-  };
-  return { reply: reply as FastifyReply, state };
+  } as unknown as FastifyReply;
+  return { reply, state };
 }
 
 function makeFastify() {
   const ctx: TestContext = { routes: new Map() };
-  const register = (method: string) => (url: string, opts: RouteOptions, handler: RouteHandler) => {
-    ctx.routes.set(`${method} ${url}`, { handler, options: opts });
-    // Preserve the original single-handler contract for the GET / route so
-    // the issue-#85 list tests keep working unchanged.
-    if (method === 'GET' && url === '/') {
-      ctx.handler = handler;
-      ctx.options = opts;
-    }
-    return chain;
-  };
-  const chain: any = {
+  const register =
+    (method: string) =>
+    (url: string, opts: RouteOptions, handler: RouteHandler): Chain => {
+      ctx.routes.set(`${method} ${url}`, { handler, options: opts });
+      // Preserve the original single-handler contract for the GET / route so
+      // the issue-#85 list tests keep working unchanged.
+      if (method === 'GET' && url === '/') {
+        ctx.handler = handler;
+        ctx.options = opts;
+      }
+      return chain;
+    };
+  const chain: Chain = {
     get: register('GET'),
     post: register('POST'),
     patch: register('PATCH'),
     delete: register('DELETE'),
   };
-  const fastify: any = {
+  const fastify = {
     // The module's own hooks: the deprecation headers since #524.
     addHook: vi.fn(),
     withTypeProvider: () => chain,
@@ -185,7 +192,7 @@ function makeFastify() {
     },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
-  return { fastify: fastify as FastifyInstance, ctx };
+  return { fastify: fastify as unknown as FastifyInstance, ctx };
 }
 
 /** Look up a registered route handler by `METHOD path`. */
@@ -278,7 +285,7 @@ describe('GET /api/clients route', () => {
     } as unknown as FastifyRequest;
     const { reply, state } = createReply();
 
-    await ctx.handler!(request, reply);
+    await defined(ctx.handler)(request, reply);
 
     // The caller's clients in the request's realm (#489).
     expect(fastify.repositories.oauthClients.listByDeveloper).toHaveBeenCalledWith(
@@ -328,7 +335,7 @@ describe('GET /api/clients route', () => {
     } as unknown as FastifyRequest;
     const { reply, state } = createReply();
 
-    await ctx.handler!(request, reply);
+    await defined(ctx.handler)(request, reply);
 
     expect(state.body).toEqual({ clients: [] });
   });
@@ -352,7 +359,7 @@ describe('GET /api/clients route', () => {
     } as unknown as FastifyRequest;
     const { reply, state } = createReply();
 
-    await ctx.handler!(request, reply);
+    await defined(ctx.handler)(request, reply);
 
     expect(fastify.repositories.oauthClients.listByDeveloper).toHaveBeenCalledWith(
       'realm-1',
@@ -380,7 +387,7 @@ describe('GET /api/clients route', () => {
     } as unknown as FastifyRequest;
     const { reply, state } = createReply();
 
-    await ctx.handler!(request, reply);
+    await defined(ctx.handler)(request, reply);
 
     expect(state.body).toEqual({ clients: [] });
     expect(fastify.repositories.oauthClients.listByDeveloper).not.toHaveBeenCalled();
@@ -396,7 +403,7 @@ describe('GET /api/clients route', () => {
     } as unknown as FastifyRequest;
     const { reply } = createReply();
 
-    await expect(ctx.handler!(request, reply)).rejects.toThrow(JWTInvalidError);
+    await expect(defined(ctx.handler)(request, reply)).rejects.toThrow(JWTInvalidError);
     expect(fastify.repositories.oauthClients.listByDeveloper).not.toHaveBeenCalled();
   });
 });

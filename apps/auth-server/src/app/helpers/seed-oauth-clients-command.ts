@@ -707,7 +707,7 @@ function readJson(path: string): unknown {
     throw new SeedFileError([
       {
         pointer: '',
-        message: `cannot read ${path}: ${(error as NodeJS.ErrnoException).code ?? error}`,
+        message: `cannot read ${path}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`,
       },
     ]);
   }
@@ -791,7 +791,7 @@ export async function runSeedProcess(
       );
     } catch (error) {
       io.err(
-        `The secrets file cannot be made (${(error as NodeJS.ErrnoException).code ?? error}): ` +
+        `The secrets file cannot be made (${(error as NodeJS.ErrnoException).code ?? String(error)}): ` +
           'name a new file, in a directory you can write to, with --secrets-file. Nothing was changed.'
       );
       return SEED_EXIT.usage;

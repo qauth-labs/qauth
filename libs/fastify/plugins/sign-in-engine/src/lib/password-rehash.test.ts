@@ -29,7 +29,7 @@ function stubRehash(options: { stored?: string; recordFails?: boolean } = {}) {
     formatOf: (hash) => (hash.startsWith('$pbkdf2-sha256$') ? 'pbkdf2-sha256' : undefined),
     userCredentials: {
       replacePasswordHash: async (realmId, userId, expected, replacement, tx) => {
-        calls.push(`replace:${realmId}:${userId}:${tx}`);
+        calls.push(`replace:${realmId}:${userId}:${String(tx)}`);
         if (stored !== expected) return false;
         written.push(replacement);
         stored = String(replacement['password_hash']);
@@ -43,7 +43,7 @@ function stubRehash(options: { stored?: string; recordFails?: boolean } = {}) {
       return result;
     },
     recorded: async (input, tx) => {
-      calls.push(`record:${tx}`);
+      calls.push(`record:${String(tx)}`);
       if (options.recordFails === true) throw new Error('event store down');
       recorded.push(input);
     },

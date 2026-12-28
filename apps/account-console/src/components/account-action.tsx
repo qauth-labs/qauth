@@ -128,7 +128,7 @@ export function useAccountAction(
   options: { readonly post?: ActionPost; readonly navigate?: (url: string) => void } = {}
 ): {
   readonly state: ActionState;
-  run(name: string, input?: unknown): Promise<ActionResult>;
+  readonly run: (name: string, input?: unknown) => Promise<ActionResult>;
 } {
   const [state, setState] = useState<ActionState>({ kind: 'idle' });
   const running = useRef(false);

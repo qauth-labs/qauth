@@ -124,11 +124,11 @@ describe('ML-DSA-65 backend — properties', () => {
     expect(() => mlDsa65Backend.verify(b.publicKey, message, sig)).toThrow(CryptoVerificationError);
   });
 
-  it('rejects a wrong-length signature (noble returns false → the !ok branch)', () => {
+  it('rejects a wrong-length signature (noble returns false → the !ok branch)', async () => {
     const { publicKey } = mlDsa65Backend.generateKeyPair();
     let thrown: unknown;
     try {
-      mlDsa65Backend.verify(publicKey, bytes('m'), new Uint8Array(10));
+      await mlDsa65Backend.verify(publicKey, bytes('m'), new Uint8Array(10));
     } catch (error) {
       thrown = error;
     }
@@ -136,7 +136,7 @@ describe('ML-DSA-65 backend — properties', () => {
     expect((thrown as CryptoVerificationError).reason).toBe('invalid');
   });
 
-  it('normalizes a raw noble throw to CryptoVerificationError (the catch path)', () => {
+  it('normalizes a raw noble throw to CryptoVerificationError (the catch path)', async () => {
     // A wrong-length public key makes noble's decode throw a RangeError; the
     // sanctioned importKey path blocks this, so build the bad key directly to
     // exercise the catch-block normalization (not the `!ok` branch).
@@ -147,7 +147,7 @@ describe('ML-DSA-65 backend — properties', () => {
     });
     let thrown: unknown;
     try {
-      mlDsa65Backend.verify(badPub, bytes('m'), new Uint8Array(ML_DSA_65_LENGTHS.signature));
+      await mlDsa65Backend.verify(badPub, bytes('m'), new Uint8Array(ML_DSA_65_LENGTHS.signature));
     } catch (error) {
       thrown = error;
     }

@@ -179,7 +179,7 @@ export function createUpstreamOidcPresetMethod<TConfig>(
   if (problems.length > 0) {
     throw new TypeError(`The preset cannot be built:\n- ${problems.join('\n- ')}`);
   }
-  const { id, type, display, configSchema, upstreamConfig } = options;
+  const { id, type, display, configSchema } = options;
   const origins: ReadonlySet<string> = new Set(options.origins);
 
   // The preset's secret members, read once from its schema. A schema the
@@ -203,7 +203,7 @@ export function createUpstreamOidcPresetMethod<TConfig>(
   ): { readonly config: UpstreamOidcClientConfig } | { readonly problems: readonly string[] } => {
     let input: unknown;
     try {
-      input = upstreamConfig(config);
+      input = options.upstreamConfig(config);
     } catch {
       return { problems: ['upstreamConfig threw for the config'] };
     }
@@ -274,7 +274,10 @@ export function createUpstreamOidcPresetMethod<TConfig>(
     // of its origin an admin's config points the issuer at may serve one.
     endpointOrigins: origins,
     ...(options.responseMembers === undefined ? {} : { responseMembers: options.responseMembers }),
-    ...(options.identityClaims === undefined ? {} : { identityClaims: options.identityClaims }),
+    // Bound: the client calls it apart from the preset, whose members it may read.
+    ...(options.identityClaims === undefined
+      ? {}
+      : { identityClaims: options.identityClaims.bind(options) }),
     ...(options.loginPrompt === undefined ? {} : { loginPrompt: options.loginPrompt }),
     ...(options.attributes === undefined
       ? {}

@@ -275,14 +275,15 @@ describe('the scheduled rotation, over a fake clock', () => {
     const oldToken = await signer.signJws('local', accessToken(w.clock.now));
     w.clock.now = T0 + 90 * DAY;
     const step = rotatedStep((await w.run()).steps, 'token_signing');
+    assert.isNotNull(step.retainedUntil);
     const oldKid = defined(step.retired[0]).kid;
 
-    w.clock.now = step.retainedUntil! - 1;
+    w.clock.now = step.retainedUntil - 1;
     expect(await jwksKids(signer)).toContain(oldKid);
     expect(await verifies(signer, oldToken)).toBe(true);
 
-    w.clock.now = step.retainedUntil!;
-    expect(step.retainedUntil! - T0).toBeLessThanOrEqual(104 * DAY + KEY_ACTIVATION_DELAY_MS);
+    w.clock.now = step.retainedUntil;
+    expect(step.retainedUntil - T0).toBeLessThanOrEqual(104 * DAY + KEY_ACTIVATION_DELAY_MS);
     expect(await jwksKids(signer)).not.toContain(oldKid);
     expect(await verifies(signer, oldToken)).toBe(false);
     // Repeating the run changes nothing.
@@ -334,6 +335,7 @@ describe('the scheduled rotation, over a fake clock', () => {
     w.clock.now = T0 + 90 * DAY;
     const callsBefore = w.keys.calls.length;
     const step = rotatedStep((await w.run()).steps, 'token_signing');
+    assert.isNotNull(step.retainedUntil);
     expect(step.activated.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
     expect(step.retired.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
     // All four moves ran in the one transaction of the token_signing step.
@@ -345,8 +347,8 @@ describe('the scheduled rotation, over a fake clock', () => {
       T0 + 83 * DAY + REFRESH_MS,
       step.switchAt - 1,
       step.switchAt,
-      step.retainedUntil! - 1,
-      step.retainedUntil!,
+      step.retainedUntil - 1,
+      step.retainedUntil,
     ]) {
       w.clock.now = at;
       for (const pair of await pairsShown())
@@ -568,6 +570,7 @@ describe('the scheduled rotation, over a fake clock', () => {
     w.clock.now = T0 + 90 * DAY;
     const step = rotatedStep((await w.run()).steps, 'cookie_hmac');
     expect(step.retainedUntil).toBe(step.switchAt + 14 * DAY);
+    assert.isNotNull(step.retainedUntil);
 
     // Before the switch: the old key signs, the new one already verifies.
     w.clock.now = step.switchAt - 1;
@@ -581,9 +584,9 @@ describe('the scheduled rotation, over a fake clock', () => {
     expect(after.previous?.kid).toBe(first.current.kid);
     expect(after.previous?.secret.equals(first.current.secret)).toBe(true);
 
-    w.clock.now = step.retainedUntil! - 1;
+    w.clock.now = step.retainedUntil - 1;
     expect((await signer.getCookieSecrets('local', REALM)).previous?.kid).toBe(first.current.kid);
-    w.clock.now = step.retainedUntil!;
+    w.clock.now = step.retainedUntil;
     expect((await signer.getCookieSecrets('local', REALM)).previous).toBeNull();
     // A cookie that names the old key finds it no more, even on a forced read.
     expect(
@@ -648,12 +651,13 @@ describe('the scheduled rotation, over a fake clock', () => {
     w.clock.now = T0 + 90 * DAY;
     const step = rotatedStep((await w.run()).steps, 'data_at_rest');
     expect(step.retainedUntil).toBe(step.switchAt + DAY);
+    assert.isNotNull(step.retainedUntil);
 
-    w.clock.now = step.retainedUntil! - 1;
+    w.clock.now = step.retainedUntil - 1;
     expect((await signer.decrypt('local', { realmId: REALM, ciphertext: sealed })).toString()).toBe(
       'short-lived'
     );
-    w.clock.now = step.retainedUntil!;
+    w.clock.now = step.retainedUntil;
     await expect(signer.decrypt('local', { realmId: REALM, ciphertext: sealed })).rejects.toThrow();
   });
 

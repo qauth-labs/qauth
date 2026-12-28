@@ -67,23 +67,19 @@ const noRestrictedSyntax = {
  * value imported from it is reported. Every other export (`STATUS_CODES`,
  * `isIP`, types) passes.
  */
-const NETWORK_MODULE_EXPORTS = new Map(
-  [
-    ['http', new Set(['request', 'get'])],
-    ['https', new Set(['request', 'get'])],
-    ['http2', new Set(['connect'])],
-    ['net', new Set(['connect', 'createConnection', 'Socket', 'Stream'])],
-    ['tls', new Set(['connect', 'TLSSocket'])],
-    ['undici', 'all'],
-  ].flatMap(([name, exports]) =>
-    name === 'undici'
-      ? [[name, exports]]
-      : [
-          [name, exports],
-          [`node:${name}`, exports],
-        ]
-  )
-);
+const NETWORK_MODULE_EXPORTS = new Map([
+  ['undici', 'all'],
+  ...Object.entries({
+    http: new Set(['request', 'get']),
+    https: new Set(['request', 'get']),
+    http2: new Set(['connect']),
+    net: new Set(['connect', 'createConnection', 'Socket', 'Stream']),
+    tls: new Set(['connect', 'TLSSocket']),
+  }).flatMap(([name, exports]) => [
+    [name, exports],
+    [`node:${name}`, exports],
+  ]),
+]);
 
 /** Whether `module` is one of {@link NETWORK_MODULE_EXPORTS}. */
 function isNetworkModule(module) {

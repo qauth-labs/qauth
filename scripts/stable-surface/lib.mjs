@@ -875,9 +875,10 @@ export async function runBreakRuleCase(testCase, bases, differ) {
           revision: wrapJsonSchema(revised, { name: 'fixture', role: testCase.role }),
         };
   const findings = rateFindings(await differ(pair.base, pair.revision), pair.base, pair.revision);
-  const actual = [
-    ...new Set(findings.filter((f) => f.level === LEVEL.ERR).map((f) => f.id)),
-  ].sort();
+  const actual = Array.from(
+    new Set(findings.filter((f) => f.level === LEVEL.ERR).map((f) => f.id)),
+    String
+  ).sort();
   const expected = [...testCase.breaks].sort();
   return {
     name: testCase.name,

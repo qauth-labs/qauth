@@ -80,7 +80,8 @@ export function documentedCommands(page) {
     );
 }
 
-const sameNames = (one, other) => [...one].sort().join() === [...other].sort().join();
+const sameNames = (one, other) =>
+  Array.from(one, String).sort().join() === Array.from(other, String).sort().join();
 const listed = (names) => (names.length === 0 ? 'none' : names.join(', '));
 
 /**

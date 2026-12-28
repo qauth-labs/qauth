@@ -44,7 +44,9 @@ function reportFile(text: string): string {
 }
 
 const advisoriesFile = (...advisories: object[]) =>
-  reportFile(JSON.stringify({ advisories: { ...advisories }, metadata: {} }));
+  reportFile(
+    JSON.stringify({ advisories: Object.fromEntries(advisories.entries()), metadata: {} })
+  );
 
 const HIGH = {
   findings: [{ version: '1.16.1', paths: ['.>@nx/web>http-server>http-proxy>follow-redirects'] }],

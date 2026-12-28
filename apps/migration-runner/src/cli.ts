@@ -198,7 +198,7 @@ export function parseRunnerArgs(argv: readonly string[]): RunnerArgs | null {
 
 /** Where the runner writes. */
 export interface RunnerIo {
-  out(line: string): void;
+  readonly out: (line: string) => void;
   err(line: string): void;
 }
 

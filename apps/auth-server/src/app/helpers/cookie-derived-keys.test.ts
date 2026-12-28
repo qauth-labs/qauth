@@ -8,6 +8,7 @@ import {
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { COOKIE_DERIVED_KEY_LABELS, deriveCookieKey } from '@qauth-labs/fastify-plugin-signer';
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
 
@@ -71,7 +72,7 @@ describe('the derived cookie keys (#497)', () => {
     const handed: Buffer[] = [];
     const real = signer.getCookieDerivedKey.getMockImplementation();
     signer.getCookieDerivedKey.mockImplementation(async (caller, request) => {
-      const answer = await real!(caller, request);
+      const answer = await defined(real)(caller, request);
       handed.push(answer.key);
       return answer;
     });

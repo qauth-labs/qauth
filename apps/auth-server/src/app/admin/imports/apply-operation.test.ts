@@ -1,6 +1,7 @@
 import { defaultsFromEnv } from '@qauth-labs/fastify-plugin-realm-policy';
 import { parseRealmFile, realmFileClientSchema } from '@qauth-labs/realm-file';
 import { ForbiddenError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it } from 'vitest';
 
@@ -111,7 +112,7 @@ describe('realms.imports.apply (#531)', () => {
     const classify = (plan: ImportPlan) => {
       const classified = classifyRequest(
         OPERATION_REGISTRY,
-        operation!,
+        defined(operation),
         requestOf(plan),
         plan,
         plan.digest
@@ -184,7 +185,7 @@ describe('realms.imports.apply (#531)', () => {
     ).toThrow('another plan');
     const classified = classifyRequest(
       OPERATION_REGISTRY,
-      operation!,
+      defined(operation),
       { ...requestOf(plan), body: { mode: 'apply', file: {}, planDigest: 'x'.repeat(43) } },
       plan,
       plan.digest

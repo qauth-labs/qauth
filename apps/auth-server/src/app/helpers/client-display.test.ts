@@ -453,7 +453,7 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     it('cuts a name over the cap, at a grapheme boundary', () => {
       const long = `Notes ${'x'.repeat(100)}`;
       const name = display(dynamicClient({ name: long })).declaredName ?? '';
-      expect([...name]).toHaveLength(DECLARED_NAME_MAX_LENGTH);
+      expect(Array.from(name)).toHaveLength(DECLARED_NAME_MAX_LENGTH);
       expect(name.endsWith('\u2026')).toBe(true);
       expect(long.startsWith(name.slice(0, -1))).toBe(true);
 
@@ -476,9 +476,9 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
       const stacked = `G\u0300\u0301\u0302\u0303\u0304\u0305\u0306\u0307\u0308\u0309\u030A\u030B\u030C\u030D\u030E\u030F\u0310\u0311\u0312\u0313\u0314\u0315\u0316\u0317\u0318\u0319\u031A\u031B\u031C\u031D\u031E\u031F\u0320\u0321\u0322\u0323\u0324\u0325\u0326\u0327\u0328\u0329\u032A\u032B\u032C\u032D\u032E\u032F\u0330\u0331\u0332\u0333\u0334\u0335\u0336\u0337\u0338\u0339\u033A\u033B\u033C\u033Do`;
       const kept = declaredText(stacked, 64) ?? '';
       // NFC puts the marks in canonical order first; four of them stay.
-      expect([...kept]).toHaveLength(6);
+      expect(Array.from(kept)).toHaveLength(6);
       expect(kept.startsWith('G') && kept.endsWith('o')).toBe(true);
-      expect([...kept.slice(1, -1)].every((char) => /\p{M}/u.test(char))).toBe(true);
+      expect(Array.from(kept.slice(1, -1)).every((char) => /\p{M}/u.test(char))).toBe(true);
       // Natural text keeps its marks: a Devanagari conjunct with a virama and a vowel sign.
       expect(declaredText('\u0915\u094D\u0937\u093F', 64)).toBe('\u0915\u094D\u0937\u093F');
       expect(declaredText('\u0336\u0301Notes', 64)).toBe('Notes');
@@ -556,9 +556,9 @@ describe('clientNameClaim (#1148)', () => {
 
   it('caps the name at the consent page’s bound, at a character boundary', () => {
     const claim = clientNameClaim({ name: 'x'.repeat(255) }).clientName ?? '';
-    expect([...claim].length).toBeLessThanOrEqual(DECLARED_NAME_MAX_LENGTH);
+    expect(Array.from(claim).length).toBeLessThanOrEqual(DECLARED_NAME_MAX_LENGTH);
     const emoji = clientNameClaim({ name: '😀'.repeat(200) }).clientName ?? '';
-    expect([...emoji].length).toBeLessThanOrEqual(DECLARED_NAME_MAX_LENGTH);
+    expect(Array.from(emoji).length).toBeLessThanOrEqual(DECLARED_NAME_MAX_LENGTH);
     // No lone surrogate: every code point is whole.
     expect(emoji).not.toMatch(
       /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/

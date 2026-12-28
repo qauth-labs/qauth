@@ -115,7 +115,7 @@ function Mark({ children }: { readonly children: ReactNode }) {
 
 /** A provider's mark: the first letter of its name. */
 function ProviderMark({ name }: { readonly name: string }) {
-  return <Mark>{([...name][0] ?? '').toUpperCase()}</Mark>;
+  return <Mark>{(Array.from(name)[0] ?? '').toUpperCase()}</Mark>;
 }
 
 /** A wallet's mark. */

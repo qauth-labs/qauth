@@ -54,6 +54,11 @@ interface RegisteredRoute {
   handler: RouteHandler;
   options: RouteOptions;
 }
+/** The route registrar the module is handed: each call gives it back. */
+type Chain = Record<
+  'get' | 'post' | 'patch' | 'delete',
+  (url: string, options: RouteOptions, handler: RouteHandler) => Chain
+>;
 interface TestContext {
   routes: Map<string, RegisteredRoute>;
 }
@@ -68,7 +73,7 @@ function createReply() {
   const state: { statusCode?: number; body?: unknown; headers: Record<string, string> } = {
     headers: {},
   };
-  const reply: any = {
+  const reply: FastifyReply = {
     code(n: number) {
       state.statusCode = n;
       return reply;
@@ -81,8 +86,8 @@ function createReply() {
       state.body = body;
       return body;
     },
-  };
-  return { reply: reply as FastifyReply, state };
+  } as unknown as FastifyReply;
+  return { reply, state };
 }
 
 /**
@@ -94,11 +99,13 @@ function makeFastify(
   opts: { clientEnvironment?: string; realmLaxity?: string; clientOwner?: string } = {}
 ) {
   const ctx: TestContext = { routes: new Map() };
-  const register = (method: string) => (url: string, o: RouteOptions, handler: RouteHandler) => {
-    ctx.routes.set(`${method} ${url}`, { handler, options: o });
-    return chain;
-  };
-  const chain: any = {
+  const register =
+    (method: string) =>
+    (url: string, o: RouteOptions, handler: RouteHandler): Chain => {
+      ctx.routes.set(`${method} ${url}`, { handler, options: o });
+      return chain;
+    };
+  const chain: Chain = {
     get: register('GET'),
     post: register('POST'),
     patch: register('PATCH'),
@@ -115,7 +122,7 @@ function makeFastify(
   };
   const realmRow = { id: 'realm-1', maxEnvironmentLaxity: opts.realmLaxity ?? 'development' };
 
-  const fastify: any = {
+  const fastify = {
     // The module's own hooks: the deprecation headers since #524.
     addHook: vi.fn(),
     withTypeProvider: () => chain,
@@ -143,7 +150,7 @@ function makeFastify(
     },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
-  return { fastify: fastify as FastifyInstance, ctx, clientRow };
+  return { fastify: fastify as unknown as FastifyInstance, ctx, clientRow };
 }
 
 function route(ctx: TestContext, key: string): RegisteredRoute {
@@ -202,7 +209,7 @@ describe('POST create — development client (allowed)', () => {
     const createArg = defined(
       (fastify.repositories.apiKeys.create as unknown as Mock).mock.calls[0]
     )[0];
-    expect(createArg.keyHash).toBe(`argon2id$${body['key']}`);
+    expect(createArg.keyHash).toBe(`argon2id$${String(body['key'])}`);
     expect(createArg.keyHash).not.toBe(body['key']);
     expect(createArg.clientId).toBe(CLIENT_ID);
     expect(createArg.developerId).toBe(DEV_A);
