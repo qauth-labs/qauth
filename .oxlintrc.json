@@ -155,17 +155,9 @@
     "simple-import-sort/imports": "error",
     "simple-import-sort/exports": "error",
 
-    // Of the `correctness` category, off everywhere: it asks for `<output>` and
-    // `<search>` in place of `role="status"` and `role="search"`. Both forms
-    // give the same accessible role, and the roles sit on elements chosen for
-    // their layout.
-    "jsx-a11y/prefer-tag-over-role": "off",
-    // Off too: eslint-plugin-jsx-a11y leaves it out of its `recommended` set. It
-    // takes a table cell for a control and does not see a label inside a
-    // component.
-    "jsx-a11y/control-has-associated-label": "off",
-    // Off too: `void reason;` is how a function says that it drops a value on
-    // purpose, and how a compile-time check of a list keeps its constant.
+    // Of the `correctness` category, off everywhere: `void reason;` is how a
+    // function says that it drops a value on purpose, and how a compile-time
+    // check of a list keeps its constant.
     "typescript/no-meaningless-void-operator": "off",
 
     // Rules that read types (`typeAware` below), which ESLint never ran here.
@@ -241,9 +233,14 @@
       // eslint-plugin-jsx-a11y's `recommended` set, as errors, on the design
       // system and every app's JSX. They catch in the editor what the browser
       // checks of apps/ui-checks catch later: an image without `alt`, a label
-      // with no control, a click handler with no keyboard. No block after
-      // this one sets a `jsx-a11y/` rule, so these options are the ones that
-      // apply here.
+      // with no control, a click handler with no keyboard. No other
+      // block sets a `jsx-a11y/` rule, so these options are the ones that apply.
+      // Two rules of the `correctness` category are off. `prefer-tag-over-role`
+      // asks for `<output>` and `<search>` in place of `role="status"` and
+      // `role="search"`: both forms give the same role, and the roles sit on
+      // elements chosen for their layout. `control-has-associated-label`, which
+      // the `recommended` set leaves out, takes a table cell for a control and
+      // does not see a label inside a component.
       "files": ["libs/ui/**/*.tsx", "libs/ui/**/*.jsx", "apps/**/*.tsx", "apps/**/*.jsx"],
       "rules": {
         "jsx-a11y/alt-text": "error",
@@ -256,6 +253,7 @@
         "jsx-a11y/aria-unsupported-elements": "error",
         "jsx-a11y/autocomplete-valid": "error",
         "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/control-has-associated-label": "off",
         "jsx-a11y/heading-has-content": "error",
         "jsx-a11y/html-has-lang": "error",
         "jsx-a11y/iframe-has-title": "error",
@@ -273,6 +271,7 @@
         "jsx-a11y/no-noninteractive-tabindex": "error",
         "jsx-a11y/no-redundant-roles": "error",
         "jsx-a11y/no-static-element-interactions": "error",
+        "jsx-a11y/prefer-tag-over-role": "off",
         "jsx-a11y/role-has-required-aria-props": "error",
         "jsx-a11y/role-supports-aria-props": "error",
         "jsx-a11y/scope": "error",
