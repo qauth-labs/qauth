@@ -173,8 +173,8 @@ describe('the device confirmation (#661)', () => {
     expect(html).not.toContain('data-redirect');
     expect(scripts(html)).toEqual([
       '/ui/assets/sign-in-S1gN1nHa.js',
-      '/ui/assets/device-confirm-C0nf1rmD.js',
       '/ui/assets/consent-C0ns3ntA.js',
+      '/ui/assets/device-confirm-C0nf1rmD.js',
     ]);
   });
 

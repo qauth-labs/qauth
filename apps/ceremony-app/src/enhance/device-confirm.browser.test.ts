@@ -12,7 +12,7 @@ import SOURCE from './device-confirm.js?raw';
  * The device confirmation page's script (`device-confirm.js`), run on the page
  * the confirmation renders, with the personal read (`window.qauthPersonal`,
  * which the sign-in script keeps) given as the test's. The consent page's script
- * (`consent.js`), which the page loads after it, runs too: it holds Continue
+ * (`consent.js`), which the page loads before it, runs too: it holds Continue
  * for a second once the script lets it go.
  */
 
@@ -50,8 +50,8 @@ function run(personal: unknown, lang = 'en'): void {
     })
   );
   (window as { qauthPersonal?: unknown }).qauthPersonal = personal;
-  new Function(SOURCE)();
   new Function(HOLD)();
+  new Function(SOURCE)();
 }
 
 /** Whether Continue says it waits. */

@@ -451,7 +451,7 @@ states:
     title: Start the request's sign-in in a new interaction, and end no session
     description: >-
       The user switch (#619): this interaction is cancelled (interaction.cancelled, reason user_switch), and a new
-      one for the same request starts at its sign-in's first step: the passkey where the realm starts with one (#651),
+      one for the same request starts at its sign-in's first step: the passkey where the realm or the client asks for it first (#651),
       else the identifier. The accounts the list showed stay signed in.
     source: apps/auth-server/src/app/helpers/interaction.ts:2937
     redirect: never
