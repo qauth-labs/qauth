@@ -159,6 +159,15 @@ export const authorizationCodes = pgTable(
      */
     upstream: text('upstream'),
     /**
+     * Whether that sign-in rests on the upstream provider's answer alone,
+     * which did not show that the person signed in there just then
+     * (`sessions.silent_sign_in`): the code's tokens then carry no
+     * `auth_time`. NULL for a sign-in with no provider, and for a row an older
+     * release wrote, which is read as silent when it names a provider and no
+     * `amr` value.
+     */
+    silentSignIn: boolean('silent_sign_in'),
+    /**
      * eIDAS Level of Assurance of the authentication that backs this code
      * (ADR-004, ADR-010, issue #237). `'substantial'` or `'high'`; NULL means no
      * assurance above `low` was established — which is every password login, and
@@ -477,6 +486,12 @@ export const refreshTokens = pgTable(
      * type requires the key.
      */
     upstream: text('upstream'),
+    /**
+     * The authorization code's `silent_sign_in`, copied by every rotation: the
+     * family's access tokens then carry no `auth_time`. NULL as there, and for
+     * a token the previous release rotated, which does not copy it.
+     */
+    silentSignIn: boolean('silent_sign_in'),
     scopes: jsonb('scopes').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
     /**
      * RFC 8707 resource indicator(s) carried from the originating

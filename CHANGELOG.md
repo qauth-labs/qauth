@@ -1733,6 +1733,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its `auth_time` shows it. A plugin's `start()` gets `freshSignIn`, and its
   identity may carry `authenticatedAt`. **Upgrading:** check that your providers
   send `auth_time`. See the upgrade guide.
+- **Tokens carry `auth_time` only when QAuth knows when the person signed in.**
+  After a sign-in through an upstream provider whose answer did not show it, the
+  ID token and the access token leave it out, and so do refreshed ones, in
+  families from before the upgrade too (migration 0142). **Upgrading:** an app
+  that requires a recent sign-in asks such a person for one. See the upgrade
+  guide.
 - **An SSF stream hears nothing new about a user once the hourly sweep has seen
   the relation end**, also while it is paused or its deliveries are failing.
   Events already queued are still sent, the one that tells of the end among
