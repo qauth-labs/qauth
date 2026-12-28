@@ -1254,8 +1254,9 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       },
       {
         url: '/oauth/revoke',
+        // Counted before its client is looked up, as one that proves nothing.
         form: { token: 'not-a-token' } as Record<string, string>,
-        routeCap: 600,
+        routeCap: REVOKE_CAP,
       },
     ])(
       "gives the listed address the backend cap at $url, and others the route's",

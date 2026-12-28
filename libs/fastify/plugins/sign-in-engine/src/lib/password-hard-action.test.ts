@@ -408,6 +408,19 @@ describe('the gate onto the ladder for a password checked outside the engine', (
     expect(hardAction.ceilingReached).toHaveBeenCalledWith(CEILING);
   });
 
+  it('asks for the notice alone, and waits for no mail, when the password is disabled already', async () => {
+    const { reserve, hardAction, advance } = gate();
+    vi.mocked(hardAction.ceilingWhileDisabled).mockReturnValue(new Promise(() => undefined));
+    for (let n = 1; n <= 100; n += 1) {
+      const attempt = await reserve();
+      if (attempt.kind !== 'reserved') throw new Error(`attempt ${n} waited`);
+      await attempt.failed(async () => ({ userId: USER, passwordHash: null }));
+      advance(15 * 60_000);
+    }
+    expect(hardAction.ceilingWhileDisabled).toHaveBeenCalledExactlyOnceWith(TARGET);
+    expect(hardAction.ceilingReached).not.toHaveBeenCalled();
+  });
+
   it('calls no hard action for an account the route names as none', async () => {
     const { reserve, hardAction, advance } = gate();
     for (let n = 1; n <= 100; n += 1) {

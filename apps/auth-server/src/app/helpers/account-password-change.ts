@@ -130,7 +130,7 @@ export async function changePassword(
     return { kind: 'wait', retryAfterSeconds: attempt.retryAfterSeconds };
   const marked = credential.disabledAt !== null && credential.disabledAt !== undefined;
   if (marked && (await fastify.passwordAttempts.hardActionArmed(realm.id))) {
-    await attempt.failed(async () => null);
+    await attempt.failed(async () => ({ userId, passwordHash: null }));
     return { kind: 'wrong_password' };
   }
   const valid = await fastify.passwordHasher.verifyPassword(

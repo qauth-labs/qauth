@@ -68,6 +68,23 @@ describe('the start of a sign-in round', () => {
     expect(await roundOvertaken(h.request, 'realm-1', 'user-1')).toBe(true);
   });
 
+  it('gives two changes of one millisecond a time each, so neither passes for the other', async () => {
+    const h = harness();
+    expect(await endSignInsInProgress(h.server, 'realm-1', 'user-1')).toEqual({
+      at: START,
+      previous: null,
+    });
+    // Another change in the same millisecond, then the first one's second write.
+    expect(await endSignInsInProgress(h.server, 'realm-1', 'user-1')).toEqual({
+      at: START + 1,
+      previous: START,
+    });
+    expect(await endSignInsInProgress(h.server, 'realm-1', 'user-1')).toEqual({
+      at: START + 2,
+      previous: START + 1,
+    });
+  });
+
   it('asks nothing for a request that runs no round', async () => {
     const h = harness();
     await endSignInsInProgress(h.server, 'realm-1', 'user-1');

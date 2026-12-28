@@ -1230,6 +1230,8 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(await redeemable(beforeChange)).toBe(false);
 
     const beforeReset = await resetLink(userId);
+    // A sign-in begun within the margin of the change would start over.
+    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
     expect(await redeemable(beforeReset)).toBe(true);
     await resetPassword();
     expect(await redeemable(beforeReset)).toBe(false);

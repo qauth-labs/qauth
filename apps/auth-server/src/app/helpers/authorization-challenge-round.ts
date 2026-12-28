@@ -223,6 +223,7 @@ export interface ChallengeRounds {
 }
 
 export type { ChallengeClient } from './authorization-challenge-request';
+import { noteRoundStart } from './sign-in-round-start';
 
 /** Why a round refused its request, as `authorize_challenge.request_rejected` records it. */
 type RoundRefusalReason =
@@ -514,6 +515,12 @@ export function createChallengeRounds(
         ...(freshSignIn ? { freshSignIn: true } : {}),
       };
       const engine = engines.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
+      try {
+        await noteRoundStart(request);
+      } catch (err) {
+        request.log.error({ err }, 'The start of a sign-in round could not be read');
+        return refuseRequest(503, 'temporarily_unavailable', 'sign_in_unavailable');
+      }
       const result: RoundResult = await engines.forRequest(request, () =>
         engine.advance(roundState.transaction, roundAnswer, context)
       );

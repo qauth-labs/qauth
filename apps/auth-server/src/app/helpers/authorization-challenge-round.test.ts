@@ -202,17 +202,20 @@ function round(
   client: ChallengeClient = CLIENT,
   dpopJkt: string | null = null
 ): Promise<ChallengeRoundAnswer> {
-  return createChallengeRounds(fastify, { engines }).run(request, {
-    realm: REALM,
-    client,
-    body,
-    endUserIp: END_USER_IP,
-    peerIp: '198.51.100.7',
-    environment: 'production',
-    receivedAt: Date.now(),
-    taken,
-    dpopJkt,
-  });
+  return createChallengeRounds(fastify, { engines }).run(
+    { ...request, server: fastify } as FastifyRequest,
+    {
+      realm: REALM,
+      client,
+      body,
+      endUserIp: END_USER_IP,
+      peerIp: '198.51.100.7',
+      environment: 'production',
+      receivedAt: Date.now(),
+      taken,
+      dpopJkt,
+    }
+  );
 }
 
 /** Take a handle as the route does, for the next round. */
@@ -244,6 +247,19 @@ beforeEach(() => {
 });
 
 describe('round 0', () => {
+  it('answers 503 and runs no round when the time it begins cannot be read', async () => {
+    const fastify = stub();
+    memory.time.mockRejectedValueOnce(new Error('redis down'));
+    const { engines, advance } = fakeEngines(() => {
+      throw new Error('no round may run');
+    });
+
+    const answer = await round(fastify, engines, ROUND_0);
+
+    expect(answer).toMatchObject({ status: 503, body: { error: 'temporarily_unavailable' } });
+    expect(advance).not.toHaveBeenCalled();
+  });
+
   it('answers an eager password that completes the sign-in with the code, in one call', async () => {
     const fastify = stub();
     const authTime = Date.now() - 1000;
@@ -650,17 +666,20 @@ describe('the other outcomes', () => {
       firstPartyPolicy: { flows: ['register'] },
     } as unknown as ChallengeClient;
 
-    const answer = await createChallengeRounds(fastify, { engines }).run(request, {
-      realm: REALM,
-      client: registrar,
-      body: { ...ROUND_0, prompt: 'create' },
-      endUserIp: END_USER_IP,
-      peerIp: '198.51.100.7',
-      environment: 'production',
-      receivedAt: Date.now(),
-      taken: null,
-      dpopJkt: null,
-    });
+    const answer = await createChallengeRounds(fastify, { engines }).run(
+      { ...request, server: fastify } as FastifyRequest,
+      {
+        realm: REALM,
+        client: registrar,
+        body: { ...ROUND_0, prompt: 'create' },
+        endUserIp: END_USER_IP,
+        peerIp: '198.51.100.7',
+        environment: 'production',
+        receivedAt: Date.now(),
+        taken: null,
+        dpopJkt: null,
+      }
+    );
 
     expect(answer).toMatchObject({ status: 400, body: { error: 'unauthorized_client' } });
     expect(mintMock).not.toHaveBeenCalled();
@@ -755,25 +774,29 @@ describe('the other outcomes', () => {
               signIn: { subject: USER, ...members },
             }) as RoundResult
         );
-        return createChallengeRounds(stub(), { engines }).run(request, {
-          realm: REALM,
-          client: {
-            ...CLIENT,
-            signInPolicy: {
-              methods: null,
-              mfa,
-              passkeyFirst: null,
-              stepUp: { freshSignInSeconds: null },
-            },
-          } as unknown as ChallengeClient,
-          body: { ...ROUND_0, ...parameters },
-          endUserIp: END_USER_IP,
-          peerIp: '198.51.100.7',
-          environment: 'production',
-          receivedAt: Date.now(),
-          taken: null,
-          dpopJkt: null,
-        });
+        const fastify = stub();
+        return createChallengeRounds(fastify, { engines }).run(
+          { ...request, server: fastify } as FastifyRequest,
+          {
+            realm: REALM,
+            client: {
+              ...CLIENT,
+              signInPolicy: {
+                methods: null,
+                mfa,
+                passkeyFirst: null,
+                stepUp: { freshSignInSeconds: null },
+              },
+            } as unknown as ChallengeClient,
+            body: { ...ROUND_0, ...parameters },
+            endUserIp: END_USER_IP,
+            peerIp: '198.51.100.7',
+            environment: 'production',
+            receivedAt: Date.now(),
+            taken: null,
+            dpopJkt: null,
+          }
+        );
       };
 
       expect(await run('required')).toMatchObject({

@@ -67,12 +67,27 @@ export async function redisNow(fastify: Pick<FastifyInstance, 'redis'>): Promise
  * what it wrote, finds the cutoff already; and after the commit, for a round
  * that came in between the two. A change rolled back after the first call has
  * ended the sign-ins in progress for nothing, and nothing else.
+ *
+ * No two changes of an account keep one time: a call that finds its own time,
+ * or a later one, there already writes the next, so `at` names this call's
+ * cutoff alone.
+ *
+ * @returns the time written, and the one of another call it took the place of
  */
 export async function endSignInsInProgress(
   fastify: Pick<FastifyInstance, 'redis'>,
   realmId: string,
   userId: string
 ): Promise<{ readonly at: number; readonly previous: number | null }> {
-  const at = await redisNow(fastify);
-  return { at, previous: await recordPasswordChange(fastify, realmId, userId, at) };
+  let at = await redisNow(fastify);
+  let replaced = await recordPasswordChange(fastify, realmId, userId, at);
+  let previous = replaced;
+  while (replaced !== null && replaced >= at) {
+    const own = at;
+    at = replaced + 1;
+    replaced = await recordPasswordChange(fastify, realmId, userId, at);
+    // Another call wrote between the two of this one: that is what this replaced.
+    if (replaced !== own) previous = replaced;
+  }
+  return { at, previous };
 }
