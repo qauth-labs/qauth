@@ -180,7 +180,7 @@ export const adminAccessImported = defineEventType({
     'An operator gave accounts their roles and groups as they imported them with the `db:import-users` command, on a host that holds the database credentials. Giving a role or a group is a security operation; the command records one event for each batch of at most 100 accounts that gives any, with the counts, in the transaction that creates the accounts. Each of those accounts has its own `user.imported` event beside it. The actor is `operator_cli`, with the operating-system user when the host names one. A default group an account joins as every new account does is counted only when its record names the group. A dry run records no event.',
   category: 'admin',
   severity: 'info',
-  since: 'v0.3.2',
+  since: 'v0.4.0',
   data: z.strictObject({
     accounts: count('How many of the batch’s accounts were given at least one role or group.'),
     roles: count(

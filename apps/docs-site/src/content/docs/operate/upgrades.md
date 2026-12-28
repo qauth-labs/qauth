@@ -1321,7 +1321,7 @@ At sign-in the list is checked, and a new password asked for, only in the
 Interaction API: a user whose password is on the list is asked for a new one at
 their next sign-in, after a code mailed to their address (or their second
 factor). `POST /auth/login` checks neither the list nor a pending update. Before
-0.3.2 a sign-in ran in the Interaction API only with `INTERACTION_UI_ENABLED`
+0.4.0 a sign-in ran in the Interaction API only with `INTERACTION_UI_ENABLED`
 on ([below](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui)).
 
 Migration 0059 adds the `user_required_actions` table, which holds the

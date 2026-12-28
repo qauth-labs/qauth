@@ -286,7 +286,7 @@ export const ACCOUNT_KEYS = defineKeys([
     digestRoles: ['api'],
     owner: 'tokens',
     default: '300',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'How long, in seconds, a device code and its user code of the device authorization grant (RFC 8628) live, counted from the device authorization request; from 60 to 1800.',
   },
   {
@@ -297,7 +297,7 @@ export const ACCOUNT_KEYS = defineKeys([
     digestRoles: ['api'],
     owner: 'tokens',
     default: '5',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'The polling interval, in seconds, a device authorization response names: the least time a device waits between two token requests, which each `slow_down` answer lengthens by 5 seconds for that device code; from 1 to 60.',
   },
   {
@@ -307,7 +307,7 @@ export const ACCOUNT_KEYS = defineKeys([
     digest: 'node',
     owner: 'tokens',
     default: null,
-    since: '0.3.2',
+    since: '0.4.0',
     docs: "A MaxMind DB file (`.mmdb`) in the City or Country layout, such as DB-IP's IP to City Lite or IP to Country Lite (CC BY 4.0, which asks for a credit to DB-IP), that the device code-entry page reads the country and region of a requesting device's address from, so the person can tell whether the request came from where they are, and the account API's session list each session's approximate location from (never its address); read from disk once per process, with no lookup leaving the server; unset or unreadable, the page shows the device's user agent and start time and says the location is unknown, and no session has a location.",
   },
   {
@@ -317,7 +317,7 @@ export const ACCOUNT_KEYS = defineKeys([
     digest: 'node',
     owner: 'tokens',
     default: null,
-    since: '0.3.2',
+    since: '0.4.0',
     docs: "A MaxMind DB file (`.mmdb`) in the ASN layout, such as DB-IP's IP to ASN Lite (CC BY 4.0), that the device code-entry page reads the network (autonomous system number and name) of a requesting device's address from; read from disk once per process, with no lookup leaving the server; unset or unreadable, no network is shown.",
   },
   {
