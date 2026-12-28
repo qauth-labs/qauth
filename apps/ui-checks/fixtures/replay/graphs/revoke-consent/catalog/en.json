@@ -1,4 +1,5 @@
 {
+  "Revoke.changes": "The app can no longer read or change anything in the account.",
   "Revoke.open": "Remove access",
   "Revoke.title": "Remove {app}'s access?",
   "Revoke.failure": "Access was not removed. Try again.",

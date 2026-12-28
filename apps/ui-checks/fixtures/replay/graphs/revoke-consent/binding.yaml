@@ -1,0 +1,24 @@
+# The fixture page (../../page.html, served by ../../server.ts) bound to its graph, for delurio's browser replay
+# (#566). Every node is found by the role and the name ui.yaml gives it, so there is no `nodes` here.
+schema: delurio-graph/0
+kind: binding
+flow: fixture.revoke-consent
+extends: ../../../../../../graphs/bindings/apps.binding.yaml
+root: ../../../../../.. # the repository's root, where the commands run
+
+apps:
+  fixture: http://127.0.0.1:4471
+
+scenarios:
+  person:
+    given: {}
+    signIn: false # the page has no sign-in
+    open: '{fixture}/'
+    setup:
+      # The removal waits until DONE or FAIL.server releases it, so `pending` stays on the screen to be checked.
+      - run: [node, apps/ui-checks/effect-stub/control.ts, hold, Consent.revoke]
+
+states:
+  asking:
+    # The page asks with the name the stub answered: the entity's example reached the screen.
+    text: "Remove {stub.examples.Consent.appName}'s access?"

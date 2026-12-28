@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- The fixture page of the replay (#566): graphs/revoke-consent, in plain HTML and a few lines of script.
+     server.ts puts the app's name in, and makes each broken copy with one edit. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Connected app</title>
+  </head>
+  <body>
+    <main>
+      <h1>{{app}}</h1>
+      <button type="button" id="revoke" autofocus>Remove access</button>
+      <p role="status" id="done" tabindex="-1" hidden>Access removed</p>
+    </main>
+    <dialog role="alertdialog" id="ask" aria-labelledby="title">
+      <h2 id="title">Remove {{app}}'s access?</h2>
+      <p role="alert" id="failure" hidden>Access was not removed. Try again.</p>
+      <p role="status" id="busy" hidden>Removing access</p>
+      <button type="button" id="cancel">Cancel</button>
+      <button type="button" id="confirm">Remove</button>
+    </dialog>
+    <script type="module">
+      const part = (id) => document.getElementById(id);
+      const [revoke, ask, failure, busy, cancel, confirm, done] = [
+        'revoke',
+        'ask',
+        'failure',
+        'busy',
+        'cancel',
+        'confirm',
+        'done',
+      ].map(part);
+
+      function pending(on) {
+        busy.hidden = !on;
+        cancel.disabled = confirm.disabled = on;
+      }
+
+      revoke.addEventListener('click', () => {
+        failure.hidden = true;
+        ask.showModal();
+        cancel.focus();
+      });
+      // Closing a modal dialog gives the focus back to what opened it.
+      cancel.addEventListener('click', () => ask.close());
+      // Escape is Cancel, but for while the removal runs.
+      ask.addEventListener('cancel', (event) => {
+        if (cancel.disabled) event.preventDefault();
+      });
+      confirm.addEventListener('click', async () => {
+        failure.hidden = true;
+        pending(true);
+        const { ok } = await fetch('/revoke', { method: 'POST' }).catch(() => ({ ok: false }));
+        pending(false);
+        if (ok) {
+          revoke.hidden = true;
+          done.hidden = false;
+          ask.close();
+          done.focus();
+        } else {
+          failure.hidden = false;
+          confirm.focus();
+        }
+      });
+    </script>
+  </body>
+</html>

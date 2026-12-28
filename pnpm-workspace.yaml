@@ -552,7 +552,8 @@ catalog:
   '@vitest/ui': '^5.1.2'
   # delurio's open checker of delurio-graph/0, the format of graphs/ (ADR-021,
   # amendment of 2026-10-22): `nx run graphs:check` runs its `check` command.
-  # A root devDependency only: no app or lib imports it, and no shipped image
+  # A devDependency of the root and of apps/ui-checks, whose replay reads the
+  # graphs with it (#566): nothing that ships imports it, and no shipped image
   # carries it (the development and security-review images install every
   # devDependency). EXACT pin: while delurio is 0.x a minor release can judge the
   # same graphs differently (a new check, a stricter schema), so a bump is a

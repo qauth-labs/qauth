@@ -8,6 +8,7 @@ title: Remove an app's access
 catalog: catalog/en.json
 locales: [en]
 samples: { app: Example Notes }
+changes: { key: Revoke.changes }
 
 focus:
   revoked: done

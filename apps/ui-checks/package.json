@@ -5,6 +5,7 @@
   "type": "module",
   "devDependencies": {
     "@axe-core/playwright": "catalog:",
+    "@delurio/cli": "catalog:",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "axe-core": "catalog:",
