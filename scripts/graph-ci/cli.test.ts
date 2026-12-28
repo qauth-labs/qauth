@@ -10,6 +10,8 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { flowTests } from './flow-tests.mjs';
+
 const ROOT = join(import.meta.dirname, '../..');
 const HTTP_FLOWS = join(ROOT, 'graphs/fixtures/flows');
 const PAGE = join(ROOT, 'apps/ui-checks/fixtures/replay/graphs');
@@ -111,6 +113,37 @@ describe('coverage.mjs', () => {
   );
 
   it(
+    'counts what the flow tests reached beside the replays',
+    () => {
+      const without = CONSENT.transitions.filter((id) => id !== 'asking|CANCEL|0');
+      report('http', 'fixtures.health', HEALTH);
+      report('browser', 'fixture.revoke-consent', { ...CONSENT, transitions: without });
+      report('tests', 'fixture.revoke-consent', {
+        states: ['asking', 'idle'],
+        transitions: ['asking|CANCEL|0'],
+      });
+      const folders = [
+        '--browser',
+        join(directory, 'browser'),
+        '--tests',
+        join(directory, 'tests'),
+      ];
+
+      const { status, output, summary } = check(...folders);
+
+      expect(status, output).toBe(0);
+      expect(summary).toContain('| `fixture.revoke-consent` | browser, tests | 4 / 4 | 5 / 5 |');
+
+      rmSync(join(directory, 'tests'), { recursive: true });
+      expect(check(...folders)).toMatchObject({
+        status: 1,
+        output: expect.stringContaining('the flow tests left no coverage report'),
+      });
+    },
+    TIMEOUT
+  );
+
+  it(
     'checks the flows without screens alone when no browser replay ran, and says so',
     () => {
       report('http', 'fixtures.health', HEALTH);
@@ -153,6 +186,24 @@ describe('coverage.mjs', () => {
 
     expect(status).toBe(1);
     expect(output).toContain('usage: coverage.mjs');
+  });
+});
+
+describe('flow-tests.mjs', () => {
+  it('finds every test that walks a flow, by the configuration that runs it', () => {
+    const tests = flowTests();
+
+    expect(tests['vitest.config.mts']).toContain(
+      'libs/server/sign-in-engine/src/lib/required-actions.flow.test.ts'
+    );
+    expect(tests['vitest.integration.config.mts']).toContain(
+      'apps/auth-server/src/app/token.flow.integration.test.ts'
+    );
+  });
+
+  it('is what the target runs', () => {
+    const { targets } = JSON.parse(readFileSync(join(ROOT, 'graphs/project.json'), 'utf8'));
+    expect(targets['flow-tests'].options.command).toBe('node scripts/graph-ci/flow-tests.mjs');
   });
 });
 

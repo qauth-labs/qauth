@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
  * CI's `graphs-coverage` job (#568, ADR-021 §3): every state and every transition of every flow is
- * reached by a walk of a replay that passed. There is no list of exceptions.
+ * reached by a walk of a replay that passed, or of one of QAuth's own tests where no replay can get
+ * (`flow-tests.mjs`). There is no list of exceptions.
  *
- *   node scripts/graph-ci/coverage.mjs --http <folder> (--browser <folder> | --no-browser)
+ *   node scripts/graph-ci/coverage.mjs --http <folder> (--browser <folder> | --no-browser) [--tests <folder>]
  *
  * `--http` and `--browser` name the folders the two replays left their reports in, at any depth
  * (`coverage.json`). `--no-browser` is for a change that affects no browser replay, so none ran: only
- * the flows without screens are checked, and the summary says so.
+ * the flows without screens are checked, and the summary says so. `--tests` names the folder of the
+ * reports QAuth's own flow tests left.
  *
  * `--graphs <folder>`, once or more, reads the flows of other folders than QAuth's own, and `--output
  * <folder>` writes elsewhere than dist/graph-ci; the tests use both.
@@ -43,7 +45,7 @@ const DELURIO = join(
 const SUMMARY_LIMIT = 1_000_000;
 
 /** The reports under a folder: the files that can be read, the flows they name, and what is wrong. */
-function readReports(replay, folder) {
+function readReports(source, folder) {
   const files = existsSync(folder)
     ? readdirSync(folder, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile() && entry.name === 'coverage.json')
@@ -52,7 +54,7 @@ function readReports(replay, folder) {
     : [];
   const read = { files: [], flows: new Set(), problems: [] };
   if (files.length === 0) {
-    read.problems.push(`the ${replay} replay left no coverage report in ${folder}`);
+    read.problems.push(`the ${source} left no coverage report in ${folder}`);
   }
   for (const file of files) {
     try {
@@ -93,19 +95,23 @@ async function main() {
     options: {
       http: { type: 'string' },
       browser: { type: 'string' },
+      tests: { type: 'string' },
       'no-browser': { type: 'boolean', default: false },
       graphs: { type: 'string', multiple: true },
       output: { type: 'string', default: join(ROOT, 'dist/graph-ci') },
     },
   });
   if (!values.http || !values.browser === !values['no-browser']) {
-    throw new Error('usage: coverage.mjs --http <folder> (--browser <folder> | --no-browser)');
+    throw new Error(
+      'usage: coverage.mjs --http <folder> (--browser <folder> | --no-browser) [--tests <folder>]'
+    );
   }
   const all = flowsOf(values.graphs?.map((folder) => resolve(folder)));
   if (all.length === 0) throw new Error('there is no flow to check');
   const flows = values['no-browser'] ? all.filter(({ screens }) => !screens) : all;
-  const replays = { http: readReports('http', values.http) };
-  if (values.browser) replays.browser = readReports('browser', values.browser);
+  const replays = { http: readReports('http replay', values.http) };
+  if (values.browser) replays.browser = readReports('browser replay', values.browser);
+  if (values.tests) replays.tests = readReports('flow tests', values.tests);
 
   const read = Object.values(replays);
   const reports = read.flatMap(({ files }) => files);
@@ -125,7 +131,8 @@ async function main() {
   const results = [];
   for (const { id, replay } of flows) {
     const found = counted.get(id);
-    if (found !== undefined) results.push({ ...found, replay });
+    if (found !== undefined)
+      results.push({ ...found, replay, tested: reported.tests?.has(id) === true });
     else if (reports.length > 0) problems.push(`delurio coverage said nothing of ${id}`);
   }
   const left = results.reduce((total, { notReached }) => total + notReached.length, 0);
@@ -147,7 +154,7 @@ async function main() {
   if (left > 0) {
     const open = results.filter(({ notReached }) => notReached.length > 0);
     console.error(
-      `::error::graphs-coverage: ${left} states or transitions of ${open.length} flows are reached by no replay that passed`
+      `::error::graphs-coverage: ${left} states or transitions of ${open.length} flows are reached by no replay or flow test that passed`
     );
   }
   if (problems.length > 0) return 1;

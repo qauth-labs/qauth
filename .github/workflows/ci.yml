@@ -1808,9 +1808,62 @@ jobs:
           path: dist/conformance/
           if-no-files-found: ignore
 
+  # The flow tests (ADR-021 §3): QAuth's own tests that walk a flow graph where no
+  # replay can, such as a background job, a store that fails or an engine without
+  # an address of its own. Each writes a coverage report, which `graphs-coverage`
+  # reads beside the replays'. The suites also run in `coverage` and `integration`,
+  # but only when a change affects them and with no report: here all of them run
+  # whenever the flows are replayed. It needs no secret, so a fork's pull request
+  # runs it too.
+  flow-tests:
+    needs: [changes, ui-checks-plan]
+    if: needs.changes.outputs.docs-only != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Walk the flows no replay can
+        run: pnpm exec nx run graphs:flow-tests
+
+      - name: Upload the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-flow-tests
+          path: dist/flow-reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Every state and every transition of every flow graph is reached by a walk of
-  # a replay that passed (#568, ADR-021 §3), with no list of exceptions. It joins
-  # the reports of the two replays, writes one row per flow in the job summary,
+  # a replay or a flow test that passed (#568, ADR-021 §3), with no list of
+  # exceptions. It joins the reports of the two replays and of `flow-tests`, writes one row per flow in the job summary,
   # and says there what the change does to each graph it touches.
   #
   # `ui-checks-replay` is the one of the UI checks' jobs that leaves a report,
@@ -1830,7 +1883,7 @@ jobs:
   # `graphs-coverage` to it; until then `ci-ok` lets its failure through and
   # nothing else of it (`REPORTED_ONLY` in scripts/ci-gate/lib.mjs).
   graphs-coverage:
-    needs: [changes, wire-suite, ui-checks-plan, ui-checks-replay]
+    needs: [changes, wire-suite, flow-tests, ui-checks-plan, ui-checks-replay]
     if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false' }}
     continue-on-error: true
     runs-on: ubuntu-26.04
@@ -1884,6 +1937,11 @@ jobs:
         with:
           pattern: graphs-replay-browser
           path: dist/graph-reports/browser
+      - uses: actions/download-artifact@v8.0.2
+        if: env.FROM_FORK != 'true'
+        with:
+          pattern: graphs-flow-tests
+          path: dist/graph-reports/tests
 
       - name: Every state and transition is reached
         if: env.FROM_FORK != 'true'
@@ -1893,7 +1951,8 @@ jobs:
           else
             browser=(--browser dist/graph-reports/browser)
           fi
-          node scripts/graph-ci/coverage.mjs --http dist/graph-reports/http "${browser[@]}"
+          node scripts/graph-ci/coverage.mjs --http dist/graph-reports/http "${browser[@]}" \
+            --tests dist/graph-reports/tests
         env:
           # `false` only when the plan ran and the project is not affected.
           BROWSER_REPLAY: ${{ needs.ui-checks-plan.outputs.replay }}
@@ -2755,6 +2814,7 @@ jobs:
       - docker-smoke
       - wire-suite
       - conformance-matrix
+      - flow-tests
       - graphs-coverage
       - portal-smoke
       - ceremony-smoke
