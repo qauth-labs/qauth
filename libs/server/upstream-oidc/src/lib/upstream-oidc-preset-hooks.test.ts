@@ -413,6 +413,16 @@ describe('response members and identity claims (#671)', () => {
     ]);
   });
 
+  it("calls identityClaims as the preset's own method, so it may read `this`", async () => {
+    const { provider, method, host } = await memberHost(function (this: {
+      readonly origins: readonly string[];
+    }) {
+      return { nickname: this.origins[0] };
+    });
+    const { completion } = await signIn(method, host, provider, { sub: 'user-1' });
+    expect(identityOf(completion).rawClaims).toMatchObject({ nickname: ORIGIN });
+  });
+
   it('never sets a claim the provider vouches for, or its flag, from the preset', async () => {
     const { provider, method, host } = await memberHost(({ response }) => ({
       email: response['user'] === undefined ? undefined : JSON.parse(response['user']).email,

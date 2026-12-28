@@ -2035,9 +2035,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it up before an app gets a code. A page of the account security log reads only
   the events it lists. **Upgrading:** migration 0140 adds an index on `events`;
   see the [upgrade guide](https://docs.qauth.dev/operate/upgrades/#an-index-for-the-account-security-log).
-- **An upstream OIDC preset plugin's `upstreamConfig` may read `this`**
-  ([#1555]). It was called apart from its preset, so a method that read a member
-  of its own failed for every config.
+- **An upstream OIDC preset plugin's `upstreamConfig` and `identityClaims` may
+  read `this`** ([#1555]). They were called apart from their preset, so one that
+  read a member of the preset failed, for every config or at every sign-in.
 - **A registered ML-DSA backend whose `verify` rejects refuses the token**
   ([#1555]), as one that throws does. No backend QAuth ships returns a promise.
 - **The admin API looks up the hosts a request names before it opens a

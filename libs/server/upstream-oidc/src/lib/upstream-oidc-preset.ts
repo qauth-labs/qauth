@@ -274,7 +274,10 @@ export function createUpstreamOidcPresetMethod<TConfig>(
     // of its origin an admin's config points the issuer at may serve one.
     endpointOrigins: origins,
     ...(options.responseMembers === undefined ? {} : { responseMembers: options.responseMembers }),
-    ...(options.identityClaims === undefined ? {} : { identityClaims: options.identityClaims }),
+    // Bound: the client calls it apart from the preset, whose members it may read.
+    ...(options.identityClaims === undefined
+      ? {}
+      : { identityClaims: options.identityClaims.bind(options) }),
     ...(options.loginPrompt === undefined ? {} : { loginPrompt: options.loginPrompt }),
     ...(options.attributes === undefined
       ? {}
