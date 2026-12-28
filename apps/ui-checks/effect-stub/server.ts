@@ -91,7 +91,7 @@ export interface EffectStub {
   close(): Promise<void>;
 }
 
-/** Writes the examples to the file the shared binding's `data` names (graphs/bindings/apps.binding.yaml). */
+/** Writes the examples to the file the shared binding's `data` names (graphs/bindings/effects.binding.yaml). */
 export function writeExamples(stub: EffectStub, file: string): void {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({ examples: stub.examples }, null, 2));

@@ -4,7 +4,14 @@ import { join, relative } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { APPS_BINDING, boundFlows, GRAPHS_FOLDERS, readBinding } from './bindings.ts';
+import {
+  APPS_BINDING,
+  boundFlows,
+  GRAPHS_FOLDERS,
+  onlyUnbound,
+  openedApps,
+  readBinding,
+} from './bindings.ts';
 import { loadPages, WORKSPACE_ROOT } from './registry.ts';
 
 /** The bindings of the UI graphs (#566): what a replay walks, and how it may find an element. */
@@ -60,10 +67,22 @@ describe('the flows a browser replay walks', () => {
     const { binding, files } = readBinding(join(fixture?.folder ?? '', 'binding.yaml'));
     expect(files.map((file) => relative(WORKSPACE_ROOT, file))).toEqual([
       'apps/ui-checks/fixtures/replay/graphs/revoke-consent/binding.yaml',
+      'graphs/bindings/effects.binding.yaml',
       'graphs/bindings/apps.binding.yaml',
     ]);
     expect(Object.keys(binding.apps)).toContain('accountConsole');
     expect(Object.keys(binding.events)).toEqual(['DONE', 'FAIL.server']);
+  });
+
+  it('open the app each names, which the replay starts', () => {
+    const chooser = flows.find(({ id }) => id === 'core.select-account');
+    expect(openedApps(join(chooser?.folder ?? '', 'binding.yaml'))).toContain(
+      readBinding(APPS_BINDING).binding.apps['ceremonyApp']
+    );
+    const fixture = flows.find(({ id }) => id === 'fixture.revoke-consent');
+    expect(openedApps(join(fixture?.folder ?? '', 'binding.yaml'))).toEqual([
+      'http://127.0.0.1:4471',
+    ]);
   });
 
   it('find no element by a test id, a CSS class or an element id without saying why', () => {
@@ -90,6 +109,21 @@ describe('the flows a browser replay walks', () => {
     ['    role: button\n    name: Pay', 0],
   ])('are held to that by a locator such as %j', (text, count) => {
     expect(unexplainedLocators(text)).toHaveLength(count);
+  });
+});
+
+describe('onlyUnbound', () => {
+  it.each([
+    [['pass', 'not bound'], true],
+    [['pass'], true],
+    [['not bound'], false],
+    [[], false],
+    [['pass', 'mismatch'], false],
+    [['pass', 'not bound', 'not found'], false],
+    [['pass', 'error'], false],
+  ])('is, of walks that ended %j, %s', (statuses, expected) => {
+    const walks = statuses.map((status) => ({ status }));
+    expect(onlyUnbound(JSON.stringify({ schema: 'delurio-replay/0', walks }))).toBe(expected);
   });
 });
 

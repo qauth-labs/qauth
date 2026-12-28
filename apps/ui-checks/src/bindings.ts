@@ -68,6 +68,31 @@ export function readBinding(file: string): ReadBinding {
   };
 }
 
+/** The addresses of the apps a flow's own binding names, as `{ceremonyApp}`: those its replay opens. */
+export function openedApps(file: string): string[] {
+  const { apps } = readBinding(file).binding;
+  const text = readFileSync(file, 'utf8');
+  return Object.entries(apps)
+    .filter(([name]) => text.includes(`{${name}}`))
+    .map(([, url]) => url);
+}
+
+const replaySchema = z.looseObject({
+  schema: z.literal('delurio-replay/0'),
+  walks: z.array(z.looseObject({ status: z.string() })),
+});
+
+/**
+ * Whether the walks of a flow's `replay.json` that did not pass are only the ones its binding has no
+ * scenario for, and at least one walk did pass.
+ */
+export function onlyUnbound(text: string): boolean {
+  const statuses = replaySchema.parse(JSON.parse(text)).walks.map(({ status }) => status);
+  return (
+    statuses.includes('pass') && statuses.every((status) => ['pass', 'not bound'].includes(status))
+  );
+}
+
 /** Whether a binding extends the apps' one, at any depth. A parent not written yet extends nothing. */
 function extendsApps(file: string): boolean {
   if (file === APPS_BINDING) return true;

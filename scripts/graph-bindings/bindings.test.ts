@@ -71,16 +71,17 @@ describe('the shared binding', () => {
     }
   });
 
-  it('is what the binding of every flow extends', () => {
+  it('is what the binding of every flow extends, or the one of the apps', () => {
     const bindings = readdirSync(join(ROOT, 'graphs'), { recursive: true, withFileTypes: true })
       .filter((entry) => entry.name === 'binding.yaml')
       .map((entry) => join(entry.parentPath, entry.name));
     expect(bindings.length).toBeGreaterThan(6);
     for (const file of bindings) {
       const { extends: base } = readYaml(readFileSync(file, 'utf8')) as { extends?: string };
-      expect(resolve(file, '..', base ?? ''), file).toBe(
-        join(ROOT, 'graphs/bindings/server.binding.yaml')
+      const shared = ['server', 'apps', 'effects'].map((name) =>
+        join(ROOT, `graphs/bindings/${name}.binding.yaml`)
       );
+      expect(shared, file).toContain(resolve(file, '..', base ?? ''));
     }
   });
 });

@@ -3,7 +3,7 @@
 schema: delurio-graph/0
 kind: binding
 flow: fixture.revoke-consent
-extends: ../../../../../../graphs/bindings/apps.binding.yaml
+extends: ../../../../../../graphs/bindings/effects.binding.yaml
 root: ../../../../../.. # the repository's root, where the commands run
 
 apps:

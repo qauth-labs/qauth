@@ -210,7 +210,10 @@ a page costs once it does.
 A UI graph (`graphs/README.md`) says what each state of a flow shows. A replay holds the app to it: it
 walks the flow in a browser, finds each node by the role and the accessible name the graph gives it,
 and checks what the graph says is shown, disabled and focused. The flow's `binding.yaml` ties the two
-together and extends [`graphs/bindings/apps.binding.yaml`](../../graphs/bindings/apps.binding.yaml).
+together and extends [`graphs/bindings/apps.binding.yaml`](../../graphs/bindings/apps.binding.yaml), or
+[`effects.binding.yaml`](../../graphs/bindings/effects.binding.yaml) beside it where the effect stub
+(below) answers the page. The replay starts the check server (`pages.json`) of every app a flow's own
+binding names, such as `{ceremonyApp}`, and refuses to start where something else holds its port.
 
 ### The effect stub
 
