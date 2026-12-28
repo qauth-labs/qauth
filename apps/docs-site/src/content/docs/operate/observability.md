@@ -138,7 +138,8 @@ reserved on the per-account failure ladder (ADR-017 Decision 7).
   somebody who did, can: the owner's password then waits as from a new
   address, up to the realm's longest wait at a time. A passkey or a password
   reset is the way past it. For a reset's mailed code each known IP has its own
-  20 a day, which failures from elsewhere never use up. Its attempts still count
+  20 a day, which failures from elsewhere never use up; people behind one
+  address share them, and a reset there may then wait too. Its attempts still count
   toward the hard action, and a correct password still ends the run.
 - **No address in Redis.** The keys are
   `sign-in-ladder:{<realm id>:<identifier HMAC>}:password` and

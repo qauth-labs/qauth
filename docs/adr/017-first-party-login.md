@@ -1360,8 +1360,9 @@ values):
   any other address does. So the answers an IP gets never depend on whether an account holds the
   identifier (amended 2026-12-28; until then the IP had to be known to the account itself).
   The password ladder's bound is 20. The email-code ladder has no disable ceiling and so no such
-  bound: nobody else can use up the skips a known IP has for its owner's reset. Every attempt still counts
-  toward the disable ceiling. A wrongly asserted IP, or one shared through a carrier or office NAT, a
+  bound: nobody at another address can use up the skips a known IP has for its owner's reset, but
+  people behind one address share those 20 a day too, and a reset there may have to wait once they
+  are gone. Every attempt still counts toward the disable ceiling. A wrongly asserted IP, or one shared through a carrier or office NAT, a
   VPN exit or a reverse proxy's own address, that matches a known IP skips the wait too, and so does
   the IP of anybody who can sign in to the realm. The bounds keep such an address from running
   free: it gets 20 skipped waits a day, whatever the number of accounts it tries, and the known IPs
