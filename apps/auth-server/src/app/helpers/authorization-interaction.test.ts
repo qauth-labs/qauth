@@ -1114,12 +1114,9 @@ describe('finishAuthorization', () => {
         finished({ amr: [] })
       );
 
-      expect(location).toMatch(
-        new RegExp(
-          `^${RegExp.escape(ISS)}/interaction/v1-rc\\.0/authorization-error/[A-Za-z0-9_-]{43}$`
-        )
-      );
       const id = location.slice(location.lastIndexOf('/') + 1);
+      expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(location).toBe(`${ISS}/interaction/v1-rc.0/authorization-error/${id}`);
       const [key, kept, unit, ttl] = set.mock.calls[0] ?? [];
       expect(key).toBe(`authorization-error:${REALM.id}:${id}`);
       expect([unit, ttl]).toEqual(['EX', 600]);

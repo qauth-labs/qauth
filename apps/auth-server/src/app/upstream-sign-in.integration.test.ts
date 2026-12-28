@@ -1544,9 +1544,6 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     describe('a request that ends in an error once the person signed in, for a client no operator provisioned', () => {
       /** A resource the client may not ask for: refused once there is a user. */
       const REFUSED = { resource: 'urn:qauth:aud:admin' };
-      const ERROR_PAGE = new RegExp(
-        `^${RegExp.escape(ORIGIN)}/interaction/v1-rc\\.0/authorization-error/[A-Za-z0-9_-]{43}$`
-      );
 
       async function selfRegistered(app: FastifyInstance): Promise<void> {
         await app.dbPool.query(
@@ -1559,7 +1556,9 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
 
       /** The page at `location`: the error, and a link that carries it to the client. */
       async function expectErrorPage(app: FastifyInstance, jar: CookieJar, location: string) {
-        expect(location).toMatch(ERROR_PAGE);
+        const id = location.slice(location.lastIndexOf('/') + 1);
+        expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(location).toBe(`${ORIGIN}/interaction/v1-rc.0/authorization-error/${id}`);
         const page = await get(app, jar, location);
         expect(page.statusCode, page.body).toBe(400);
         expect(page.headers['location']).toBeUndefined();
