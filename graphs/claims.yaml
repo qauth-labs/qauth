@@ -1,12 +1,14 @@
-# Every API operation of the auth server and every page of the UI apps, each with the flow graphs that cover it or why
-# none does (ADR-021 §4, #569). `nx run graphs:claims` fails when one has no entry, when an entry is for something that
-# is gone, and when a flow named here does not list the entry back (`claims` of its flow.yaml). README.md, "Claims",
-# says which class to give.
+# Every API operation the OpenAPI documents list and every page of the UI apps, each with the flow graphs that cover it
+# or why none does (ADR-021 §4, #569). `nx run graphs:claims` fails when one has no entry, when an entry is for
+# something that is gone, and when a flow named here does not list the entry back (`claims` of its flow.yaml).
+# README.md, "Claims", says which class to give.
 #
 # - `pending` is a debt, a flow with no graph yet, and may only shrink: a pull request that adds one fails.
 # - An operation is written METHOD /path, as the OpenAPI documents list it; a page is the path of its route tree.
-# - The admin and account consoles answer /auth/*, /actions/* and a few downloads from their own servers, outside the
-#   route trees, so no source lists those addresses and none has an entry. The graphs still cite their code.
+# - What no source lists has no entry, though a graph may cite its code: the auth server's routes that are hidden
+#   from the documents, an upstream provider's callback (/upstream/{type}/callback) among them, and what the admin
+#   and account consoles answer from their own servers, outside the route trees: /auth/*, /actions/* and a few
+#   downloads.
 schema: delurio-graph/0
 kind: claims
 id: qauth
@@ -408,13 +410,19 @@ claims:
     DELETE /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flows: [admin.brand-logo] }
     GET /admin/v1-rc.0/realms/{realmId}/plugins: { resource: RealmAuthMethodPlugin }
     GET /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}: { resource: RealmAuthMethodPlugin }
+    # A plugin configured in the realm, its secrets sealed, behind an approval of the state it replaces.
     POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/config:
-      { resource: RealmAuthMethodPlugin }
+      { pending: { issue: 558, until: 2027-03-31 } }
     POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flows: [admin.plugin-enable] }
     POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable: { flows: [admin.plugin-enable] }
-    POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/keys: { resource: RealmKey }
-    POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/keys/activate: { resource: RealmKey }
-    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification: { resource: User }
+    # An AuthMethod plugin's signing key: one that signs, one that waits as next, and the switch between them.
+    POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/keys:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/keys/activate:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    # An account an operator verifies, behind an approval of the account as it stands.
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification:
+      { pending: { issue: 558, until: 2027-03-31 } }
     GET /admin/v1-rc.0/realms/{realmId}/users/{userId}:
       { flows: [admin.user-access, admin.user-data, admin.user-required-actions] }
     PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flows: [admin.user-profile-values] }
@@ -423,8 +431,11 @@ claims:
     GET /admin/v1-rc.0/realms/{realmId}/users:
       { flows: [admin.users, admin.user-profile, admin.mapper-preview] }
     POST /admin/v1-rc.0/realms/{realmId}/users: { flows: [admin.user-invite] }
-    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/disable: { resource: User }
-    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/enable: { resource: User }
+    # An account disabled, which ends its sessions and revokes its tokens, and enabled again behind an approval.
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/disable:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/enable:
+      { pending: { issue: 558, until: 2027-03-31 } }
     POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send:
       { flows: [admin.user-sign-in-link] }
     POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/copy:
@@ -500,7 +511,9 @@ claims:
     GET /admin/v1-rc.0/realms/{realmId}/search: { flows: [admin.search] }
     POST /admin/v1-rc.0/realms/{realmId}/tokens/inspect: { flows: [admin.token-inspector] }
     GET /admin/v1-rc.0/realms/{realmId}/resource-servers: { resource: ProtectedResource }
-    POST /admin/v1-rc.0/realms/{realmId}/resource-servers: { resource: ProtectedResource }
+    # A resource server an operator registers, behind an approval. admin.resource-servers draws what changes one.
+    POST /admin/v1-rc.0/realms/{realmId}/resource-servers:
+      { pending: { issue: 558, until: 2027-03-31 } }
     GET /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}:
       { flows: [admin.resource-servers] }
     PATCH /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}:
@@ -605,9 +618,9 @@ claims:
       { flows: [admin.admins, admin.approvals, admin.two-admin, admin.service-accounts] }
     POST /admin/v1-rc.0/realms/{realmId}/admins: { flows: [admin.admins] }
     DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}: { flows: [admin.admins] }
-    # It removes the credentials it names, and issues the link core.admin-enrolment begins with.
+    # An admin's credentials removed, which ends its sessions, and the link core.admin-enrolment begins with.
     POST /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/credentials:
-      { resource: UserCredential }
+      { pending: { issue: 558, until: 2027-03-31 } }
     POST /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants:
       { flows: [admin.admins, admin.service-accounts] }
     DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants/{grantId}:

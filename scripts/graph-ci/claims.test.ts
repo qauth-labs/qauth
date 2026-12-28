@@ -206,7 +206,11 @@ describe('claims.mjs', () => {
   it.each([
     ['a reason', 'Graph: unchanged — the call only got a new name', 0],
     ['a reason of under 10 characters', 'Graph: unchanged — renamed', 2],
-    ['the line of the template, a comment', '<!-- Graph: unchanged — <why it stays> -->', 2],
+    [
+      'the line of the template, a comment',
+      '<!--\nGraph: unchanged — the call only got a new name\n-->',
+      2,
+    ],
   ])('reads %s in the description', (_what, line, expected) => {
     edit(CODE, 'line5()', 'changed()');
     write('description.md', `Why.\n\n${line}\n`);
@@ -214,6 +218,18 @@ describe('claims.mjs', () => {
     const { status, output } = claims('--base', 'HEAD', '--description', 'description.md');
 
     expect(status, output).toBe(expected);
+  });
+
+  it('takes the line of the pull request template for no reason until it has one', () => {
+    const template = readFileSync(join(ROOT, '.github/pull_request_template.md'), 'utf8');
+    const line = /^Graph: unchanged — .*$/m.exec(template)?.[0] ?? '';
+    edit(CODE, 'line5()', 'changed()');
+
+    write('description.md', `${line}\n`);
+    expect(claims('--base', 'HEAD', '--description', 'description.md').status).toBe(2);
+
+    write('description.md', `${line.replace('<reason>', 'the call only got a new name')}\n`);
+    expect(claims('--base', 'HEAD', '--description', 'description.md').status).toBe(0);
   });
 
   it('lets no line of the description answer for a pending entry', () => {
@@ -288,8 +304,9 @@ describe('claims.mjs in CI', () => {
 });
 
 describe('graphs/claims.yaml', () => {
-  const { sources } = readYaml(readFileSync(join(ROOT, REGISTRY), 'utf8')) as {
+  const { sources, claims: entries } = readYaml(readFileSync(join(ROOT, REGISTRY), 'utf8')) as {
     sources: Record<string, { openapi?: string[]; tanstack?: string }>;
+    claims: Record<string, Record<string, object>>;
   };
   const files = (pattern: string) => globSync(pattern, { cwd: ROOT }).sort();
 
@@ -310,5 +327,57 @@ describe('graphs/claims.yaml', () => {
     expect([...trees, 'apps/ceremony-spike/src/routeTree.gen.ts'].sort()).toEqual(
       files('apps/*/src/routeTree.gen.ts')
     );
+  });
+
+  // Each runs behind an approval, so it has steps, and no plain write of one entity is one.
+  it('gives every security operation of the admin API a flow, or says that it owes one', () => {
+    const { paths } = JSON.parse(
+      readFileSync(join(ROOT, 'apps/docs-site/public/openapi-admin.json'), 'utf8')
+    ) as { paths: Record<string, Record<string, { 'x-qauth-class'?: string }>> };
+    const operations = Object.entries(paths).flatMap(([path, methods]) =>
+      Object.entries(methods)
+        .filter(([, { 'x-qauth-class': kind }]) => kind === 'security')
+        .map(([method]) => `${method.toUpperCase()} ${path}`)
+    );
+
+    expect(operations.length).toBeGreaterThan(50);
+    expect(
+      operations.filter((operation) => {
+        const [kind] = Object.keys(entries['api']?.[operation] ?? {});
+        return kind !== 'flows' && kind !== 'pending';
+      })
+    ).toEqual([]);
+  });
+
+  // A hidden route is in no OpenAPI document, so nothing asks for its entry: a new one is decided here.
+  it('knows every file that hides a route from the documents', () => {
+    const hiding = [
+      ...files('apps/auth-server/src/**/*.ts'),
+      ...files('libs/**/src/**/*.ts'),
+    ].filter(
+      (file) =>
+        !file.endsWith('.test.ts') && /\bhide: true\b/.test(readFileSync(join(ROOT, file), 'utf8'))
+    );
+
+    expect(hiding).toEqual([
+      // The admin API's own document, and the documents of the API families.
+      'apps/auth-server/src/app/admin/listener.ts',
+      // The files the server's own pages load.
+      'apps/auth-server/src/app/routes/assets/ui.ts',
+      'apps/auth-server/src/app/routes/family-documents.ts',
+      // The callbacks of a deployment's sign-in providers: federation.upstream-sign-in draws one.
+      'libs/fastify/plugins/federation/src/lib/auth-method-routes.ts',
+    ]);
+  });
+
+  // delurio takes its settings from either, and one that says `app: false` or names a baseline lets
+  // through what the target fails on. The pin is in pnpm-workspace.yaml, and there is no baseline.
+  it('is checked with no settings but those of the target', () => {
+    const settings = ['', 'graphs/'].flatMap((folder) => [
+      ...files(`${folder}delurio.y*ml`),
+      ...files(`${folder}*.sarif`),
+    ]);
+
+    expect(settings).toEqual([]);
   });
 });

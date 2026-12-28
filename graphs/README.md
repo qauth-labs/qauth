@@ -154,15 +154,21 @@ SPEC.md §15). The entry has one class:
 | `system: <why>`             | what is for machines and operators, such as a health check                                                                                          |
 | `pending: { issue, until }` | a flow that still has no graph: the issue that tracks it, and the day it is due, which no check reads. **It may only shrink**: CI refuses a new one |
 
-So a new operation or page comes with its entry, and with its graph when it is a flow.
+So a new operation or page comes with its entry, and with its graph when it is a flow. A security
+operation of the admin API (`x-qauth-class: security`) is always a flow: it runs behind an approval, so
+a test in `scripts/graph-ci/` refuses any class for it but `flows` and `pending`.
 `graphs:check` fails when one has no entry (`claim-missing`), when an entry is for something that is
 gone (`claim-gone`), when the entry and the flow do not name each other (`claim-unlisted`), and when no
 domain has the entity (`claim-entity-unknown`). A new UI app, or a document for a new API family, is a
 new source; a test in `scripts/graph-ci/` fails until it is there.
 
-What no source lists has no entry. The admin and account consoles answer `/auth/*`, `/actions/*` and
-a few downloads from their own servers, outside the route trees, so a new address there is the
-reviewer's to see. Its graph still cites the code.
+What no source lists has no entry, so a new one is the reviewer's to see. Two kinds are not listed:
+
+- a route of the auth server that is hidden from the OpenAPI documents (`hide: true`). The callback an
+  upstream provider sends the browser to, `/upstream/{type}/callback`, is one, and
+  `federation.upstream-sign-in` draws it. A test in `scripts/graph-ci/` names the files that hide one;
+- what the admin and account consoles answer from their own servers, outside the route trees:
+  `/auth/*`, `/actions/*` and a few downloads.
 
 ### Code and graph change together
 

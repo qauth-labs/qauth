@@ -23,7 +23,8 @@ Closes #
 - [ ] Graph (CI): the graph of every flow or screen this change adds or alters is in graphs/ in the same pull request, and the graph checks pass.
 
 <!-- The code of a graph changed and the graph is still right? Write this line below, outside the comment, with a reason of at least 10 characters:
-Graph: unchanged — <why the graph still describes the code> -->
+Graph: unchanged — <reason>
+-->
 
 ## Verification
 
