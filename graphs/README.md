@@ -57,9 +57,9 @@ kind: flow # or domain, ui, nav, binding, tutorial
 
 ## Checking the graphs
 
-delurio's open command-line tool, `@delurio/cli`, checks the graphs. It is a root development
-dependency pinned to an exact version in the catalog of `pnpm-workspace.yaml`. No app or lib
-depends on it, and no shipped image carries it: the auth-server image deploys with `--prod`, and the
+delurio's open command-line tool, `@delurio/cli`, checks the graphs. It is a development dependency
+of the root and of `apps/ui-checks`, the browser checks, pinned to an exact version in the catalog of
+`pnpm-workspace.yaml`. No app or lib that ships depends on it, and no shipped image carries it: the auth-server image deploys with `--prod`, and the
 portal and migration-runner images copy only build output. The development and security-review
 images install every development dependency, this one included.
 
@@ -488,8 +488,8 @@ The one there is so far binds the worked example to a page of its own
 (`apps/ui-checks/fixtures/replay`); no flow of the apps has one yet.
 
 - **Locators.** A node is found by the role and the accessible name `ui.yaml` gives it. Where those do
-  not find it, mend the page or the graph first. A locator by test id or CSS, an element id included,
-  is for what QAuth does not draw, and a comment on its line or above it says why; a test of
+  not find it, mend the page or the graph first. A locator by test id, CSS or `frame`, an element id
+  included, is for what QAuth does not draw, and a comment on its line or above it says why; a test of
   `ui-checks` fails on one that does not.
 - **A step the server takes.** A state with `invoke` is on the screen only while the request runs, and
   its failure only when the request fails. The effect stub (`apps/ui-checks/effect-stub`) stands in for

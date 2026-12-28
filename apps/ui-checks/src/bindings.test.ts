@@ -13,16 +13,26 @@ const flows = GRAPHS_FOLDERS.flatMap(boundFlows);
 
 /**
  * The lines of a binding that find an element by what no person perceives, a test id or a CSS
- * selector (an element id is one), and do not say why in a comment on the line or above it.
+ * selector (`css`, or the `frame` an element is in; an element id is one), and do not say why in a
+ * comment on the line or above it.
  */
 function unexplainedLocators(text: string): string[] {
-  const lines = text.split('\n');
-  return lines.filter(
-    (line, at) =>
-      /(?:^|[\s{,])["']?(?:testId|css)["']?\s*:/.test(line.replace(/#.*$/, '')) &&
-      !/\s#\s*\S/.test(line) &&
-      !/^\s*#\s*\S/.test(lines[at - 1] ?? '')
-  );
+  const lines = text.split('\n').map((line) => {
+    // A `#` in a quoted value is a selector's, such as '.card #pay', and starts no comment.
+    const plain = line.replace(/"[^"]*"|'[^']*'/g, (quoted, at: number) =>
+      /^\s*:/.test(line.slice(at + quoted.length)) ? quoted : "''"
+    );
+    const [code = '', ...comment] = plain.split(/(?:^|\s)#/);
+    return { line, code, explained: comment.join('').trim() !== '' };
+  });
+  return lines
+    .filter(
+      ({ code, explained }, at) =>
+        /(?:^|[\s{,])["']?(?:testId|css|frame)["']?\s*:/.test(code) &&
+        !explained &&
+        !(lines[at - 1]?.code.trim() === '' && lines[at - 1]?.explained)
+    )
+    .map(({ line }) => line);
 }
 
 describe("the apps' binding", () => {
@@ -71,6 +81,10 @@ describe('the flows a browser replay walks', () => {
     ['nodes: { pay: { testId: pay } }', 1],
     ['    css: "#pay"', 1],
     ['    "css": .pay', 1],
+    ["    css: '.card #pay'", 1],
+    ["    frame: '#pay iframe'", 1],
+    ["    pay: { name: 'No #1', css: .pay }", 1],
+    ["    css: '.card #pay' # the provider's own", 0],
     ['    css: iframe .pay # the provider draws it, and names it nothing', 0],
     ['# the provider draws it, and names it nothing\n    css: .pay', 0],
     ['    role: button\n    name: Pay', 0],

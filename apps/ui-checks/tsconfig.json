@@ -14,7 +14,7 @@
     "effect-stub/**/*.ts",
     "fixtures/replay/*.ts",
     "scripts/**/*.mjs",
-    "scripts/**/*.ts",
+    "scripts/**/*.mts",
     "playwright.config.ts"
   ]
 }

@@ -17,7 +17,7 @@
         "{workspaceRoot}/graphs/**/binding.yaml"
       ],
       "metadata": {
-        "description": "The unit tests of the checks' own code. bindings.test.ts (#566) reads every binding a browser replay walks, under graphs/ and beside the fixture page, and fails on a locator by test id or CSS that does not say why, so the bindings are inputs. effect-stub/server.test.ts runs the effect stub on the fixture's domain, which the pinned delurio writes out as an OpenAPI document, hence @delurio/cli among the external dependencies. Setting `inputs` replaces the inferred array, so the first six entries are the inferred defaults re-declared, with that one added."
+        "description": "The unit tests of the checks' own code. bindings.test.ts (#566) reads every binding a browser replay walks, under graphs/ and beside the fixture page, and fails on a locator by test id, CSS or frame that does not say why, so the bindings are inputs. effect-stub/server.test.ts runs the effect stub on the fixture's domain, which the pinned delurio writes out as an OpenAPI document, hence @delurio/cli among the external dependencies. Setting `inputs` replaces the inferred array, so the first six entries are the inferred defaults re-declared, with that one added."
       }
     },
     "ui-checks": {
@@ -39,15 +39,14 @@
       }
     },
     "replay": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "cache": false,
       "options": {
-        "command": "node scripts/replay.ts",
-        "cwd": "apps/ui-checks",
-        "forwardAllArgs": true
+        "script": "scripts/replay.mts",
+        "cwd": "apps/ui-checks"
       },
       "metadata": {
-        "description": "Replay every UI graph that has a binding with delurio's own engine (#566, ADR-021 §3): `delurio replay` on each flow with a ui.yaml whose binding.yaml extends graphs/bindings/apps.binding.yaml, against the effect stub and the fixture page, which it starts; then `delurio coverage`. Writes replay.md, replay.json, coverage.json and coverage.txt to dist/ui-checks/replay. The engine runs at delur.io and walks the pages through a connection this machine opens, so it needs a project there (DELURIO_PROJECT) and a person signed in with `pnpm exec delurio login`; no other target does, and CI does not run this one. `-- --copy <name>` serves a broken copy of the fixture page, which it must fail. Exit 0 every step matched, 1 one did not, 2 it could not run. Never cached: the engine is a service."
+        "description": "Replay every UI graph that has a binding with delurio's own engine (#566, ADR-021 §3): `delurio replay` on each flow with a ui.yaml whose binding.yaml extends graphs/bindings/apps.binding.yaml, against the effect stub and the fixture page, which it starts; then `delurio coverage`. Writes replay.md, replay.json, coverage.json and coverage.txt to dist/ui-checks/replay. The engine runs at delur.io and walks the pages through a connection this machine opens, so it needs a project there (DELURIO_PROJECT) and a person signed in with `pnpm exec delurio login`; no other target does, and CI does not run this one. `-- --copy <name>` serves a broken copy of the fixture page, which it must fail. The script exits 0 when every step matched, 1 when one did not and 2 when it could not run, but Nx reports every failure as 1. Never cached: the engine is a service."
       }
     },
     "update-snapshots": {

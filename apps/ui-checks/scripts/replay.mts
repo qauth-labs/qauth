@@ -11,10 +11,10 @@
  *
  * delurio's engine runs at delur.io and walks the pages from there, through a connection this
  * machine opens. So it needs a project there (DELURIO_PROJECT) and a person signed in with
- * `pnpm exec delurio login`; the graphs and the bindings are sent to it. Without them, the walk of
- * e2e/self-test-replay.e2e.ts checks the fixture page here.
+ * `pnpm exec delurio login`; README.md ("Running a replay") lists what is sent. Without them, the walk
+ * of e2e/self-test-replay.e2e.ts checks the fixture page here.
  *
- * Exit: 0 every step matched, 1 one did not, 2 it could not run. A state no walk reached is
+ * Exit: 0 every step matched, 1 one did not, 2 it could not run (Nx makes every failure 1). A state no walk reached is
  * printed, and fails nothing.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -68,18 +68,23 @@ async function main(): Promise<number> {
 
   rmSync(OUTPUT, { recursive: true, force: true });
   mkdirSync(OUTPUT, { recursive: true });
-  const stub = await startEffectStub({
-    domains: [readDomain(join(FIXTURE_GRAPHS, 'domain'))],
-    port: EFFECT_STUB_PORT,
-  });
-  writeExamples(stub, join(OUTPUT, 'effect-stub.json'));
-  const { apps } = readBinding(join(FIXTURE_GRAPHS, 'revoke-consent/binding.yaml')).binding;
-  const fixture = await startFixture({
-    api: stub.origin,
-    port: Number(new URL(apps['fixture'] ?? '').port),
-    copy,
-  });
+  // An open server keeps the process alive: whatever fails from here on, the ones that started end.
+  const started: { close(): Promise<void> }[] = [];
   try {
+    const stub = await startEffectStub({
+      domains: [readDomain(join(FIXTURE_GRAPHS, 'domain'))],
+      port: EFFECT_STUB_PORT,
+    });
+    started.push(stub);
+    writeExamples(stub, join(OUTPUT, 'effect-stub.json'));
+    const { apps } = readBinding(join(FIXTURE_GRAPHS, 'revoke-consent/binding.yaml')).binding;
+    started.push(
+      await startFixture({
+        api: stub.origin,
+        port: Number(new URL(apps['fixture'] ?? '').port),
+        copy,
+      })
+    );
     let status = 0;
     for (const [at, { graphs, flows }] of folders.entries()) {
       // delurio reads the folder called `graphs` where it runs.
@@ -103,7 +108,7 @@ async function main(): Promise<number> {
     }
     return status;
   } finally {
-    await Promise.all([fixture.close(), stub.close()]);
+    await Promise.all(started.map((server) => server.close()));
   }
 }
 

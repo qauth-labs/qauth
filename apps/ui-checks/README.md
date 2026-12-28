@@ -260,12 +260,14 @@ does not come back after Cancel, and a button with the wrong name.
 ```bash
 pnpm exec delurio login                                        # once
 DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay              # every UI graph with a binding
-DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay -- --copy unlabelled   # a broken copy: it must fail
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay -- --copy wrong-name   # a broken copy: it must fail
 ```
 
 This is delurio's own engine. It runs at [delur.io](https://delur.io) and walks the pages through a
-connection this machine opens, so it needs a project there and a sign-in. The graphs and the bindings
-of the replayed flows are sent, and the engine reaches the addresses of the binding's `apps`, which it
+connection this machine opens, so it needs a project there and a sign-in. By delurio's README, this is
+sent: the graphs and the bindings of the replayed flows, a picture of each step that fails, and a value
+of a binding's `data` or `{env.NAME}` when a step uses it. So a binding is for an app with made-up data,
+never for one with real people's. The engine reaches the addresses of the binding's `apps`, which it
 prints first, and nothing else on the machine. `dist/ui-checks/replay/` gets each flow's `replay.md`,
 `replay.json` and `coverage.json`, and `coverage.txt`, which names each state and transition no walk
 reached.
