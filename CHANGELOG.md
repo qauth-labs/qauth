@@ -1897,7 +1897,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exchanged for the grant's. A CIMD agent exchanges another client's token only
   when that client's configured audience lists it. A CIMD client whose host does
   not resolve or has no public address is `503` `temporarily_unavailable`, and
-  one suspended while its document is fetched is refused at once. A client's
+  one suspended while its document is fetched is refused at once. A CIMD
+  `client_id` with a raw `\`, `^`, `|`, `` ` ``, `{` or `}` in its query is
+  refused: its developer writes the character percent-encoded. A client's
   registration computes a hash only for a secret, and too many at once answer
   `503`. `/oauth/revoke` answers `503`, not `200`, when it cannot check a token's
   signing key. A body over the size limit does not count against
