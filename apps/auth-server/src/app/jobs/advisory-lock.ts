@@ -58,6 +58,11 @@ function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
+const STATEMENTS = {
+  lock: 'SELECT pg_try_advisory_lock($1::bigint) AS done',
+  unlock: 'SELECT pg_advisory_unlock($1::bigint) AS done',
+} as const;
+
 /** The connection the held locks share. */
 interface LockSession {
   readonly client: AdvisoryLockClient;
@@ -65,8 +70,10 @@ interface LockSession {
   readonly lost: AbortSignal;
   /** The attempts and leases that use it. The last one to leave gives it up. */
   users: number;
-  /** Set once no more statements may run on it: the last user closes it. */
+  /** Set once no new lock may be taken on it: the last user closes it. */
   retired: Error | true | undefined;
+  /** Whether it still answers: not once it failed, or a statement on it hung. */
+  usable: boolean;
   /** Settles when the statement before the next one has. */
   turn: Promise<unknown>;
   /** Stop listening for the connection's failure, before the pool does again. */
@@ -106,6 +113,7 @@ export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLo
       if (lost.signal.aborted || session.users === 0) return;
       log.warn({ err: error, jobs: [...taken] }, 'job lock connection failed; its locks are lost');
       retire(session, true);
+      session.usable = false;
       lost.abort(error);
     };
     const onEnd = (): void => onError(new Error('The job lock connection ended'));
@@ -114,6 +122,7 @@ export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLo
       lost: lost.signal,
       users: 0,
       retired: undefined,
+      usable: true,
       turn: Promise.resolve(),
       unwatch() {
         client.removeListener('error', onError);
@@ -159,20 +168,28 @@ export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLo
 
   /**
    * Run one lock statement when the ones before it are done: `pg` takes one
-   * statement at a time. `undefined` when the session was retired meanwhile.
+   * statement at a time. `undefined` when it could not run: a lock on a session
+   * retired meanwhile, or any statement on one that no longer answers. A lock
+   * held on a retired session is still given back, or it would keep other nodes
+   * from the job until the session's last lease ends.
    */
-  function ask(session: LockSession, text: string, key: string): Promise<unknown> {
+  function ask(
+    session: LockSession,
+    statement: keyof typeof STATEMENTS,
+    key: string
+  ): Promise<boolean | undefined> {
     const answer = session.turn.then(async () => {
-      if (session.retired !== undefined) return undefined;
+      if (!session.usable) return undefined;
+      if (statement === 'lock' && session.retired !== undefined) return undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const { rows } = await Promise.race([
-          session.client.query(text, [key]),
+          session.client.query(STATEMENTS[statement], [key]),
           new Promise<never>((_, reject) => {
-            timer = setTimeout(
-              () => reject(new Error('The job lock statement timed out')),
-              ADVISORY_LOCK_STATEMENT_TIMEOUT_MS
-            );
+            timer = setTimeout(() => {
+              session.usable = false;
+              reject(new Error('The job lock statement timed out'));
+            }, ADVISORY_LOCK_STATEMENT_TIMEOUT_MS);
           }),
         ]);
         return rows[0]?.['done'] === true;
@@ -191,9 +208,9 @@ export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLo
   async function acquire(key: string): Promise<LockSession | null> {
     for (;;) {
       const session = await join();
-      let acquired: unknown;
+      let acquired: boolean | undefined;
       try {
-        acquired = await ask(session, 'SELECT pg_try_advisory_lock($1::bigint) AS done', key);
+        acquired = await ask(session, 'lock', key);
       } catch (error) {
         leave(session);
         throw error;
@@ -207,7 +224,7 @@ export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLo
 
   async function unlock(session: LockSession, jobName: string, key: string): Promise<void> {
     try {
-      const released = await ask(session, 'SELECT pg_advisory_unlock($1::bigint) AS done', key);
+      const released = await ask(session, 'unlock', key);
       if (released === false) {
         log.warn({ job: jobName }, 'job lock was not held at release; closing its connection');
         retire(session, true);

@@ -92,7 +92,7 @@ describe('CopyField', () => {
     const html = renderToString(<CopyField label="Client ID" value="client-123" />);
     expect(html).toContain('Client ID');
     expect(html).toContain('client-123');
-    const [, buttonId, labelId] = /aria-labelledby="(\S+) (\S+)"/.exec(html) ?? [];
+    const [, buttonId, labelId] = /aria-labelledby="([^\s"]+) ([^\s"]+)"/.exec(html) ?? [];
     expect(html).toContain(`id="${buttonId}"`);
     expect(html).toContain(`<span id="${labelId}"`);
   });

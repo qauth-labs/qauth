@@ -124,7 +124,10 @@ echo ""
 
 # Test 2: Start services
 echo "🚀 Test 2: Starting services..."
-compose down --volumes
+# Only on --reset: another run of this test may have started since the check.
+if [ "$reset" = true ]; then
+    compose down --volumes
+fi
 if compose up -d postgres redis; then
     echo -e "${GREEN}✅ Infrastructure services started${NC}"
 else

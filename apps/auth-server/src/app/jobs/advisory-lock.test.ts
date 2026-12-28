@@ -263,7 +263,9 @@ describe('createAdvisoryJobLock', () => {
 
     it('keeps the other leases when one unlock fails, and closes the connection after them', async () => {
       const { clients, pool, lock } = database();
-      const [one, two] = await Promise.all([lock.tryAcquire('job-1'), lock.tryAcquire('job-2')]);
+      const [one, two, three] = await Promise.all(
+        ['job-1', 'job-2', 'job-3'].map((job) => lock.tryAcquire(job))
+      );
       const failure = new Error('canceling statement due to statement timeout');
       vi.spyOn(clients[0] as FakeClient, 'query').mockRejectedValueOnce(failure);
 
@@ -271,9 +273,12 @@ describe('createAdvisoryJobLock', () => {
 
       expect(two?.lost.aborted).toBe(false);
       expect(clients[0]?.release).not.toHaveBeenCalled();
-      expect(await lock.tryAcquire('job-3')).not.toBeNull();
-      expect(pool.connect).toHaveBeenCalledTimes(2);
+      // A job done meanwhile gives its lock back at once, for the other nodes.
       await two?.release();
+      expect(await lock.tryAcquire('job-2')).not.toBeNull();
+      expect(pool.connect).toHaveBeenCalledTimes(2);
+      expect(clients[0]?.release).not.toHaveBeenCalled();
+      await three?.release();
       expect(clients[0]?.release).toHaveBeenCalledExactlyOnceWith(failure);
     });
 
