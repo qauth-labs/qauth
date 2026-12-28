@@ -2132,6 +2132,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   white in a dark theme too, and the hosted UI guide now says that a reload
   of the codes page is `200` without the codes, while a later personal read
   or download is `410` `already_shown`.
+- **The Docker setup test no longer deletes an install's database.**
+  `scripts/test-docker.sh`, which the Docker guide recommends, ran
+  `docker-compose down -v` on the project of the checkout, without a question.
+  It now runs as a Compose project of its own, `qauth-docker-test`, and stops
+  without changing anything where QAuth containers exist or an earlier test left
+  data (`--reset` deletes that data). It needs `docker compose`, not
+  `docker-compose`. **Do not run the script of an earlier release beside an
+  install.**
+- **The background jobs hold one database connection for their locks, not one
+  each.** Eleven jobs run on a node with every role and keep their locks for up
+  to 10 minutes past the hour, so with the `DB_POOL_MAX` of 10 that
+  `docker-compose.yml` sets, they could hold the whole pool, and requests failed
+  until a lock was released. If the shared connection drops, every running job
+  stops and runs again at its next interval.
+- **The name of a copy button follows its text.** For two seconds after a copy,
+  the button in the consoles and the developer portal shows "Copied" while
+  assistive technology still read "Copy", so voice control did not find it
+  (WCAG 2.5.3). `@qauth-labs/ui` no longer has the message
+  `ui.copy-field.copy-label`.
 
 ## [0.3.1] - 2026-12-17
 
