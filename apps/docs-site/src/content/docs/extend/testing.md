@@ -20,6 +20,7 @@ and a schema change no unit test could see.
 | Documentation guards | `pnpm exec nx test docs-site`                                     | part of the unit tier          | Drift between this site and the tree it describes                       |
 | Docs checks          | `pnpm exec nx test docs-checks`                                   | part of the unit tier          | Generated pages and docs links out of step with the libraries           |
 | Wire suite           | `pnpm nx run wire-suite:run`                                      | the `wire-suite` job           | What a client sees over HTTP from the built image                       |
+| Flow graphs          | `pnpm nx run graphs:verify`                                       | the `affected (verify)` job    | A flow graph out of step with its rules, its kit or the code it cites   |
 | Stable surface       | `pnpm stable-surface`                                             | the `stable-surface` job       | A surface out of step with the code or the last release                 |
 | Migration policy     | `pnpm exec nx run infra-db:migration-policy`                      | the `affected (typecheck)` job | A destructive or edited migration ([policy](/extend/migration-policy/)) |
 | Upgrade grants       | `node scripts/upgrade-grants/check.mjs`                           | the `docs-checks` job          | A new grant with no line in the [upgrade guide](/operate/upgrades/)     |
@@ -355,7 +356,9 @@ images from the pull request, starts them with Postgres 18 and Redis 7, seeds th
 `apps/wire-suite/seed/clients.json`, and runs the suite with the rate limits raised. It is not
 affected-scoped, for the same reason as the image smoke test: almost any change can break the
 image. Its JSON report joins the unit suite's in the spec-conformance matrix, so a wire test that
-cites a registered spec section counts as evidence for that row.
+cites a registered spec section counts as evidence for that row. On the same server the job then has
+delurio replay the protocol flows that have a binding, which holds each state to the answer its flow
+graph gives (`graphs/README.md`, "What CI runs").
 
 Four rules keep it honest:
 

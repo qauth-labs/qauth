@@ -1360,6 +1360,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the graph's. It refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`.
   `graphs/bindings/server.binding.yaml` holds what every flow shares: the server,
   a client for each way of authenticating, the account and its sign-in.
+- **CI checks the flow graphs, replays the ones that are bound and says which
+  states nothing reaches** ([#568], ADR-021 §3 and §4). `nx affected -t verify`
+  runs `graphs:check`, `graphs:kit-check` and `graphs:domain-drift` as one
+  target, `graphs:verify`, and shows each finding on the line it names; a push
+  to `main` also lists them in code scanning. The `wire-suite` job has delurio
+  replay every protocol flow with a binding, `ui-checks-replay` every UI flow
+  with one, each with the job's short-lived token, so the repository stores no
+  key. `graphs-coverage` fails on every state and transition no replay reached,
+  with no list of exceptions, and its summary has one row per flow and the
+  difference of each changed graph. It is red until every flow has a binding,
+  and `ci-ok` does not count it yet. delurio replays no pull request from a
+  fork; the push to `main` replays then. The upgrade test's target `verify` is
+  now `verify-upgrade`. The shared browser binding named its data file by a path
+  delurio does not read it from, and the token flow's `scopesWithheld` scenario
+  asked for a scope the client's sign-in could not withhold; both are fixed.
 - **The graphs mark every action that opens a destructive question** ([#561],
   ADR-020 §5, ADR-021 §2). The buttons that open the question or the review of
   such an action are `intent: destructive` in 36 graphs, so `graphs:check` fails

@@ -43,9 +43,11 @@ project (`.oxlintrc.json:318`).
 Another is `graphs/` (`graphs`), with no tags: it holds the flow graphs of ADR-021 and no code, so
 nothing can import it. Its targets run delurio's pinned command line over the directory:
 `graphs:check` checks the graphs, `graphs:kit-check` checks the kit their screens are drawn with, and
-`graphs:domain-drift`, which CI runs, fails when the generated part of the domain graph is not what the
-Drizzle tables and the Zod schemas give (`graphs/README.md`). For that last one the project depends
-implicitly on `infra-db` and `auth-server`.
+`graphs:domain-drift` fails when the generated part of the domain graph is not what the Drizzle tables
+and the Zod schemas give. CI runs the three as `graphs:verify`, and replays the flows that have a
+binding in its `wire-suite` and `ui-checks-replay` jobs (`graphs/README.md`). The project depends
+implicitly on `infra-db`, `auth-server` and `ui`, whose code the checks read, and `ui-checks` depends
+on it the same way.
 
 `apps/migration-runner` is tagged `scope:migration-runner`, and may depend only on the database
 library (`type:db`) and, in its container suite, the testing library. Its build bundles

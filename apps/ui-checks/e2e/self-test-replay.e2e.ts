@@ -23,8 +23,8 @@ import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
 
 /**
  * outside replay: delurio's engine runs at delur.io, for a project there, and takes no pull request
- * from a fork (ADR-021 §3, amendment of 2026-12-28). `ui-checks:replay` runs that engine, and CI does
- * not yet (#568). This walk needs no account, so every pull request has it.
+ * from a fork (ADR-021 §3, amendment of 2026-12-28). `ui-checks:replay` runs that engine, in CI's
+ * `ui-checks-replay` job. This walk needs no account, so every pull request has it.
  *
  * The fixture page (fixtures/replay/page.html) walked through its binding, and three broken copies
  * that must fail. delurio says what to walk (`cover`), what each state shows and where the focus

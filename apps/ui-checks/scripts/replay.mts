@@ -11,11 +11,11 @@
  *
  * delurio's engine runs at delur.io and walks the pages from there, through a connection this
  * machine opens. So it needs a project there (DELURIO_PROJECT) and a person signed in with
- * `pnpm exec delurio login`; README.md ("Running a replay") lists what is sent. Without them, the walk
+ * `pnpm exec delurio login`, or in CI the token GitHub signs for the job; README.md ("Running a replay") lists what is sent. Without them, the walk
  * of e2e/self-test-replay.e2e.ts checks the fixture page here.
  *
  * Exit: 0 every step matched, 1 one did not, 2 it could not run (Nx makes every failure 1). A state no walk reached is
- * printed, and fails nothing.
+ * printed, and fails nothing here: CI's `graphs-coverage` job fails on it (scripts/graph-ci).
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
