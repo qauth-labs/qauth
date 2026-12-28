@@ -1712,7 +1712,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bin"
-          printf '#!/bin/sh\nexec docker exec "$REDIS_CONTAINER" redis-cli "$@"\n' > "$RUNNER_TEMP/bin/valkey-cli"
+          cat > "$RUNNER_TEMP/bin/valkey-cli" <<'SH'
+          #!/bin/sh
+          exec docker exec "$REDIS_CONTAINER" redis-cli "$@"
+          SH
           chmod +x "$RUNNER_TEMP/bin/valkey-cli"
           PATH="$RUNNER_TEMP/bin:$PATH" pnpm exec nx run graphs:replay --output-style=static -- \
             --bound --out dist/graph-replay
