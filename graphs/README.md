@@ -406,28 +406,32 @@ which states and transitions no walk reached.
 A replay creates users and clients, and changes the realm. So it runs against a throwaway server, and
 refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`. It reads:
 
-| Variable                      | Meaning                                                                         |
-| ----------------------------- | ------------------------------------------------------------------------------- |
-| `QAUTH_GRAPH_ALLOW_WRITES`    | Must be exactly `1`. Confirms the server may be written to.                     |
-| `QAUTH_BASE_URL`              | The server's issuer, e.g. `http://localhost:3000`.                              |
-| `DATABASE_URL`, `REDIS_URL`   | The server's stores, for the scenarios that change them (`psql`, `valkey-cli`). |
-| `QAUTH_GRAPH_SECRET_<CLIENT>` | A client's secret, as the seed command printed it.                              |
+| Variable                      | Meaning                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `QAUTH_GRAPH_ALLOW_WRITES`    | Must be exactly `1`. Confirms the server may be written to.                 |
+| `QAUTH_BASE_URL`              | The server's issuer, e.g. `http://localhost:3000`.                          |
+| `QAUTH_GRAPH_DATABASE_URL`    | The server's database, for the scenarios that change it with `psql`.        |
+| `QAUTH_GRAPH_REDIS_URL`       | The server's cache, for the scenarios that empty a count with `valkey-cli`. |
+| `QAUTH_GRAPH_SECRET_<CLIENT>` | A client's secret, as the seed command printed it.                          |
 
 `health` needs the first two alone. For the others, seed the server first, as the wire suite does
 (`apps/wire-suite/README.md`), with the clients and the accounts of `fixtures/`. The seed prints each
 secret once; this hands them to the shell:
 
 ```sh
-eval "$(pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
+eval "$(DATABASE_URL="$QAUTH_GRAPH_DATABASE_URL" pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
   --manifest="$PWD/graphs/fixtures/seed-manifest.json" |
   awk '/^  [a-z0-9-]+$/ { id = toupper($1); gsub("-", "_", id) }
        $1 == "secret:" { print "export QAUTH_GRAPH_SECRET_" id "=" $2 }')"
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f graphs/fixtures/users.sql
+psql "$QAUTH_GRAPH_DATABASE_URL" -v ON_ERROR_STOP=1 -f graphs/fixtures/users.sql
 ```
 
-A client that exists is skipped and prints no secret; `--rotate` gives each a new one. The report and
-the log show no value read from the environment but the server's address, none a step kept, and
-nothing an answer held but its status.
+A client that exists is skipped and prints no secret; `--rotate` gives each a new one. The stores have
+names of their own, so a replay never writes to the `DATABASE_URL` that a shell or an `.env` happens
+to hold. The log names the server and the host and name of each store. The report and the log mask
+every other value read from the environment, and every value of four characters or more that a step
+kept. Of an answer they show its status and the names of fields the graph does not declare, never a
+value.
 
 delurio has a replay of its own, `delurio replay`. In 0.29.0 it runs on delurio's hosted engine and
 needs an account, which ADR-021 §6 rules out for QAuth, so `scripts/graph-replay/` stands in. It reads

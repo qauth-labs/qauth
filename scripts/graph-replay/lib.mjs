@@ -39,6 +39,13 @@ export function targetOf(env) {
   return base.replace(/\/$/, '');
 }
 
+/** Where a store is, for the log: its host and its name, and nothing it is opened with. */
+export function storeOf(address) {
+  if (!URL.canParse(address)) return 'an address that cannot be read';
+  const { host, pathname } = new URL(address);
+  return `${host}${pathname}`;
+}
+
 /** Two maps as one, key by key at every depth; what `over` gives comes in the place of anything but a map. */
 export function merged(under, over) {
   if (!isMap(under) || !isMap(over)) return over === undefined ? under : over;
@@ -73,8 +80,8 @@ export function overRequest(request, over = {}) {
   const all = { ...request };
   for (const [key, value] of Object.entries(over)) {
     if (value === null) delete all[key];
-    else if (isMap(value) && isMap(all[key])) {
-      const entries = new Map(Object.entries(all[key]));
+    else if (isMap(value)) {
+      const entries = new Map(Object.entries(isMap(all[key]) ? all[key] : {}));
       for (const [name, given] of Object.entries(value)) {
         // A header's name has no case, and one request has it once.
         const known =
@@ -102,7 +109,12 @@ export function at(value, path) {
 
 const PLACEHOLDER = /\{([A-Za-z_][\w-]*(?:\.[\w-]+)*)\}/g;
 
-/** Fills every `{placeholder}` of the texts in `value`, at any depth. `valueOf` gives a name's value or throws. */
+/**
+ * Fills every `{placeholder}` of the texts in `value`, at any depth. `valueOf` gives a name's
+ * `{ value, literal }`, or throws. What the binding wrote may name other values and is filled in
+ * turn; what came from outside it, an answer or the environment, is `literal` and never is: a server
+ * that answers `{env.NAME}` would get that variable in the next request.
+ */
 export function filled(value, valueOf, within = []) {
   if (Array.isArray(value)) return value.map((item) => filled(item, valueOf, within));
   if (isMap(value)) {
@@ -113,9 +125,9 @@ export function filled(value, valueOf, within = []) {
   if (typeof value !== 'string') return value;
   return value.replace(PLACEHOLDER, (_, name) => {
     if (within.includes(name)) throw new ReplayError(`{${name}} is filled from itself`);
-    const found = valueOf(name);
+    const { value: found, literal } = valueOf(name);
     if (isMap(found) || Array.isArray(found)) throw new ReplayError(`{${name}} is no text`);
-    return filled(String(found), valueOf, [...within, name]);
+    return literal ? String(found) : filled(String(found), valueOf, [...within, name]);
   });
 }
 
@@ -221,6 +233,27 @@ export function advance(model, from, event) {
   }
 }
 
+/**
+ * What a flow's binding names and the flow does not have, or undefined. A misspelt state or effect
+ * would be a check that never runs.
+ */
+export function unknownName(flow, binding) {
+  const actions = Object.values(flow.states).map(({ invoke }) => invoke?.action);
+  const known = {
+    states: Object.keys(flow.states),
+    effects: [...Object.keys(flow.effects ?? {}), ...actions],
+  };
+  for (const [part, names] of Object.entries(known)) {
+    const other = Object.keys(binding[part] ?? {}).find((name) => !names.includes(name));
+    if (other !== undefined) return `${part}.${other}`;
+  }
+  const accounts = Object.keys(binding.accounts ?? {});
+  const scenario = Object.entries(binding.scenarios ?? {}).find(
+    ([, { as }]) => as !== undefined && !accounts.includes(as)
+  );
+  return scenario && `the account ${scenario[1].as} of ${scenario[0]}`;
+}
+
 /** The cookies of one walk, as a browser keeps them. */
 export class CookieJar {
   #cookies = new Map();
@@ -289,7 +322,12 @@ export class Secrets {
     this.#values.add(text).add(encodeURIComponent(text)).add(JSON.stringify(text).slice(1, -1));
     if (/^[a-z][\w+.-]*:\/\//i.test(text) && URL.canParse(text)) {
       const { password } = new URL(text);
-      if (password) this.#values.add(password).add(decodeURIComponent(password));
+      if (password) this.#values.add(password);
+      try {
+        if (password) this.#values.add(decodeURIComponent(password));
+      } catch {
+        // A password with a bare % is itself as it is written.
+      }
     }
   }
 
@@ -298,11 +336,15 @@ export class Secrets {
     if (String(value).length >= SHORTEST_KEPT) this.add(value);
   }
 
-  /** `text` with every such value masked, the longest first, so that none leaves a part of another. */
+  /**
+   * `text` on one line with every such value masked, the longest first, so that none leaves a part of
+   * another. One line, since a CI reads a line that starts with `::` as a command.
+   */
   mask(text) {
     return [...this.#values]
       .sort((a, b) => b.length - a.length)
-      .reduce((masked, value) => masked.replaceAll(value, '•••'), text);
+      .reduce((masked, value) => masked.replaceAll(value, '•••'), text)
+      .replace(/[\p{Cc}\u2028\u2029]+/gu, ' ');
   }
 }
 

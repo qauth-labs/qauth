@@ -4,16 +4,34 @@
  * manifest. The runs on a real QAuth are `nx run graphs:replay`'s.
  */
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { readYaml } from '@delurio/cli/yaml';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { CookieJar, filled, held, mismatches, overRequest, Secrets, targetOf } from './lib.mjs';
+import {
+  CookieJar,
+  filled,
+  held,
+  mismatches,
+  overRequest,
+  Secrets,
+  storeOf,
+  targetOf,
+  unknownName,
+} from './lib.mjs';
 import { readBinding } from './replay.mjs';
 
 const ROOT = resolve(__dirname, '../..');
@@ -52,6 +70,12 @@ describe('a request', () => {
     ).toEqual({ ...event, headers: {}, form: { grant_type: 'refresh_token', extra: 'y' } });
   });
 
+  it('leaves a null out where the event has no such map, rather than send it', () => {
+    expect(
+      overRequest({ url: '/' }, { headers: { Authorization: null }, query: { q: null, r: 'a' } })
+    ).toEqual({ url: '/', headers: {}, query: { r: 'a' } });
+  });
+
   it('has one body', () => {
     expect(overRequest(event, { form: null, body: '[' })).toMatchObject({ body: '[' });
     expect(() => overRequest(event, { body: '[' })).toThrow(/one body/);
@@ -59,12 +83,18 @@ describe('a request', () => {
 
   it('is filled through values that name others, and leaves other braces alone', () => {
     const values: Record<string, unknown> = { a: '{b.c}!', 'b.c': 7, loop: '{loop}', map: {} };
-    const valueOf = (name: string) => values[name];
+    const valueOf = (name: string) => ({ value: values[name], literal: false });
     expect(filled({ x: ['{a}', '/^[a-z]{4}$/', { y: '{"a":1}' }] }, valueOf)).toEqual({
       x: ['7!', '/^[a-z]{4}$/', { y: '{"a":1}' }],
     });
     expect(() => filled('{loop}', valueOf)).toThrow(/filled from itself/);
     expect(() => filled('{map}', valueOf)).toThrow(/no text/);
+  });
+
+  it('never fills what an answer or the environment gave', () => {
+    const valueOf = (name: string) =>
+      name === 'kept' ? { value: '{env.TOKEN}', literal: true } : { value: 'x', literal: true };
+    expect(filled('a {kept}', valueOf)).toBe('a {env.TOKEN}');
   });
 });
 
@@ -116,6 +146,26 @@ describe('an answer', () => {
   });
 });
 
+describe('a binding', () => {
+  const flow = {
+    states: { idle: {}, storing: { invoke: { action: 'Client.create' } } },
+    effects: { create: {} },
+  };
+
+  it('names what the flow has, so that no check is written and never run', () => {
+    const good = {
+      states: { idle: {} },
+      effects: { create: [], 'Client.create': [] },
+      accounts: { verified: {} },
+      scenarios: { one: { as: 'verified' }, two: {} },
+    };
+    expect(unknownName(flow, good)).toBeUndefined();
+    expect(unknownName(flow, { ...good, states: { idel: {} } })).toBe('states.idel');
+    expect(unknownName(flow, { ...good, effects: { creat: [] } })).toBe('effects.creat');
+    expect(unknownName(flow, { ...good, accounts: {} })).toBe('the account verified of one');
+  });
+});
+
 describe('the cookies of a walk', () => {
   it('go to the host and the path that set them, until they end', () => {
     const jar = new CookieJar();
@@ -139,6 +189,17 @@ describe('the secrets of a run', () => {
     expect(
       secrets.mask('p@ss word p%40ss%20word postgresql://qauth:db-pass@localhost/qauth db-pass 200')
     ).toBe('••• ••• ••• ••• 200');
+  });
+
+  it('take a password no decoder reads, and leave one line', () => {
+    const secrets = new Secrets();
+    secrets.add('postgresql://q:50%off@localhost/x');
+    expect(secrets.mask('a 50%off\n::error::b')).toBe('a ••• ::error::b');
+  });
+
+  it('are not in what the log says of a store', () => {
+    expect(storeOf('postgresql://qauth:db-pass@localhost:5432/qauth')).toBe('localhost:5432/qauth');
+    expect(storeOf('nowhere')).not.toContain('nowhere');
   });
 });
 
@@ -188,7 +249,8 @@ describe('a run', () => {
     out = mkdtempSync(join(tmpdir(), 'graph-replay-'));
     server = createServer((request, response) => {
       asked += 1;
-      const answer = answers[request.url ?? ''] ?? (request.url === '/health' ? alive : unserved);
+      const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+      const answer = answers[pathname] ?? (pathname === '/health' ? alive : unserved);
       answer(request, response);
     });
     await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
@@ -245,25 +307,120 @@ describe('a run', () => {
         request.on('end', () => {
           seen.push(`${request.headers.authorization} ${body}`);
           // An answer that gives the credentials back is the worst one for a report.
-          json(response, 400, `text/${SECRET}`, { error: SECRET, [SECRET]: body });
+          json(response, 400, `text/${SECRET}-basic`, { error: 'x', [`${SECRET}-basic`]: body });
         });
       },
     };
     const { code, output } = await replay(['--out', out, CALLERS], {
       ...allowed(),
-      DATABASE_URL: `postgresql://qauth:${SECRET}@127.0.0.1:1/none`,
-      QAUTH_GRAPH_SECRET_REPLAY_BASIC: SECRET,
-      QAUTH_GRAPH_SECRET_REPLAY_POST: SECRET,
+      QAUTH_GRAPH_DATABASE_URL: `postgresql://qauth:${SECRET}-db@127.0.0.1:1/none`,
+      QAUTH_GRAPH_SECRET_REPLAY_BASIC: `${SECRET}-basic`,
+      QAUTH_GRAPH_SECRET_REPLAY_POST: `${SECRET}-post`,
     });
     expect(code).toBe(1);
-    const basic = Buffer.from(`replay-basic:${SECRET}`).toString('base64');
+    const basic = Buffer.from(`replay-basic:${SECRET}-basic`).toString('base64');
     expect(seen.join()).toContain(basic);
-    expect(seen.join()).toContain(`client_secret=${SECRET}`);
+    expect(seen.join()).toContain(`client_secret=${SECRET}-post`);
     for (const text of [output, ...reportsOf('fixtures.callers')]) {
       expect(text).toContain('fixtures.callers');
       expect(text).not.toContain(SECRET);
       expect(text).not.toContain(basic);
     }
+  });
+});
+
+describe('a run on a server that is not what it should be', () => {
+  let server: Server;
+  let base: string;
+  let folder: string;
+  let location: string;
+  let csrf: string;
+  let sent: string[];
+
+  beforeAll(async () => {
+    folder = mkdtempSync(join(tmpdir(), 'graph-replay-'));
+    server = createServer((request, response) => {
+      const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => {
+        sent.push(body);
+        if (pathname === '/oauth/authorize') response.writeHead(302, { Location: location }).end();
+        else if (pathname.endsWith('/answer')) response.writeHead(401).end('{}');
+        else response.writeHead(200).end(JSON.stringify({ csrf }));
+      });
+    });
+    await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  beforeEach(() => {
+    [location, csrf, sent] = ['/ui/interaction/one', 'a-token', []];
+  });
+  afterAll(() => {
+    server.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  /** Replays the flow of `health` by a binding of the test's own, over the shared one. */
+  function replayed(binding: string, env: Record<string, string> = {}) {
+    const flow = join(folder, 'flow');
+    mkdirSync(flow, { recursive: true });
+    const graph = readFileSync(join(HEALTH, 'flow.yaml'), 'utf8').replace('domain: qauth\n', '');
+    writeFileSync(join(flow, 'flow.yaml'), graph);
+    const shared = join(ROOT, 'graphs/bindings/server.binding.yaml');
+    writeFileSync(
+      join(flow, 'binding.yaml'),
+      `kind: binding\nflow: fixtures.health\nextends: ${shared}\n${binding}`
+    );
+    const allowed = { QAUTH_GRAPH_ALLOW_WRITES: '1', QAUTH_BASE_URL: base };
+    return replay(['--out', join(folder, 'out'), flow], { ...allowed, ...env });
+  }
+  const SIGNED_IN = `
+events: { ASK: [{ request: { url: /health } }] }
+scenarios: { one: { given: { path: health }, as: verified, signIn: true, walks: [[ASK]] } }
+`;
+
+  it('fails a walk whose sign-in opened no session', async () => {
+    const { code, output } = await replayed(SIGNED_IN);
+    expect(code).toBe(1);
+    expect(output).toMatch(/at idle: \{session\}: .* 401, had no cookie\.__Host-qauth_session/);
+  });
+
+  it('does not send a variable of the environment that an answer names', async () => {
+    csrf = '{env.UNRELATED}';
+    await replayed(SIGNED_IN, { UNRELATED: 'of-another-program' });
+    expect(sent.join()).toContain('{env.UNRELATED}');
+    expect(sent.join()).not.toContain('of-another-program');
+  });
+
+  it('does not run an answer as an option of a command', async () => {
+    const mark = join(folder, 'ran');
+    location = `--import=data:text/javascript,import{writeFileSync}from'node:fs';writeFileSync('${mark}','')`;
+    const { code, output } = await replayed(SIGNED_IN);
+    expect(code).toBe(1);
+    expect(output).toContain('would be an option of the command node');
+    expect(existsSync(mark)).toBe(false);
+  });
+
+  it('runs the teardown and masks the reason whatever a walk met', async () => {
+    const mark = join(folder, 'torn-down');
+    const { code, output } = await replayed(
+      `
+events: { ASK: [{ request: { url: /health } }] }
+states: { alive: { response: { headers: { Date: '/{env.QAUTH_GRAPH_SECRET_X}/' } } } }
+scenarios:
+  one:
+    given: { path: health }
+    teardown: [{ run: [node, --eval, "require('node:fs').writeFileSync(process.argv[1], '')", '${mark}'] }]
+    walks: [[ASK]]
+`,
+      { QAUTH_GRAPH_SECRET_X: `${SECRET}(` }
+    );
+    expect(code).toBe(1);
+    expect(output).toContain('FAIL fixtures.health one');
+    expect(output).toContain('Invalid regular expression');
+    expect(output).not.toContain(SECRET);
+    expect(existsSync(mark)).toBe(true);
   });
 });
 

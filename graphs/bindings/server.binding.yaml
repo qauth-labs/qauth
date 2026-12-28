@@ -12,10 +12,12 @@
 #
 # The environment gives:
 #   QAUTH_BASE_URL                    the realm's issuer, where the server answers
-#   DATABASE_URL, REDIS_URL           the server's stores, for a setup that needs them
+#   QAUTH_GRAPH_DATABASE_URL          the server's database and its cache, for a setup that writes to them. Names of
+#   QAUTH_GRAPH_REDIS_URL             their own, so that no DATABASE_URL a shell or an .env happens to hold is written to
 #   QAUTH_GRAPH_SECRET_REPLAY_BASIC   the secret the seed printed for replay-basic
 #   QAUTH_GRAPH_SECRET_REPLAY_POST    the secret the seed printed for replay-post
-# A value is read when a step uses it, so a flow that uses no secret needs none.
+# A value is read when a step uses it, so a flow that uses no secret needs none. `{env.NAME}` is delurio's since its
+# 0.29.0 (its CHANGELOG; SPEC.md §7 does not list it yet).
 schema: delurio-graph/0
 kind: binding
 root: ../.. # commands run from the repository's root
@@ -27,8 +29,8 @@ apps:
 
 vars:
   issuer: '{qauth}'
-  databaseUrl: '{env.DATABASE_URL}'
-  cacheUrl: '{env.REDIS_URL}'
+  databaseUrl: '{env.QAUTH_GRAPH_DATABASE_URL}'
+  cacheUrl: '{env.QAUTH_GRAPH_REDIS_URL}'
 
   # The clients, by the guard each makes true. graphs/fixtures/flows/callers has a scenario for each.
   clients:
@@ -73,7 +75,7 @@ signIn:
         code_challenge: '{pkce.challenge}'
         code_challenge_method: S256
     keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
-  - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+  - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", --, '{page}']
     keep: { interaction: stdout }
   - request: { url: '/interaction/v1-rc.0/{interaction}' }
     keep: { csrf: body.csrf }
@@ -90,3 +92,7 @@ signIn:
       url: '/interaction/v1-rc.0/{interaction}/answer'
       headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
       json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
+    keep: { session: cookie.__Host-qauth_session }
+  # Uses the session, so that a sign-in that opened none fails the walk here: to many a check, a walk whose sign-in was
+  # refused looks like one of a user without a session.
+  - run: [node, --eval, '', --, '{session}']

@@ -14,7 +14,7 @@ states:
     response:
       body:
         timestamp: '/^\d{4}-\d\d-\d\dT[\d:.]+Z$/'
-        roles: '/\S/'
+        roles: '/^\["[a-z]/' # a list with a role in it
   not_found.route:
     response:
       body: { trace_id: '/^.+$/' }

@@ -30,6 +30,7 @@ import { readYaml } from '@delurio/cli/yaml';
 
 import {
   advance,
+  ALLOW_WRITES,
   at,
   CookieJar,
   coverageOf,
@@ -41,7 +42,9 @@ import {
   ReplayError,
   reportOf,
   Secrets,
+  storeOf,
   targetOf,
+  unknownName,
 } from './lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -146,25 +149,26 @@ class Walk {
 
   /** What `{name}` stands for, from the first that gives it (SPEC.md §7). */
   #valueOf(name) {
-    if (name === 'walk') return this.#id;
-    if (this.#kept.has(name)) return this.#kept.get(name);
+    const literal = (value) => ({ value, literal: true });
+    if (name === 'walk') return literal(this.#id);
+    if (this.#kept.has(name)) return literal(this.#kept.get(name));
     const [source, ...rest] = name.split('.');
     if (source === 'env') {
       const value = process.env[rest.join('.')];
       if (!value) throw new WalkFailure(`${rest.join('.')} is not set in the environment`);
       this.#secrets.add(value);
-      return value;
+      return literal(value);
     }
     // The shared binding's address is a default for delurio: the run's own is QAUTH_BASE_URL.
-    if (name === 'qauth') return this.#target;
+    if (name === 'qauth') return literal(this.#target);
     const { vars, accounts = {}, apps } = this.#binding;
     const given = [this.#scenario.vars, { account: accounts[this.#scenario.as] }, vars, apps];
     for (const values of given) {
       const value = at(values, name);
-      if (value !== undefined) return value;
+      if (value !== undefined) return { value, literal: false };
     }
     const value = at(this.#data(source), rest.join('.'));
-    if (value !== undefined) return value;
+    if (value !== undefined) return literal(value);
     throw new WalkFailure(this.#notKept.get(name) ?? `nothing gives {${name}}`);
   }
 
@@ -203,7 +207,15 @@ class Walk {
   }
 
   async #run({ run: command, expect, keep }) {
-    const stdout = await run(this.fill(command).map(String), {
+    const filledIn = this.fill(command).map(String);
+    // A server's answer, such as a Location, must not become an option of the command.
+    const option = filledIn.findIndex(
+      (argument, index) => argument.startsWith('-') && !String(command[index]).startsWith('-')
+    );
+    if (option !== -1) {
+      throw new WalkFailure(`${command[option]} would be an option of the command ${command[0]}`);
+    }
+    const stdout = await run(filledIn, {
       cwd: this.#binding.root,
       seconds: this.#binding.commands?.timeout ?? COMMAND_SECONDS,
     });
@@ -271,10 +283,9 @@ async function walkOne({ graph, model, binding, name, scenario, events, target, 
   const { flow } = graph;
   const walk = new Walk({ binding, scenario, target, secrets });
   const result = { scenario: name, events, states: [flow.initial], transitions: [] };
-  const problemsOf = (error) => {
-    if (!(error instanceof WalkFailure) && !(error instanceof ReplayError)) throw error;
-    return (error.problems ?? [error.message]).map((problem) => secrets.mask(problem));
-  };
+  // Whatever went wrong fails this walk alone: its teardown runs, and what it says is masked.
+  const problemsOf = (error) =>
+    (error.problems ?? [error.message]).map((problem) => secrets.mask(problem));
   try {
     for (const action of scenario.signIn === true ? (binding.signIn ?? []) : []) {
       await walk.act(action);
@@ -291,6 +302,7 @@ async function walkOne({ graph, model, binding, name, scenario, events, target, 
         for (const action of bound?.before ?? []) await walk.act(action);
         const response = merged(flow.states[state].response, bound?.response);
         if (response === undefined) continue;
+        if (walk.answer === undefined) throw new WalkFailure(`${event} sent no request`);
         const problems = mismatches(walk.fill(held('response', response)), walk.answer);
         if (problems.length > 0) throw new WalkFailure(...problems);
       }
@@ -325,6 +337,8 @@ function readFlow(folder) {
     throw new ReplayError(`${id} has screens, which a replay over HTTP does not open`);
   }
   const model = new Model(graph.flow);
+  const unknown = unknownName(graph.flow, binding);
+  if (unknown !== undefined) throw new ReplayError(`${id} has no ${unknown}`);
   for (const state of Object.values(binding.states ?? {})) held('state', state);
   const scenarios = Object.entries(binding.scenarios ?? {});
   for (const [name, scenario] of scenarios.filter(([, { skip }]) => skip === undefined)) {
@@ -341,7 +355,7 @@ function readFlow(folder) {
   return { graph, model, binding, scenarios };
 }
 
-async function replayFlow({ graph, model, binding, scenarios }, { target, out, secrets }) {
+async function replayFlow({ graph, model, binding, scenarios }, { target, out }) {
   const { flow } = graph;
   const folder = join(out, flow.id);
   // A report of an earlier run must not pass for this one's.
@@ -370,6 +384,12 @@ async function replayFlow({ graph, model, binding, scenarios }, { target, out, s
   return walks;
 }
 
+/** Every value given to a replay, whoever reads it: a command a binding runs has the environment too. */
+const secrets = new Secrets();
+for (const [name, value] of Object.entries(process.env)) {
+  if (name.startsWith('QAUTH_GRAPH_') && name !== ALLOW_WRITES) secrets.add(value);
+}
+
 async function main() {
   const target = targetOf(process.env);
   const { values, positionals } = parseArgs({
@@ -378,11 +398,13 @@ async function main() {
   });
   if (positionals.length === 0) throw new ReplayError('name the flow folders to replay');
   const flows = positionals.map((folder) => readFlow(resolve(folder)));
-  const secrets = new Secrets();
   const out = resolve(values.out);
   console.log(`graph-replay: target ${target}`);
+  for (const name of ['QAUTH_GRAPH_DATABASE_URL', 'QAUTH_GRAPH_REDIS_URL']) {
+    if (process.env[name]) console.log(`graph-replay: ${name} is ${storeOf(process.env[name])}`);
+  }
   const walks = [];
-  for (const flow of flows) walks.push(...(await replayFlow(flow, { target, out, secrets })));
+  for (const flow of flows) walks.push(...(await replayFlow(flow, { target, out })));
   const failed = walks.filter(({ failure }) => failure !== undefined).length;
   console.log(
     `graph-replay: ${flows.length} flow${flows.length === 1 ? '' : 's'}, ${walks.length} walks, ${failed} failed; reports in ${relative(process.cwd(), out)}`
@@ -396,7 +418,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     process.exitCode = await main();
   } catch (error) {
     // A defect of this script keeps its stack; what a run was given wrong is one line.
-    console.error(`graph-replay: ${error instanceof ReplayError ? error.message : error.stack}`);
+    const what = error instanceof ReplayError ? error.message : error.stack;
+    console.error(`graph-replay: ${secrets.mask(what)}`);
     process.exitCode = 2;
   }
 }
