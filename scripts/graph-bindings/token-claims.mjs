@@ -7,6 +7,7 @@
  *   token-claims.mjs userinfo <issuer> <claim>…   the userinfo answer for that access token
  *   token-claims.mjs client <issuer> <claim>…     the access token of a client that acts as itself
  *     --client=<client_id> --redirect-uri=<uri> --code=<code> --verifier=<PKCE verifier>
+ *     --scope=<scope>                      what the client that acts as itself asks for
  *     --secret-of=<client_id>:<variable>   the client that acts as itself, and the environment variable
  *                                          its secret is read from, so that it is on no command line
  *
@@ -50,7 +51,7 @@ async function answer(kind, issuer, names, options) {
     headers: kind === 'client' ? { Authorization: basic(options['secret-of']) } : {},
     body: new URLSearchParams(
       kind === 'client'
-        ? { grant_type: 'client_credentials' }
+        ? { grant_type: 'client_credentials', scope: options.scope }
         : {
             grant_type: 'authorization_code',
             client_id: options.client,
@@ -80,6 +81,7 @@ async function main(args) {
       'redirect-uri': option,
       code: option,
       verifier: option,
+      scope: option,
       'secret-of': option,
     },
   });

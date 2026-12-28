@@ -5,6 +5,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance } from 'fastify';
+import { decodeJwt } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -38,6 +39,7 @@ import { httpAnswer } from '../testing/http-answer';
  */
 
 const { id, walk } = flowWalks('core/token');
+const mappers = flowWalks('core/token-mappers');
 /** What the flow's main story leaves open, as in the binding's scenarios: nothing of it is wrong. */
 const OPEN = { secret: 'matches', assertion: 'good', credentials: 'issuable', refresh: 'active' };
 const ADMIN_API = 'urn:qauth:aud:admin:v1-rc.0';
@@ -525,6 +527,93 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
           expect(sign.flatMap(({ mock }) => mock.calls)).toHaveLength(1);
           expect(await codeIsSpent(code)).toBe(false);
           return answer;
+        });
+      });
+    });
+
+    describe(`${mappers.id}, a store that a token's mappers are read from fails`, () => {
+      const ROLE = 'flow-editor';
+      const roleClaim = ({ body }: Awaited<ReturnType<typeof post>>) =>
+        decodeJwt((body as { access_token: string }).access_token)['flow_roles'];
+      const asItself = () =>
+        post({
+          grant_type: 'client_credentials',
+          client_id: POST,
+          client_secret: SECRET,
+          scope: 'read:notes',
+        });
+
+      /** A mapper of the client writes the role that the account and the machine client hold. */
+      async function mapRoleFor(clientId: string): Promise<void> {
+        const name = [realm.id, ROLE];
+        await sql('INSERT INTO roles (realm_id, name) VALUES ($1, $2)', name);
+        await sql(
+          `INSERT INTO user_roles (user_id, role_id)
+           SELECT $3, id FROM roles WHERE realm_id = $1 AND name = $2`,
+          [...name, userId]
+        );
+        await sql(
+          `INSERT INTO oauth_client_roles (realm_id, oauth_client_id, role_id)
+           SELECT o.realm_id, c.id, o.id FROM roles o
+             JOIN oauth_clients c ON c.realm_id = o.realm_id AND c.client_id = $3
+            WHERE o.realm_id = $1 AND o.name = $2`,
+          [...name, POST]
+        );
+        const mapper = { type: 'role', claim: ['flow_roles'], tokens: ['access_token'] };
+        await sql(
+          `INSERT INTO token_mappers (realm_id, oauth_client_id, name, definition)
+           SELECT realm_id, id, 'flow', $3 FROM oauth_clients WHERE realm_id = $1 AND client_id = $2`,
+          [realm.id, clientId, JSON.stringify(mapper)]
+        );
+      }
+
+      /** What the token endpoint answers while a table is under another name. */
+      async function without(table: string, ask: () => ReturnType<typeof post>) {
+        await sql(`ALTER TABLE ${table} RENAME TO flow_test_away`);
+        try {
+          return await ask();
+        } finally {
+          await sql(`ALTER TABLE flow_test_away RENAME TO ${table}`);
+        }
+      }
+
+      const FAILED = { status: 500, body: { error: 'server_error' } };
+
+      it('issues nothing when the roles of a client cannot be read', async () => {
+        await mapRoleFor(POST);
+
+        await mappers.walk(
+          {
+            given: { grant: 'clientCredentials' },
+            events: ['CLAIMS', 'FAIL.server'],
+            ends: 'server_error.store',
+          },
+          async () => {
+            expect(await without('oauth_client_roles', asItself)).toMatchObject(FAILED);
+            expect(roleClaim(await asItself())).toEqual([ROLE]);
+          }
+        );
+      });
+
+      it.for([
+        { store: 'the mappers', table: 'token_mappers', events: ['CLAIMS', 'FAIL.server'] },
+        {
+          store: 'the groups of the account',
+          table: 'group_members',
+          events: ['CLAIMS', 'DONE', 'FAIL.server'],
+        },
+      ])('spends no code when $store cannot be read', async ({ table, events }) => {
+        const code = await codeOf();
+        if (table === 'group_members') {
+          // A client with no mapper is not held up by it: only the mapper reads the table.
+          expect((await without(table, async () => redeem(await codeOf()))).status).toBe(200);
+        }
+        await mapRoleFor(WEB);
+
+        await mappers.walk({ events, ends: 'server_error.store' }, async () => {
+          expect(await without(table, () => redeem(code))).toMatchObject(FAILED);
+          expect(await codeIsSpent(code)).toBe(false);
+          expect(roleClaim(await redeem(code))).toEqual([ROLE]);
         });
       });
     });
