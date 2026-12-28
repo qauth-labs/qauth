@@ -2,10 +2,12 @@
  * The domain rules of `graphs:check` (#564): the graphs under graphs/ keep them, so a pull request
  * that breaks one fails here, and a copy with one more file breaks each.
  */
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
 
-import { beforeAll, describe, expect, it } from 'vitest';
+import { readYaml } from '@delurio/cli/yaml';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { readGraphs } from './check.mjs';
 import { findingsOf, secretsOf } from './lib.mjs';
@@ -68,13 +70,20 @@ describe('the graphs under graphs/', () => {
     );
   });
 
-  it('give the actors the scopes the auth server defines', () => {
+  it('give each actor the scopes the auth server defines for it', () => {
     const scopesIn = (text: string) => new Set(text.match(/(?<!urn:)\bqauth:\w+:\w+\b/g));
-    const actors = graphs.domain.find(({ file }) => file.endsWith('/actors.yaml'));
+    const { text = '' } = graphs.domain.find(({ file }) => file.endsWith('/actors.yaml')) ?? {};
+    const { actors } = readYaml(text) as { actors: Record<string, { note: string }> };
     const code = ['helpers/admin-scopes.ts', 'api-conventions/families.ts'].map((file) =>
       readFileSync(join(ROOT, 'apps/auth-server/src/app', file), 'utf8')
     );
-    expect(scopesIn(actors?.text ?? '')).toEqual(scopesIn(code.join('\n')));
+    const defined = [...scopesIn(code.join('\n'))];
+    expect(Object.keys(actors)).toEqual(['admin', 'account', 'developer']);
+    for (const [actor, { note }] of Object.entries(actors)) {
+      const own = defined.filter((scope) => scope.startsWith(`qauth:${actor}:`));
+      expect(own.length).toBeGreaterThan(1);
+      expect(scopesIn(note)).toEqual(new Set(own));
+    }
   });
 });
 
@@ -107,6 +116,15 @@ describe('a domain file', () => {
         keyHash: $argon2id$
 `,
       '5:9: error: an example gives the secret ApiKey.keyHash [secret-projected]',
+    ],
+    [
+      'a secret in an example of the field itself',
+      `entities:
+  ApiKey:
+    fields:
+      keyHash: { examples: [$argon2id$] }
+`,
+      '4:18: error: examples gives a value of the secret ApiKey.keyHash [secret-projected]',
     ],
     [
       'a secret in the result of a route',
@@ -182,7 +200,7 @@ describe('a new column whose name reads like a secret', () => {
     'keyPrivatePart',
   ])('fails for %s with no sensitivity', (name) => {
     expect(findingsIn('new.generated.yaml', column(name))).toEqual([
-      `new.generated.yaml:4:7: error: RefreshToken.${name} reads like a secret and says neither a sensitivity nor \`not secret: <why>\` in its note [sensitivity-missing]`,
+      `new.generated.yaml:4:7: error: RefreshToken.${name} reads like a secret: it is \`sensitivity: credential\`, or its note says \`not secret: <why>\` [sensitivity-missing]`,
     ]);
   });
 
@@ -191,7 +209,8 @@ describe('a new column whose name reads like a secret', () => {
   });
 
   it.each([
-    ['a sensitivity', '{ sensitivity: internal }', 0],
+    ['the sensitivity of a secret', '{ sensitivity: credential }', 0],
+    ['a sensitivity no rule holds', '{ sensitivity: internal }', 1],
     ['a note that says it is not secret', "{ note: 'not secret: a counter' }", 0],
     ['a note that gives no reason', "{ note: 'not secret:' }", 1],
     ['another note', '{ note: the hash }', 1],
@@ -220,6 +239,13 @@ describe('a flow and its screens', () => {
     }
   );
 
+  it.each(['text', 'name', 'value'])('fail for a secret in a placeholder of %s', (words) => {
+    const node = `{ type: field, ${words}: { key: Key.shown, params: { key: ApiKey.keyHash } } }`;
+    expect(findingsIn('ui.yaml', `nodes:\n  key: ${node}\n`)).toEqual([
+      'ui.yaml:2:23: error: key shows ApiKey.keyHash [secret-projected]',
+    ]);
+  });
+
   it.each(['type: field', "type: field, value: { literal: '' }"])(
     'pass a field a secret is typed into: %s',
     (node) => {
@@ -237,5 +263,34 @@ describe('a flow and its screens', () => {
     expect(findingsIn('flow.yaml', flow('{ challenge: AuthorizationCode.codeChallenge }'))).toEqual(
       []
     );
+  });
+});
+
+describe('the files read from a graphs folder', () => {
+  let folder = '';
+  beforeAll(() => {
+    folder = mkdtempSync(join(tmpdir(), 'qauth-graph-domain-'));
+    mkdirSync(join(folder, 'domain'));
+  });
+  afterAll(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('hold every domain file, however its kind is written, and no other', () => {
+    const kinds = {
+      'comment.yaml': 'kind: domain # part of qauth\n',
+      'crlf.yaml': 'schema: delurio-graph/0\r\nkind: domain\r\n',
+      'extract.yaml': 'kind: domain-extract\n',
+      'quoted.yaml': "kind: 'domain'\n",
+    };
+    for (const [name, text] of Object.entries(kinds)) {
+      writeFileSync(join(folder, 'domain', name), text);
+    }
+    const read: GraphFile[] = readGraphs(folder).domain;
+    expect(read.map(({ file }) => basename(file))).toEqual([
+      'comment.yaml',
+      'crlf.yaml',
+      'quoted.yaml',
+    ]);
   });
 });

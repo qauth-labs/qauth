@@ -10,9 +10,11 @@
  *
  * Exit 0 clean, 2 a finding, 1 the check could not run.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { readYaml } from '@delurio/cli/yaml';
 
 import { findingsOf, secretsOf } from './lib.mjs';
 
@@ -28,14 +30,15 @@ export function readGraphs(folder) {
       .sort()
       .map(read);
   return {
-    domain: under(join(folder, 'domain'), /\.yaml$/).filter(({ text }) =>
-      /^kind: domain$/m.test(text)
+    domain: under(join(folder, 'domain'), /\.yaml$/).filter(
+      ({ text }) => readYaml(text)?.kind === 'domain'
     ),
     graphs: under(folder, /^(?:flow|ui)\.yaml$/),
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Resolved, so that a checkout reached through a symlink runs the check too.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const graphs = readGraphs(resolve(process.argv[2] ?? join(ROOT, 'graphs')));
   const found = findingsOf(graphs);
   for (const line of found) console.error(line);

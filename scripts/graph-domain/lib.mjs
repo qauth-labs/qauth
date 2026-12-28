@@ -8,6 +8,8 @@ import { keyAt, readYaml } from '@delurio/cli/yaml';
 const GENERATED = /\.generated\.yaml$/;
 /** The names #564 lists, on the name with its first letter in upper case, so that `code` is one. */
 const SENSITIVE_NAME = /(?:Hash|Secret|Token|Jwk|Code|Password)$|Private/;
+/** The keywords of a field's schema that give a value of it. */
+const VALUES = ['examples', 'default', 'const', 'enum'];
 /** What a field with such a name says when it holds no secret: delurio has no sensitivity for it. */
 const NOT_SECRET = /^not secret: \S/;
 const SCOPE = /\bqauth:[a-z]+:[a-z]+\b/g;
@@ -73,10 +75,12 @@ function parse(domain) {
  * - `overlay-unknown`: an overlay gives an entity or a field that no generated file has. An entity
  *   with no table is written whole, with the `required` a generated entity always gives.
  * - `secret-projected`: a field of `sensitivity: credential` is where a value leaves the server: in
- *   a policy's `read`, an entity's `examples`, a node that shows it (`holds`), or a response, which
- *   is a flow's `response` and the `result` and refusals of an action others call.
- * - `sensitivity-missing`: a field whose name reads like a secret's says neither a `sensitivity` nor,
- *   in its `note`, `not secret: <why>`.
+ *   a policy's `read`, an example of the entity or of the field, a node that shows it (`holds`, or a
+ *   placeholder of its words), or a response, which is a flow's `response` and the `result` and
+ *   refusals of an action others call.
+ * - `sensitivity-missing`: a field whose name reads like a secret's is neither `credential` nor says,
+ *   in its `note`, `not secret: <why>`. Another sensitivity alone is not enough: no rule here holds
+ *   an `internal` value to anything.
  * - `scope-unknown`: a policy of a declared actor names no scope that the actor's note lists.
  */
 export function findingsOf({ domain, graphs }) {
@@ -107,10 +111,16 @@ export function findingsOf({ domain, graphs }) {
       if (known === undefined && given?.required === undefined) {
         report(source, path, 'overlay-unknown', `no table generates the entity ${entity}`);
       }
-      for (const field of Object.keys(given?.fields ?? {})) {
+      for (const [field, schema] of entriesOf(given?.fields)) {
+        const at = [...path, 'fields', field];
         if (known !== undefined && !known.has(field)) {
-          const at = [...path, 'fields', field];
           report(source, at, 'overlay-unknown', `no column generates ${entity}.${field}`);
+        }
+        // A column's own default, which the code gives, is no value that was written here.
+        if (GENERATED.test(source.file) || !secrets.has(`${entity}.${field}`)) continue;
+        for (const key of VALUES.filter((of) => schema?.[of] !== undefined)) {
+          const message = `${key} gives a value of the secret ${entity}.${field}`;
+          report(source, [...at, key], 'secret-projected', message);
         }
       }
       for (const [index, example] of entriesOf(given?.examples)) {
@@ -149,8 +159,8 @@ export function findingsOf({ domain, graphs }) {
 
   for (const [name, { field, file, path, schema }] of fields) {
     if (!SENSITIVE_NAME.test(field[0].toUpperCase() + field.slice(1))) continue;
-    if (schema.sensitivity !== undefined || NOT_SECRET.test(schema.note ?? '')) continue;
-    const message = `${name} reads like a secret and says neither a sensitivity nor \`not secret: <why>\` in its note`;
+    if (schema.sensitivity === 'credential' || NOT_SECRET.test(schema.note ?? '')) continue;
+    const message = `${name} reads like a secret: it is \`sensitivity: credential\`, or its note says \`not secret: <why>\``;
     report(file, path, 'sensitivity-missing', message);
   }
 
@@ -161,8 +171,14 @@ export function findingsOf({ domain, graphs }) {
     for (const [id, node] of entriesOf(data.nodes)) {
       // A field takes the value that is typed into it; one drawn with a value shows it.
       const shows = node.type !== 'field' || (node.value ?? { literal: '' }).literal !== '';
-      if (!shows || !secrets.has(node.holds)) continue;
-      report(graph, ['nodes', id, 'holds'], 'secret-projected', `${id} shows ${node.holds}`);
+      if (shows && secrets.has(node.holds)) {
+        report(graph, ['nodes', id, 'holds'], 'secret-projected', `${id} shows ${node.holds}`);
+      }
+      for (const key of ['name', 'text', 'value']) {
+        for (const secret of pointedAt(node[key], secrets)) {
+          report(graph, ['nodes', id, key], 'secret-projected', `${id} shows ${secret}`);
+        }
+      }
     }
     for (const [id, state] of entriesOf(data.states)) {
       for (const secret of pointedAt(state?.response, secrets)) {

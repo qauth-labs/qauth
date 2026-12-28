@@ -3,8 +3,8 @@
 # `nx run graphs:check` fails a policy whose scope its actor's note does not list (`scope-unknown`).
 #
 # The scopes are independent: a write scope reaches no read. The OAuth and OIDC flows run as the server for a protocol
-# caller, so their actions are internal and have no actor. The policies of each entity come with the flows that touch
-# it.
+# caller, so their actions are internal and need no policy; a dynamic registration that carries a developer's token is
+# the exception, and client.yaml holds its policy. The policies of each entity come with the flows that touch it.
 schema: delurio-graph/0
 kind: domain
 id: qauth

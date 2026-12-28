@@ -8,7 +8,9 @@ Nothing here is compiled into code.
 The graphs are written in `delurio-graph/0`, the format of delurio, a separate project that owns
 the format and every tool that reads it: the checker, the test-path generator, the replay on a
 running QAuth, the state pages and the domain extraction. QAuth defines no schema of its own and
-builds no graph tooling (ADR-021, amendment of 2026-10-22).
+builds no graph tooling (ADR-021, amendment of 2026-10-22). Two small scripts stand in for checks
+delurio has not published yet, `scripts/graph-kit/` and `scripts/graph-domain/`, and each goes once
+delurio has its check.
 
 **The graphs are outside the 1.0 stability promise** (ADR-021 Decision 6).
 
@@ -143,8 +145,8 @@ or put in an example. An entity with an overlay of its own is marked there, ever
 `domain/sensitivity.yaml`. A pull request that adds a table or a column marks what is secret in it.
 
 A field whose name ends in `Hash`, `Secret`, `Token`, `Jwk`, `Code` or `Password`, or contains
-`Private`, always says what it is. delurio has no sensitivity for a harmless field, so one says why in
-its note:
+`Private`, always says what it is: `credential`, or in its note why it is none, since delurio has no
+sensitivity for a harmless field:
 
 ```yaml
 Client:
@@ -165,22 +167,23 @@ reviewer's to see: no rule can tell.
 each one holds: `admin`, `account` and `developer`. A policy names one of them as its `actor` and one
 of that actor's scopes in `needs`, so an `admin` policy needs `qauth:admin:read`, `qauth:admin:write` or
 `qauth:admin:security`. An OAuth or OIDC flow runs as the server for a protocol caller: the actions it
-invokes are internal, and no policy names them for an actor.
+invokes are internal and need no policy, but for a dynamic registration that carries a developer's
+token (`domain/client.yaml`).
 
 ### The rules of the domain
 
 `graphs:check` holds the domain to these. Those of `scripts/graph-domain/` are the ones delurio does
 not check yet; they go once it does. CI holds the graphs to them already, in that folder's test.
 
-| Rule                                                                                                                                    | Checked by                                                            |
-| --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| An overlay adds to the generated part and changes nothing in it                                                                         | delurio (`domain-twice`)                                              |
-| An overlay names an entity and a field the generated part has; an entity with no table is written whole, with its `required`            | `scripts/graph-domain/` (`overlay-unknown`)                           |
-| No secret is in a policy's `read`, an entity's `examples`, a node that shows it (`holds`), a flow's `response` or the answer of a route | `scripts/graph-domain/` (`secret-projected`)                          |
-| A field whose name reads like a secret's says its `sensitivity`, or `not secret: <why>` in its note                                     | `scripts/graph-domain/` (`sensitivity-missing`)                       |
-| A policy names a declared actor, and one of the scopes that actor holds                                                                 | delurio (`policy-unknown`), `scripts/graph-domain/` (`scope-unknown`) |
-| A flow invokes an action the domain has                                                                                                 | delurio (`invoke-unknown`)                                            |
-| A placeholder in a screen's words has a value, and a node's `holds` names a field the domain has                                        | delurio (`sample-missing`, `holds-unknown`)                           |
+| Rule                                                                                                                                                       | Checked by                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| An overlay gives no value the generated part gives                                                                                                         | delurio (`domain-twice`)                                              |
+| An overlay names an entity and a field the generated part has; an entity with no table is written whole, with its `required`                               | `scripts/graph-domain/` (`overlay-unknown`)                           |
+| No secret is in a policy's `read`, an example, a node that shows it (`holds`, or a placeholder of its words), a flow's `response` or the answer of a route | `scripts/graph-domain/` (`secret-projected`)                          |
+| A field whose name reads like a secret's is `sensitivity: credential`, or its note says `not secret: <why>`                                                | `scripts/graph-domain/` (`sensitivity-missing`)                       |
+| A policy names a declared actor, and one of the scopes that actor holds                                                                                    | delurio (`policy-unknown`), `scripts/graph-domain/` (`scope-unknown`) |
+| A flow invokes an action the domain has                                                                                                                    | delurio (`invoke-unknown`)                                            |
+| A placeholder in a screen's words has a value, and a node's `holds` names a field the domain has                                                           | delurio (`sample-missing`, `holds-unknown`)                           |
 
 A response is held only where it points at a field, as `Client.clientSecretHash`. A plain member such as
 `code` or `refresh_token` is the protocol's value, not a field of the domain.
