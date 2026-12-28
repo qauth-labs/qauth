@@ -16,6 +16,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  decodeJwtClaims,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -501,52 +502,61 @@ describe('the two-admin rule (#521, real containers)', () => {
     expect((await read(realmId, requester.token)).minScore).toBe(minScore);
   }, 120_000);
 
+  /** The policy patch `body`, whose last byte is sent only once `meanwhile` is done. */
+  async function patchSlowly(
+    realmId: string,
+    token: string,
+    body: unknown,
+    etag: string,
+    meanwhile: () => Promise<unknown>
+  ): Promise<{ status: number | undefined; body: string }> {
+    if (!admin().server.listening) await admin().listen({ host: '127.0.0.1', port: 0 });
+    const address = admin().server.address() as AddressInfo;
+    const url = `${realmPath(realmId)}/policies`;
+    const text = JSON.stringify(body);
+    const headers = await adminCallHeaders(token, 'PATCH', url);
+    return new Promise((resolve, reject) => {
+      const call = httpRequest(
+        {
+          host: address.address,
+          port: address.port,
+          method: 'PATCH',
+          path: url,
+          headers: {
+            ...headers,
+            'content-type': MERGE_PATCH,
+            'content-length': Buffer.byteLength(text),
+            'if-match': etag,
+          },
+        },
+        (response) => {
+          const parts: Buffer[] = [];
+          response.on('data', (part: Buffer) => parts.push(part));
+          response.on('end', () =>
+            resolve({ status: response.statusCode, body: Buffer.concat(parts).toString('utf8') })
+          );
+        }
+      );
+      call.on('error', reject);
+      call.write(text.slice(0, -1));
+      // The authority stage admits the call meanwhile: its audit row shows it did.
+      setTimeout(() => {
+        meanwhile().then(() => call.end(text.slice(-1)), reject);
+      }, 3_000);
+    });
+  }
+
   it('runs nothing for a caller whose grant was revoked while its body was on the way', async () => {
     const realmId = await tenant('alpha');
     const requester = await securityAdmin(realmId);
     const { etag, minScore } = await read(realmId, requester.token);
-    const body = { password: { minScore: minScore + 1 } };
-    await admin().listen({ host: '127.0.0.1', port: 0 });
-    const address = admin().server.address() as AddressInfo;
     const operator = await operatorRealm();
     const [grant] = await app().repositories.adminGrants.listByUser(operator.id, requester.userId);
     if (grant === undefined) throw new Error('no grant');
 
-    const url = `${realmPath(realmId)}/policies`;
-    const text = JSON.stringify(body);
-    const headers = await adminCallHeaders(requester.token, 'PATCH', url);
-    const answer = await new Promise<{ status: number | undefined; body: string }>(
-      (resolve, reject) => {
-        const call = httpRequest(
-          {
-            host: address.address,
-            port: address.port,
-            method: 'PATCH',
-            path: url,
-            headers: {
-              ...headers,
-              'content-type': MERGE_PATCH,
-              'content-length': Buffer.byteLength(text),
-              'if-match': etag,
-            },
-          },
-          (response) => {
-            const parts: Buffer[] = [];
-            response.on('data', (part: Buffer) => parts.push(part));
-            response.on('end', () =>
-              resolve({ status: response.statusCode, body: Buffer.concat(parts).toString('utf8') })
-            );
-          }
-        );
-        call.on('error', reject);
-        call.write(text.slice(0, -1));
-        // The authority stage admits the call meanwhile: the audit row below shows it did.
-        setTimeout(() => {
-          app()
-            .repositories.adminGrants.revoke(operator.id, grant.id)
-            .then(() => call.end(text.slice(-1)), reject);
-        }, 3_000);
-      }
+    const body = { password: { minScore: minScore + 1 } };
+    const answer = await patchSlowly(realmId, requester.token, body, etag, () =>
+      app().repositories.adminGrants.revoke(operator.id, grant.id)
     );
 
     expect(answer.status, answer.body).toBe(404);
@@ -556,5 +566,142 @@ describe('the two-admin rule (#521, real containers)', () => {
     });
     const other = await securityAdmin(realmId);
     expect((await read(realmId, other.token)).minScore).toBe(minScore);
+  }, 120_000);
+
+  it('runs nothing on a token revoked while its body was on the way', async () => {
+    const realmId = await tenant('alpha');
+    const requester = await securityAdmin(realmId);
+    const { etag, minScore } = await read(realmId, requester.token);
+    const { jti } = decodeJwtClaims(requester.token);
+    const { revokeJti } = await import('./helpers/token-revocation');
+
+    const body = { password: { minScore: minScore + 1 } };
+    const answer = await patchSlowly(realmId, requester.token, body, etag, () =>
+      revokeJti(app(), jti as string, 300)
+    );
+
+    expect(answer.status, answer.body).toBe(401);
+    expect((await auditRows(realmId)).at(-1)).toMatchObject({
+      operation_id: UPDATE,
+      outcome: 'denied',
+    });
+    const other = await securityAdmin(realmId);
+    expect((await read(realmId, other.token)).minScore).toBe(minScore);
+  }, 120_000);
+
+  it('runs nothing on an approval whose passkey was removed since', async () => {
+    const realmId = await tenant('alpha');
+    const requester = await securityAdmin(realmId);
+    const { etag, minScore } = await read(realmId, requester.token);
+    const body = { password: { minScore: minScore - 1 } };
+    const filed = await file(realmId, requester, body);
+    expect(filed.statusCode, filed.body).toBe(201);
+    const { id } = filed.json<Filed>();
+    // Given as the passkey factor gives one, with a passkey the account holds.
+    const passkey = await app().repositories.userCredentials.create({
+      userId: requester.userId,
+      realmId: requester.approver.realmId,
+      providerType: 'webauthn',
+      externalSub: test.credentialOf(requester.approver),
+      credentialData: {},
+    });
+    const engine = await import('./admin/approvals/engine');
+    const factor = { ...test.factor, name: 'webauthn' };
+    const decision = {
+      realmId,
+      approvalId: id,
+      approver: requester.approver,
+      sessionIssuedAtMs: Date.now(),
+    };
+    const { challenge } = await engine.startApproval(app(), factor, decision);
+    const given = await engine.completeApproval(app(), factor, {
+      ...decision,
+      response: test.answer(challenge, requester.approver),
+    });
+    expect(given.status).toBe('approved');
+
+    const setDisabled = (at: number | null) =>
+      app().dbPool.query('UPDATE user_credentials SET disabled_at = $2 WHERE id = $1', [
+        passkey.id,
+        at,
+      ]);
+    await setDisabled(Date.now());
+    const refused = await patch(realmId, requester.token, body, etag, id);
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect(refused.json()).toMatchObject({ code: 'approval_required' });
+    expect((await read(realmId, requester.token)).minScore).toBe(minScore);
+
+    // The refusal left the approval unused: with its passkey back, it runs.
+    await setDisabled(null);
+    const ran = await patch(realmId, requester.token, body, etag, id);
+    expect(ran.statusCode, ran.body).toBe(200);
+  }, 120_000);
+
+  it('needs two admins for a change of a client that obtains admin tokens, once any operation does', async () => {
+    const realmId = await tenant('alpha');
+    const requester = await securityAdmin(realmId);
+    const second = await securityAdmin(realmId);
+    await ageAdminAccount(app().dbPool, second.userId);
+    const client = (clientId: string, scopes: string[]) =>
+      app().repositories.oauthClients.create({
+        realmId,
+        clientId,
+        clientSecretHash: 'unused',
+        name: clientId,
+        redirectUris: ['https://console.example.com/callback'],
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        scopes,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    const console = await client('console', ['openid', 'qauth:admin:read']);
+    const plain = await client('plain', ['openid']);
+    const body = { redirectUris: ['https://other.example.com/callback'] };
+    const required = async (clientId: string) => {
+      const filed = await send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
+        operation: 'clients.update',
+        params: { clientId },
+        body,
+      });
+      expect(filed.statusCode, filed.body).toBe(201);
+      const previewed = await send(
+        'POST',
+        `${realmPath(realmId)}/clients/${clientId}/preview`,
+        requester.token,
+        JSON.stringify(body),
+        { 'content-type': MERGE_PATCH }
+      );
+      expect(previewed.statusCode, previewed.body).toBe(200);
+      const approval = filed.json<Filed>();
+      expect(previewed.json()).toMatchObject({ twoAdmin: approval.twoAdmin });
+      return approval;
+    };
+
+    // An approval filed while the realm asked for one admin.
+    const before = await required(console.id);
+    expect(before).toMatchObject({ approvalsRequired: 1, twoAdmin: 'recommended' });
+    expect((await approve(realmId, before.id, requester)).status).toBe('approved');
+
+    const added = await patchAlone(realmId, requester, {
+      admin: { twoAdminMandatoryOperations: ['keys.rotate'] },
+    });
+    expect(added.statusCode, added.body).toBe(200);
+    expect(await required(console.id)).toMatchObject({
+      approvalsRequired: 2,
+      twoAdmin: 'mandatory',
+    });
+    expect(await required(plain.id)).toMatchObject({
+      approvalsRequired: 1,
+      twoAdmin: 'recommended',
+    });
+    // The gate judges the call the same way: the earlier approval no longer does.
+    const url = `${realmPath(realmId)}/clients/${console.id}`;
+    const changed = await send('PATCH', url, requester.token, JSON.stringify(body), {
+      'content-type': MERGE_PATCH,
+      'if-match': (await send('GET', url, requester.token)).headers['etag'] as string,
+      'qauth-approval': before.id,
+    });
+    expect(changed.statusCode, changed.body).toBe(403);
+    expect(changed.json()).toMatchObject({ code: 'approval_required' });
   }, 120_000);
 });

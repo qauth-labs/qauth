@@ -11,6 +11,7 @@ import { SECURITY_CHANGE_EVENTS, securityChangeOfEvent } from '../../helpers/adm
 import { emitUserEvent } from '../../helpers/user-events';
 import { REALM_OPERATION_IDS } from '../realms/operations';
 import {
+  anApproverWithdrew,
   type ApprovalRequestRecord,
   approvalRequirementOf,
   approvalsFromOthers,
@@ -642,6 +643,20 @@ describe('how many approvals a request needs (#521)', () => {
     });
   });
 
+  it('needs a second admin for a change of a client that obtains admin tokens', () => {
+    const update = { id: 'clients.update' };
+    const mandatory = ['keys.rotate'];
+    const effects = ['credential-path', 'administration'];
+    expect(approvalsRequiredFor({ operation: update, mandatory, effects })).toBe(2);
+    expect(approvalsRequiredFor({ operation: update, mandatory: [], effects })).toBe(1);
+    // Any other client's change stays one admin's.
+    expect(
+      approvalsRequiredFor({ operation: update, mandatory, effects: ['credential-path'] })
+    ).toBe(1);
+    // Fails closed where the caller did not say what the change is.
+    expect(approvalsRequiredFor({ operation: update, mandatory })).toBe(2);
+  });
+
   it('lets one admin add to the mandatory set, and needs two for any other change of it', () => {
     const mandatory = ['keys.rotate'];
     const needs = (body: unknown, set = mandatory) =>
@@ -753,5 +768,43 @@ describe('from when an admin may approve (#1320)', () => {
     expect(
       approvesFromOf(approver({ grants: [oldGrant({ revokedAt: FILED - DAY })] }), FILED)
     ).toBeNull();
+  });
+});
+
+describe('an approval as its operation runs', () => {
+  const PASSKEY = 'passkey-1';
+
+  /** Whether the requester's approval with {@link PASSKEY} no longer counts, with `held` registered. */
+  const withdrew = (
+    held: readonly { externalSub: string; disabledAt: number | null }[],
+    factor = 'webauthn'
+  ) =>
+    anApproverWithdrew(
+      {
+        repositories: { userCredentials: { listIdentifiersByUserIdAndType: async () => held } },
+      } as never,
+      {
+        requesterRealmId: REQUESTER.realmId,
+        requesterId: REQUESTER.accountId,
+        approvals: [
+          {
+            approverRealmId: REQUESTER.realmId,
+            approverId: REQUESTER.accountId,
+            credentialId: PASSKEY,
+            factor,
+            approvedAt: FILED,
+          },
+        ],
+      },
+      { id: REALM.id, isOperator: false },
+      'keys.rotate',
+      {} as never
+    );
+
+  it('counts only while the passkey it was given with is registered and not disabled', async () => {
+    expect(await withdrew([{ externalSub: PASSKEY, disabledAt: null }])).toBe(false);
+    expect(await withdrew([])).toBe(true);
+    expect(await withdrew([{ externalSub: 'passkey-2', disabledAt: null }])).toBe(true);
+    expect(await withdrew([{ externalSub: PASSKEY, disabledAt: FILED }])).toBe(true);
   });
 });
