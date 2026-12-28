@@ -1,0 +1,110 @@
+# fixtures.callers bound to a running QAuth (#565): one scenario for each caller of the shared binding. Copy the
+# scenario whose caller a guard of your flow needs, and give it your flow's `given` and `walks` (graphs/README.md,
+# "Bindings").
+schema: delurio-graph/0
+kind: binding
+flow: fixtures.callers
+extends: ../../../bindings/server.binding.yaml
+
+events:
+  AUTHORIZE:
+    - request:
+        url: /oauth/authorize
+        query:
+          response_type: code
+          client_id: '{clients.public.id}'
+          redirect_uri: '{clients.public.redirectUri}'
+          scope: openid email # no replay stores a consent to the address
+          state: replay-state
+          prompt: none
+          code_challenge: '{pkce.challenge}'
+          code_challenge_method: S256
+  REVOKE:
+    - request:
+        method: POST
+        url: /oauth/revoke
+        form: { token: no-grant-made-this-token }
+
+states:
+  # what flow.yaml says in words, as a value the answer is held to
+  login_required.no_session:
+    response:
+      headers:
+        Location: '/^https:\/\/consent-web\.example\/callback\?(?=.*error=login_required(&|$))(?=.*state=replay-state(&|$))(?=.*iss=)/'
+  consent_required.prompt_none:
+    response:
+      headers:
+        Location: '/^https:\/\/consent-web\.example\/callback\?(?=.*error=consent_required(&|$))(?=.*state=replay-state(&|$))(?=.*iss=)/'
+
+scenarios:
+  publicClient:
+    # a public client with PKCE, and a user without a session
+    given: { client: public, session: false }
+    walks: [[AUTHORIZE]]
+
+  signedInUser:
+    # a user with a session: the walk signs in first, by the shared `signIn`
+    given: { client: public, session: true }
+    as: verified
+    signIn: true
+    walks: [[AUTHORIZE]]
+
+  disabledClient:
+    # the seed makes the client enabled, so the scenario disables it, and enables it again whatever the walk met
+    given: { client: disabled, session: false }
+    setup:
+      - run:
+          [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{clients.disabled.disable}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{clients.disabled.enable}']
+    request:
+      query:
+        client_id: '{clients.disabled.id}'
+        redirect_uri: '{clients.disabled.redirectUri}'
+    walks: [[AUTHORIZE]]
+
+  basicClient:
+    # client_secret_basic: the header is made from the secret in the environment
+    given: { client: basic, session: false }
+    setup:
+      - run:
+          - node
+          - scripts/graph-bindings/client-authentication.mjs
+          - basic
+          - '{clients.basic.id}'
+          - QAUTH_GRAPH_SECRET_REPLAY_BASIC
+        keep: { authorization: stdout }
+    request:
+      headers: { Authorization: '{authorization}' }
+    walks: [[REVOKE]]
+
+  postClient:
+    # client_secret_post
+    given: { client: post, session: false }
+    request:
+      form: { client_id: '{clients.post.id}', client_secret: '{clients.post.secret}' }
+    walks: [[REVOKE]]
+
+  keyClient:
+    # private_key_jwt, with an assertion for the issuer
+    given: { client: key, session: false }
+    setup:
+      - run:
+          - node
+          - scripts/graph-bindings/client-authentication.mjs
+          - assertion
+          - '{clients.key.id}'
+          - '{issuer}'
+        keep: { assertion: stdout }
+    request:
+      form:
+        client_assertion_type: '{clients.key.assertionType}'
+        client_assertion: '{assertion}'
+    walks: [[REVOKE]]
+
+  publicClientWithoutCredential:
+    # the revocation endpoint takes no public client, so an answer of the three above says that the client authenticated
+    given: { client: public, session: false }
+    request:
+      form: { client_id: '{clients.public.id}' }
+    walks: [[REVOKE]]

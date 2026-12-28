@@ -4,16 +4,12 @@
 # Never run it against a deployment that serves real users: it closes and opens the realm's registration, changes an
 # account, and puts back the defaults, not what was there before.
 #
-# Nothing replays it yet, and two things come first:
-#
-# - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
-#   issuer; `issuer`, the same address, which the Interaction API takes answers from; and `databaseUrl` and `cacheUrl`,
-#   how a command reaches the server's stores.
-# - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and
-#   sets REGISTER_CLIENT_RATE_LIMIT to `registerRateLimit` below, LOGIN_RATE_LIMIT and AUTHORIZE_RATE_LIMIT above the
-#   walks' sign-ins, and DPOP_ENABLED=true. MAX_CLIENTS_PER_DEVELOPER keeps its default, 100. The server, its
-#   database and its cache are throwaway ones: the walks register clients that nothing deletes, and change the realm
-#   master.
+# The server, its stores, the account and its sign-in are those of the shared server binding, which this file extends.
+# The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and sets
+# REGISTER_CLIENT_RATE_LIMIT to `registerRateLimit` below, LOGIN_RATE_LIMIT, AUTHORIZE_RATE_LIMIT and TOKEN_RATE_LIMIT
+# above the walks' sign-ins, and DPOP_ENABLED=true. MAX_CLIENTS_PER_DEVELOPER keeps its default, 100. The server, its
+# database and its cache are throwaway ones: the walks register clients that nothing deletes, and change the realm
+# master.
 #
 # What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
 # The SQL holds no JSON object as a text, whose braces could read as a placeholder.
@@ -25,15 +21,9 @@
 schema: delurio-graph/0
 kind: binding
 flow: core.registration-dcr
-extends: ../../../bindings/server.binding.yaml # written by #565
+extends: ../../../bindings/server.binding.yaml
 
 vars:
-  pkce:
-    # a throwaway pair, for replays only: the challenge is the S256 of the verifier
-    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
-    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
-  # the password of every account of graphs/fixtures/users.sql: a throwaway, for replays only
-  password: replay-sign-in-throwaway-2026
   registerRateLimit: 300
   # the developer_id the new client's row must hold: none, unless the scenario sends a developer's token
   owner: none
@@ -114,38 +104,7 @@ vars:
       ['dsaEncoding', 'ieee-p1363']])).toString('base64url'))
 
 accounts:
-  verified: { email: verified@sign-in.example } # enabled, address confirmed (graphs/fixtures/users.sql)
   noPrimary: { email: no-primary@sign-in.example } # its one credential is not its primary one
-
-signIn:
-  # by the sign-in of an authorization request, whose own end, a code or the consent page, is left alone
-  - request:
-      url: /oauth/authorize
-      query:
-        response_type: code
-        client_id: consent-web
-        redirect_uri: https://consent-web.example/callback
-        scope: openid profile
-        code_challenge: '{pkce.challenge}'
-        code_challenge_method: S256
-    keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
-  - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-    keep: { interaction: stdout }
-  - request: { url: '/interaction/v1-rc.0/{interaction}' }
-    keep: { csrf: body.csrf }
-  - request:
-      method: POST
-      url: '/interaction/v1-rc.0/{interaction}/answer'
-      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-      json:
-        { type: 'urn:qauth:ia:identifier:v1-rc.0', csrf: '{csrf}', login_hint: '{account.email}' }
-  - request: { url: '/interaction/v1-rc.0/{interaction}' }
-    keep: { csrf: body.csrf }
-  - request:
-      method: POST
-      url: '/interaction/v1-rc.0/{interaction}/answer'
-      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-      json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
 
 events:
   REGISTER:

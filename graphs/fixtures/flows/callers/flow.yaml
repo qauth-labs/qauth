@@ -1,0 +1,125 @@
+# Who a replay can be (#565): one way out for each caller the shared server binding gives, so that a replay shows each
+# of them works. Its binding.yaml is the pattern a protocol flow's binding follows to make a guard about its caller
+# true. It is a fixture, not the specification of either endpoint: core.authorization draws the first, and no flow
+# draws the second yet.
+schema: delurio-graph/0
+kind: flow
+id: fixtures.callers
+status: captured
+domain: qauth
+title: Ask as each kind of caller
+summary: >-
+  A client asks the authorization endpoint for a code with prompt=none, which answers at once whether the person has a
+  session, or asks the revocation endpoint to revoke a token no grant made, which only a client that authenticates may.
+
+scope:
+  shows: >-
+    GET /oauth/authorize with prompt=none, and POST /oauth/revoke, each as the clients and the users of the shared
+    binding
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'every other check of the two endpoints'
+
+context:
+  client:
+    values: [public, disabled, basic, post, key]
+    initial: any
+    say:
+      public: 'a client with no secret, which PKCE is required of'
+      disabled: 'a client an administrator disabled'
+      basic: 'a confidential client with its secret in a Basic header (client_secret_basic)'
+      post: 'a confidential client with its secret in the body (client_secret_post)'
+      key: 'a confidential client that signs an assertion (private_key_jwt)'
+  session:
+    values: [false, true]
+    initial: any
+    say:
+      'true': 'the browser holds a session, and the person never consented to what is asked'
+      'false': 'the browser holds no session'
+
+guards:
+  disabled: "client == 'disabled'"
+  authenticates: "client in ['basic', 'post', 'key']"
+
+main:
+  given: { client: public, session: false }
+  events: [AUTHORIZE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:559
+    on:
+      AUTHORIZE: { target: resolvingClient, say: 'the browser asks for a code with prompt=none' }
+      REVOKE: { target: authenticatingClient, say: 'the client asks to revoke a token' }
+  resolvingClient:
+    title: Find the client
+    source: apps/auth-server/src/app/helpers/client-status.ts:25
+    always:
+      - guard: disabled
+        target: unauthorized_client.disabled
+      - guard: session
+        target: consent_required.prompt_none
+      - target: login_required.no_session
+  authenticatingClient:
+    title: Authenticate the client
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:140
+    always:
+      - guard: authenticates
+        target: revoked
+      - target: invalid_client.no_credential
+  unauthorized_client.disabled:
+    type: final
+    title: Refuse a disabled client
+    redirect: never
+    code: unauthorized_client
+    source: apps/auth-server/src/app/helpers/client-status.ts:25
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: unauthorized_client
+        error_description: client is disabled
+  login_required.no_session:
+    type: final
+    title: Tell the client prompt=none found no session
+    redirect: error
+    code: login_required
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:512
+    response:
+      status: 302
+      headers:
+        Location: redirect_uri with error=login_required, error_description, state and iss
+  consent_required.prompt_none:
+    type: final
+    title: Tell the client prompt=none found no consent
+    redirect: error
+    code: consent_required
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:668
+    response:
+      status: 302
+      headers:
+        Location: redirect_uri with error=consent_required, error_description, state and iss
+  revoked:
+    type: final
+    title: Answer that the token is revoked
+    description: >-
+      The answer to a token the client does not own is the same (RFC 7009 §2.2), so it says only that the client
+      authenticated.
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:200
+    response:
+      status: 200
+      body: ''
+  invalid_client.no_credential:
+    type: final
+    title: Refuse a client that does not authenticate
+    code: invalid_client
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:140
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client

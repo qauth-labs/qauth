@@ -16,9 +16,6 @@ delurio has its check.
 
 ## Layout
 
-This is the target layout. Of `bindings/`, `apps.binding.yaml` is there (#566); `server.binding.yaml`
-comes with #565.
-
 ```text
 graphs/
   domain/                the domain graph (kind: domain): entities, fields and edges generated
@@ -30,10 +27,13 @@ graphs/
     catalog/en.json      the UI strings that ui.yaml names
     binding.yaml         where a running QAuth is found when delurio replays the flow
   nav/<app>/nav.yaml     an app's navigation graph (kind: nav)
-  bindings/              shared bindings that per-flow binding.yaml files extend, where the server
-                         and the apps run, and how a replay signs in: apps.binding.yaml for a flow with
-                         screens, server.binding.yaml for a flow of the server
-  fixtures/              the seed data a replay starts from
+  bindings/              shared bindings that per-flow binding.yaml files extend, and how a replay signs
+                         in: apps.binding.yaml, where the apps run, for a flow replayed in a browser,
+                         and server.binding.yaml, where the server runs and its clients, for one
+                         replayed over HTTP
+  fixtures/              the seed data a replay starts from: seed-manifest.json (the clients) and
+                         users.sql (the accounts)
+    flows/<flow>/        two flows that prove the shared server binding: health and callers
   kits/libs-ui/          the delurio kit that draws the state pages with the look of libs/ui
   claims.draft.yaml      which API operations and UI routes each graph covers so far; nothing reads it, and #569
                          writes claims.yaml from it in the form delurio defines
@@ -356,7 +356,35 @@ Five bindings under `flows/core/` meet delurio's binding schema: `authorization`
 `token-exchange`, `registration-dcr` and `registration-cimd`. Their events are requests, and their
 scenarios make the guards of the flow true. A guard no request can make true has a scenario that
 says why (`skip`), or the header names the exits it keeps from being reached. Each extends the
-shared server binding #565 writes, and its header says what else the replay needs first.
+shared server binding, `bindings/server.binding.yaml`, and its header says how the server must be
+started for it.
+
+The shared binding holds what is the same for every flow: the server, its stores, the clients, the
+account and its sign-in. A flow's own binding adds that flow's events, states and scenarios. A guard
+about the caller is made true like this, and `fixtures/flows/callers` has a scenario for each row to
+copy:
+
+| Guard                                      | In the scenario                                                                                             |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| a public client with PKCE                  | `{clients.public.id}` and `{clients.public.redirectUri}`, with `{pkce.challenge}` or `{pkce.verifier}`      |
+| a disabled client                          | `{clients.disabled.id}`; `setup` runs `{clients.disabled.disable}`, `teardown` `{clients.disabled.enable}`  |
+| a confidential client, client_secret_basic | `setup` keeps the header `client-authentication.mjs basic` prints; `request.headers.Authorization` sends it |
+| a confidential client, client_secret_post  | `request.form` sends `{clients.post.id}` and `{clients.post.secret}`                                        |
+| a confidential client, private_key_jwt     | `setup` keeps the assertion `client-authentication.mjs assertion` prints; `request.form` sends it           |
+| a user with a session                      | `as: verified` and `signIn: true`                                                                           |
+| a user without a session                   | neither                                                                                                     |
+
+To add a scenario to a flow, give it a `given` with one value for each variable of the flow that
+starts from any value, the lines of the row above, and its `walks`: the events it sends, in order. A
+guard about a client that no row has, such as one capped at a scope mode, takes a client of its own:
+
+1. Add it to `fixtures/seed-manifest.json`, and its row to
+   `apps/auth-server/src/app/admin/imports/seed-golden/graphs__fixtures__seed-manifest.json`. Never
+   write a client into the database: only the seed command and the API make one the way a deployment
+   does.
+2. Name it in the flow's own binding. Move it to the shared one when a second flow needs it.
+3. If it has a secret, read it as `{env.QAUTH_GRAPH_SECRET_<CLIENT_ID>}`, the id in capitals with
+   `_` for `-`. Write no secret into a binding.
 
 `registration-cimd` also needs a host with Client ID Metadata Documents. Its scenarios start
 `apps/auth-server/src/testing/cimd-document-server.ts`, an HTTPS server whose document address
@@ -364,6 +392,50 @@ chooses the answer. QAuth fetches a document from a public address over a verifi
 no other way, so the job that starts QAuth (#568) gives the machine a public address nobody else
 answers at, makes a CA for the run and trusts it with `NODE_EXTRA_CA_CERTS`. The binding's header
 has the commands.
+
+### Replaying a protocol flow
+
+```sh
+pnpm exec delurio login
+QAUTH_GRAPH_ALLOW_WRITES=1 pnpm nx run graphs:replay -- fixtures.health fixtures.callers --project <id>
+```
+
+has delurio's engine send each walk of the named flows to the QAuth that runs on this machine, and
+holds every state it reaches to the answer the graph gives. The engine runs at delur.io and reaches
+the server through a connection this machine opens, so a replay needs an account there and a project,
+whose id is `<id>`. ADR-021 allows that for the replay alone. The target passes its arguments to
+`delurio replay`, and fails when a step did not match or the replay could not run. Each flow's
+`replay.md`, `replay.json` and `coverage.json` go under `.delurio/replay/`, and `delurio coverage
+<flow folder> --report <coverage.json>` says which states and transitions no walk reached.
+
+**A replay creates users and clients and changes the realm.** Run it only against a throwaway server.
+The target refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`; `delurio replay` started by hand asks
+nothing. The server answers at `http://localhost:3000`, the address the shared binding gives. The
+replay and the bindings' commands, which run on this machine, read:
+
+| Variable                      | Meaning                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `QAUTH_GRAPH_ALLOW_WRITES`    | Must be exactly `1`. Confirms the server may be written to.                 |
+| `QAUTH_GRAPH_DATABASE_URL`    | The server's database, for the scenarios that change it with `psql`.        |
+| `QAUTH_GRAPH_REDIS_URL`       | The server's cache, for the scenarios that empty a count with `valkey-cli`. |
+| `QAUTH_GRAPH_SECRET_<CLIENT>` | A client's secret, as the seed command printed it.                          |
+
+`health` needs the first alone. For the others, start the server as the wire suite does
+(`apps/wire-suite/README.md`), and once its first boot has made the realm, seed the clients and the
+accounts of `fixtures/`. The seed prints each secret once; this hands them to the shell:
+
+```sh
+eval "$(DATABASE_URL="$QAUTH_GRAPH_DATABASE_URL" pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
+  --manifest="$PWD/graphs/fixtures/seed-manifest.json" |
+  awk '/^  [a-z0-9-]+$/ { id = toupper($1); gsub("-", "_", id) }
+       $1 == "secret:" { print "export QAUTH_GRAPH_SECRET_" id "=" $2 }')"
+psql "$QAUTH_GRAPH_DATABASE_URL" -v ON_ERROR_STOP=1 -f graphs/fixtures/users.sql
+```
+
+A client that exists is skipped and prints no secret; `--rotate` gives each a new one. The stores have
+names of their own, so a replay never writes to the `DATABASE_URL` that a shell or an `.env` happens
+to hold. A value a step reads from the environment is sent to delurio's engine when the step asks for
+it, and is masked in every report, so replay with throwaway secrets only.
 
 ## UI graphs
 
@@ -485,7 +557,9 @@ A replay opens the app in a browser, walks the flow, and holds each screen to `u
 `binding.yaml` says how: it extends `bindings/apps.binding.yaml`, which has the apps' addresses, the
 browser's settings, the accounts and the events that end a step, and adds the flow's own scenarios.
 The one there is so far binds the worked example to a page of its own
-(`apps/ui-checks/fixtures/replay`); no flow of the apps has one yet.
+(`apps/ui-checks/fixtures/replay`); no flow of the apps has one yet. `core.authorization` has screens
+too, but its binding is for a replay over HTTP and extends the server's; its header says why delurio
+refuses that replay so far.
 
 - **Locators.** A node is found by the role and the accessible name `ui.yaml` gives it. Where those do
   not find it, mend the page or the graph first. A locator by test id, CSS or `frame`, an element id
