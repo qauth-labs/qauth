@@ -1,0 +1,29 @@
+# fixtures.health bound to a running QAuth: the proving flow of the shared binding (#565).
+schema: delurio-graph/0
+kind: binding
+flow: fixtures.health
+extends: ../../../bindings/server.binding.yaml
+
+events:
+  ASK:
+    - request: { url: /health }
+
+states:
+  # what flow.yaml says in words, as a value the answer is held to
+  alive:
+    response:
+      body:
+        timestamp: '/^\d{4}-\d\d-\d\dT[\d:.]+Z$/'
+        roles: '/\S/'
+  not_found.route:
+    response:
+      body: { trace_id: '/^.+$/' }
+
+scenarios:
+  probe:
+    given: { path: health }
+    walks: [[ASK]]
+  unknownPath:
+    given: { path: unknown }
+    request: { url: /graphs-replay/no-such-path }
+    walks: [[ASK]]

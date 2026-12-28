@@ -1,0 +1,92 @@
+# What every protocol flow's binding shares, for a replay over HTTP (#565; delurio's SPEC.md §7): where QAuth runs, the
+# clients and the account the replays use, and how a caller authenticates. A flow's own binding.yaml extends this file
+# and adds only that flow's events, states and scenarios.
+#
+# Never replay against a deployment that serves real users: replays create users and clients and change the realm
+# master. The replay refuses to start without QAUTH_GRAPH_ALLOW_WRITES=1.
+#
+# The server is started and seeded before the replay (graphs/README.md, "Replaying a protocol flow"). Its clients come
+# from graphs/fixtures/seed-manifest.json by the operator seed command, as the wire suite's do; no binding makes one by
+# writing to the database. A client is named here by its id, and scripts/graph-replay/lib.test.ts holds each to the
+# manifest. The seed prints each generated secret once, and it reaches the replay through the environment only.
+#
+# The environment gives:
+#   QAUTH_BASE_URL                    the realm's issuer, where the server answers
+#   DATABASE_URL, REDIS_URL           the server's stores, for a setup that needs them
+#   QAUTH_GRAPH_SECRET_REPLAY_BASIC   the secret the seed printed for replay-basic
+#   QAUTH_GRAPH_SECRET_REPLAY_POST    the secret the seed printed for replay-post
+# A value is read when a step uses it, so a flow that uses no secret needs none.
+schema: delurio-graph/0
+kind: binding
+root: ../.. # commands run from the repository's root
+
+apps:
+  # A request's path from `/` is opened on it. delurio takes an address here and no placeholder, so this is the one the
+  # wire-suite job serves; the replay takes QAUTH_BASE_URL in its place.
+  qauth: http://localhost:3000
+
+vars:
+  issuer: '{qauth}'
+  databaseUrl: '{env.DATABASE_URL}'
+  cacheUrl: '{env.REDIS_URL}'
+
+  # The clients, by the guard each makes true. graphs/fixtures/flows/callers has a scenario for each.
+  clients:
+    public: # no secret, PKCE required
+      id: consent-web
+      redirectUri: https://consent-web.example/callback
+    disabled: # the seed makes every client enabled: a scenario disables this one in its setup and enables it again
+      id: consent-disabled
+      redirectUri: https://consent-disabled.example/callback
+      disable: UPDATE oauth_clients SET enabled = false WHERE client_id = 'consent-disabled'
+      enable: UPDATE oauth_clients SET enabled = true WHERE client_id = 'consent-disabled'
+    basic: # client_secret_basic: scripts/graph-replay/client-authentication.mjs writes the header, from the environment
+      id: replay-basic
+    post: # client_secret_post
+      id: replay-post
+      secret: '{env.QAUTH_GRAPH_SECRET_REPLAY_POST}'
+    key: # private_key_jwt: client-authentication.mjs signs the assertion, with the published example key of RFC 8037
+      id: token-assertion
+      assertionType: urn:ietf:params:oauth:client-assertion-type:jwt-bearer
+
+  pkce:
+    # a throwaway pair, for replays only: the challenge is the S256 of the verifier
+    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
+    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
+  # the password of every account of graphs/fixtures/users.sql: a throwaway, for replays only
+  password: replay-sign-in-throwaway-2026
+
+accounts:
+  verified: { email: verified@sign-in.example } # enabled, address confirmed (graphs/fixtures/users.sql)
+
+# A user with a session: `as: verified` and `signIn: true` in the scenario. Without `signIn`, a walk has no session.
+# The sign-in of an authorization request, as the ceremony app sends it; its own end, a code or the consent page, is
+# left alone.
+signIn:
+  - request:
+      url: /oauth/authorize
+      query:
+        response_type: code
+        client_id: '{clients.public.id}'
+        redirect_uri: '{clients.public.redirectUri}'
+        scope: openid profile
+        code_challenge: '{pkce.challenge}'
+        code_challenge_method: S256
+    keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
+  - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+    keep: { interaction: stdout }
+  - request: { url: '/interaction/v1-rc.0/{interaction}' }
+    keep: { csrf: body.csrf }
+  - request:
+      method: POST
+      url: '/interaction/v1-rc.0/{interaction}/answer'
+      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+      json:
+        { type: 'urn:qauth:ia:identifier:v1-rc.0', csrf: '{csrf}', login_hint: '{account.email}' }
+  - request: { url: '/interaction/v1-rc.0/{interaction}' }
+    keep: { csrf: body.csrf }
+  - request:
+      method: POST
+      url: '/interaction/v1-rc.0/{interaction}/answer'
+      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+      json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
