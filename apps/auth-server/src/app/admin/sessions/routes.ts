@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { pageQuerySchema } from '../../api-conventions/paging';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { realmSessionSettings } from '../../helpers/realm-session-settings';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -42,8 +43,8 @@ import { createSignOutRunner, startRealmSignOut } from './sign-out';
 
 const REALM_PATH = '/admin/v1-rc.0/realms/:realmId';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const revocationParams = realmParams.extend({ revocationId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const revocationParams = realmParams.extend({ revocationId: pathIdSchema });
 
 const listQuery = pageQuerySchema.extend({
   state: z.enum(REALM_SESSION_STATES).default('live').meta({

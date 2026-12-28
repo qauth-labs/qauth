@@ -146,6 +146,23 @@ describe('a target that runs through the operator-tool executor', () => {
     expect(existsSync(join(workspace, 'tool/ran'))).toBe(false);
   }, 120_000);
 
+  it('is told that Nx keeps what it prints', () => {
+    writeFileSync(
+      join(workspace, 'show.mjs'),
+      `import { writeFileSync } from 'node:fs';
+       console.log('PRINTED-BY-THE-TOOL');
+       writeFileSync('argv.json', JSON.stringify([process.env.QAUTH_OUTPUT_IS_STORED ?? '']));`
+    );
+
+    expect(nxRun([])).toEqual(['true']);
+    const kept = globSync('.nx/**/*', { cwd: workspace, withFileTypes: true }).filter(
+      (entry) =>
+        entry.isFile() &&
+        readFileSync(join(entry.parentPath, entry.name)).includes('PRINTED-BY-THE-TOOL')
+    );
+    expect(kept.length).toBeGreaterThan(0);
+  }, 120_000);
+
   it('fails when the script fails', () => {
     expect(() => nxRun(['--fail'])).toThrow();
   }, 120_000);

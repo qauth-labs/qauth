@@ -1,3 +1,6 @@
+import { request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -447,5 +450,111 @@ describe('the two-admin rule (#521, real containers)', () => {
         (row) => row.operation_id === 'approvals.approve' && row.outcome === 'denied'
       )
     ).toBe(true);
+  }, 120_000);
+
+  /** A mandatory policy change that both admins approved, not sent yet. */
+  async function approvedByBoth(name: string) {
+    const realmId = await tenant(name);
+    const requester = await securityAdmin(realmId);
+    const second = await securityAdmin(realmId);
+    await ageAdminAccount(app().dbPool, second.userId);
+    expect(
+      (await patchAlone(realmId, requester, { admin: { twoAdminMandatoryOperations: [UPDATE] } }))
+        .statusCode
+    ).toBe(200);
+    const { etag, minScore } = await read(realmId, requester.token);
+    const body = { password: { minScore: minScore - 1 } };
+    const filed = await file(realmId, requester, body);
+    expect(filed.statusCode, filed.body).toBe(201);
+    const { id } = filed.json<Filed>();
+    await approve(realmId, id, requester);
+    expect((await approve(realmId, id, second)).status).toBe('approved');
+    const run = () => patch(realmId, requester.token, body, etag, id);
+    return { realmId, requester, second, minScore, run };
+  }
+
+  it('runs nothing on the approval of an admin whose grant was revoked since', async () => {
+    const { realmId, requester, second, minScore, run } = await approvedByBoth('alpha');
+    const operator = await operatorRealm();
+    const [grant] = await app().repositories.adminGrants.listByUser(operator.id, second.userId);
+    if (grant === undefined) throw new Error('no grant');
+    await app().repositories.adminGrants.revoke(operator.id, grant.id);
+
+    const ran = await run();
+    expect(ran.statusCode, ran.body).toBe(403);
+    expect(ran.json()).toMatchObject({ code: 'approval_required' });
+    expect((await read(realmId, requester.token)).minScore).toBe(minScore);
+  }, 120_000);
+
+  it('runs nothing on the approval of an admin disabled since, enabled again or not', async () => {
+    const { realmId, requester, second, minScore, run } = await approvedByBoth('alpha');
+    for (const enabled of [false, true]) {
+      // As the host's `db:disable-user` does: the admin API disables no admin.
+      const { rowCount } = await app().dbPool.query('UPDATE users SET enabled = $2 WHERE id = $1', [
+        second.userId,
+        enabled,
+      ]);
+      expect(rowCount).toBe(1);
+      const ran = await run();
+      expect(ran.statusCode, ran.body).toBe(403);
+    }
+    expect((await read(realmId, requester.token)).minScore).toBe(minScore);
+  }, 120_000);
+
+  it('runs nothing for a caller whose grant was revoked while its body was on the way', async () => {
+    const realmId = await tenant('alpha');
+    const requester = await securityAdmin(realmId);
+    const { etag, minScore } = await read(realmId, requester.token);
+    const body = { password: { minScore: minScore + 1 } };
+    await admin().listen({ host: '127.0.0.1', port: 0 });
+    const address = admin().server.address() as AddressInfo;
+    const operator = await operatorRealm();
+    const [grant] = await app().repositories.adminGrants.listByUser(operator.id, requester.userId);
+    if (grant === undefined) throw new Error('no grant');
+
+    const url = `${realmPath(realmId)}/policies`;
+    const text = JSON.stringify(body);
+    const headers = await adminCallHeaders(requester.token, 'PATCH', url);
+    const answer = await new Promise<{ status: number | undefined; body: string }>(
+      (resolve, reject) => {
+        const call = httpRequest(
+          {
+            host: address.address,
+            port: address.port,
+            method: 'PATCH',
+            path: url,
+            headers: {
+              ...headers,
+              'content-type': MERGE_PATCH,
+              'content-length': Buffer.byteLength(text),
+              'if-match': etag,
+            },
+          },
+          (response) => {
+            const parts: Buffer[] = [];
+            response.on('data', (part: Buffer) => parts.push(part));
+            response.on('end', () =>
+              resolve({ status: response.statusCode, body: Buffer.concat(parts).toString('utf8') })
+            );
+          }
+        );
+        call.on('error', reject);
+        call.write(text.slice(0, -1));
+        // The authority stage admits the call meanwhile: the audit row below shows it did.
+        setTimeout(() => {
+          app()
+            .repositories.adminGrants.revoke(operator.id, grant.id)
+            .then(() => call.end(text.slice(-1)), reject);
+        }, 3_000);
+      }
+    );
+
+    expect(answer.status, answer.body).toBe(404);
+    expect((await auditRows(realmId)).at(-1)).toMatchObject({
+      operation_id: UPDATE,
+      outcome: 'denied',
+    });
+    const other = await securityAdmin(realmId);
+    expect((await read(realmId, other.token)).minScore).toBe(minScore);
   }, 120_000);
 });

@@ -21,9 +21,10 @@
 #   page's, whether the page's post or the shell's resume read it: the shell then says nothing of it.
 # - The done alert names the change where its section words it: the password change's says the person stays signed
 #   in there and was signed out on other browsers and devices (flows/account/console-security/ui.yaml).
-# - Not drawn: the status that says the change is being finished while the resume's post is on its way (an info Alert,
-#   "Finishing the change you started…"), which is a moment of the page, not an answer of the route, and the sections'
-#   own forms, which each section's flow draws as it is built (ACC-04 to ACC-12).
+# - Back from a challenge's sign-in the shell asks for the person's word before the kept change runs: a heading, a line
+#   that names the change (one per action, and the new address where there is one), and yes and no.
+# - Not drawn: that line's words per action; the status while the resume's post is on its way (an info Alert, "Checking
+#   the change that is waiting…"), which is a moment of the page, not an answer of the route; and the sections' own forms, which each section's flow draws as it is built (ACC-04 to ACC-12).
 schema: delurio-graph/0
 kind: ui
 id: account.console-fresh-authentication
@@ -46,7 +47,7 @@ nodes:
     tone: success
     text: { key: AccountAction.done }
     in: [done, done.after_renewal]
-    source: apps/account-console/src/components/account-action.tsx:202
+    source: apps/account-console/src/components/account-action.tsx:305
   renewingAlert:
     type: status
     component: Status
@@ -54,7 +55,7 @@ nodes:
     tone: info
     text: { key: AccountAction.renewing }
     in: [renew_sign_in]
-    source: apps/account-console/src/components/account-action.tsx:205
+    source: apps/account-console/src/components/account-action.tsx:308
   endedAlert:
     type: status
     component: Status
@@ -62,7 +63,7 @@ nodes:
     tone: success
     text: { key: AccountAction.ended }
     in: [ended]
-    source: apps/account-console/src/components/account-action.tsx:225
+    source: apps/account-console/src/components/account-action.tsx:328
   renewingLink:
     type: action
     component: LinkButton
@@ -71,7 +72,7 @@ nodes:
     text: { key: AccountAction.renewingLink }
     emits: NAVIGATE
     in: [renew_sign_in, ended]
-    source: apps/account-console/src/components/account-action.tsx:207
+    source: apps/account-console/src/components/account-action.tsx:310
   closedAlert:
     type: alert
     component: Alert
@@ -80,7 +81,7 @@ nodes:
     text: { key: AccountAction.closed }
     in: [closed.gone]
     when: "mark == 'resume'"
-    source: apps/account-console/src/components/account-action.tsx:230
+    source: apps/account-console/src/components/account-action.tsx:333
   closedAfterRenewalAlert:
     type: alert
     component: Alert
@@ -89,7 +90,42 @@ nodes:
     text: { key: AccountAction.closedAfterRenewal }
     in: [closed.gone]
     when: "mark == 'renewed'"
-    source: apps/account-console/src/components/account-action.tsx:379
+    source: apps/account-console/src/components/account-action.tsx:508
+  confirmHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountAction.confirmHeading }
+    in: [askingPerson]
+    source: apps/account-console/src/components/account-action.tsx:277
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: AccountAction.confirmYes }
+    text: { key: AccountAction.confirmYes }
+    emits: CONFIRM
+    in: [askingPerson]
+    source: apps/account-console/src/components/account-action.tsx:290
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: AccountAction.confirmNo }
+    text: { key: AccountAction.confirmNo }
+    emits: CANCEL
+    in: [askingPerson]
+    source: apps/account-console/src/components/account-action.tsx:293
+  cancelledAlert:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: AccountAction.cancelled }
+    in: [cancelled]
+    source: apps/account-console/src/components/account-action.tsx:335
   signInAgainAlert:
     type: alert
     component: Alert
@@ -97,7 +133,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signInAgain }
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:233
+    source: apps/account-console/src/components/account-action.tsx:341
   signInAgainLink:
     type: action
     component: LinkButton
@@ -106,7 +142,7 @@ nodes:
     text: { key: AccountAction.signInAgainLink }
     emits: NAVIGATE
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:235
+    source: apps/account-console/src/components/account-action.tsx:343
   signedOutAlert:
     type: alert
     component: Alert
@@ -114,7 +150,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signedOut }
     in: [signed_out.session_ended, signed_out.no_session]
-    source: apps/account-console/src/components/account-action.tsx:239
+    source: apps/account-console/src/components/account-action.tsx:347
   refusedAlert:
     type: alert
     component: Alert
@@ -133,7 +169,7 @@ nodes:
       - payload_too_large.declared
       - payload_too_large.read
       - bad_request.input
-    source: apps/account-console/src/components/account-action.tsx:244
+    source: apps/account-console/src/components/account-action.tsx:352
   undecidedAlert:
     type: alert
     component: Alert
@@ -141,9 +177,13 @@ nodes:
     tone: warning
     text: { key: AccountAction.undecided, params: { errorCode: errorCode } }
     in: [refused.unavailable]
-    source: apps/account-console/src/components/account-action.tsx:242
+    source: apps/account-console/src/components/account-action.tsx:350
 
 rules:
+  - id: asks-before-a-kept-change
+    rule: >-
+      A change a challenge kept never runs on the return alone: the page names it, and it runs only once the person
+      confirms it.
   - id: no-cause-in-the-page
     rule: >-
       A refusal shows its code and nothing else of what went wrong: no status text, no problem detail and no trace of

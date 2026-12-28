@@ -19,6 +19,11 @@ import { type RevokedTokenOwner, revokeJti } from './token-revocation';
  * A record is a Redis hash of `jti` to `exp`, so each token is denylisted for
  * exactly its remaining lifetime. The hash expires with the last token in it.
  *
+ * A token an agent exchanged for one of them (RFC 8693) is the same grant's: each
+ * token also keeps its grant under its own `jti`, and the exchange records the
+ * delegated token there ({@link recordDelegatedAccessToken}), however long the
+ * chain.
+ *
  * Recording is best-effort: Redis being unavailable must not stop issuance, so
  * a failure is logged and the token is issued unrecorded (a replay cannot
  * revoke it; it expires on its own). Revocation reports what it did, and
@@ -92,6 +97,16 @@ export async function recordGrantAccessToken(
         .expire(key, ttlSeconds, 'NX')
         .expire(key, ttlSeconds, 'GT');
     }
+    recording.set(
+      REDIS_KEYS.ACCESS_TOKEN_GRANT(jti),
+      JSON.stringify({
+        authorizationCodeId: grant.authorizationCodeId,
+        deviceAuthorizationId: grant.deviceAuthorizationId,
+        refreshFamilyId: grant.refreshFamilyId ?? undefined,
+      } satisfies AccessTokenGrant),
+      'EX',
+      ttlSeconds
+    );
     const results = (await recording.exec()) as ExecResult;
     const failed = results === null ? new Error('aborted') : results.find(([error]) => error)?.[0];
     if (failed) throw failed;
@@ -104,8 +119,45 @@ export async function recordGrantAccessToken(
 }
 
 /**
+ * Record a token an agent got by exchanging the access token `subjectJti` (RFC
+ * 8693) against the grant that one was issued from, so that a replay of the
+ * grant revokes both. A subject token of no recorded grant, such as a machine
+ * client's, records nothing.
+ *
+ * The caller then checks once more that the subject token is not revoked, and
+ * hands the new one out only then: {@link revokeGrantAccessTokens} reads the
+ * records again after it denylisted what it found, so either it finds this
+ * token, or the caller finds the subject revoked.
+ *
+ * Never throws: a failure is logged at `warn` and issuance goes on.
+ */
+export async function recordDelegatedAccessToken(
+  fastify: FastifyInstance,
+  accessToken: string,
+  subjectJti: string | undefined
+): Promise<void> {
+  if (!subjectJti) return;
+  let grant: AccessTokenGrant;
+  try {
+    const stored = await fastify.redis.get(REDIS_KEYS.ACCESS_TOKEN_GRANT(subjectJti));
+    if (stored === null) return;
+    grant = JSON.parse(stored) as AccessTokenGrant;
+  } catch (err) {
+    fastify.log.warn(
+      { err },
+      'Could not read the grant of an exchanged access token; a replay of the grant will not revoke the delegated token before it expires.'
+    );
+    return;
+  }
+  await recordGrantAccessToken(fastify, accessToken, grant);
+}
+
+/**
  * Put every unexpired access token recorded against `grant` on the
- * revocation denylist, each for its remaining lifetime.
+ * revocation denylist, each for its remaining lifetime. The records are read
+ * again until they hold nothing new: an exchange of one of the tokens may be
+ * under way ({@link recordDelegatedAccessToken}), and none starts from a token
+ * that is on the denylist.
  *
  * Called after the transaction that revoked the grant's refresh tokens has
  * committed: the denylist is in Redis, outside that transaction.
@@ -121,17 +173,25 @@ export async function revokeGrantAccessTokens(
 ): Promise<number | undefined> {
   const keys = recordKeys(grant);
   try {
-    const live = new Map<string, number>();
-    const nowSeconds = Date.now() / 1000;
-    for (const key of keys) {
-      const recorded = await fastify.redis.hgetall(key);
-      for (const [jti, exp] of Object.entries(recorded)) {
-        const remaining = Number(exp) - nowSeconds;
-        if (Number.isFinite(remaining) && remaining > 0) live.set(jti, remaining);
+    const revoked = new Set<string>();
+    for (;;) {
+      const found = new Map<string, number>();
+      const nowSeconds = Date.now() / 1000;
+      for (const key of keys) {
+        const recorded = await fastify.redis.hgetall(key);
+        for (const [jti, exp] of Object.entries(recorded)) {
+          const remaining = Number(exp) - nowSeconds;
+          if (!revoked.has(jti) && Number.isFinite(remaining) && remaining > 0) {
+            found.set(jti, remaining);
+          }
+        }
+      }
+      if (found.size === 0) return revoked.size;
+      for (const [jti, remaining] of found) {
+        await revokeJti(fastify, jti, remaining, owner);
+        revoked.add(jti);
       }
     }
-    for (const [jti, remaining] of live) await revokeJti(fastify, jti, remaining, owner);
-    return live.size;
   } catch (err) {
     fastify.log.error(
       { err, ...grant },

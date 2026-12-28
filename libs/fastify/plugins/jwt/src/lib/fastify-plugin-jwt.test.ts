@@ -15,6 +15,7 @@ import type { Signer, VerificationKey } from '@qauth-labs/server-keys';
 import {
   JWTExpiredError,
   JWTInvalidError,
+  JWTKeyUncheckedError,
   MissingAccessTokenError,
   PqcSignatureUnavailableError,
   TemporarilyUnavailableError,
@@ -2784,6 +2785,11 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
         headers: { authorization: `Bearer ${token}` },
       });
       expect(response.statusCode).toBe(401);
+      // Told apart from a token that is not valid, for a caller that must not
+      // answer that the token is dead.
+      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).rejects.toBeInstanceOf(
+        JWTKeyUncheckedError
+      );
       list.state.current = true;
       await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toBeDefined();
     } finally {

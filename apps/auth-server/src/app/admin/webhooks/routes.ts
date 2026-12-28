@@ -28,6 +28,7 @@ import {
 } from '../../helpers/webhook-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import { EVENT_TYPE_FILTER_MAX, repeated } from '../events/routes';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -109,12 +110,12 @@ const DESCRIPTION_MAX_LENGTH = 500;
 /** The longest event type identifier a list takes. */
 const EVENT_TYPE_MAX_LENGTH = 255;
 
-const realmParams = z.object({ realmId: z.uuid() });
-const subscriptionParams = z.object({ realmId: z.uuid(), subscriptionId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const subscriptionParams = z.object({ realmId: pathIdSchema, subscriptionId: pathIdSchema });
 const deliveryParams = z.object({
-  realmId: z.uuid(),
-  subscriptionId: z.uuid(),
-  deliveryId: z.uuid(),
+  realmId: pathIdSchema,
+  subscriptionId: pathIdSchema,
+  deliveryId: pathIdSchema,
 });
 
 /** The entity a missing delivery is named as. */

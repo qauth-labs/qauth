@@ -219,7 +219,10 @@ describe("a realm's plugin state is bound to the plugin that wrote it (#949, rea
         ...decision,
         response: at.approvals.answer(challenge, who.approver),
       });
-      return send('POST', pluginPath(suffix), body, { 'qauth-approval': approvalId });
+      return send('POST', pluginPath(suffix), body, {
+        'qauth-approval': approvalId,
+        'if-match': `"${String((body as { version: number }).version)}"`,
+      });
     }
 
     /** Seal `value` for a configure's client secret of `corp` (`secrets.seal`, #984). */

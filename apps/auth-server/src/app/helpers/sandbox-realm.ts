@@ -83,7 +83,7 @@ export interface CreatedSandboxRealm {
 
 /**
  * What a new sandbox's policies change from the environment's seeds: the
- * test mail transport, which only logs, so no mail of the sandbox reaches a
+ * test mail transport, which delivers nothing, so no mail of the sandbox reaches a
  * mailbox through the deployment's transport (#554). The `staging` ceiling
  * is set with the pairing, when the row is created.
  */

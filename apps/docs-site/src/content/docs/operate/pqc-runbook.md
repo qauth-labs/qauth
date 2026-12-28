@@ -497,16 +497,17 @@ ML-DSA and classical signatures of each token are still made on the event
 loop: through the pool, the bench issued about half as many tokens a second as
 the pool made signatures.
 
-Each realm queues at most 32 signatures per thread, and the realms' queues are
-served in turn, so one busy realm does not starve another. With a realm's
+Each realm queues at most 32 signatures per thread for each service role that
+asks for them. The roles are served in turn, then each role's realms, so
+neither a busy role nor a busy realm starves another. With its
 queue full, the token request is refused at once: `503` with `Retry-After: 1`
 and `temporarily_unavailable`, and no token is issued without the signature its
 set makes. A signature that waits more than 1 second for a thread, as it may
 when many realms are busy at once, is refused the same way, so a split `api`
 node gets the `503` back before its 2-second signer call timeout counts the call
 as an outage. The `signer` node logs an `error` with the event
-`pqc_hbs_signing_queue_full`, at most once a realm every 10 seconds, with the
-realm, the queue, whether the wait ran out (`expired`) and the refusals since
+`pqc_hbs_signing_queue_full`, at most once a realm and role every 10 seconds,
+with the realm, the role (`caller`), the queue, whether the wait ran out (`expired`) and the refusals since
 the last line: alert on it, and raise
 `PQC_HBS_SIGNING_THREADS` or add `signer` nodes. A split `api` node passes the
 same `503` on. At shutdown the pool refuses new signatures and finishes the

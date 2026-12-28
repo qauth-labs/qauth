@@ -441,6 +441,10 @@ pnpm nx run auth-server:keys:retire --kid=<kid> --realm=<name> --yes
 node keys-retire.js --kid <kid> --yes
 ```
 
+The admin API makes at most 12 emergency retirements an hour for a realm, and
+answers `429` past them with the approval unused. The host command has no such
+limit.
+
 The break-glass CLI's `retire-key` runs the same retirement, recorded and
 announced as a break-glass run first
 ([Break-glass](/operate/break-glass/#retire-a-key-in-an-emergency)).
@@ -449,7 +453,9 @@ In one transaction:
 
 - the key is marked `compromised` and leaves the JWKS. When it is one key of a
   hybrid pair, its partner goes with it;
-- its `kid` goes on the realm's denylist, which every token verification checks;
+- its `kid` goes on the realm's denylist, which every token verification checks
+  for the 30 days after; from then on the key's `compromised` mark alone refuses
+  it;
 - where it was the realm's active key of its algorithm, a new key of that
   algorithm signs at once, with no pre-publication (with its ML-DSA-65
   companion when hybrid signing is on). A `next` or a `retired` key needs no

@@ -147,6 +147,15 @@ describe('the localization overrides', () => {
       'account.connected-apps.unverified-named',
       'account.connected-apps.how.unverified',
       'account.connected-apps.shared-hosting',
+      'account.connected-apps.scope.agent-admin',
+      'account.connected-apps.scopes.none',
+      'account.connected-apps.remove.body',
+      'account.action.confirm.who',
+      'account.deletion.dialog.confirm',
+      'account.passkeys.remove.title',
+      'account.security-log.report.confirm',
+      'account.sessions.everywhere.dialog.keep',
+      'ui.confirm-dialog.cancel',
     ]) {
       expect(overrides.safeParse({ en: { [key]: 'Verified app' } }).success, key).toBe(false);
     }
@@ -156,6 +165,7 @@ describe('the localization overrides', () => {
       'ceremony.device.code.heading',
       'account.connected-apps.unverified-list',
       'account.connected-apps.list.heading',
+      'account.connected-apps.removed',
     ]) {
       expect(overrides.safeParse({ en: { [key]: 'Your apps' } }).success, key).toBe(true);
     }

@@ -195,7 +195,7 @@ context:
       under: 'the address, the browser session, the account and the user code are under their code-entry limits'
       spent: >-
         one is at its limit for its window of 15 minutes: 20 failed entries from the address, 10 from the session, 20
-        from the account, 5 entries of the user code
+        from the account, counted apart for typed codes and for codes a link brought, 5 entries of the user code
   userCode:
     values: [pending, nothing]
     initial: any
@@ -819,10 +819,11 @@ states:
     description: >-
       Four counts, each in a window of 15 minutes of the clock, keyed by a SHA-256 and never by the value itself, and
       by the window: failed entries from the address (20; an IPv6 address by its /64), from the browser session (10)
-      and from the account (20), and every entry of the user code (5). The entry is counted first, and refused on the
+      and from the account (20), and every entry of the user code (5). Codes a link brought have the same three limits
+      in counts of their own, so links cannot use up the entries of the person who types. The entry is counted first, and refused on the
       count that comes back, so entries sent at once cannot pass a limit together; a refused entry gives its counts
-      back to the window that took them, never to the next one. Past any limit every entry is refused until the
-      window ends, a right code too: a hard stop. A refusal records authorization.failed with slow_down and
+      back to the window that took them, never to the next one. Past a limit every entry it counts is refused
+      until the window ends, a right code too: a hard stop. A refusal records authorization.failed with slow_down and
       user_code_entry_throttled.
     source: apps/auth-server/src/app/helpers/device-entry.ts:340
     invoke: { external: deviceAuthorizationStore }
@@ -831,8 +832,8 @@ states:
         - guard: 'limitSpent and enteredAtPage'
           target: startingCodeStep
           say: >-
-            a limit is spent, and the code came with the page: the device_code step starts empty, and refuses every
-            entry until the window ends
+            a limit is spent, and the code came with the page: the device_code step starts empty, and still takes a
+            typed code
           source: apps/auth-server/src/app/helpers/device-entry.ts:435
         - guard: limitSpent
           target: too_many_requests.code_entry

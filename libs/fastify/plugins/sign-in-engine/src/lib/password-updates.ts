@@ -2,6 +2,7 @@ import {
   buildPasswordCredentialData,
   PASSWORD_PROVIDER_TYPE,
   passwordCredentialDataSchema,
+  presentedPasswordFor,
 } from '@qauth-labs/server-federation';
 import type {
   NewPasswordCheck,
@@ -70,6 +71,8 @@ export interface PasswordUpdatePolicy {
   }): Promise<NewPasswordCheck>;
   /** The Argon2id hash of a password already in its stored form. */
   hash(password: string): Promise<string>;
+  /** Whether `password` is the one `hash` was made of. */
+  verify(hash: string, password: string): Promise<boolean>;
 }
 
 /** A forced update that replaced a password: whose, and for which client's sign-in. */
@@ -121,6 +124,20 @@ export function createRepositoryPasswordUpdates<Tx>(
   const updates: PasswordUpdates = {
     minLength: (realmId) => policy.minLength(realmId),
     check: (input) => policy.check(input),
+    async isCurrent({ realmId, userId, identifier, password }) {
+      const credential = await stores.userCredentials.findByRealmProviderSub(
+        realmId,
+        PASSWORD_PROVIDER_TYPE,
+        identifier
+      );
+      if (credential === undefined || credential.userId !== userId) return false;
+      const data = passwordCredentialDataSchema.safeParse(credential.credentialData);
+      if (!data.success) {
+        // Never the data itself: it holds the hash.
+        throw new Error('malformed credential_data on the password credential to replace');
+      }
+      return policy.verify(data.data.password_hash, presentedPasswordFor(data.data, password));
+    },
     async replace({ realmId, clientId, userId, identifier, password, normalization, startedAt }) {
       const passwordHash = await policy.hash(password);
       const replaced: ReplacedPassword = Object.freeze({ realmId, clientId, userId, startedAt });

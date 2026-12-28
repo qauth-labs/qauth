@@ -299,7 +299,8 @@ function sendBackToApp(
   request: FastifyRequest,
   reply: FastifyReply,
   client: ResolvedClient | null,
-  location: string
+  location: string,
+  othersLeft = false
 ): FastifyReply {
   reply.header('Cache-Control', 'no-store');
   if (client !== null && isOperatorProvisionedClient(client)) {
@@ -309,35 +310,46 @@ function sendBackToApp(
   if (errorPage !== null) {
     const target = redirectTarget(location);
     return sendToCeremonyErrorPage(request, reply, errorPage, 'logout_finished', {
-      signedOut: true,
+      ...signedOutOf(othersLeft),
       ...(target?.target === 'host' ? { host: target.host } : {}),
     });
   }
   return sendEndSessionPage(reply, 200, {
     kind: 'leaving',
+    othersLeft,
     host: redirectHost(location),
     href: safeUrl(location),
   });
 }
 
+/** What the realm's error page is told of a logout: all signed out, or one account of several. */
+function signedOutOf(othersLeft: boolean): { signedOut: boolean; accounts?: 'one' } {
+  return othersLeft ? { signedOut: false, accounts: 'one' } : { signedOut: true };
+}
+
 /**
- * The page of a logout that leaves this browser with no session of the
- * realm and no app to go back to: the realm's error page (#1106) with
+ * The page of a logout with no app to go back to: the realm's error page (#1106) with
  * `logout_finished` and `signed_out=true` when it names one, else the auth
- * server's signed-out page.
+ * server's signed-out page. While the browser still holds other accounts
+ * (`othersLeft`, #548) both say so instead.
  */
 function sendSignedOut(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  reply: FastifyReply
+  reply: FastifyReply,
+  othersLeft = false
 ): FastifyReply {
   const errorPage = ceremonyErrorPageOf(fastify, requestRealm(request));
   if (errorPage !== null) {
-    return sendToCeremonyErrorPage(request, reply, errorPage, 'logout_finished', {
-      signedOut: true,
-    });
+    return sendToCeremonyErrorPage(
+      request,
+      reply,
+      errorPage,
+      'logout_finished',
+      signedOutOf(othersLeft)
+    );
   }
-  return sendEndSessionPage(reply, 200, { kind: 'signed_out' });
+  return sendEndSessionPage(reply, 200, { kind: othersLeft ? 'signed_out_one' : 'signed_out' });
 }
 
 /** Record why a logout ended nothing. */
@@ -578,9 +590,10 @@ export async function answerEndSession(
     await endLogoutSession(fastify, realm.id, carried);
     await forgetBrowserSessions(fastify, request, reply, [carried.sid]);
     await recordSignedOut(request, realm.id, carried, clientId);
+    const othersLeft = accounts.sessions.some((session) => session.sid !== carried.sid);
     return back === undefined
-      ? sendSignedOut(fastify, request, reply)
-      : sendBackToApp(fastify, request, reply, client, back);
+      ? sendSignedOut(fastify, request, reply, othersLeft)
+      : sendBackToApp(fastify, request, reply, client, back, othersLeft);
   }
 
   // No valid hint names a session here: the person is asked, and nothing

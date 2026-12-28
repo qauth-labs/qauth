@@ -3,8 +3,8 @@
 # (federation.wallet-sign-in). The ceremony app draws its steps (ui.yaml).
 #
 # - GET /interaction/v1-rc.0/wallet/link starts it, for the browser's session: the interaction holds the account, and no
-#   page asks for one. A signed-out browser, and one whose sign-in is over five minutes old (ADR-017 Decision 8), signs
-#   in first and comes back.
+#   page asks for one. A signed-out browser, and one whose sign-in is over five minutes old or did not prove the
+#   account's strongest factor (ADR-017 Decision 8), signs in with that factor first and comes back.
 # - Three steps of the interaction carry it: wallet_link (the person confirms), wallet_presentation (the wait) and
 #   wallet_result (how it ended), all under urn:qauth:ia:<name>:v1-rc.0.
 # - A link works only with a wallet on this device. The wallet brings the browser back to
@@ -65,8 +65,8 @@ context:
     values: [live, old, none]
     initial: any
     say:
-      live: 'the browser signed in at most five minutes ago'
-      old: 'it is signed in, but its sign-in is older'
+      live: "the browser signed in at most five minutes ago, with the account's strongest factor"
+      old: 'it is signed in, but its sign-in is older, or proved a weaker factor'
       none: 'it is not signed in'
   signInAtConfirm:
     values: [recent, old]
@@ -233,7 +233,7 @@ states:
         source: apps/auth-server/src/app/routes/interaction-wallet.ts:377
       - guard: oldSession
         target: sign_in_started.old_sign_in
-        say: 'a wallet is a new way into the account: its link asks for a recent sign-in'
+        say: 'a wallet is a new way into the account: its link asks for a recent sign-in with the strongest factor'
         source: apps/auth-server/src/app/routes/interaction-wallet.ts:377
       - guard: notConfigured
         target: sayingUnavailable
@@ -273,7 +273,7 @@ states:
         source: apps/auth-server/src/app/helpers/wallet-interaction.ts:232
       - guard: sessionEnded
         target: interaction_expired.session_ended
-        say: 'a link never attaches a credential to an account the browser has left'
+        say: 'a link never attaches a credential to an account the browser has left, or whose strongest factor the session did not prove'
         source: apps/auth-server/src/app/helpers/wallet-interaction.ts:273
       - guard: signInTooOld
         target: sayingExpired
@@ -772,7 +772,7 @@ states:
 
   sign_in_started.old_sign_in:
     type: final
-    title: Start a new sign-in, in place of one over five minutes old, that comes back to the link page
+    title: Start a new sign-in, in place of one over five minutes old or with a weaker factor, that comes back to the link page
     source: apps/auth-server/src/app/routes/interaction-wallet.ts:377
     response:
       status: 303

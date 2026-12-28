@@ -829,7 +829,10 @@ export interface UpstreamLinkAnswer {
   decision: 'create' | 'link';
 }
 
-export type UpstreamLinkPersonalData = Record<string, never>;
+export interface UpstreamLinkPersonalData {
+  /** The account at the provider the page is about, shortened (`a…@gmail.com`): what the provider gave with the identity, its email address, else its user name, else its name. The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown. */
+  account?: string;
+}
 
 export type RegisterParams = Record<string, never>;
 

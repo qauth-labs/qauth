@@ -401,7 +401,7 @@ export async function createDeveloperClient(
 
   const isPublic = tokenEndpointAuthMethod === 'none';
   // Only a secret method authenticates with the secret. A public client and a
-  // `private_key_jwt` client store the hash of a value no one knows, and the
+  // `private_key_jwt` client store a hash no secret matches, and the
   // answer carries no plaintext: a key client's secret would sit unused in the
   // answer, and in whatever saw it, and start to authenticate the client if
   // its owner switched it to a secret method later (#603). After such a
@@ -412,7 +412,7 @@ export async function createDeveloperClient(
   let plaintextSecret: string | undefined;
   let clientSecretHash: string;
   if (!holdsSecret) {
-    clientSecretHash = await fastify.passwordHasher.hashPassword(randomBytes(32).toString('hex'));
+    clientSecretHash = fastify.passwordHasher.unmatchableHash();
   } else {
     const secret = await generateClientSecret(fastify);
     plaintextSecret = secret.plaintext;
@@ -488,6 +488,40 @@ export async function createDeveloperClient(
 }
 
 /**
+ * Refuse a change that adds `client_credentials` to a client holding what its
+ * owner could not give it: a scope outside the realm's allowlist, or an
+ * audience, which only an operator sets. Those were given for tokens a person
+ * consents to; with the grant the client would hold them on its own. An admin
+ * adds the grant to such a client, with the scopes it covers
+ * (`clientCredentialsScopes`), and a client that has that list already gets no
+ * more than it names.
+ */
+async function assertOwnerMayAddClientCredentials(
+  fastify: FastifyInstance,
+  existing: OAuthClientRow,
+  grantTypes: readonly string[],
+  scopes: readonly string[] = existing.scopes,
+  tx?: DbTransaction
+): Promise<void> {
+  if (
+    !grantTypes.includes('client_credentials') ||
+    existing.grantTypes.includes('client_credentials') ||
+    existing.clientCredentialsScopes !== null
+  ) {
+    return;
+  }
+  const allowedScopes = await resolveRealmAllowedScopes(fastify, existing.realmId, tx);
+  const beyondOwner =
+    (existing.audience ?? []).length > 0 ||
+    scopes.some((scope) => !allowedScopes.includes(scope) || isReservedQauthScope(scope));
+  if (beyondOwner) {
+    throw new InvalidClientMetadataError(
+      'client_credentials cannot be added: the client holds a scope or an audience an administrator gave it. An administrator adds the grant, with the scopes it covers.'
+    );
+  }
+}
+
+/**
  * Apply `change` to `existing`, a client the caller owns, and return the row
  * written: the update of the legacy `PATCH /api/clients/:id` and of the
  * developer API's merge patch (#524).
@@ -541,6 +575,8 @@ export async function applyClientChange(
       assertScopesAllowed(added, allowedScopes);
     }
   }
+
+  await assertOwnerMayAddClientCredentials(fastify, existing, grantTypes, scopes, tx);
 
   // An operator's `provisioned_by_operator` vouches for the redirect URIs as
   // the operator wrote them (ANT-2026-O8U3P920). An owner who changes them

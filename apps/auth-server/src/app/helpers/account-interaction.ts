@@ -1,5 +1,5 @@
 import { type RoundContext, signInAuditEvent } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { ceremonyPagePath } from '@qauth-labs/shared-interaction-contract';
+import { ceremonyPagePath, WALLET_LINK_START_PATH } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
@@ -86,9 +86,18 @@ export function engineClientIdOf(
   return state.request.client_id;
 }
 
-/** What an account interaction's every round adds to the context: a fresh sign-in. */
-export function accountRoundOf(): Pick<RoundContext, 'freshSignIn'> {
-  return { freshSignIn: true };
+/**
+ * What an account interaction's every round adds to the context: a fresh
+ * sign-in, and on the way to a wallet link one with the account's strongest
+ * factor.
+ */
+export function accountRoundOf(
+  request: Pick<AccountRequest, 'returnTo'>
+): Pick<RoundContext, 'freshSignIn' | 'strongestFactor'> {
+  return {
+    freshSignIn: true,
+    ...(request.returnTo === WALLET_LINK_START_PATH ? { strongestFactor: true } : {}),
+  };
 }
 
 /** The sign-in {@link AccountCeremonies.start} starts. */
@@ -177,7 +186,7 @@ export function accountCeremonies(
         engine.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount).advance(null, null, {
           realm: { id: realm.id },
           client: { id: engineClientId },
-          ...accountRoundOf(),
+          ...accountRoundOf({}),
           receivedAt: Date.now(),
           ...ladderEndUserIp(request),
           environment,

@@ -4,6 +4,7 @@ import {
   checkLadderPolicy,
   EMAIL_CODE_LADDER_POLICY,
   type IdentifierDigest,
+  KNOWN_IP_SKIP_WINDOW_MS,
   type LadderCounter,
   type LadderHook,
   type LadderPolicy,
@@ -48,17 +49,24 @@ import {
  *   keeps its run. The retention follows the count alone, so it is the same
  *   whether or not an account holds the identifier;
  * - `sign-in-ladder:{<realm id>:<identifier HMAC>}:known-ips`: a sorted set of
- *   end-user IP HMACs, scored by their last successful sign-in. A known IP
- *   skips the wait only while fewer than `knownIpFreeFailures` of the run's
- *   counted failures came from known IPs (the counter's `k`), since many
- *   clients may share it (#968); failures from other addresses never use
- *   the bound up;
+ *   end-user IP HMACs, scored by their last successful sign-in to the
+ *   account. The ladder only writes it; the send caps read it
+ *   ({@link knownEndUserIp}) to tell who still gets a mail;
+ * - `sign-in-ladder:{<realm id>:ip:<IP HMAC>}:known`: a hash of the last
+ *   successful sign-in from the IP to any account of the realm (`seen`), and,
+ *   for each counter, the waits the IP skipped (`<counter>:n`) since when
+ *   (`<counter>:since`). An IP known in the realm skips the wait of any
+ *   identifier alike, so its answers do not depend on whether an account
+ *   holds one. It skips `knownIpDailySkips` waits a day over all of them, and
+ *   only while fewer than `knownIpFreeFailures` of the run's counted failures
+ *   came from known IPs (the counter's `k`), since many clients may share it
+ *   (#968);
  * - `sign-in-ladder:{<realm id>:user:<user id>}:recovery_code`: the wrong
  *   recovery codes of an account (#649, ADR-017 Decision 8), keyed on the
  *   user rather than an identifier, so every identifier of the account,
  *   every transaction and every IP meet one counter. Its ladder knows no IP
- *   (`knownIpMs` 0), so its known-IP key is never written. A user part holds
- *   a `:`, which no HMAC does, so it never meets an identifier's key;
+ *   (`knownIpMs` 0), so its known-IP key is never written. A user part, as an
+ *   IP's, holds a `:`, which no HMAC does, so it never meets an identifier's key;
  * - `sign-in-ladder:{<realm id>:user:<user id>}:totp`: the wrong TOTP codes
  *   of an account (#653, ADR-017 Decision 7's second-factor row), keyed the
  *   same way and with no known IP either. A binding ends its run
@@ -66,7 +74,8 @@ import {
  *   secret.
  *
  * The braces are a Redis Cluster hash tag: both keys of an account sit in one
- * slot, so one script may read the one and write the other.
+ * slot, so one script may write both. An IP's key sits in a slot of its own,
+ * so scripts of their own read and write it.
  *
  * The password's ladder is the realm's (`realmLadderPolicyOf`, #1603): its admins
  * may make it stricter than `PASSWORD_LADDER_POLICY`, never looser.
@@ -143,10 +152,12 @@ export interface RedisFailureLadder extends LadderHook {
 }
 
 /**
- * Reserve an attempt. KEYS: the counter, the known-IP set. ARGV: now,
- * freeFailures, firstWaitMs, maxWaitMs, retentionMs, freeRetentionMs,
- * knownIpMs, knownIpFreeFailures, the IP's HMAC (empty for none), a new run
- * id, longRetentionFrom. Returns `{0, ms left}` for an attempt inside the wait, `{1, n, run}`
+ * Reserve an attempt. KEYS: the counter. ARGV: now, freeFailures, firstWaitMs,
+ * maxWaitMs, retentionMs, freeRetentionMs, whether the IP is known (`1`/`0`),
+ * knownIpFreeFailures, whether the attempt holds a skip of its IP (`1`/`0`), a
+ * new run id, longRetentionFrom. Returns `{0, ms left}` for an attempt inside
+ * the wait, `{2, ms left}` for one inside it that a skip of its IP
+ * ({@link SKIP_WAIT_SCRIPT}) would take past it, `{1, n, run}`
  * for a counted one. A known IP skips the wait only while fewer than
  * knownIpFreeFailures of the run's counted failures came from known IPs
  * (`k`, written only once one has); from then on it waits as any other
@@ -170,15 +181,10 @@ local first = tonumber(ARGV[3])
 local longest = tonumber(ARGV[4])
 local retention = tonumber(ARGV[5])
 local freeRetention = tonumber(ARGV[6])
-local knownMs = tonumber(ARGV[7])
+local known = ARGV[7] == '1'
 local knownFree = tonumber(ARGV[8])
-local ip = ARGV[9]
+local skip = ARGV[9] == '1'
 local longFrom = tonumber(ARGV[11])
-local known = false
-if knownMs > 0 and ip ~= '' then
-  local seen = redis.call('ZSCORE', KEYS[2], ip)
-  if seen and now - tonumber(seen) < knownMs then known = true end
-end
 local state = redis.call('HMGET', KEYS[1], 'n', 'until', 'run', 'k', 'w')
 local n = tonumber(state[1]) or 0
 local waitUntil = tonumber(state[2]) or 0
@@ -187,8 +193,9 @@ if excess > 0 then waitUntil = waitUntil - excess end
 local run = state[3]
 if not run then run = ARGV[10] end
 local k = tonumber(state[4]) or 0
-if waitUntil > now and not (known and k < knownFree) then
-  return {0, waitUntil - now}
+if waitUntil > now then
+  if not (known and k < knownFree) then return {0, waitUntil - now} end
+  if not skip then return {2, waitUntil - now} end
 end
 n = n + 1
 local wait = 0
@@ -244,9 +251,42 @@ end
 return 1
 `;
 
+/**
+ * Make an end-user IP known in the realm. KEYS: the IP's hash. ARGV: now,
+ * knownIpMs. The waits it skipped stay counted: a success gives none back.
+ */
+export const REMEMBER_IP_SCRIPT = `
+redis.call('HSET', KEYS[1], 'seen', ARGV[1])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1
+`;
+
+/**
+ * Take one skipped wait of a known IP. KEYS: the IP's hash. ARGV: now,
+ * knownIpMs, knownIpDailySkips, the window the skips are counted over, the
+ * counter. Returns 1 when the IP is known and has one left, 0 otherwise.
+ */
+export const SKIP_WAIT_SCRIPT = `
+local now = tonumber(ARGV[1])
+local fn, fsince = ARGV[5] .. ':n', ARGV[5] .. ':since'
+local state = redis.call('HMGET', KEYS[1], 'seen', fn, fsince)
+if not state[1] or now - tonumber(state[1]) >= tonumber(ARGV[2]) then return 0 end
+local n = tonumber(state[2]) or 0
+local since = tonumber(state[3])
+if not since or now - since >= tonumber(ARGV[4]) then
+  n = 0
+  since = now
+end
+if n >= tonumber(ARGV[3]) then return 0 end
+redis.call('HSET', KEYS[1], fn, n + 1, fsince, string.format('%.0f', since))
+return 1
+`;
+
 const sha1 = (script: string) => createHash('sha1').update(script).digest('hex');
 export const RESERVE_SCRIPT_SHA = sha1(RESERVE_SCRIPT);
 export const SETTLE_SUCCESS_SCRIPT_SHA = sha1(SETTLE_SUCCESS_SCRIPT);
+export const REMEMBER_IP_SCRIPT_SHA = sha1(REMEMBER_IP_SCRIPT);
+export const SKIP_WAIT_SCRIPT_SHA = sha1(SKIP_WAIT_SCRIPT);
 
 /** The counter key of one counter (a factor, or the email codes) of one identifier in one realm. */
 export function ladderCounterKey(realmId: string, identifierHmac: string, factor: LadderCounter) {
@@ -256,6 +296,11 @@ export function ladderCounterKey(realmId: string, identifierHmac: string, factor
 /** The known-IP key of one identifier in one realm. */
 export function ladderKnownIpsKey(realmId: string, identifierHmac: string) {
   return `${LADDER_KEY_PREFIX}:{${realmId}:${identifierHmac}}:known-ips`;
+}
+
+/** The key of what one end-user IP did in one realm, by the IP's keyed HMAC. */
+export function ladderNetworkKey(realmId: string, endUserIpHmac: string) {
+  return `${LADDER_KEY_PREFIX}:{${realmId}:ip:${endUserIpHmac}}:known`;
 }
 
 /** The counter key of one counter of one account (the recovery codes', #649) in one realm. */
@@ -296,9 +341,10 @@ function isNoScript(error: unknown): boolean {
 }
 
 /**
- * The failure ladder over Redis. Each reservation is one script call; a
- * failure of a factor with a hard ceiling makes one more read, once the run
- * has reached the ceiling.
+ * The failure ladder over Redis. A reservation is one script call, after a
+ * read of its IP's last sign-in; one that skips a wait takes the skip and
+ * reserves again. A failure of a factor with a hard ceiling makes one more
+ * read, once the run has reached the ceiling.
  */
 export function createRedisFailureLadder(
   redis: LadderRedis,
@@ -400,28 +446,50 @@ export function createRedisFailureLadder(
       policy.knownIpMs > 0 && endUserIp !== undefined && endUserIp !== ''
         ? await options.ipDigest({ realmId, identifier: endUserIp })
         : '';
-    const newRun = randomBytes(12).toString('base64url');
-    const reply = await run(
-      RESERVE_SCRIPT,
-      RESERVE_SCRIPT_SHA,
-      [counter, known],
-      [
+    const network = ip === '' ? undefined : ladderNetworkKey(realmId, ip);
+    const knownIp =
+      network !== undefined &&
+      signedInLately(
+        await bounded(redis.hget(network, 'seen'), timeoutMs, 'known IP'),
         now(),
-        policy.freeFailures,
-        policy.firstWaitMs,
-        policy.maxWaitMs,
-        policy.retentionMs,
-        policy.freeRetentionMs,
-        policy.knownIpMs,
-        policy.knownIpFreeFailures,
-        ip,
-        newRun,
-        policy.longRetentionFrom,
-      ],
-      'reserve'
-    );
-    if (!Array.isArray(reply)) throw new Error('sign-in ladder: a reservation answered no list');
-    const [kind, value, runId] = reply as unknown[];
+        policy.knownIpMs
+      );
+    const newRun = randomBytes(12).toString('base64url');
+    const reserveWith = async (skip: boolean): Promise<unknown[]> => {
+      const reply = await run(
+        RESERVE_SCRIPT,
+        RESERVE_SCRIPT_SHA,
+        [counter],
+        [
+          now(),
+          policy.freeFailures,
+          policy.firstWaitMs,
+          policy.maxWaitMs,
+          policy.retentionMs,
+          policy.freeRetentionMs,
+          knownIp ? 1 : 0,
+          policy.knownIpFreeFailures,
+          skip ? 1 : 0,
+          newRun,
+          policy.longRetentionFrom,
+        ],
+        'reserve'
+      );
+      if (!Array.isArray(reply)) throw new Error('sign-in ladder: a reservation answered no list');
+      return reply as unknown[];
+    };
+    let reply = await reserveWith(false);
+    if (reply[0] === 2 && network !== undefined) {
+      const skipped = await run(
+        SKIP_WAIT_SCRIPT,
+        SKIP_WAIT_SCRIPT_SHA,
+        [network],
+        [now(), policy.knownIpMs, policy.knownIpDailySkips, KNOWN_IP_SKIP_WINDOW_MS, factor],
+        'skip a wait'
+      );
+      reply = skipped === 1 ? await reserveWith(true) : [0, reply[1]];
+    }
+    const [kind, value, runId] = reply;
     if (kind === 0 && typeof value === 'number' && value > 0) {
       return Object.freeze({ kind: 'wait', retryAfterSeconds: Math.ceil(value / 1000) });
     }
@@ -438,6 +506,17 @@ export function createRedisFailureLadder(
         if (outcome === 'success') {
           // An empty IP HMAC records no known IP: the script skips it.
           const remembered = options?.rememberIp === false ? '' : ip;
+          // Known in the realm first: an IP an account knows is then always
+          // known in its realm, for as long at least.
+          if (remembered !== '' && network !== undefined) {
+            await run(
+              REMEMBER_IP_SCRIPT,
+              REMEMBER_IP_SCRIPT_SHA,
+              [network],
+              [now(), policy.knownIpMs],
+              'settle'
+            );
+          }
           await run(
             SETTLE_SUCCESS_SCRIPT,
             SETTLE_SUCCESS_SCRIPT_SHA,
@@ -514,12 +593,20 @@ export function createRedisFailureLadder(
   return Object.freeze(ladder);
 }
 
-/** What {@link isKnownEndUserIp} needs of the Redis client (ioredis), by shape. */
-export interface KnownIpRedis {
-  zscore(key: string, member: string): Promise<string | null>;
+/** Whether a stored last sign-in (epoch ms) is within `knownIpMs` of `at`. */
+function signedInLately(stored: string | null, at: number, knownIpMs: number): boolean {
+  if (stored === null || knownIpMs <= 0) return false;
+  const lastSignIn = Number(stored);
+  return Number.isFinite(lastSignIn) && lastSignIn > at - knownIpMs;
 }
 
-/** What {@link isKnownEndUserIp} asks about. */
+/** What {@link knownEndUserIp} needs of the Redis client (ioredis), by shape. */
+export interface KnownIpRedis {
+  zscore(key: string, member: string): Promise<string | null>;
+  hget(key: string, field: string): Promise<string | null>;
+}
+
+/** What {@link knownEndUserIp} asks about. */
 export interface KnownIpQuery {
   readonly realmId: string;
   readonly identifierHmac: string;
@@ -529,32 +616,48 @@ export interface KnownIpQuery {
   readonly knownIpMs?: number;
   /** The clock, in epoch ms. `Date.now` by default. */
   readonly now?: () => number;
-  /** How long the Redis call may take. {@link LADDER_REDIS_TIMEOUT_MS} by default. */
+  /** How long the Redis calls may take. {@link LADDER_REDIS_TIMEOUT_MS} by default. */
   readonly timeoutMs?: number;
 }
 
+/** Who signed in from an end-user IP lately. */
+export interface KnownEndUserIp {
+  /** Somebody of the realm: what an answer may depend on. */
+  readonly inRealm: boolean;
+  /**
+   * The identifier's own account, never without `inRealm`: it may decide
+   * what is mailed, and never what is answered.
+   */
+  readonly toAccount: boolean;
+}
+
 /**
- * Whether an end-user IP is a known IP of the identifier (ADR-017 Decision 7):
- * one a successful sign-in came from within `knownIpMs`, as the ladder's
- * settle recorded it. The send caps (#637) read it to exempt such a request
- * from every per-address tier. It reads one score and writes nothing.
+ * Who signed in from an end-user IP within `knownIpMs` (ADR-017 Decision 7),
+ * as the ladder's settle recorded it. The send caps (#637) read it. It reads
+ * two values and writes nothing.
  *
  * Any error or timeout rejects, so the caller fails closed: a send cap that
  * cannot tell refuses no one an exemption it did not prove.
  */
-export async function isKnownEndUserIp(redis: KnownIpRedis, query: KnownIpQuery): Promise<boolean> {
+export async function knownEndUserIp(
+  redis: KnownIpRedis,
+  query: KnownIpQuery
+): Promise<KnownEndUserIp> {
   const { realmId, identifierHmac, endUserIpHmac } = query;
   if (!KEY_PART.test(realmId) || !KEY_PART.test(identifierHmac) || !KEY_PART.test(endUserIpHmac)) {
     throw new Error('sign-in ladder: a realm id or an HMAC out of shape');
   }
   const knownIpMs = query.knownIpMs ?? PASSWORD_LADDER_POLICY.knownIpMs;
-  if (knownIpMs <= 0) return false;
-  const score = await bounded(
-    redis.zscore(ladderKnownIpsKey(realmId, identifierHmac), endUserIpHmac),
+  if (knownIpMs <= 0) return { inRealm: false, toAccount: false };
+  const [realmSeen, accountSeen] = await bounded(
+    Promise.all([
+      redis.hget(ladderNetworkKey(realmId, endUserIpHmac), 'seen'),
+      redis.zscore(ladderKnownIpsKey(realmId, identifierHmac), endUserIpHmac),
+    ]),
     query.timeoutMs ?? LADDER_REDIS_TIMEOUT_MS,
     'known IP'
   );
-  if (score === null) return false;
-  const lastSignIn = Number(score);
-  return Number.isFinite(lastSignIn) && lastSignIn > (query.now ?? Date.now)() - knownIpMs;
+  const at = (query.now ?? Date.now)();
+  const inRealm = signedInLately(realmSeen, at, knownIpMs);
+  return { inRealm, toAccount: inRealm && signedInLately(accountSeen, at, knownIpMs) };
 }

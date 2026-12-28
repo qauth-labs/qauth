@@ -7,8 +7,10 @@ import {
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
+import { MIN_RESPONSE_TIME_MS } from '../constants';
 import {
   CIMD_TRANSIENT_RETRY_AFTER_SECONDS,
+  CimdAddressFailure,
   CimdClientIdMismatchError,
   CimdTransientFailure,
   fetchAndValidateCimdDocument,
@@ -24,9 +26,9 @@ import {
 } from './cimd-new-clients';
 import { cimdPolicyOf } from './cimd-policy';
 import { isCimdClient } from './client-kind';
-import { isInForce, isWithheld } from './protected-resources';
 import type { RealmRow } from './request-realm';
 import type { AgentMode } from './scope-modes';
+import { ensureMinimumResponseTime } from './timing';
 
 /**
  * Unified OAuth client resolution implementing the MCP 2025-11-25 client
@@ -276,8 +278,9 @@ function cimdRowMatchesInsert(row: object, insert: object): boolean {
  *   failure (CIMD -03 §6.1, #1178): the document could not be used, its host
  *   is not trusted, or its `client_id` is not one QAuth accepts;
  * - `transient`: a CIMD client whose metadata document could not be fetched
- *   now, with no valid copy kept (CIMD -03 §6.1), or a new one of a domain that
- *   added too many within the hour (`cimd-new-clients.ts`).
+ *   now, with no valid copy kept (CIMD -03 §6.1), one whose host has an address
+ *   that is not public, answered as a host that does not resolve, or a new one
+ *   of a domain that added too many within the hour (`cimd-new-clients.ts`).
  */
 export type ClientResolutionFailure = 'unknown' | 'refused' | 'transient';
 
@@ -404,6 +407,7 @@ export async function resolveClient(
     if (await isReservedCimdClientId(fastify, realm, clientId)) {
       return { client: null, reason: 'cimd_client_id_confusable', failure: 'refused' };
     }
+    const startTime = Date.now();
     try {
       const doc = await fetchAndValidateCimdDocument(fastify, clientId, policy, {
         // A client the realm has no row for yet counts against its domain.
@@ -436,7 +440,12 @@ export async function resolveClient(
       const data = persisted ? { ...insert, enabled: persisted.enabled } : insert;
       // Unchanged document (the common, cache-served case) → no write.
       if (persisted && cimdRowMatchesInsert(persisted, data)) {
-        return { client: persisted };
+        // Read again: `persisted` predates the fetch, which waits for as long
+        // as the client's host takes, and an operator may have suspended,
+        // changed or deleted the client since.
+        const live = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+        if (!live) return { client: null, reason: 'invalid_client', failure: 'unknown' };
+        return { client: live };
       }
       const row = await fastify.repositories.oauthClients.upsertCimdClient(data);
       return { client: row };
@@ -445,7 +454,12 @@ export async function resolveClient(
         return { client: null, reason: 'cimd_new_client_limit', failure: 'transient' };
       }
       if (err instanceof CimdTransientFailure) {
-        return { client: null, reason: 'cimd_document_unavailable', failure: 'transient' };
+        // A host that does not resolve and one whose address is not public get
+        // one answer, after the same minimum time.
+        await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.CIMD_UNAVAILABLE);
+        const reason =
+          err instanceof CimdAddressFailure ? 'cimd_document_blocked' : 'cimd_document_unavailable';
+        return { client: null, reason, failure: 'transient' };
       }
       if (err instanceof CimdClientIdMismatchError && persisted) {
         await revokeMismatchedClientTokens(fastify, persisted);
@@ -492,8 +506,9 @@ export async function isReservedCimdClientId(
  * registered in the realm (CIMD -03 §10.1, #1178): a resource server the realm
  * trusts. Tokens issued to the client would name it in `aud`, and a resource
  * that took them as its own would be confused. Simple string comparison. Not
- * one a developer registered that no admin has ever approved: it changes
- * nothing for its URL (#605).
+ * one a developer registered that no admin has ever approved, in force or not:
+ * anyone with an account registers a URL, their own or not (#605). One an admin
+ * disabled counts whoever registered it.
  */
 async function namesRegisteredResource(
   fastify: FastifyInstance,
@@ -504,7 +519,9 @@ async function namesRegisteredResource(
     realm.id,
     clientId
   );
-  return registered !== undefined && (isInForce(registered) || isWithheld(registered));
+  return (
+    registered !== undefined && (registered.status === 'disabled' || registered.vouched !== false)
+  );
 }
 
 /**

@@ -38,7 +38,7 @@
   "PasswordReset.newPassword.refused": "Choose another password",
   "PasswordReset.newPassword.reason.tooShort": "It is shorter than {min} characters.",
   "PasswordReset.newPassword.reason.tooLong": "It is longer than {max} characters.",
-  "PasswordReset.newPassword.reason.blocklisted": "It is a common password, it is built from your address or the name of this service, or it appeared in a data breach.",
+  "PasswordReset.newPassword.reason.blocklisted": "It is the password you have now, a common one or one built from your address or the name of this service, or it appeared in a data breach.",
   "PasswordReset.newPassword.reason.tooWeak": "It is too easy to guess. Add more words or characters.",
   "PasswordReset.newPassword.submit": "Save password",
   "PasswordReset.throttled.title": "Too many attempts",

@@ -183,10 +183,12 @@ describe('the deletion', () => {
     // The sign-in alone deletes nothing: the page's resume does.
     expect(realm.accountDeleted(PERSON_SUBJECT)).toBe(false);
 
-    const { body: ended } = await post({ action: 'resume', id });
+    const { body: ended } = await post({ action: 'resume', id, confirmed: true });
     expect(ended).toMatchObject({ kind: 'ended', url: '/signed-out?deleted=true' });
     expect(realm.accountDeleted(PERSON_SUBJECT)).toBe(true);
-    expect((await post({ action: 'resume', id })).body).toEqual({ kind: 'signedOut' });
+    expect((await post({ action: 'resume', id, confirmed: true })).body).toEqual({
+      kind: 'signedOut',
+    });
   });
 
   it('is not resumed by another person who signs in on the same browser', async () => {
@@ -199,7 +201,9 @@ describe('the deletion', () => {
     const id = new URL(back.headers.get('location') ?? '', CONSOLE_ORIGIN).searchParams.get(
       'resume'
     );
-    expect((await post({ action: 'resume', id })).body).toEqual({ kind: 'closed' });
+    expect((await post({ action: 'resume', id, confirmed: true })).body).toEqual({
+      kind: 'closed',
+    });
     expect(realm.accountDeleted(PERSON_SUBJECT)).toBe(false);
     expect(realm.accountDeleted(OTHER_SUBJECT)).toBe(false);
   });

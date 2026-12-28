@@ -51,7 +51,7 @@
     {
       "expect": {
         "url": "/ui/interaction/bmV3LXBhc3N3b3JkLWJsb2NrbGlzdGVkLWludGVyYWM",
-        "text": "It is a common password"
+        "text": "It is the password you have now, a common one"
       }
     },
     { "fill": { "label": "New password", "value": "aaaaaaaaaaaaaaaa" } },

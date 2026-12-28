@@ -176,7 +176,8 @@ for a person.
 
 A service account's client is not deleted while the service account binds it:
 the admin API's `clients.delete` answers `409`, and the database refuses the
-deletion from anywhere else. The admin API's `serviceAccounts.delete` removes
+deletion from anywhere else. The admin API's `serviceAccounts.delete`, which
+answers `409` while an entry of `admin.workloadIssuers` names the account, removes
 a service account: its binding, its client and its account, with the grants
 the account held, in one transaction. The command line has no removal, so
 disable it there. Being a service account is a lasting fact of its account, which a

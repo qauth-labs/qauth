@@ -12,6 +12,7 @@ import { type AdminOperation, operationSchemaExtensions } from '../../helpers/ad
 import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -67,7 +68,7 @@ import { requiredActionRoutes } from './required-action-routes';
 /** The path of an account's verification, as the admin listener routes it. */
 const VERIFICATION_PATH = '/admin/v1-rc.0/realms/:realmId/users/:userId/verification';
 
-const verificationParams = z.object({ realmId: z.uuid(), userId: z.uuid() });
+const verificationParams = z.object({ realmId: pathIdSchema, userId: pathIdSchema });
 
 const verificationHeaders = z.looseObject({
   'if-match': z.string().meta({
@@ -124,7 +125,7 @@ export function accountVerificationOf(user: {
 /** The path of an account, as the admin listener routes it. */
 const ACCOUNT_PATH = '/admin/v1-rc.0/realms/:realmId/users/:userId';
 
-const accountParams = z.object({ realmId: z.uuid(), userId: z.uuid() });
+const accountParams = z.object({ realmId: pathIdSchema, userId: pathIdSchema });
 
 const deletionHeaders = z.looseObject({
   'if-match': z.string().meta({

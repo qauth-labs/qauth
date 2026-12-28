@@ -150,13 +150,17 @@ function makeFastify() {
     db: { transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(TX)) },
     passwordHasher: {
       hashPassword: vi.fn(async (secret: string) => `argon2id$hash-of-${secret.slice(0, 8)}`),
+      unmatchableHash: vi.fn(() => 'argon2id$unmatchable'),
     },
     repositories: {
       oauthClients: {
         listByDeveloper: vi.fn(),
         countByDeveloper: vi.fn(async () => 0),
         findById: vi.fn(),
-        findByIdForUpdate: vi.fn(),
+        // The locked read of a change answers what the plain read does.
+        findByIdForUpdate: vi.fn((realmId: string, id: string) =>
+          fastify.repositories.oauthClients.findById(realmId, id)
+        ),
         create: vi.fn(),
         update: vi.fn(),
         delete: vi.fn(),
@@ -627,11 +631,13 @@ describe('POST /api/clients (create) — #86', () => {
     const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
 
     expect(body['clientSecret']).toBeUndefined();
-    // A sentinel hash is still stored so the NOT NULL column is satisfied.
+    // A sentinel hash is still stored so the NOT NULL column is satisfied,
+    // and none is computed for it.
     const created = defined(
       (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
     )[0];
-    expect(created.clientSecretHash).toContain('argon2id$');
+    expect(created.clientSecretHash).toBe('argon2id$unmatchable');
+    expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
   });
 
   it('omits client_secret for a private_key_jwt client, which a secret never authenticates (#603)', async () => {
@@ -961,7 +967,8 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     expect(fastify.repositories.oauthClients.update).toHaveBeenCalledWith(
       'realm-1',
       '0190a000-0000-7000-8000-000000000001',
-      expect.any(Object)
+      expect.any(Object),
+      TX
     );
     const updateArg = defined(
       (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
@@ -1616,7 +1623,8 @@ describe('scope allowlist enforcement (#86/#88)', () => {
       expect.objectContaining({
         name: 'Renamed',
         scopes: ['openid', 'legacy:read', 'qauth:admin:read'],
-      })
+      }),
+      TX
     );
 
     // Dropping a scope is not adding one either.
@@ -1628,7 +1636,8 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     expect(fastify.repositories.oauthClients.update).toHaveBeenLastCalledWith(
       'realm-1',
       '0190a000-0000-7000-8000-000000000001',
-      expect.objectContaining({ scopes: ['legacy:read'] })
+      expect.objectContaining({ scopes: ['legacy:read'] }),
+      TX
     );
 
     // A scope the update adds is still checked, beside the ones it keeps.

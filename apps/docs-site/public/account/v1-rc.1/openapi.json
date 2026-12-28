@@ -6753,7 +6753,7 @@
       "post": {
         "operationId": "account.addressChange.create",
         "summary": "Start an address change",
-        "description": "Start changing the sign-in address, or adding a contact address to an account that signs in without one. An account with a password changes the address it signs in with (`use: sign_in`); an account without one adds or changes its contact address (`use: contact`), which is no identifier. The other `use`, and the address the account has already, get `conflict`. An 8-digit code goes to the new address through the capped sender, valid ten minutes. The answer is the same, in body and timing, whether or not the address belongs to another account; that account’s owner gets the \"account already exists\" notice, and no code goes out. A realm that blocks sign-in address changes answers `use: sign_in` with `disabled_by_realm`. A new start replaces one not yet confirmed. An account that has used up its answers for the day gets `too_many_requests` until they return.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Start changing the sign-in address, or adding a contact address to an account that signs in without one. An account with a password changes the address it signs in with (`use: sign_in`); an account without one adds or changes its contact address (`use: contact`), which is no identifier. The other `use`, and the address the account has already, get `conflict`. An 8-digit code goes to the new address through the capped sender, valid ten minutes. The answer is the same, in body and timing, whether or not the address belongs to another account; that account’s owner gets the \"account already exists\" notice, at most once a day, and no code goes out. A realm that blocks sign-in address changes answers `use: sign_in` with `disabled_by_realm`. A new start replaces one not yet confirmed. An account that has used up its answers for the day gets `too_many_requests` until they return.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Addresses"
         ],
@@ -10971,7 +10971,7 @@
                 "type": "string",
                 "minLength": 4,
                 "maxLength": 128,
-                "pattern": "^(?!account\\.connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client)(?:\\.|$))(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$",
+                "pattern": "^(?!account\\.(?:connected-apps\\.(?:unverified(?:-named|-nameless)?|how|shared-hosting|declared-name|client-id|new-client|scopes?|remove)|action\\.confirm|deletion|linked-sign-ins\\.(?:what|remove|wallet\\.remove)|passkeys\\.remove|recovery-codes\\.regenerate|security-log\\.report|sessions\\.everywhere|totp\\.remove)(?:\\.|$))(?!ui\\.confirm-dialog(?:\\.|$))(?:account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$",
                 "description": "The key of a message of QAuth’s account console (`account.`) or of the components it shares (`ui.`)."
               },
               "additionalProperties": {

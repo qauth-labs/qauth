@@ -249,7 +249,11 @@ export function asFirstPartyRecord(
  * @experimental
  */
 export interface MemoryFirstPartyStoreOptions {
-  /** The most records kept at once; the oldest go first. Default 100 000. */
+  /**
+   * The most records with tokens kept at once, and the most without: the two
+   * have a limit each, as a sign-in starts without credentials. The oldest of
+   * a kind go first. Default 100 000.
+   */
   readonly maxEntries?: number;
 }
 
@@ -268,24 +272,45 @@ export function createMemoryFirstPartyStore(
   if (!Number.isInteger(maxEntries) || maxEntries < 1) {
     throw new RangeError('maxEntries must be a positive integer');
   }
-  const entries = new Map<string, { record: FirstPartyRecord; until: number }>();
+  type Entries = Map<string, { record: FirstPartyRecord; until: number }>;
+  const signedIn: Entries = new Map();
+  const pending: Entries = new Map();
   const locks = new Map<string, { token: string; until: number }>();
+  const remove = (key: string) => {
+    signedIn.delete(key);
+    pending.delete(key);
+  };
   const live = (key: string) => {
-    const entry = entries.get(key);
+    const entry = signedIn.get(key) ?? pending.get(key);
     if (entry !== undefined && entry.until <= Date.now()) {
-      entries.delete(key);
+      remove(key);
       return undefined;
     }
     return entry;
   };
-  const write = (key: string, record: FirstPartyRecord, ttlSeconds: number) => {
-    // Written last, so the entry written longest ago is the first to go.
-    entries.delete(key);
+  /**
+   * Make room for one more. Entries are in the order they were written, so
+   * the first is the one written longest ago. Sign-ins in progress live
+   * equally long, so theirs is also the first to expire; records with tokens
+   * do not, so there every expired one goes before one that is live.
+   */
+  const makeRoom = (entries: Entries) => {
+    if (entries.size < maxEntries) return;
+    if (entries === signedIn) {
+      const now = Date.now();
+      for (const [key, entry] of entries) if (entry.until <= now) entries.delete(key);
+    }
     while (entries.size >= maxEntries) {
       const oldest = entries.keys().next().value;
       if (oldest === undefined) break;
       entries.delete(oldest);
     }
+  };
+  const write = (key: string, record: FirstPartyRecord, ttlSeconds: number) => {
+    const entries = record.tokens === undefined ? pending : signedIn;
+    // Written last, and in one map only.
+    remove(key);
+    makeRoom(entries);
     entries.set(key, { record, until: Date.now() + ttlSeconds * 1000 });
   };
   return {
@@ -298,7 +323,7 @@ export function createMemoryFirstPartyStore(
     },
     delete(key) {
       const record = live(key)?.record;
-      entries.delete(key);
+      remove(key);
       return record;
     },
     lock(key, ttlMs) {

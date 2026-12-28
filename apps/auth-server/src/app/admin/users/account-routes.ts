@@ -19,6 +19,7 @@ import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
 import { accountProfileOf, profileFieldsOf } from '../../helpers/user-profile';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -83,8 +84,8 @@ const ACCOUNT_PATH = `${USERS_PATH}/:userId`;
 /** The cursors of the admin user list carry this name. */
 const USER_LIST = 'admin.users';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const accountParams = z.object({ realmId: z.uuid(), userId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const accountParams = z.object({ realmId: pathIdSchema, userId: pathIdSchema });
 
 const time = (what: string) =>
   z.iso

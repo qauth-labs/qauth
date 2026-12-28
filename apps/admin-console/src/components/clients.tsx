@@ -1330,13 +1330,16 @@ export function ClientAccessForm({
                   { value: 'reset', label: t('admin.clients.first-party.flow-reset') },
                 ]}
               />
-              <NativeCheck
-                checked={draft.emailCodeAfterPassword}
-                onChange={(value) => set('emailCodeAfterPassword', value)}
-                disabled={locked}
-              >
-                {t('admin.clients.first-party.email-code')}
-              </NativeCheck>
+              {/* The server refuses it switched on: shown only to switch it off. */}
+              {client.firstPartyPolicy?.emailCodeAfterPassword === true ? (
+                <NativeCheck
+                  checked={draft.emailCodeAfterPassword}
+                  onChange={(value) => set('emailCodeAfterPassword', value)}
+                  disabled={locked}
+                >
+                  {t('admin.clients.first-party.email-code')}
+                </NativeCheck>
+              ) : null}
               <NativeCheck
                 checked={draft.pkceRequired}
                 onChange={(value) => set('pkceRequired', value)}

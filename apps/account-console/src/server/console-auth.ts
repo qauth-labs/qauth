@@ -6,6 +6,7 @@ import {
   LoginError,
   type QAuthClient,
   type Session,
+  SessionError,
   type SessionManager,
   type SessionStore,
 } from '@qauth-labs/node';
@@ -340,7 +341,17 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         if (!ended.revoked)
           log('warn', 'a replaced session could not revoke its refresh token', {});
       }
-      const { session, cookie } = await sessions.create(result, request);
+      let created;
+      try {
+        created = await sessions.create(result, request);
+      } catch (error) {
+        if (!(error instanceof SessionError)) throw error;
+        // The realm ended the session while this sign-in was completing, or
+        // the store failed: the person starts again.
+        log('warn', 'a sign-in started no session', { code: error.code });
+        return seeOther(FAILED_SIGN_IN_PATH, [result.clearCookie]);
+      }
+      const { session, cookie } = created;
       // What the old session kept (an action waiting for this sign-in) is the new one's.
       if (previous !== undefined) hooks.replaced?.(previous.id, session.id);
       return seeOther(result.returnTo, [result.clearCookie, cookie]);

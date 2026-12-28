@@ -126,7 +126,7 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
   const { t } = useTranslator();
   const time = useUtcTime();
   const scopeLabel = useScopeLabel();
-  const scopePreview = useScopePreview();
+  const scopePreview = useScopePreview(data.kind === 'shown' ? data.clients : null);
   const tabName = useTabName();
   const { scope: held, etag } = data;
   const [review, setReview] = useState<ScopeReview | null>(null);

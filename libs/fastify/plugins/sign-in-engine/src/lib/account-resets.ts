@@ -3,6 +3,7 @@ import {
   EMAIL_ATTR_KEY,
   PASSWORD_PROVIDER_TYPE,
   passwordCredentialDataSchema,
+  presentedPasswordFor,
   SELF_REPORTED_SOURCE,
 } from '@qauth-labs/server-federation';
 import type {
@@ -101,6 +102,8 @@ export interface AccountResetPolicy<Tx> {
   allowed(input: { readonly realmId: string; readonly clientId: string }): Promise<boolean>;
   /** The Argon2id hash of a password already in its stored form. */
   hash(password: string): Promise<string>;
+  /** Whether `password` is the one behind a stored hash: a reset to it keeps a required update. */
+  verify(hash: string, password: string): Promise<boolean>;
   /** The time the epoch advances to, in epoch ms. `Date.now` by default. */
   now?(): number;
   /**
@@ -187,7 +190,8 @@ export const RESET_REFRESH_REVOCATION_REASON = 'password_reset';
  * - for a reset through a link (`resetThroughLink`, #1388), spends the link.
  *   A copied link proved no mailbox, so the address keeps the proof it had:
  *   `email_verified` as it was, and the attribute untouched;
- * - removes the `update_password` required action;
+ * - removes the `update_password` required action, unless the new password is
+ *   the one the account had: only another password meets it;
  * - deletes the account's unused reset link, which would replace the new
  *   password again; the link this reset came through is used by then;
  * - invalidates every authorization code of the user not yet exchanged: a
@@ -227,6 +231,19 @@ export function createRepositoryAccountResets<Tx>(
     readonly within?: (credentialId: string, tx: Tx) => Promise<void>;
   }): Promise<AccountResetOutcome> => {
     const { realmId, clientId, userId, identifier } = input;
+    const before = await stores.userCredentials.findByRealmProviderSub(
+      realmId,
+      PASSWORD_PROVIDER_TYPE,
+      identifier
+    );
+    const held = passwordCredentialDataSchema.safeParse(before?.credentialData);
+    const unchanged =
+      before?.userId === userId &&
+      held.success &&
+      (await policy.verify(
+        held.data.password_hash,
+        presentedPasswordFor(held.data, input.password)
+      ));
     const passwordHash = await policy.hash(input.password);
     const outcome = await transaction(
       async (tx): Promise<{ refused: AccountResetOutcome } | { committed: CommittedReset }> => {
@@ -274,7 +291,9 @@ export function createRepositoryAccountResets<Tx>(
           );
         }
         if (input.within !== undefined) await input.within(credential.id, tx);
-        await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
+        if (!unchanged) {
+          await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
+        }
         await stores.users.endSetupLink(realmId, userId, tx);
         await stores.authorizationCodes.invalidateForUser(userId, tx);
         await stores.refreshTokens.revokeAllForUser(userId, RESET_REFRESH_REVOCATION_REASON, tx);

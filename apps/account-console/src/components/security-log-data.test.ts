@@ -127,6 +127,46 @@ describe('securityLogOf', () => {
     expect(securityLogOf({ items: [], nextCursor: null })).toEqual({ items: [], nextCursor: null });
   });
 
+  it('keeps a sign-in whose app has an id the contract would refuse, and every other entry', () => {
+    const log = securityLogOf({
+      items: [
+        item(A, { client: { client_id: 'https://app.example/c?x=\\', client_name: 'An app' } }),
+        item(B, { client: { client_id: 'https://app.example/c?x=\\' } }),
+        item('0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1b', { device: { label: '' }, location: {} }),
+      ],
+      nextCursor: null,
+    });
+
+    expect(log).toEqual({
+      items: [
+        { ...item(A), client: { name: 'An app' } },
+        { ...item(B), client: {} },
+        item('0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1b'),
+      ],
+      nextCursor: null,
+    });
+  });
+
+  it('leaves out the part of an entry the contract would refuse', () => {
+    for (const [part, kept] of [
+      [{ device: { label: 'x'.repeat(97) } }, {}],
+      [{ location: { country: 'de' } }, {}],
+      [{ location: { country: 'DE', city: 'x'.repeat(65) } }, {}],
+      [{ client: { client_id: 'a b' } }, { client: {} }],
+      [{ client: { client_id: 'app', client_name: '' } }, { client: { id: 'app' } }],
+    ]) {
+      expect(securityLogOf({ items: [item(A, part)], nextCursor: null })?.items).toEqual([
+        { ...item(A), ...kept },
+      ]);
+    }
+  });
+
+  it('counts an entry it cannot read, and keeps the others', () => {
+    expect(
+      securityLogOf({ items: [item(A), item(B, { kind: 'unknown_kind' })], nextCursor: null })
+    ).toEqual({ items: [item(A)], unreadable: 1, nextCursor: null });
+  });
+
   it('refuses an answer the contract would not give, whole', () => {
     for (const bad of [
       null,
@@ -141,12 +181,6 @@ describe('securityLogOf', () => {
       { items: [item(A, { initiator: 'agent' })], nextCursor: null },
       { items: [item(A, { delegated: 'no' })], nextCursor: null },
       { items: [item(A, { reportable: undefined })], nextCursor: null },
-      { items: [item(A, { device: { label: '' } })], nextCursor: null },
-      { items: [item(A, { device: { label: 'x'.repeat(97) } })], nextCursor: null },
-      { items: [item(A, { location: { country: 'de' } })], nextCursor: null },
-      { items: [item(A, { location: { country: 'DE', city: 'x'.repeat(65) } })], nextCursor: null },
-      { items: [item(A, { client: { client_id: 'a b' } })], nextCursor: null },
-      { items: [item(A, { client: { client_id: 'app', client_name: '' } })], nextCursor: null },
       // A credential's change names its credential, and only a known one.
       { items: [item(A, { kind: 'credential_removed' })], nextCursor: null },
       { items: [item(A, { credentialType: 'sms' })], nextCursor: null },

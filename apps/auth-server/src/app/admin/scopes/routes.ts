@@ -29,6 +29,7 @@ import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
 import { changePreview, changePreviewSchema } from '../change-preview';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -86,8 +87,8 @@ const SCOPE_LIST = 'admin.scopes';
 /** The unique constraint a second entry of one scope value in a realm's catalog meets. */
 const REALM_SCOPE_CONSTRAINT = 'realm_scopes_realm_scope';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const scopeParams = z.object({ realmId: z.uuid(), scopeId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const scopeParams = z.object({ realmId: pathIdSchema, scopeId: pathIdSchema });
 
 /** A JSON Pointer of the lines' problems as a Zod issue path. */
 const pathOf = (pointer: string): (string | number)[] =>

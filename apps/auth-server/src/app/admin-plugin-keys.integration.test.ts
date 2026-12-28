@@ -304,6 +304,9 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     const { approvalId, filed } = await fileAndApprove(realmId, requester, operation, body);
     const response = await send('POST', pluginPath(realmId, suffix), requester.token, body, {
       'qauth-approval': approvalId,
+      ...(operation === 'plugins.update' || operation === 'plugins.enable'
+        ? { 'if-match': `"${String((body as { version: number }).version)}"` }
+        : {}),
     });
     return { response, approvalId, filed };
   }

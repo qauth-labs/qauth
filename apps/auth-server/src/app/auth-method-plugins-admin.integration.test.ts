@@ -167,6 +167,14 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
   const pluginPath = (realmId: string, suffix = '') =>
     `/admin/v1-rc.0/realms/${realmId}/plugins${suffix}`;
 
+  /** The `If-Match` a plugin write needs: the version its body names, unless the test gives one. */
+  function ifMatchOf(url: string, payload: unknown): Record<string, string> {
+    const { version } = (payload ?? {}) as { version?: unknown };
+    return url.includes('/plugins/') && typeof version === 'number'
+      ? { 'if-match': `"${version}"` }
+      : {};
+  }
+
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
     method: 'GET' | 'POST',
@@ -178,7 +186,11 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     return admin().inject({
       method,
       url,
-      headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
+      headers: {
+        ...(await adminCallHeaders(token, method, url)),
+        ...ifMatchOf(url, payload),
+        ...headers,
+      },
       ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
     });
   }
@@ -748,8 +760,13 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     );
     expect(ran.statusCode, ran.body).toBe(200);
     // The second still names version 0, which moved to 1: whatever its
-    // If-Match says, it never replaces the first unseen.
-    for (const ifMatch of [undefined, '*', '"1"']) {
+    // If-Match says, it never replaces the first unseen. An If-Match the state
+    // meets leaves the approval, which is for version 0.
+    for (const [ifMatch, status] of [
+      [undefined, 412],
+      ['*', 403],
+      ['"1"', 403],
+    ] as const) {
       const moved = await send(
         'POST',
         pluginPath(realm.id, '/corp/config'),
@@ -760,7 +777,7 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
           ...(ifMatch === undefined ? {} : { 'if-match': ifMatch }),
         }
       );
-      expect(moved.statusCode).toBe(412);
+      expect(moved.statusCode, moved.body).toBe(status);
     }
     // The first configure's secret, sealed again for the store: what the
     // approval bound is never what is stored (#984).
@@ -805,5 +822,46 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       { operation: 'plugins.enable', params: { plugin: 'corp' } }
     );
     expect(unnamed.statusCode).toBe(400);
+  });
+
+  it('shows an approver what a configure replaces and what an enable turns on, whole', async () => {
+    const realm = await tenant('alpha');
+    const requester = await adminWith(realm.id, 'security-admin');
+    await configure(realm.id, requester);
+    const file = (operation: string, body: unknown) =>
+      send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, requester.token, {
+        operation,
+        params: { plugin: 'corp' },
+        body,
+      });
+    type Shown = { display: { fields: { label: string; value: string; before?: string }[] } };
+
+    const moved = await file('plugins.update', {
+      version: 1,
+      config: { ...CONFIG, issuer: 'https://other.example' },
+    });
+    expect(moved.statusCode, moved.body).toBe(201);
+    expect(moved.json<Shown>().display.fields).toContainEqual({
+      label: 'config.issuer',
+      before: JSON.stringify(CONFIG.issuer),
+      value: '"https://other.example"',
+    });
+
+    const enabled = await file('plugins.enable', { version: 1 });
+    expect(enabled.statusCode, enabled.body).toBe(201);
+    expect(enabled.json<Shown>().display.fields).toContainEqual({
+      label: 'config.issuer',
+      value: JSON.stringify(CONFIG.issuer),
+    });
+
+    // Too much to show whole: refused, and nothing filed.
+    const large = await file('plugins.update', {
+      version: 1,
+      config: {
+        ...CONFIG,
+        ...Object.fromEntries(Array.from({ length: 55 }, (_, i) => [`extra${i}`, i])),
+      },
+    });
+    expect(large.statusCode, large.body).toBe(422);
   });
 });

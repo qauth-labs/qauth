@@ -74,7 +74,9 @@ const inList = (values: readonly string[]) =>
  *
  * Writing an action the user already owes keeps the first row: the unique
  * index `idx_user_required_actions_user_action_unique` makes it idempotent, so
- * `source`, `requested_by_*` and `created_at` say who asked first, and when.
+ * `requested_by_*` and `created_at` say who asked first, and when, and so does
+ * `source`, until the person reports what an admin asked for: it is then
+ * `user_report`, so no admin clears it.
  *
  * The user must belong to `realm_id` (`user_required_actions_user_realm_fk`,
  * as `sessions` does), so no writer can attach an action to another realm's

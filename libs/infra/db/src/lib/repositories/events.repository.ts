@@ -111,6 +111,18 @@ function isEmptyObject(value: unknown): boolean {
 }
 
 /**
+ * `party` with a user's id in lower case, as Postgres prints a UUID and the
+ * security log compares it; any other party as it is.
+ */
+function asStored<Party extends { readonly type: string; readonly id?: string }>(
+  party: Party
+): Party {
+  return party.type === 'user' && typeof party.id === 'string'
+    ? { ...party, id: party.id.toLowerCase() }
+    : party;
+}
+
+/**
  * The envelope an emitted event becomes, checked against the registry, and
  * the row that stores it.
  *
@@ -130,8 +142,8 @@ function buildEvent(event: UncheckedEvent, at: number): BuiltEvent {
     time: new Date(at).toISOString(),
     realm,
     category: definition.category,
-    ...(event.actor === undefined ? {} : { actor: event.actor }),
-    ...(event.subject === undefined ? {} : { subject: event.subject }),
+    ...(event.actor === undefined ? {} : { actor: asStored(event.actor) }),
+    ...(event.subject === undefined ? {} : { subject: asStored(event.subject) }),
     ...(event.client === undefined ? {} : { client: event.client }),
     // An empty `request` is left out: a row stores it as three NULL columns,
     // which read back as no `request`, so an admin event's hash covers what a

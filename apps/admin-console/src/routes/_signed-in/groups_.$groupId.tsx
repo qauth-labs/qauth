@@ -17,6 +17,13 @@ import {
   useUtcTime,
 } from '../../components/administration';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  type GroupMember,
+  groupMemberOf,
+  MemberMarks,
+  memberPhrase,
+  useMemberFields,
+} from '../../components/group-members';
 import { GroupRequiredActions, RequiredActionJob } from '../../components/required-actions';
 import {
   attributesOf,
@@ -29,7 +36,7 @@ import {
   useGroupFields,
   useRoleLabel,
 } from '../../components/roles-groups';
-import { accountLabel, userPath, usersHref } from '../../components/users';
+import { userPath, usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
 import { type GroupsDone, type GroupView, loadGroup } from '../../server/roles-groups';
 import { useConsoleView } from '../_signed-in';
@@ -228,7 +235,8 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
     });
   };
 
-  const reviewMember = (userId: string, label: string, add: boolean) => {
+  const memberFields = useMemberFields();
+  const reviewMember = (member: GroupMember, add: boolean) => {
     setReview({
       heading: add ? t('admin.groups.members.add-review') : t('admin.groups.members.remove-review'),
       done: add ? 'member-added' : 'member-removed',
@@ -240,17 +248,9 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
             : t('admin.groups.members.remove-effect', { role: carriedLabels.join(', ') }),
       change: describedChange(
         add ? 'groups.members.add' : 'groups.members.remove',
-        { path: { ...path, userId }, headers: { 'if-match': '*' } },
+        { path: { ...path, userId: member.id }, headers: { 'if-match': '*' } },
         data.security,
-        [
-          {
-            path: 'member',
-            label: t('admin.groups.field.member'),
-            before: add ? null : label,
-            after: add ? label : null,
-            direction: add ? 'loosening' : 'tightening',
-          },
-        ]
+        memberFields(member, add)
       ),
     });
   };
@@ -474,7 +474,7 @@ function Members({
   readonly data: ShownGroup;
   readonly view: ConsoleView;
   readonly busy: boolean;
-  readonly onRemove: (userId: string, label: string, add: false) => void;
+  readonly onRemove: (member: GroupMember, add: false) => void;
 }) {
   const { t } = useTranslator();
   const time = useUtcTime();
@@ -501,7 +501,7 @@ function Members({
       ) : (
         <ul className="flex flex-col gap-2" aria-labelledby="group-members-heading">
           {data.members.map((member) => {
-            const label = member.account === null ? member.userId : accountLabel(member.account);
+            const named = groupMemberOf(member.userId, member.account);
             return (
               <li
                 key={member.userId}
@@ -513,8 +513,9 @@ function Members({
                     href={usersHref(view, userPath(member.userId), { tab: 'groups' })}
                     className="text-primary-text break-all underline underline-offset-4"
                   >
-                    {label}
+                    {named.label}
                   </a>
+                  <MemberMarks member={named} />
                   <Text as="span" size="sm" tone="muted">
                     {t('admin.groups.members.added', { time: time(member.addedAt) })}
                   </Text>
@@ -523,8 +524,10 @@ function Members({
                   type="button"
                   variant="outline"
                   disabled={busy}
-                  onClick={() => onRemove(member.userId, label, false)}
-                  aria-label={t('admin.groups.members.remove-label', { person: label })}
+                  onClick={() => onRemove(named, false)}
+                  aria-label={t('admin.groups.members.remove-label', {
+                    person: memberPhrase(named),
+                  })}
                 >
                   {t('admin.groups.members.remove')}
                 </Button>
@@ -556,7 +559,7 @@ function MemberPicker({
   readonly data: ShownGroup;
   readonly view: ConsoleView;
   readonly busy: boolean;
-  readonly onAdd: (userId: string, label: string, add: true) => void;
+  readonly onAdd: (member: GroupMember, add: true) => void;
 }) {
   const { t } = useTranslator();
   const id = useId();
@@ -608,14 +611,17 @@ function MemberPicker({
         <>
           <ul className="flex flex-col gap-2" aria-label={t('admin.groups.picker.results')}>
             {search.results.map(({ account, member }) => {
-              const label = accountLabel(account);
+              const named = groupMemberOf(account.id, account);
               return (
                 <li
                   key={account.id}
                   className="border-border flex flex-wrap items-center justify-between gap-2 border-b pb-2"
                   data-found={account.id}
                 >
-                  <span className="min-w-0 break-all">{label}</span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="break-all">{named.label}</span>
+                    <MemberMarks member={named} />
+                  </span>
                   {member === true ? (
                     <Text as="span" size="sm" tone="muted">
                       {t('admin.groups.picker.member')}
@@ -625,8 +631,10 @@ function MemberPicker({
                       type="button"
                       variant="outline"
                       disabled={busy}
-                      onClick={() => onAdd(account.id, label, true)}
-                      aria-label={t('admin.groups.picker.add-label', { person: label })}
+                      onClick={() => onAdd(named, true)}
+                      aria-label={t('admin.groups.picker.add-label', {
+                        person: memberPhrase(named),
+                      })}
                     >
                       {t('admin.groups.picker.add')}
                     </Button>

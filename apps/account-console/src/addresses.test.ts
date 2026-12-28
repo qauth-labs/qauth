@@ -203,7 +203,7 @@ describe('changing the sign-in address', () => {
 
     const back = await browser.signIn(url);
     expect(back.headers.get('location')).toBe(`${PATH}?renewed=${keptIdOf(url)}`);
-    expect((await post({ action: 'resume', id: keptIdOf(url) })).body).toEqual({
+    expect((await post({ action: 'resume', id: keptIdOf(url), confirmed: true })).body).toEqual({
       kind: 'done',
       name: 'addressChange.confirm',
       data: { signInAddress: NEW, contactAddress: NEW, signInAddressChange: 'allowed' },
@@ -354,7 +354,11 @@ describe('the fresh sign-in', () => {
     expect(realm.mailbox()).toEqual([]);
 
     await browser.signIn(urlOf(run.body));
-    const resumed = await post({ action: 'resume', id: keptIdOf(urlOf(run.body)) });
+    const resumed = await post({
+      action: 'resume',
+      id: keptIdOf(urlOf(run.body)),
+      confirmed: true,
+    });
     expect(resumed.cacheControl).toBe('no-store');
     expect(resumed.body).toMatchObject({
       kind: 'done',
@@ -378,11 +382,17 @@ describe('the fresh sign-in', () => {
     expect(realm.mailbox()).toHaveLength(1);
 
     await browser.signIn(urlOf(run.body));
-    const resumed = await post({ action: 'resume', id: keptIdOf(urlOf(run.body)) });
+    const resumed = await post({
+      action: 'resume',
+      id: keptIdOf(urlOf(run.body)),
+      confirmed: true,
+    });
     // Done, and the console's own refresh token with it: the sign-in is renewed.
     expect(resumed.body.kind).toBe('renewSignIn');
     expect(realm.addressesOf(PERSON_SUBJECT).signInAddress).toBe(NEW);
-    expect((await post({ action: 'resume', id: keptIdOf(urlOf(run.body)) })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: keptIdOf(urlOf(run.body)), confirmed: true })).body
+    ).toEqual({
       kind: 'closed',
     });
     const logged = JSON.stringify(app.logged);
@@ -404,6 +414,7 @@ describe('the fresh sign-in', () => {
         csrf: csrfValue(TEST_SESSION_SECRET, theirs.cookies.get(SESSION_COOKIE) ?? ''),
         returnTo: PATH,
         action: 'resume',
+        confirmed: true,
         id: keptIdOf(urlOf(run.body)),
       }),
     });

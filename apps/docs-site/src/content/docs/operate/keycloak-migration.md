@@ -109,8 +109,9 @@ Four lines matter most, because nothing fails when you miss them:
 - **`browserFlow`:** `realm.json` sets `signIn.mfa` to `off`. Whoever keeps their
   authenticator app is still asked for its code, and everyone else signs in with a
   password alone. If the realm asks for a second factor, set it to `required`.
-- **`users.credentials["webauthn"]` and `users.credentials["otp"].other`:** a
-  security key does not carry over, nor does an authenticator app of a kind that QAuth does not take. These
+- **`users.credentials["webauthn"]`, `users.credentials["recovery-authn-codes"]` and
+  `users.credentials["otp"].other`:** a security key does not carry over, nor do recovery
+  codes or an authenticator app of a kind that QAuth does not take. Whoever had nothing else is asked for a new factor. These
   people sign in with the password alone until they set up another factor, and
   whoever else knows the password can do that first.
   [Step 5](#5-import-the-people) says how to protect them.
@@ -188,7 +189,8 @@ have to sign in again.
    was deleted in Keycloak, delete in QAuth yourself, since the import leaves it.
 
 4. In the new `users.jsonl`, look for people with `setup_mfa` in `required_actions`:
-   the password alone signs them in until they set up a second factor. Write
+   the password alone signs them in until they set up a second factor. They had a
+   security key, recovery codes or an authenticator app that did not carry over. Write
    `"enabled": false` for each who has rights that matter, such as an admin, and
    [enable the account](/operate/accounts/#disable-or-enable-an-account) when the
    person is there to do it. Ask the others to sign in as soon as the service is

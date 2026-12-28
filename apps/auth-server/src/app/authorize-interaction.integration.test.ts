@@ -57,6 +57,7 @@ import { REDIS_KEYS } from './constants/redis-keys';
 
 const MINUTE = 60_000;
 const EMAIL = 'authorize-interaction@example.test';
+const OTHER_EMAIL = 'authorize-interaction-other@example.test';
 const ORIGIN = 'https://auth.example.com';
 const CLIENT_ID = 'interaction-notes-app';
 const REDIRECT_URI = 'https://client.example.com/callback';
@@ -478,6 +479,50 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     expect(callback.searchParams.get('code')).toMatch(/.+/);
     expect(callback.searchParams.get('iss')).toBe(ORIGIN);
     expect(await codes()).toBe(1);
+  });
+
+  it('answers login_required, with no code, once another account than the id_token_hint names signs in', async () => {
+    await consentTo(['openid', 'email']);
+    const pkce = pkcePair();
+    const first = new CookieJar();
+    const signedIn = await signIn(
+      first,
+      interactionIdOf(await authorize(first, {}, pkce.challenge))
+    );
+    const exchanged = await server().inject({
+      method: 'POST',
+      url: '/oauth/token',
+      headers: FORM,
+      payload: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: new URL(leavePageTarget(signedIn)).searchParams.get('code') ?? '',
+        redirect_uri: REDIRECT_URI,
+        client_id: CLIENT_ID,
+        code_verifier: pkce.verifier,
+      }).toString(),
+    });
+    expect(exchanged.statusCode, exchanged.body).toBe(200);
+    const hint = exchanged.json<{ id_token: string }>().id_token;
+    await registerPasswordAccount(server(), OTHER_EMAIL);
+    const before = await codes();
+
+    // The hinted account signs in again and gets its code; another does not.
+    const same = new CookieJar();
+    const kept = await signIn(
+      same,
+      interactionIdOf(await authorize(same, { id_token_hint: hint }))
+    );
+    expect(new URL(leavePageTarget(kept)).searchParams.get('code')).toMatch(/.+/);
+    expect(await codes()).toBe(before + 1);
+
+    const other = new CookieJar();
+    const id = interactionIdOf(await authorize(other, { id_token_hint: hint }));
+    const csrf = await toPasswordStep(other, id, OTHER_EMAIL);
+    const refused = await post(other, id, { type: PASSWORD, csrf, password: E2E_PASSWORD });
+    const callback = new URL(leavePageTarget(refused));
+    expect(callback.searchParams.get('error')).toBe('login_required');
+    expect(callback.searchParams.has('code')).toBe(false);
+    expect(await codes()).toBe(before + 1);
   });
 
   it('forces a fresh sign-in for a dangerous scope on an older session, even under a stored consent', async () => {

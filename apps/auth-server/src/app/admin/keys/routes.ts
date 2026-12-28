@@ -11,6 +11,7 @@ import {
   NotFoundError,
   PreconditionFailedError,
   TemporarilyUnavailableError,
+  TooManyRequestsError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -27,6 +28,7 @@ import type { RealmSignOut } from '../../helpers/realm-sign-out';
 import { emitUserEvent } from '../../helpers/user-events';
 import { KEY_NEXT_CREATED_EVENT, nextCreatedData } from '../../jobs/key-rotation';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -56,6 +58,7 @@ import {
   readRealmKeys,
 } from './keys';
 import { KEY_OPERATION_IDS } from './operations';
+import { KEY_RETIREMENT_WINDOW_MS, KEY_RETIREMENTS_PER_HOUR } from './retirement-limit';
 
 /**
  * THE KEY ROUTES OF THE ADMIN API (ADR-019 Decisions 7 and 9, issue #1510),
@@ -84,7 +87,7 @@ import { KEY_OPERATION_IDS } from './operations';
 
 const KEYS_PATH = '/admin/v1-rc.0/realms/:realmId/keys';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 const keyParams = realmParams.extend({
   // A kid is at most 255 characters of printable ASCII; the router refuses a
   // longer path segment than its own limit first.
@@ -360,8 +363,8 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
         ...common,
         summary: 'Retire a key in an emergency',
         description:
-          "Retires a key that signs tokens, a token_signing or an ml_dsa_token_signing one, that may be compromised, at once (#1510, #551, ADR-019 Decision 9), with the rest of its hybrid set. In the call's transaction the keys leave the realm's JWKS, a new key signs in place of an active one with no pre-publication, every refresh token of the realm created or used since the key began to sign is revoked and the unredeemed codes minted since then are spent. Once it committed, every node refuses every token the keys signed within seconds, whatever its expiry, and the sessions used since then end in batches, each client with a backchannel_logout_uri told: sessionRevocation is that sign-out, whose progress realms.sessionRevocations.get reads. keys.get says before what a retirement would end. Recorded as key.emergency_retired, once per key, which every event route sends. It cannot be undone. A server whose key variable, such as JWT_PRIVATE_KEY, still holds a retired key refuses to start, so remove the variable before the next restart. A security operation with the effect key-custody (ADR-019 Decision 7): it needs keys.security and an approval, filed with approvals.create for exactly this key; where the realm's mandatory set lists it, or keys.rotate or a bulk sign-out, two admins approve. If-Match names the key's ETag, as keys.get answers it (428 without it, 412 when it moved). 409 for a key of another purpose and for one retired so already. 503 on a process of the admin role that does not run the signer, which alone holds the KEK a new key is sealed under; the approval stays unused, and auth-server:keys:retire on the signer's host retires the key. It takes no body, or an empty object.",
-        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428, 503],
+          "Retires a key that signs tokens, a token_signing or an ml_dsa_token_signing one, that may be compromised, at once (#1510, #551, ADR-019 Decision 9), with the rest of its hybrid set. In the call's transaction the keys leave the realm's JWKS, a new key signs in place of an active one with no pre-publication, every refresh token of the realm created or used since the key began to sign is revoked and the unredeemed codes minted since then are spent. Once it committed, every node refuses every token the keys signed within seconds, whatever its expiry, and the sessions used since then end in batches, each client with a backchannel_logout_uri told: sessionRevocation is that sign-out, whose progress realms.sessionRevocations.get reads. keys.get says before what a retirement would end. Recorded as key.emergency_retired, once per key, which every event route sends. It cannot be undone. A server whose key variable, such as JWT_PRIVATE_KEY, still holds a retired key refuses to start, so remove the variable before the next restart. A security operation with the effect key-custody (ADR-019 Decision 7): it needs keys.security and an approval, filed with approvals.create for exactly this key; where the realm's mandatory set lists it, or keys.rotate or a bulk sign-out, two admins approve. If-Match names the key's ETag, as keys.get answers it (428 without it, 412 when it moved). 409 for a key of another purpose and for one retired so already. 503 on a process of the admin role that does not run the signer, which alone holds the KEK a new key is sealed under; the approval stays unused, and auth-server:keys:retire on the signer's host retires the key. 429 past 12 retirements of the realm in an hour; the approval stays unused then too, and the command has no such limit. It takes no body, or an empty object.",
+        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428, 429, 503],
         params: keyParams,
         headers: ifMatchHeadersSchema,
         body: emptyBody('AdminKeyRetireRequest'),
@@ -389,6 +392,20 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
           tx,
           // In a savepoint of the call's transaction, as the rotation's hook.
           onRetired: async (done: KeyRetirementRecord) => {
+            // This one is among those counted, and the realm's key lock is
+            // held: two at once cannot both pass as the last. The throw takes
+            // the whole call back, the approval's use too.
+            const retirements =
+              await request.server.repositories.realmPublicKeys.countRetirementsSince(
+                realmId,
+                done.retiredAt - KEY_RETIREMENT_WINDOW_MS,
+                tx
+              );
+            if (retirements > KEY_RETIREMENTS_PER_HOUR) {
+              throw new TooManyRequestsError(
+                `The realm has had ${KEY_RETIREMENTS_PER_HOUR} emergency key retirements in the last hour; try again later, or use auth-server:keys:retire on the signer's host`
+              );
+            }
             for (const retired of done.retired) {
               await emitUserEvent(
                 request,

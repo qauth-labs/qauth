@@ -127,7 +127,9 @@ With the internal TLS files it serves mutual TLS only, TLS 1.3 and HTTP/1.1:
   expired since, or that was made before the files were last reloaded (a CA
   replaced among them), gets `403`. Every `403` closes its connection, and the
   peer connects again under the files served then.
-- It holds at most 1024 connections at once.
+- It holds at most 1024 connections at once. At most 256 of them, and 128 from
+  one address, may still be in their TLS handshake: past that, the one that has
+  waited longest is closed.
 - Its key exchange is the hybrid post-quantum X25519MLKEM768 alone, and so is
   that of the internal client every role calls the signer with: a peer that
   offers no X25519MLKEM768 fails the handshake, and the listener logs why. A

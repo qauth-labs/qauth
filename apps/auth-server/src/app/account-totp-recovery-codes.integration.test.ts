@@ -451,6 +451,26 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     expect(read.statusCode, read.body).toBe(200);
   });
 
+  it('issues no new set to a sign-in with the password alone while the app is new', async () => {
+    const userId = await account();
+    await enrol(userId);
+    const unused = () =>
+      query(
+        'SELECT id FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NULL ORDER BY id',
+        [userId]
+      );
+    const first = await unused();
+    expect(first).toHaveLength(10);
+
+    const refused = await call('POST', '/recovery-codes/regenerate', await passwordToken(userId));
+
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json()).toMatchObject({ code: 'conflict' });
+    expect(await eventsOf('user.recovery_codes_regenerated', userId)).toEqual([]);
+    // The set the app came with stays.
+    expect(await unused()).toEqual(first);
+  });
+
   it('regenerates a set: the old one stops working, and the new one is answered once', async () => {
     const userId = await account();
     const { first } = await enrol(userId);

@@ -66,7 +66,9 @@ async function provedMethods(
  * A user an interaction just registered or reset has proved no method and no
  * factor, and the engine completes both without its MFA rule. So for them the
  * realm's MFA policy is asked here too (ADR-017 Decision 4): where either asks
- * for a second factor they sign in, and the engine asks it there.
+ * for a second factor they sign in, and the engine asks it there. So does an
+ * account that owes a required `setup_mfa` or `setup_passkey` (#700), which
+ * only a sign-in asks for.
  *
  * @throws when the client's stored policy or the realm's cannot be read
  */
@@ -93,6 +95,13 @@ export async function unmetClientSignInPolicy(
     const scope = { realmId, clientId: client.clientId };
     const policy = await signInPolicyReaderOf(fastify).ofScope(scope);
     if (await asksSecondFactor(fastify, policy.mfa, subject)) return 'realm_mfa_required';
+    const owed = await fastify.repositories.userRequiredActions.listForUser(
+      realmId,
+      subject.userId
+    );
+    if (owed.some(({ action }) => action === 'setup_mfa' || action === 'setup_passkey')) {
+      return 'realm_mfa_required';
+    }
   }
   return null;
 }

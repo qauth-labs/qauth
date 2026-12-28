@@ -356,8 +356,15 @@ describe('the promotion of a paired sandbox', () => {
 
     // A link from another page, or an address pasted, selects nothing and prunes nothing: the
     // page says the link asked for it.
-    for (const site of ['cross-site', 'same-site', 'none']) {
-      const linked = await ownPage(selectedPath, site);
+    // A link of another site, or of a sibling host, opens the page that leads on to this one, and
+    // its link says the same.
+    const arrival = await ownPage(selectedPath, 'cross-site');
+    const onward = arrival.match(/<a[^>]*href="([^"]*realm-file[^"]*)"/)?.[1] ?? '';
+    for (const [site, path] of [
+      ['same-origin', onward.replaceAll('&amp;', '&')],
+      ['none', selectedPath],
+    ] as const) {
+      const linked = await ownPage(path, site);
       expect(linked, site).toContain('data-selection-dropped');
       expect(linked, site).not.toMatch(/<input[^>]*name="(select|prune)"[^>]*checked/);
       expect(linked, site).toMatch(

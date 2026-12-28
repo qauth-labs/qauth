@@ -22,6 +22,7 @@ import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { applyMappersFor } from '../../helpers/token-claims';
 import { requestClassification } from '../../plugins/admin-operations';
 import { emitAdminChangeEvent } from '../change-event';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -94,8 +95,8 @@ const MAPPER_NAME_CONSTRAINT = 'token_mappers_attachment_name';
 /** What an admin event names a mapper as. */
 const MAPPER_TARGET_TYPE = 'token_mapper';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const mapperParams = z.object({ realmId: z.uuid(), mapperId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const mapperParams = z.object({ realmId: pathIdSchema, mapperId: pathIdSchema });
 
 /** A JSON Pointer as a Zod issue path. */
 const pathOf = (pointer: string): (string | number)[] =>

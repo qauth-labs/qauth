@@ -121,7 +121,7 @@ describe('the account set-up page (#1388)', () => {
 
     expect(html).toContain('Choose another password');
     expect(html).toContain('It is shorter than 15 characters.');
-    expect(html).toContain('It is a common password');
+    expect(html).toContain('It is the password you have now, a common one');
     expect(html).toContain('aria-invalid="true"');
     expect(html).toContain('aria-describedby="new-password-rule setup-error"');
   });

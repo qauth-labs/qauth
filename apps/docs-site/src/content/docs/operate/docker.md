@@ -647,7 +647,9 @@ See `.env.docker.example` for all available variables. Key variables:
 > code too. It seeds the default realm's `accounts.requireVerifiedAccount`
 > when the realm is created: on a stack that already started once, the realm
 > keeps its stored value, so remove the volumes (`docker-compose down -v`,
-> which deletes all data) to start over with it.
+> which deletes all data) to start over with it. The server logs a mail's text
+> only with `NODE_ENV=development`; in production it logs that a mail was not
+> delivered, and names each realm on `mock` at boot.
 
 #### Developer Portal
 
@@ -689,7 +691,7 @@ Whether a realm accepts CIMD clients, and from which hosts, is the realm's own p
 
 A fetched document is cached per URL, for every realm. Each realm's switch and trust policy are checked before the cache is read, so a document one realm resolved never lets its client into a realm that refuses the host.
 
-A fetch that fails for a reason that may pass, a timeout, a network error, an egress client too busy to make the call (`busy`), a `429` or a `5xx`, does not refuse the client ([#1178](https://github.com/qauth-labs/qauth/issues/1178), CIMD `-03` §6.1). The server serves the document's last valid copy, which it keeps for `CIMD_CACHE_MAX_TTL` past the copy's own lifetime and never for a response the client marked not to be cached (`no-store`, `no-cache`, `max-age=0` or an `Expires` in the past; such a response also drops any copy an earlier one left), and logs `CIMD document fetch failed transiently; serving the last valid copy`. With no copy, the authorization and token endpoints answer `503` with `Retry-After: 10`, and the client's refresh tokens stay valid. Every other failure is terminal: the copies are dropped and the client is refused with `invalid_client` until its document is right again. When the document at a client's URL names another `client_id`, the server also revokes the refresh tokens of the client it had stored under that URL, and logs `CIMD document names another client_id: the client refresh tokens were revoked`. A revocation whose database write fails stays marked in Redis, and the client is refused until a later one goes through, even once its document is right again.
+A fetch that fails for a reason that may pass, a timeout, a network error, an egress client too busy to make the call (`busy`), a `429` or a `5xx`, does not refuse the client ([#1178](https://github.com/qauth-labs/qauth/issues/1178), CIMD `-03` §6.1). The server serves the document's last valid copy, which it keeps for `CIMD_CACHE_MAX_TTL` past the copy's own lifetime and never for a response the client marked not to be cached (`no-store`, `no-cache`, `max-age=0` or an `Expires` in the past; such a response also drops any copy an earlier one left), and logs `CIMD document fetch failed transiently; serving the last valid copy`. With no copy, the authorization and token endpoints answer `503` with `Retry-After: 10`, and the client's refresh tokens stay valid. A host whose address is not public is answered exactly as one that does not resolve, the last valid copy included; the event's `reason` is `cimd_document_blocked`. A `client_id` that is such an address itself, not a name, is refused with `invalid_client`. Every other failure is terminal: the copies are dropped and the client is refused with `invalid_client` until its document is right again. When the document at a client's URL names another `client_id`, the server also revokes the refresh tokens of the client it had stored under that URL, and logs `CIMD document names another client_id: the client refresh tokens were revoked`. A revocation whose database write fails stays marked in Redis, and the client is refused until a later one goes through, even once its document is right again.
 
 A metadata document and a client's `jwks_uri` are fetched through the egress client and never reach a private, loopback or link-local address, whatever the configuration: the client named them, and the [egress allowlist](#outbound-calls-and-the-egress-allowlist) applies only to destinations the operator or an admin set.
 
@@ -1074,13 +1076,13 @@ client on `/oauth/authorize`. Set the profile on the client's entry in the
 }
 ```
 
-| Manifest field             | Meaning                                                                                                                                                                                                                                                                                                 |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `first_party_profile`      | `web_redirect`: a web front-end on the redirect flow; it earns only the consent waiver at `/oauth/authorize`. `native_backend`: the backend of a native app, for the authorization challenge endpoint; at `/oauth/authorize` it gets the same waiver, and every request of it counts as `prompt=login`. |
-| `first_party_policy`       | `native_backend` only: `flows` (a non-empty set of `login`, `register`, `reset`; default `["login"]`), `email_code_after_password` (default `false`) and `pkce_required` (default `true`). No other member is accepted.                                                                                 |
-| `dpop_bound_access_tokens` | Whether the client's access tokens are DPoP-bound while `DPOP_ENABLED` is on. Default `true` for `native_backend`, `false` for every other client.                                                                                                                                                      |
-| `first_party_reason`       | Required with a profile, refused without one: why the app is first party. It is stored with the client and recorded in the change's event.                                                                                                                                                              |
-| `system_client`            | The developer portal's system client, as the migration runner provisions it: `redirect_uris`, `jwks` or `jwks_uri`, and optionally `client_id` (by default the seed's `SYSTEM_CLIENT_ID` when it is set, else `system`: the auth server's id) and `first_party_reason`. It always converges.            |
+| Manifest field             | Meaning                                                                                                                                                                                                                                                                                                         |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `first_party_profile`      | `web_redirect`: a web front-end on the redirect flow; it earns only the consent waiver at `/oauth/authorize`. `native_backend`: the backend of a native app, for the authorization challenge endpoint; at `/oauth/authorize` it gets the same waiver, and every request of it counts as `prompt=login`.         |
+| `first_party_policy`       | `native_backend` only: `flows` (a non-empty set of `login`, `register`, `reset`; default `["login"]`), `email_code_after_password` (only `false`: the check is not available yet, and a client whose policy holds `true` is not first party) and `pkce_required` (default `true`). No other member is accepted. |
+| `dpop_bound_access_tokens` | Whether the client's access tokens are DPoP-bound while `DPOP_ENABLED` is on. Default `true` for `native_backend`, `false` for every other client.                                                                                                                                                              |
+| `first_party_reason`       | Required with a profile, refused without one: why the app is first party. It is stored with the client and recorded in the change's event.                                                                                                                                                                      |
+| `system_client`            | The developer portal's system client, as the migration runner provisions it: `redirect_uris`, `jwks` or `jwks_uri`, and optionally `client_id` (by default the seed's `SYSTEM_CLIENT_ID` when it is set, else `system`: the auth server's id) and `first_party_reason`. It always converges.                    |
 
 - A profile needs `token_endpoint_auth_method: "private_key_jwt"` and is refused
   on an agent. `native_backend` also needs `jwks` or `jwks_uri`, the
@@ -1344,6 +1346,7 @@ for the resolution model.
 | `OID4VP_ISSUER_ASSURANCE`           | No                | _(unset)_      | Per-issuer eIDAS level of assurance, mapped to the OIDC `acr` claim ([ADR-010](/reference/records/adr/010-acr-assurance-mapping/)). Listing an issuer here does **not** make it trusted. |
 | `OID4VP_STATUS_LIST_TRUST_ANCHORS`  | No                | _(empty)_      | Trust anchors for Token Status List revocation checking (or `_PATH` to read them from a file).                                                                                           |
 | `OID4VP_STATUS_LIST_URI_ALLOWLIST`  | No                | _(empty)_      | Permitted status-list URIs.                                                                                                                                                              |
+| `OID4VP_STATUS_LIST_MAX_AGE`        | No                | `172800`       | The oldest a status list whose token has no `exp` may be, in seconds since it was issued.                                                                                                |
 | `OID4VP_STATUS_LIST_SIGNERS`        | No                | _(unset)_      | Which status issuer may sign the lists under a URI prefix on another host (a CDN), as JSON. Unset: the signer's certificate must name the list host.                                     |
 | `OID4VP_WALLET_INVOCATION_ENDPOINT` | No                | `openid4vp://` | The wallet deep-link / QR target. Script-capable schemes (`javascript:`, `data:`) are refused at boot.                                                                                   |
 
@@ -1549,7 +1552,8 @@ This Docker setup is designed for **local development**. For production:
    the memory limit with it.
 
    Checks beyond the running ones wait in queues: one for client secrets, one
-   for sign-ins and one for the rest, such as the hash of a new password. A
+   for sign-ins, one for the secrets of dynamic registrations and one for the
+   rest, such as the hash of a new password. A
    free thread goes to each in turn. A client-secret check
    (`/oauth/token`, `/oauth/introspect`, `/oauth/revoke`) that would wait
    behind `PASSWORD_HASH_QUEUE_LIMIT` others (32 by default) is refused at
@@ -1562,7 +1566,9 @@ This Docker setup is designed for **local development**. For production:
    sign-in that would wait behind `PASSWORD_SIGN_IN_QUEUE_LIMIT` others (64 by
    default) is refused with `503` and `Retry-After` too, whether or not its
    address has an account, and logged at `error` as
-   `sign-in engine store unavailable` with `The Argon2 queue is full`. Raise a
+   `sign-in engine store unavailable` with `The Argon2 queue is full`. A
+   confidential client's `POST /oauth/register` is refused the same way behind
+   `PASSWORD_HASH_QUEUE_LIMIT` other registrations. Raise a
    limit if legitimate clients or people see these refusals while the host has
    CPU to spare; lower it to fail faster.
 

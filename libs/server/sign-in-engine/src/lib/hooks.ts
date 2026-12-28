@@ -142,7 +142,7 @@ export interface LadderSettlement {
 /** A settlement that fires nothing. */
 export const NOTHING_DUE: LadderSettlement = Object.freeze({ ceilingReached: false });
 
-/** How a success settles: whether it makes the attempt's end-user IP known to the account. */
+/** How a success settles: whether it makes the attempt's end-user IP known. */
 export interface LadderSuccessOptions {
   /**
    * `false` clears the counter and records no IP: the right password of an
@@ -158,7 +158,7 @@ export interface LadderReservation {
   /**
    * `success` clears the counter of the factor it proved (or of the email
    * codes, for a right code), and no other, and makes the attempt's end-user
-   * IP known to the account unless `options.rememberIp` is `false`;
+   * IP known to the account and in the realm unless `options.rememberIp` is `false`;
    * `failure` keeps the attempt counted, and says whether the hard action is
    * due; `withdrawn` takes the attempt back, as its credential was never
    * checked. Settled once.
@@ -206,8 +206,8 @@ export interface LadderHook {
       readonly factor: LadderCounter;
       /**
        * The end-user IP, as the limiters key it (an IPv6 address by its /64):
-       * one with a successful sign-in to the account in the ladder's known-IP
-       * window skips the wait and still counts. Absent: no exemption.
+       * one with a successful sign-in in the realm in the ladder's known-IP
+       * window skips the wait, within its bounds, and still counts. Absent: no exemption.
        */
       readonly endUserIp?: string;
     }

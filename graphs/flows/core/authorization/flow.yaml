@@ -738,7 +738,7 @@ states:
     source: apps/auth-server/src/app/helpers/registration.ts:122
     always:
       - guard: "create == 'absent' or silent"
-        target: findingSession
+        target: checkingAgentCap
         say: 'the request carries no prompt=create'
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:174
       - guard: "create == 'withoutOpenid' and operatorClient"
@@ -890,10 +890,10 @@ states:
         say: 'under prompt=none, nothing says which of several accounts, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-error.ts:128
       - guard: hintedSilently
-        target: checkingAgentCap
+        target: decidingStepUp
         say: 'under prompt=none, the session is that of the account the login_hint names'
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:208
-      - target: checkingAgentCap
+      - target: decidingStepUp
         effect: [settleAccount]
         say: 'the session is live, and its account is the one the request is for'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:472
@@ -902,7 +902,10 @@ states:
 
   checkingAgentCap:
     title: Refuse an agent scope above the client's cap
-    description: ADR-007 §2 (#184). On the raw scope parameter, before the scope rule.
+    description: >-
+      ADR-007 §2 (#184). On the raw scope parameter, before the scope rule. This check and the next depend on the client
+      alone, so the endpoint makes them before it reads the browser's sessions, and every browser gets the same answer;
+      the finish of an interaction makes them again.
     source: apps/auth-server/src/app/helpers/authorization-request.ts:491
     always:
       - guard: overAgentCap and finishing and operatorClient
@@ -913,10 +916,6 @@ states:
         target: invalid_scope.agent_scope_mode_exceeded_after_sign_in_shown
         say: 'an agent scope is above the cap, decided when the interaction finished, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:751
-      - guard: overAgentCap and hintedSilently
-        target: refusingHintedAccount
-        say: 'an agent scope is above the cap, for the account a login_hint named under prompt=none'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:219
       - guard: overAgentCap and operatorClient
         target: invalid_scope.agent_scope_mode_exceeded
         say: 'an agent scope is above the cap, for a client an operator provisioned'
@@ -942,10 +941,6 @@ states:
         target: invalid_target.unlisted_reserved_audience_after_sign_in_shown
         say: 'a resource names a QAuth API audience the client does not list, decided when the interaction finished, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:751
-      - guard: audienceUnlisted and hintedSilently
-        target: refusingHintedAccount
-        say: 'an audience the client does not list, for the account a login_hint named under prompt=none'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:219
       - guard: audienceUnlisted and operatorClient
         target: invalid_target.unlisted_reserved_audience
         say: 'a resource names a QAuth API audience the client does not list, for a client an operator provisioned'
@@ -954,7 +949,11 @@ states:
         target: invalid_target.unlisted_reserved_audience_shown
         say: 'a resource names a QAuth API audience the client does not list, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-error.ts:128
-      - target: decidingStepUp
+      - guard: finishing
+        target: decidingStepUp
+        say: 'the client still lists every QAuth API audience among the resources'
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:556
+      - target: findingSession
         say: 'every QAuth API audience among the resources is one the client lists'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:556
 
@@ -1128,21 +1127,13 @@ states:
         target: invalid_target.consent_not_shown_after_sign_in_shown
         say: 'the consent step cannot show the resources, decided when the interaction finished, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:765
-      - guard: scopesUnshowable and operatorClient
-        target: invalid_scope.consent_not_shown
-        say: 'the consent step cannot show the scopes, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:402
       - guard: scopesUnshowable
         target: invalid_scope.consent_not_shown_shown
-        say: 'the consent step cannot show the scopes, for a client no operator provisioned'
+        say: 'the consent step cannot show the scopes'
         source: apps/auth-server/src/app/helpers/authorization-error.ts:128
-      - guard: resourcesUnshowable and operatorClient
-        target: invalid_target.consent_not_shown
-        say: 'the consent step cannot show the resources, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:404
       - guard: resourcesUnshowable
         target: invalid_target.consent_not_shown_shown
-        say: 'the consent step cannot show the resources, for a client no operator provisioned'
+        say: 'the consent step cannot show the resources'
         source: apps/auth-server/src/app/helpers/authorization-error.ts:128
       - guard: finishing
         target: continuingToConsent
@@ -2434,22 +2425,9 @@ states:
         a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
         and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
-  invalid_scope.consent_not_shown:
-    type: final
-    title: Tell the client the consent step cannot show its scopes
-    redirect: error
-    code: invalid_scope
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:402
-    response:
-      status: 302
-      headers:
-        Location: >-
-          redirect_uri with error=invalid_scope, error_description=the requested scopes cannot be shown for consent,
-          state when the request had one, and iss
-
   invalid_scope.consent_not_shown_shown:
     type: final
-    title: Show, rather than redirect, that error for a client no operator provisioned
+    title: Show, rather than redirect, that the consent step cannot show the scopes
     redirect: never
     code: invalid_scope
     source: apps/auth-server/src/app/helpers/authorization-error.ts:128
@@ -2462,23 +2440,9 @@ states:
         a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
         and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
-  invalid_target.consent_not_shown:
-    type: final
-    title: Tell the client the consent step cannot show its resources
-    redirect: error
-    code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:404
-    response:
-      status: 302
-      headers:
-        Location: >-
-          redirect_uri with error=invalid_target, error_description=the requested resources cannot be shown for
-          consent (the client's audience cannot be shown for consent, when the request names no resource), state when
-          the request had one, and iss
-
   invalid_target.consent_not_shown_shown:
     type: final
-    title: Show, rather than redirect, that error for a client no operator provisioned
+    title: Show, rather than redirect, that the consent step cannot show the resources
     redirect: never
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-error.ts:128
@@ -2872,8 +2836,7 @@ assertions:
       'invalid_target.resource_not_approved', 'invalid_target.resource_not_listed', 'invalid_target.algorithm_conflict',
       'login_required.hint_not_signed_in', 'login_required.hinted_account',
       'account_selection_required.several_accounts', 'login_required.fresh_login', 'consent_required.prompt_none',
-      'login_required.session_ended', 'consent_required.consent_withdrawn', 'invalid_scope.consent_not_shown',
-      'invalid_target.consent_not_shown',
+      'login_required.session_ended', 'consent_required.consent_withdrawn',
       'invalid_scope.agent_scope_mode_exceeded_after_sign_in',
       'invalid_target.unlisted_reserved_audience_after_sign_in',
       'invalid_scope.consent_not_shown_after_sign_in',
@@ -2898,9 +2861,7 @@ assertions:
     source: apps/auth-server/src/app/helpers/registration.ts:122
   - id: a-hinted-account-is-not-told-apart
     never: >-
-      hintedSilently and state in ['invalid_scope.agent_scope_mode_exceeded',
-      'invalid_scope.agent_scope_mode_exceeded_shown', 'invalid_target.unlisted_reserved_audience',
-      'invalid_target.unlisted_reserved_audience_shown', 'login_required.fresh_login',
+      hintedSilently and state in ['login_required.fresh_login',
       'login_required.fresh_login_shown', 'consent_required.prompt_none', 'consent_required.prompt_none_shown',
       'login_required.session_ended', 'login_required.session_ended_shown', 'consent_required.consent_withdrawn',
       'consent_required.consent_withdrawn_shown']

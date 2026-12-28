@@ -52,6 +52,7 @@ export function describeSendCapStore(
         realmId,
         addressHmac: 'address-victim',
         knownIp: false,
+        knownNetwork: false,
         afterFirstFactor: false,
         ...overrides,
       });
@@ -111,6 +112,21 @@ export function describeSendCapStore(
       expect(later.every((decision) => decision.kind === 'send')).toBe(true);
     });
 
+    it('counts a quietly dropped mail on the per-IP tier when the request asks, and on no other', async (context) => {
+      const { send } = await setup(context);
+      const kinds: string[] = [];
+      for (let i = 0; i < P.endUserIp.limit; i += 1) {
+        kinds.push((await send({ endUserIpHmac: ip(1), countQuiet: true })).kind);
+      }
+      expect(kinds.filter((kind) => kind === 'send')).toHaveLength(P.addressIpShort.limit);
+      expect(kinds.filter((kind) => kind === 'refused')).toEqual([]);
+
+      const past = { addressHmac: 'address-other', endUserIpHmac: ip(1), countQuiet: true };
+      expect(await send(past)).toMatchObject({ kind: 'refused', tier: 'end_user_ip' });
+      const later = await spread(send, P.ceiling.limit - P.addressIpShort.limit, 10);
+      expect(later.every((decision) => decision.kind === 'send')).toBe(true);
+    });
+
     it('refuses every send past the ceiling with 429, alerts once, and frees as the window slides', async (context) => {
       const { send, advance } = await setup(context);
       const sent = await spread(send, P.ceiling.limit);
@@ -157,13 +173,75 @@ export function describeSendCapStore(
       expect(await send()).toMatchObject({ tier: 'ceiling', alert: true });
     });
 
-    it('lets a known IP of a verified account past every per-address tier, uncounted', async (context) => {
+    it('answers a known network as a known IP is answered, and only drops its mail', async (context) => {
+      const { send } = await setup(context);
+      const kindsOf = async (addressHmac: string, knownIp: boolean) => {
+        const network = { addressHmac, clientKey: 'app', knownIp, knownNetwork: true };
+        const decisions: SendCapDecision[] = [];
+        for (let i = 0; i < 14; i += 1) {
+          // An IP of its own for each address: the per-IP tier counts both alike.
+          decisions.push(await send({ ...network, endUserIpHmac: `shared-${addressHmac}` }));
+        }
+        // From elsewhere: what is left of the address's ceiling says nothing either.
+        const left = await spread(send, P.ceiling.limit, 200, { addressHmac });
+        const full = await send({ ...network, endUserIpHmac: `late-${addressHmac}` });
+        return { decisions, left, full };
+      };
+      const held = await kindsOf('address-held', true);
+      const unheld = await kindsOf('address-unheld', false);
+      const answers = (decisions: readonly SendCapDecision[]) =>
+        decisions.map((decision) =>
+          decision.kind === 'refused' ? [decision.tier, decision.retryAfterMs] : 'accepted'
+        );
+
+      expect(answers(unheld.decisions)).toEqual(answers(held.decisions));
+      expect(answers(unheld.left)).toEqual(answers(held.left));
+      expect(held.decisions.filter((decision) => decision.kind === 'send')).toHaveLength(
+        P.endUserIp.limit
+      );
+      expect(unheld.decisions.filter((decision) => decision.kind === 'send')).toHaveLength(
+        P.addressIpShort.limit
+      );
+      expect(held.full).toEqual({ kind: 'send', passUsed: false });
+      expect(unheld.full).toEqual({ kind: 'quiet', tier: 'ceiling', alert: false });
+    });
+
+    it('alerts at the ceiling for a known network too, and refuses it a code after a first factor', async (context) => {
+      const { send } = await setup(context);
+      await spread(send, P.ceiling.limit);
+      expect(await send({ endUserIpHmac: ip(90), knownNetwork: true })).toEqual({
+        kind: 'quiet',
+        tier: 'ceiling',
+        alert: true,
+      });
+
+      await spread(send, P.afterFirstFactor.limit, 100, { afterFirstFactor: true });
+      expect(
+        await send({ endUserIpHmac: ip(91), knownNetwork: true, afterFirstFactor: true })
+      ).toMatchObject({ kind: 'refused', tier: 'after_first_factor' });
+    });
+
+    it('drops quietly at a full address-and-client tier for a known network', async (context) => {
+      const { send } = await setup(context);
+      await spread(send, P.addressClient.limit, 0, { clientKey: 'app' });
+      expect(await send({ endUserIpHmac: ip(90), clientKey: 'app' })).toMatchObject({
+        kind: 'refused',
+        tier: 'address_client',
+      });
+      expect(await send({ endUserIpHmac: ip(90), clientKey: 'app', knownNetwork: true })).toEqual({
+        kind: 'quiet',
+        tier: 'address_client',
+        alert: false,
+      });
+    });
+
+    it('lets a known IP of a verified account past every full per-address tier', async (context) => {
       const { send } = await setup(context);
       await spread(send, P.ceiling.limit);
       expect(await send({ endUserIpHmac: ip(7) })).toMatchObject({ tier: 'ceiling' });
 
       for (let i = 0; i < P.addressIpShort.limit + 2; i += 1) {
-        expect(await send({ endUserIpHmac: ip(7), knownIp: true })).toEqual({
+        expect(await send({ endUserIpHmac: ip(7), knownIp: true, knownNetwork: true })).toEqual({
           kind: 'send',
           passUsed: false,
         });
@@ -174,11 +252,18 @@ export function describeSendCapStore(
       const { send } = await setup(context);
       for (let i = 0; i < P.endUserIp.limit; i += 1) {
         expect(
-          (await send({ addressHmac: `address-${i}`, endUserIpHmac: ip(1), knownIp: true })).kind
+          (
+            await send({
+              addressHmac: `address-${i}`,
+              endUserIpHmac: ip(1),
+              knownIp: true,
+              knownNetwork: true,
+            })
+          ).kind
         ).toBe('send');
       }
 
-      expect(await send({ endUserIpHmac: ip(1), knownIp: true })).toEqual({
+      expect(await send({ endUserIpHmac: ip(1), knownIp: true, knownNetwork: true })).toEqual({
         kind: 'refused',
         tier: 'end_user_ip',
         retryAfterMs: P.endUserIp.windowMs,

@@ -395,8 +395,17 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
         const ended = await sessions.logout(previous).catch(() => ({ revoked: false }));
         if (!ended.revoked) log('warn', 'a replaced session could not revoke its refresh token');
       }
-      const { cookie } = await sessions.create(result, request);
-      return seeOther(result.returnTo, [result.clearCookie, cookie]);
+      let created;
+      try {
+        created = await sessions.create(result, request);
+      } catch (error) {
+        if (!(error instanceof SessionError)) throw error;
+        // The realm ended the session while this sign-in was completing, or
+        // the store failed: the person starts again.
+        log('warn', 'a sign-in started no session', { code: error.code });
+        return seeOther(FAILED_SIGN_IN_PATH, [result.clearCookie]);
+      }
+      return seeOther(result.returnTo, [result.clearCookie, created.cookie]);
     },
 
     async logout(request) {

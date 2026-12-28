@@ -401,11 +401,51 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     // Past the quiet 3 per 15 minutes of an address and an IP.
     expect(await settle(OWNER, 'code', 5)).toHaveLength(5);
 
-    await spend(app, OWNER, 30, 100);
+    // The first 3 of them counted toward the ceiling, as any address's would.
+    await spend(app, OWNER, 27, 100);
     expect((await sendCode(app, '203.0.113.30', { address: OWNER })).statusCode).toBe(429);
     // Past the ceiling too.
     expect((await sendCode(app, '127.0.0.1', { address: OWNER })).statusCode).toBe(200);
-    expect(await settle(OWNER, 'code', 36)).toHaveLength(36);
+    expect(await settle(OWNER, 'code', 33)).toHaveLength(33);
+  }, 120_000);
+
+  it('answers an account and an address without one alike over 14 starts from an IP the account signed in from, at the ceiling too', async () => {
+    const app = await boot();
+    await registerPasswordAccount(app, OWNER);
+    // The inject's own address, 127.0.0.1, becomes known.
+    await signInWithPassword(app, OWNER);
+
+    const answers = async (address: string) => {
+      const seen: { status: number; body: string }[] = [];
+      for (let i = 0; i < 14; i += 1) {
+        const response = await sendCode(app, '127.0.0.1', { address, floor: false });
+        seen.push({ status: response.statusCode, body: response.body });
+      }
+      return seen;
+    };
+    /** Give the shared IP its hour back, so the second address starts where the first did. */
+    const freeIp = async () => {
+      const keys = await app.redis.keys('send-caps:*:ip:*');
+      if (keys.length > 0) await app.redis.del(...keys);
+    };
+    const owner = await answers(OWNER);
+    await freeIp();
+    expect(await answers(UNKNOWN)).toEqual(owner);
+
+    // Others spend what is left of both ceilings.
+    for (const [address, net] of [
+      [OWNER, 100],
+      [UNKNOWN, 101],
+    ] as const) {
+      for (let i = 1; i <= 31; i += 1) {
+        await sendCode(app, `198.51.${net}.${i}`, { address, floor: false });
+      }
+    }
+    await freeIp();
+    const atCeiling = await sendCode(app, '127.0.0.1', { address: OWNER, floor: false });
+    const unknown = await sendCode(app, '127.0.0.1', { address: UNKNOWN, floor: false });
+    expect(unknown.statusCode).toBe(atCeiling.statusCode);
+    expect(unknown.body).toBe(atCeiling.body);
   }, 120_000);
 
   it('does not let a third party who spends the tiers from other IPs stop the owner’s reset', async () => {

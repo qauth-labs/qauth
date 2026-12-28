@@ -297,7 +297,8 @@ API's `device_code` step, with a flow cookie of its own. **Query**:
 names a pending device authorization, the interaction starts at the
 `device_confirm` step instead, which is always asked; when it names nothing,
 at `device_code` with `invalid_user_code`; past a hard stop of the code entry,
-at an empty `device_code` step. A browser with no session gets
+at an empty `device_code` step. Codes that come with the link have their own
+hard stops, so visits to links never stop a person who types a code. A browser with no session gets
 `303` to the ceremony page of a sign-in that carries the code, and the code
 entry starts once the sign-in finishes. The redirect carries the interaction
 id alone, never the user code, and every answer carries
@@ -935,7 +936,13 @@ their defaults, `enabled` true). `enabled` does not lift an operator's suspensio
 
 The merged client must pass the rules a create checks, and a refusal answers as there: `400`
 `invalid_redirect_uri` (a user-facing grant left without a redirect URI) or `invalid_client_metadata`
-(grant and response types that do not fit, a scope the realm does not allow).
+(grant and response types that do not fit, a scope the realm does not allow). `client_credentials`
+cannot be added to a client that holds a scope or an audience an administrator gave it: an
+administrator adds the grant, with the scopes it covers.
+
+A client moved onto a secret method, or off one, keeps none of its secrets. Add one
+(`POST …/secrets`) after a move onto a secret method; a move between `client_secret_basic` and
+`client_secret_post` keeps them.
 
 **`200 OK`**: the client and its new `ETag`. Errors: `400` (`validation_error`, also for a member the
 patch may not name, such as `client_id`; the create rules above), `401`, `403`, `404`, `412` (`precondition_failed`: the client
@@ -1024,8 +1031,9 @@ A client's static API keys, newest first, masked (`prefix`, `last4`), revoked on
 ### `POST /developer/v1-rc.1/clients/{clientId}/api-keys`
 
 Mint a key: `{ "name": "ci" }`. Only while the client's effective environment is `development`
-(ADR-008 §6). **`201 Created`**: the key's fields and the plaintext `key`, in this answer only.
-Errors: `400`, `401`, `403` (the scope, or not a development client: use `client_credentials`), `404`, `429`.
+(ADR-008 §6). A client holds at most 100 keys that work. **`201 Created`**: the key's fields and the
+plaintext `key`, in this answer only. Errors: `400`, `401`, `403` (the scope, not a development
+client: use `client_credentials`, or 100 keys that work: revoke one), `404`, `429`.
 
 ### `DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId}`
 
@@ -1549,12 +1557,12 @@ the address it signs in with (`use: sign_in`); one without adds or changes its c
 capped sender, valid ten minutes; nothing changes until it is confirmed, and a new start replaces
 one not yet confirmed. The answer is the same `202` `{ use, expiresAt }`, in body and timing,
 whether or not the new address is another account's sign-in address: that account's owner gets the
-"account already exists" notice and no code goes out, so the change cannot be confirmed. The other
+"account already exists" notice, at most once a day, and no code goes out, so the change cannot be confirmed. The other
 `use`, and the address the account has already, are `409` `conflict`; a sign-in address change in
 a realm that keeps it for an admin is `403` `disabled_by_realm`. The send caps count the account in
 place of an end-user IP: past ten starts an hour, as past the per-address ceiling of 30 a day, the
 answer is `429` with `Retry-After`; past three in fifteen minutes to one address, the code is
-quietly not sent.
+quietly not sent, and the start counts all the same.
 Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.
 **`202 Accepted`**. Errors: `400`, `401`, `403`, `409`, `429`, `503`.
 
@@ -1590,8 +1598,8 @@ The realm's own texts for messages of QAuth's account console (#1599), from its
 (`account.` and `ui.`), empty when the realm wrote none. Display data of the realm, the same for
 every account of it. The texts are ICU MessageFormat, as the
 [step read's](/reference/interaction-api/#text-overrides) are; a text the display rule refuses is
-left out, and so is one for a line that says who runs a connected app or whether that was verified.
-An app with messages of its own has no use for it. Takes an act-chain token. Errors: `401`, `403`.
+left out, and so is one for a line that says who runs a connected app, whether that was verified or
+what it may do, or that asks to confirm a security change. An app with messages of its own has no use for it. Takes an act-chain token. Errors: `401`, `403`.
 
 ### `GET /account/v1-rc.1/deletion`
 
@@ -1790,7 +1798,10 @@ Partially update a client. Any subset of: `name`, `description`,
 `developerId` are **immutable** here (unknown/immutable keys are ignored). The
 _effective_ configuration (request value or persisted value) is re-validated:
 grant/response-type consistency, a redirect URI for user-involving grants, and
-the realm scope cap when `scopes` is changed.
+the realm scope cap when `scopes` is changed. `client_credentials` cannot be
+added to a client that holds a scope or an audience an administrator gave it,
+and a client moved onto a secret method, or off one, keeps none of its secrets:
+make a new one with `POST /api/clients/{id}/regenerate-secret`.
 
 `enabled` is the owner's switch and may be set either way. It does not lift an
 operator's suspension: `suspended` cannot be written here, and a suspended
@@ -1863,12 +1874,15 @@ Mint a static API key for the client.
 }
 ```
 
-Errors: `400`, `401`, `403` (client not in a development environment), `404`.
+Errors: `400`, `401`, `403` (client not in a development environment, or it
+holds 100 keys that work already), `404`.
 
 ### `GET /api/clients/{clientId}/api-keys`
 
 List the client's API keys — masked fields only (`prefix` + `last4`, never the
-key or its hash). Includes revoked keys (`revokedAt` set).
+key or its hash). Includes revoked keys (`revokedAt` set). At most 500 keys:
+every key that works, and the newest revoked ones; the developer API pages
+through them all.
 
 **`200 OK`**: `{ "apiKeys": [ { "id": "...", "clientId": "...", "name": "...", "prefix": "...", "last4": "...", "createdAt": 0, "lastUsedAt": null, "revokedAt": null } ] }`
 

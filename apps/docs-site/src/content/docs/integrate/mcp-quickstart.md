@@ -294,7 +294,7 @@ cat > /tmp/mcp-demo-clients.json <<'JSON'
 }
 JSON
 
-# Seed it (prints the generated client_secret once — capture it):
+# Seed it (writes the generated client_secret to a file only you can read, and names the file):
 DATABASE_URL="postgresql://qauth:${DB_PASSWORD}@localhost:5432/qauth" \
   pnpm nx run infra-db:db:seed-oauth-clients -- --manifest=/tmp/mcp-demo-clients.json
 ```
@@ -303,7 +303,7 @@ Exchange the credentials for an audience-bound token, then call the resource:
 
 ```bash
 CLIENT_ID=memory-mcp-demo
-CLIENT_SECRET=<paste the secret printed above>
+CLIENT_SECRET=<the secret in that file>
 
 ACCESS_TOKEN=$(curl -s -X POST http://localhost:3000/oauth/token \
   -u "$CLIENT_ID:$CLIENT_SECRET" \

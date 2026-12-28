@@ -8,6 +8,7 @@ import { createTestApp, INTERACTION_ID, json } from '../../testing/render';
 vi.mock('../../enhance/scripts', () => ({
   THEME_SCRIPT_URL: '/ui/assets/theme-T3sTHa5h.js',
   SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
+  CONSENT_SCRIPT_URL: '/ui/assets/consent-C0ns3ntA.js',
   CHALLENGE_SCRIPT_URL: '/ui/assets/challenge-Ch4LL3ng.js',
   RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
   SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
@@ -534,6 +535,8 @@ describe('the consent screen', () => {
     expect(another[0]).toContain('>Use another account</button>');
     // The script that fills in the account, from the realm origin.
     expect(html).toContain('<script src="/ui/assets/sign-in-S1gN1nHa.js" defer=""></script>');
+    // And the one that holds Allow back while the page is not in front of the person.
+    expect(html).toContain('<script src="/ui/assets/consent-C0ns3ntA.js" defer=""></script>');
 
     const none = await page(read());
     expect(none).not.toContain('Not you?');

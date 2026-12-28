@@ -3,8 +3,9 @@
 # baselines, as ADR-021 Decision 4 asks of a new screen.
 #
 # - The page works without JavaScript (script: optional): Allow and Deny are two submit buttons of one form that posts
-#   straight to the Interaction API with the step's CSRF value and "Remember this decision". The page's script only
-#   names the signed-in account, from the personal-data read (showingPersonal), which the page cannot read without it.
+#   straight to the Interaction API with the step's CSRF value and "Remember this decision". The page's scripts
+#   only name the signed-in account, from the personal-data read (showingPersonal), which the page cannot read without
+#   them, and hold Allow back until the page has been in front of the person for a second.
 # - The client block comes first, and its first text says who the client is: the verified domain, in its ASCII
 #   (xn--) form with the registrable part highlighted, or "Unverified app". The shared-hosting note comes right under
 #   the domain. Then, for a CIMD client whose host the realm's allowlist does not hold, its whole client id URL, as
@@ -280,5 +281,9 @@ rules:
       Deny is a submit button of the same form and size as Allow, always shown and never disabled.
   - id: works-without-javascript
     rule: >-
-      Allow and Deny post a plain HTML form with the step's CSRF value; the page's script only names the signed-in
-      account (ADR-020 §5 criterion 5).
+      Allow and Deny post a plain HTML form with the step's CSRF value; the page's scripts only name the signed-in
+      account and hold Allow back for a second (ADR-020 §5 criterion 5).
+  - id: allow-waits-for-the-page
+    rule: >-
+      With JavaScript, Allow is marked disabled, and its press ignored, until the page has been visible, with the focus, for one second, and again each
+      time the page loses either (apps/ceremony-app/src/enhance/consent.js). Deny never waits.

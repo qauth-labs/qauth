@@ -111,7 +111,9 @@ language would lose them.
 
 The start page's loader counts each step read it would send against the browser's **step-read
 limit** (`src/server/step-read-limit.ts`; ADR-019 Decision 6, amended by #982): 60 reads a minute
-per browser address. Past it, the browser gets the rate-limited page (`429`, `Retry-After`) and the
+per browser address. A page another site opened (`Sec-Fetch-Site` `cross-site` or `same-site`)
+counts apart, 60 a minute too, so no site can spend the person's own reads; past that count the
+page (`429`) links to itself, and the person goes on with a click. Past the person's own, the browser gets the rate-limited page (`429`, `Retry-After`) and the
 auth server gets no read; the first refusal of each minute is logged. An id that is not an
 interaction id is answered without a read, and not counted. The counts are in the process's
 memory, at most 10,000 addresses, the oldest dropped first; each replica counts its own.
@@ -367,6 +369,9 @@ Decision 6, ADR-020 §3):
   The name the client declared comes only after that, marked as given by the app, and the
   "Newly registered app" badge while the read says it applies. No logo: none is loaded from a URL
   a client supplied.
+- **When Allow works**: `src/enhance/consent.js` keeps it `aria-disabled`, and ignores its press, until the page has been visible,
+  with the focus, for a second, and again each time the page loses either. Deny never waits, and
+  without JavaScript both work at once.
 - **What it asks for**: each scope with its text (or its value), the realm's sensitive and
   dangerous flags as words, and where the tokens can be used: the resources the request named,
   the operator's audience, or the app alone. An AI agent client is named as one in QAuth's words,
@@ -562,7 +567,8 @@ provider's name, which the operator sets, is shown as text.
   error and no address form.
 - **An identity no account holds** (`upstream_link`): "Is this your first time here?", with "I
   already have an account" and, while the read's `create` says so, "Create a new account". The first
-  leads to a sign-in whose every page says which provider it links (the read's `upstreamLink`). A
+  leads to a sign-in whose every page says which provider it links (the read's `upstreamLink`). The
+  sign-in script fills in the account at the provider, shortened, from the step's personal data. A
   link that was refused shows why, and its one button ends the sign-in.
 
 ### Profile details ([#1506])

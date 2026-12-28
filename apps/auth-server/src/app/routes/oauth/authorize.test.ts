@@ -1438,7 +1438,6 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
             headers: { location: 'https://app.example.com/callback' },
           }),
       ],
-      ['a blocked address', () => Promise.reject(blockedEgress('resolves to 10.0.0.1'))],
       ['a malformed document', () => Promise.resolve({ status: 200, body: '{', headers: {} })],
     ])('answers invalid_client, not a redirect, after %s', async (_label, fetch) => {
       egressGet.mockReset();
@@ -1449,6 +1448,24 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 
       expect(refusal).toBeInstanceOf(CimdClientRefusedError);
       expect(state.redirected).toBeUndefined();
+    });
+
+    it('answers a host with a private address as one that does not resolve', async () => {
+      const answers = [];
+      for (const failure of [
+        blockedEgress('resolves to 10.0.0.1'),
+        failedEgress('the name did not resolve'),
+      ]) {
+        egressGet.mockReset();
+        egressGet.mockRejectedValue(failure);
+        const { fastify, ctx } = makeCimdFastify();
+        const { refusal, state } = await authorize(fastify, ctx);
+        expect(state.redirected).toBeUndefined();
+        answers.push(refusal);
+      }
+      const [blocked, unresolved] = answers;
+      expect(blocked).toBeInstanceOf(TemporarilyUnavailableError);
+      expect(blocked).toEqual(unresolved);
     });
   });
 
@@ -1877,8 +1894,8 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     expect(needsConsent.state.headers['Set-Cookie']).toBeUndefined();
   });
 
-  it('answers prompt=none for a hinted account whose request is refused a scope as for one the browser does not hold', async () => {
-    // agent:exec is refused for a client that is not an agent once there is an account to act for.
+  it('answers prompt=none for a hinted account whose request the client may not make as for one the browser does not hold', async () => {
+    // agent:exec is refused for a client that is not an agent, before any account is read.
     const refused = await authorizeWithAccounts([ALICE, BOB], {
       prompt: 'none',
       login_hint: BOB.identifier,
@@ -1899,8 +1916,58 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     await notHeld.call();
 
     expect(refused.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    expect(redirectedError(refused.state).error).toBe('login_required');
+    expect(redirectedError(refused.state).error).toBe('invalid_scope');
     expect(refused.state.redirected).toBe(notHeld.state.redirected);
+  });
+
+  it.each([
+    ['an agent scope above the cap', { scope: 'email agent:exec' }, 'invalid_scope'],
+    [
+      'an audience the client does not list',
+      { resource: ['urn:qauth:aud:admin:v1-rc.0'] },
+      'invalid_target',
+    ],
+  ])('refuses %s alike whichever accounts the browser holds', async (_label, asked, error) => {
+    const requests: readonly (readonly [Parameters<typeof authorizeWithAccounts>[0], object])[] = [
+      [[ALICE, BOB], { login_hint: BOB.identifier }],
+      [[ALICE], { login_hint: BOB.identifier }],
+      [[ALICE], {}],
+      [[], {}],
+      [[ALICE, BOB], { prompt: 'select_account' }],
+    ];
+    const answers = new Set<string>();
+    for (const [accounts, hint] of requests) {
+      const { state, call } = await authorizeWithAccounts(accounts, { ...hint, ...asked });
+      await call();
+      answers.add(String(state.redirected));
+    }
+
+    expect([...answers]).toEqual([expect.stringContaining(`error=${error}`)]);
+    expect(startInteraction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a browser with no account', [], {}],
+    ['a browser with another account', [ALICE], {}],
+    ['the account chooser', [ALICE, BOB], { prompt: 'select_account' }],
+  ] as const)('holds the account an id_token_hint names, for %s', async (_label, held, asked) => {
+    const { fastify, call } = await authorizeWithAccounts(held, {
+      ...asked,
+      id_token_hint: 'hint.for.bob',
+    });
+    const verify = vi.fn().mockResolvedValue({ sub: BOB.userId, aud: [CLIENT.clientId] });
+    (fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = verify;
+
+    await call();
+
+    const started = startInteraction.mock.calls[0]?.[2] as StartInteractionInput;
+    expect(started.request).toMatchObject({ hinted_sub: BOB.userId });
+    expect(started.request).not.toHaveProperty('id_token_hint');
+  });
+
+  it('takes no hinted_sub from the request itself', () => {
+    const parsed = authorizeQuerySchema.parse({ ...BASE_QUERY, hinted_sub: BOB.userId });
+    expect(parsed).not.toHaveProperty('hinted_sub');
   });
 
   it('asks the account a hint names for the consent, holds no ID token, and changes no cookie', async () => {
@@ -2085,7 +2152,7 @@ describe('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)', ()
       expect.anything(),
       'urn:qauth:event:authorization.failed:v1-rc.0',
       { error: 'invalid_scope', reason: 'agent_scope_mode_exceeded' },
-      expect.objectContaining({ clientId: READONLY_AGENT.clientId, actor: 'user' })
+      expect.objectContaining({ clientId: READONLY_AGENT.clientId, actor: 'client' })
     );
   });
 
@@ -3901,18 +3968,19 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
     expect(startedInteraction().personal).toEqual({});
   });
 
-  it('refuses a scope the consent step cannot show with invalid_scope, and starts nothing', async () => {
+  it('shows on the issuer, not to the client, that the consent step cannot show a scope', async () => {
     const { state, fastify } = await authorize(
       { scope: 'odd<scope' },
       { scopes: ['odd<scope'], signedIn: true }
     );
 
     expect(startInteraction).not.toHaveBeenCalled();
-    const location = new URL(state.redirected as string);
-    expect(`${location.origin}${location.pathname}`).toBe(BASE_QUERY.redirect_uri);
-    expect(location.searchParams.get('error')).toBe('invalid_scope');
-    expect(location.searchParams.get('state')).toBe(BASE_QUERY.state);
-    expect(location.searchParams.get('iss')).toBeTruthy();
+    // A browser with no session gets the sign-in: an error sent to the client
+    // here would tell it that this one holds an account.
+    expect(state.redirected).toBeUndefined();
+    expect(state.statusCode).toBe(400);
+    expect(String(state.body)).toContain('invalid_scope');
+    expect(String(state.body)).not.toContain('was not set up by the operator');
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),

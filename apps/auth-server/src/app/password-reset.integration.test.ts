@@ -1065,6 +1065,33 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect((await read(id)).step).toBe(stepUrn('totp_setup'));
   });
 
+  it('overtakes a sign-in that came in while the reset was committing', async () => {
+    const userId = await account();
+    const { userSessionEpochs } = server().repositories;
+    const advance = userSessionEpochs.advance.bind(userSessionEpochs);
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
+    let between = 0;
+    const spy = vi
+      .spyOn(userSessionEpochs, 'advance')
+      .mockImplementationOnce(async (...args: Parameters<typeof advance>) => {
+        const advanced = await advance(...args);
+        await pause();
+        between = Date.now();
+        await pause();
+        return advanced;
+      });
+    try {
+      await resetPassword();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(between).toBeGreaterThan(0);
+    const { signInOvertaken } = await import('./helpers/password-reset');
+    expect(await signInOvertaken(server(), realmId, userId, between)).toBe(true);
+    // One that comes in after it, with the new password, stands.
+    expect(await signInOvertaken(server(), realmId, userId, Date.now() + 1)).toBe(false);
+  });
+
   it('ends the refresh family of a code being redeemed while the reset runs', async () => {
     const held = await oldCode();
     // The redemption's transaction stays open, its refresh token written and

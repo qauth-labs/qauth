@@ -94,7 +94,7 @@ token (the strongest factor). Read `GET /account/v1-rc.1/sign-in-methods` first:
 the account has a password at all (one without answers 404) and the realm's length rule
 (`password.minLength`, `password.maxLength`), which you can show before anything is sent. A
 refused new password is 422 `weak_password`, whose `reasons` list why (`too_short`, `too_long`,
-`blocklisted`, `too_weak`, `breached`); a wrong current password is 400
+`blocklisted`, also for the current password, `too_weak`, `breached`); a wrong current password is 400
 `invalid_current_password`, and counts on the account's failure ladder.
 
 A change ends every refresh-token family of the person, yours too, and every browser session but
@@ -206,7 +206,9 @@ lost one):
 issued, never the codes; it takes an act-chain token. `POST /account/v1-rc.1/recovery-codes/regenerate`
 answers a new set of ten once and stops every code of the old one. It needs a fresh sign-in with the
 strongest factor itself (a recovery code does not do), and answers `409` `conflict` for an account
-with no second factor or passkey.
+with no second factor or passkey, and for a sign-in with the password alone while a second factor
+added since is new. The person signs in with the new passkey first, or removes the new authenticator
+app and adds it again, which issues a new set.
 
 ## Sessions
 

@@ -280,14 +280,6 @@ states:
     response:
       headers:
         Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=consent_required(&|$))(?=.*error_description=user\+interaction\+is\+required\+but\+prompt%3Dnone\+was\+requested(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
-  invalid_scope.consent_not_shown:
-    response:
-      headers:
-        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=the\+requested\+scopes\+cannot\+be\+shown\+for\+consent(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
-  invalid_target.consent_not_shown:
-    response:
-      headers:
-        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=the\+client%27s\+audience\+cannot\+be\+shown\+for\+consent(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_request.malformed_body:
     response:
       body: { error_description: '/^Body is not valid JSON/' }

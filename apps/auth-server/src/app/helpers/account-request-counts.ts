@@ -23,9 +23,10 @@ declare module 'fastify' {
  * general limit, which counts an address, does not apply here
  * ({@link ACCOUNT_ROUTE_CONFIG}). A request counts instead for
  *
- * - **the person and sign-in its access token names**, when the token is one
- *   the realm signed and has not expired: each sign-in of each account has a
- *   count of its own;
+ * - **the person, sign-in and client its access token names**, when the token
+ *   is one the realm signed and has not expired: each sign-in of each account
+ *   has a count of its own at each client, so no other application's token
+ *   uses up the console's;
  * - **its address**, when it carries no such token. An address past that count
  *   is refused before its body is read, and a request with a good token is
  *   never refused for it.
@@ -53,7 +54,7 @@ async function callerOf(request: FastifyRequest): Promise<string | undefined> {
   try {
     const claims = await jwtUtils.verifyOwnAccessToken(tokenRealm(realm), credential.token);
     if (typeof claims.sub !== 'string' || claims.sub === '') return undefined;
-    return `${realm.id}:${claims.sub}:${claims.sid ?? ''}`;
+    return `${realm.id}:${claims.sub}:${claims.sid ?? ''}:${claims.clientId}`;
   } catch (err) {
     if (err instanceof JWTInvalidError || err instanceof JWTExpiredError) return undefined;
     throw err;

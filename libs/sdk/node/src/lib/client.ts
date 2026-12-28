@@ -635,7 +635,27 @@ export function createClient(config: ClientConfig): QAuthClient {
   }
   const cookie: LoginCookie = { name: cookieName, secure };
 
-  const store = config.pendingLogins ?? createMemoryPendingLoginStore();
+  const givenStore = config.pendingLogins ?? createMemoryPendingLoginStore();
+  /**
+   * The store, with its own errors left out: a client such as ioredis puts
+   * the refused command on its error, and so the pending login.
+   */
+  const store: PendingLoginStore = {
+    async set(key, login, ttlSeconds) {
+      try {
+        await givenStore.set(key, login, ttlSeconds);
+      } catch {
+        throw new LoginError('store_unavailable');
+      }
+    },
+    async take(key) {
+      try {
+        return await givenStore.take(key);
+      } catch {
+        throw new LoginError('store_unavailable');
+      }
+    },
+  };
   const fetchImpl = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   if (typeof fetchImpl !== 'function') {
     throw new ConfigurationError('invalid_config', 'no fetch: pass one, or run where fetch exists');
@@ -800,6 +820,8 @@ export function createClient(config: ClientConfig): QAuthClient {
       const codeVerifier = generateCodeVerifier();
       const key = randomToken(32);
       const pending: PendingLogin = {
+        issuer,
+        clientId,
         state,
         ...(nonce === undefined ? {} : { nonce }),
         codeVerifier,
@@ -882,7 +904,11 @@ export function createClient(config: ClientConfig): QAuthClient {
       // Taken, so used once, before any check: a response that fails one
       // cannot be retried against the same pending login.
       const pending = asPendingLogin(await store.take(key));
-      if (pending === undefined) throw new LoginError('login_not_found');
+      // Another client's, from a store and a cookie name they share: the state
+      // and the verifier are known to that client's issuer, not to this one's.
+      if (pending === undefined || pending.issuer !== issuer || pending.clientId !== clientId) {
+        throw new LoginError('login_not_found');
+      }
       if (pending.expiresAt <= Math.floor(Date.now() / 1000)) throw new LoginError('login_expired');
 
       const params = new URL(request.url).searchParams;

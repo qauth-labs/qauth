@@ -69,7 +69,9 @@ export interface UnauthenticatedRequests {
   /**
    * `onError`: count a request refused before its client authenticated. A
    * fault or a shed check of the server's (5xx) and another limit's 429 say
-   * nothing of the caller, and are not counted.
+   * nothing of the caller, and are not counted. Nor is a body over the size
+   * limit: a backend passes on what its visitors send, and one of them could
+   * use up its count. The wide limit holds those.
    */
   refused(request: FastifyRequest, error: unknown): Promise<void>;
 }
@@ -80,7 +82,7 @@ export function authenticatedRequestMax(max: number): number {
 }
 
 /** Whether `error` refuses what the caller sent, or its sender never completed the body. */
-function refusesCaller(request: FastifyRequest, error: unknown): boolean {
+export function refusesCaller(request: FastifyRequest, error: unknown): boolean {
   if (!request.raw.complete && request.raw.destroyed) return true;
   const status = (error as { statusCode?: unknown } | null | undefined)?.statusCode;
   return typeof status === 'number' && status >= 400 && status < 500 && status !== 429;
@@ -170,6 +172,7 @@ export function createUnauthenticatedRequests(
     async refused(request, error) {
       if (byAddress === undefined || settled.has(request)) return;
       if (!refusesCaller(request, error)) return;
+      if ((error as { statusCode?: unknown }).statusCode === 413) return;
       settled.add(request);
       if (isFirstPartyBackendPeer(request, peers)) return;
       try {

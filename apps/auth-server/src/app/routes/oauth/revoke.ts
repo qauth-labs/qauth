@@ -1,5 +1,11 @@
-import { JWTExpiredError, JWTInvalidError, TooManyRequestsError } from '@qauth-labs/shared-errors';
-import type { FastifyInstance } from 'fastify';
+import {
+  JWTExpiredError,
+  JWTInvalidError,
+  JWTKeyUncheckedError,
+  TemporarilyUnavailableError,
+  TooManyRequestsError,
+} from '@qauth-labs/shared-errors';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
@@ -9,6 +15,7 @@ import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { withFirstPartyBackendPeerCap } from '../../helpers/first-party-peer-rate-limit';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { tokenRealm } from '../../helpers/realm-url';
+import { countRefusedBody } from '../../helpers/refused-body';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { revokeJti } from '../../helpers/token-revocation';
@@ -73,6 +80,9 @@ export default async function (fastify: FastifyInstance) {
         'x-qauth-errors': [400, 401, 503],
         body: revokeRequestSchema,
       },
+      // A body the schema refuses reaches the handler, which refuses it with the
+      // same error once it has counted who sent it.
+      attachValidation: true,
       config: {
         surface: 'api',
         // An OAuth protocol endpoint: errors answer the RFC 6749 §5.2 body
@@ -93,6 +103,27 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const startTime = Date.now();
+      if (request.validationError !== undefined) {
+        try {
+          await countRefusedBody(
+            fastify,
+            request as FastifyRequest,
+            reply,
+            unauthenticated,
+            async (err) => {
+              await emitUserEvent(
+                request,
+                'urn:qauth:event:token.revocation_failed:v1-rc.0',
+                failureData(err, 'client_authentication_failed'),
+                { realmId: requestRealm(request).id, actor: 'client' }
+              );
+            }
+          );
+        } finally {
+          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+        }
+        throw request.validationError;
+      }
       const body = request.body as RevokeRequest;
       const { token, token_type_hint } = body;
 
@@ -226,6 +257,9 @@ async function tryRevokeRefreshToken(
   return { userId, recorded: true };
 }
 
+/** `Retry-After`, in seconds, while a node reads the denylist of signing keys again. */
+const KEY_UNCHECKED_RETRY_AFTER_SECONDS = 5;
+
 /**
  * Revoke an access token by denylisting its `jti` IFF it is a valid JWT issued
  * to the authenticated client. Returns the token's user when such a token was
@@ -249,6 +283,13 @@ async function tryRevokeAccessToken(
     // failure (the key store or the ML-DSA-65 signature store unreachable) is
     // the server's: it propagates, as a 503 for the signature store, so a
     // token is never reported revoked when it was not checked (#491, #1187).
+    // So is a signing key this node cannot check against the denylist now: the
+    // token may be a live one.
+    if (error instanceof JWTKeyUncheckedError) {
+      throw new TemporarilyUnavailableError(KEY_UNCHECKED_RETRY_AFTER_SECONDS, {
+        reason: 'signing_key_unchecked',
+      });
+    }
     if (error instanceof JWTInvalidError || error instanceof JWTExpiredError) return null;
     throw error;
   }

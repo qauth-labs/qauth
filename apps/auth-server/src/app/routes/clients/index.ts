@@ -280,8 +280,12 @@ export default async function (fastify: FastifyInstance) {
       const { id } = request.params as { id: string };
       const body = request.body as UpdateClientRequest;
 
-      const existing = await resolveOwnedClient(fastify, request, developerId, id);
-      const { client: updated, fields } = await applyClientChange(fastify, existing, body);
+      // Read and written under the row's lock, as the developer API does: the
+      // change is checked against the client as it is when it is written.
+      const { client: updated, fields } = await fastify.db.transaction(async (tx) => {
+        const existing = await resolveOwnedClient(fastify, request, developerId, id, tx);
+        return applyClientChange(fastify, existing, body, tx);
+      });
       await recordClientUpdated(fastify, request, developerId, updated, fields);
 
       const policy = await resolveClientPolicy(fastify, updated);

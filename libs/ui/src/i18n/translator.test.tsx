@@ -231,6 +231,8 @@ describe('the test locale', () => {
       address: 'A',
       group: 'G',
       client: 'C',
+      // Who gave a client the name no one verified, in the admin console's pickers.
+      origin: 'self',
       attribute: 'A',
       // An account's sessions, consents and linked accounts in the admin console (#699).
       methods: 'M',

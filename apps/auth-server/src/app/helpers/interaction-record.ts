@@ -411,8 +411,9 @@ export function keptMappedAttributes(
  * - `requested`: the authorization request asked to link an account of
  *   `provider` (`qauth_link`), before the provider proved one;
  * - `choosing`: the provider proved an identity no account holds, and the
- *   `upstream_link` step asks whether it starts a new account or joins an
- *   existing one;
+ *   `upstream_link` step says which account at the provider it is and asks
+ *   whether it starts a new account or joins an existing one; for a
+ *   `requested` link it offers the existing one alone;
  * - `signing_in`: the person signs in to the existing account in this
  *   interaction. The identity attaches once that sign-in finishes the
  *   interaction (`routes/interaction-api.ts`).
@@ -444,8 +445,18 @@ export const upstreamLinkSchema = z.discriminatedUnion('state', [
 
 export type UpstreamLink = z.infer<typeof upstreamLinkSchema>;
 
-/** The validated authorization request an interaction is for (ADR-019 Decision 6, #628). */
-export type InteractionRequest = z.infer<typeof authorizeQuerySchema>;
+/**
+ * The validated authorization request an interaction is for (ADR-019 Decision 6, #628),
+ * with the `sub` its `id_token_hint` named once the endpoint verified it: the ID
+ * token is not held. The request is finished for that account alone (OpenID
+ * Connect Core 1.0 §3.1.2.1). No request parameter sets it: the endpoint's own
+ * schema drops every name it does not know.
+ */
+export const interactionRequestSchema = authorizeQuerySchema.extend({
+  hinted_sub: z.string().min(1).max(255).optional(),
+});
+
+export type InteractionRequest = z.infer<typeof interactionRequestSchema>;
 
 /** The checked logout request a `logout` interaction is for (#675). */
 export type { LogoutRequest } from '../schemas/end-session';
@@ -545,7 +556,7 @@ const recordFields = {
 const authorizationRecordSchema = z.strictObject({
   ...recordFields,
   purpose: z.literal('authorization'),
-  request: authorizeQuerySchema,
+  request: interactionRequestSchema,
   /** An upstream identity on its way to an existing account (#670), while there is one. */
   upstreamLink: upstreamLinkSchema.optional(),
 });

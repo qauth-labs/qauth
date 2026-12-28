@@ -373,6 +373,32 @@ describe('a listed password on a password-only account', () => {
     expect(next).toMatchObject({ kind: 'complete' });
   });
 
+  it('refuses the password the account has now, and keeps the update owed', async () => {
+    const built = build();
+    const second = await signIn(built, LISTED);
+    const third = await built.engine.advance(
+      kept(second),
+      codeAnswer(built.sender.last),
+      context(built)
+    );
+    // The list no longer holds it: only the comparison with the stored hash refuses it.
+    built.breachList.listed.clear();
+
+    const same = await built.engine.advance(kept(third), newPasswordAnswer(LISTED), context(built));
+
+    expect(same).toMatchObject({
+      kind: 'step',
+      offer: {
+        current: {
+          step: 'new_password',
+          params: { reasons: ['blocklisted'] },
+          error: 'password_rejected',
+        },
+      },
+    });
+    expect(built.updates.replaced).toEqual([]);
+  });
+
   it('accepts a new password whose check fails, and records the failure', async () => {
     const built = build();
     const second = await signIn(built, LISTED);

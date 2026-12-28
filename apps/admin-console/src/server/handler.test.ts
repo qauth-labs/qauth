@@ -4,7 +4,12 @@ import { createTestApp, NONCE, TRACE_ID } from '../testing/render';
 import { createConsoleHandler, MAX_REQUEST_BODY_BYTES, reachesServerFunctions } from './handler';
 import { contentSecurityPolicy, newNonce, securityHeaders } from './headers';
 
-const SECURITY_HEADERS = ['content-security-policy', 'referrer-policy', 'x-content-type-options'];
+const SECURITY_HEADERS = [
+  'content-security-policy',
+  'cross-origin-opener-policy',
+  'referrer-policy',
+  'x-content-type-options',
+];
 
 /** Every answer the handler can give, one request each. */
 const ANSWERS: ReadonlyArray<{ what: string; path: string; init?: RequestInit }> = [
@@ -51,6 +56,7 @@ describe('the security headers', () => {
     expect(policy).not.toMatch(/unsafe-|strict-dynamic|\*|https?:|data:|blob:/);
     expect(securityHeaders('n0nce')).toEqual({
       'content-security-policy': policy,
+      'cross-origin-opener-policy': 'same-origin',
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',
     });

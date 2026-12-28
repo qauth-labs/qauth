@@ -143,16 +143,17 @@ export function withoutAction<Request extends { qauth_action?: AuthorizationActi
  * What every sign-in round of a request that asks for a set-up adds to the
  * context, as an account interaction's round adds it (`accountRoundOf`): a
  * fresh sign-in, and the factor it binds. A wallet is linked after the
- * sign-in, so its rounds bind nothing. Nothing for any other request.
+ * sign-in, which proves the account's strongest factor, so its rounds bind
+ * nothing. Nothing for any other request.
  */
 export function actionRoundOf(
   request: Pick<ActionRequest, 'qauth_action'> | undefined
-): Pick<RoundContext, 'freshSignIn' | 'enrol'> {
+): Pick<RoundContext, 'freshSignIn' | 'strongestFactor' | 'enrol'> {
   switch (request?.qauth_action) {
     case 'setup_passkey':
       return { freshSignIn: true, enrol: 'passkey' };
     case 'link_wallet':
-      return { freshSignIn: true };
+      return { freshSignIn: true, strongestFactor: true };
     case undefined:
       return {};
   }

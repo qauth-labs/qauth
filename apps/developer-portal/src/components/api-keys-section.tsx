@@ -9,11 +9,11 @@ import {
   FormField,
   Input,
 } from '@qauth-labs/ui';
-import { Dialog } from '@qauth-labs/ui/interactive';
+import { Dialog, useForgetOnPageHide } from '@qauth-labs/ui/interactive';
 import { useEffect, useState } from 'react';
 
 import { createApiKeyFn, listApiKeysFn, revokeApiKeyFn } from '../server/actions/api-keys';
-import type { ApiKey, ApiKeyWithSecret, OAuthClient } from '../server/auth-server-client';
+import type { ApiKey, OAuthClient } from '../server/auth-server-client';
 import { clientErrorMessage } from './client-error';
 
 interface ApiKeysSectionProps {
@@ -56,7 +56,9 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | undefined>(undefined);
   // One-time key from a create; never persisted beyond this modal.
-  const [created, setCreated] = useState<ApiKeyWithSecret | null>(null);
+  const [created, setCreated] = useState<{ readonly key: string | null } | null>(null);
+  // The key leaves the page with it: a page the browser keeps for Back holds none.
+  useForgetOnPageHide(created !== null && created.key !== null, () => setCreated({ key: null }));
 
   // Revoke state.
   const [confirmRevoke, setConfirmRevoke] = useState<ApiKey | null>(null);
@@ -92,7 +94,7 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
     const result = await createApiKeyFn({ data: { clientId: client.id, name: name.trim() } });
     setCreating(false);
     if (result.ok) {
-      setCreated(result.data);
+      setCreated({ key: result.data.key });
       setName('');
       return;
     }
@@ -294,17 +296,27 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
                 void refresh();
               }}
             >
-              I&apos;ve stored the key
+              {created.key === null ? 'Close' : <>I&apos;ve stored the key</>}
             </Button>
           }
         >
-          <Alert variant="warning">
-            <p>
-              Copy this key now. For your security, it will <strong>not</strong> be shown again. If
-              you lose it you will have to create a new one.
-            </p>
-          </Alert>
-          <CopyField label="API key" value={created.key} />
+          {created.key === null ? (
+            <Alert variant="warning">
+              <p>
+                The key is no longer shown. If you did not store it, revoke it and create a new one.
+              </p>
+            </Alert>
+          ) : (
+            <>
+              <Alert variant="warning">
+                <p>
+                  Copy this key now. For your security, it will <strong>not</strong> be shown again.
+                  If you lose it you will have to create a new one.
+                </p>
+              </Alert>
+              <CopyField label="API key" value={created.key} />
+            </>
+          )}
         </Dialog>
       ) : null}
     </Card>

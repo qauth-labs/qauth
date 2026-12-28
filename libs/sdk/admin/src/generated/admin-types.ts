@@ -724,7 +724,7 @@ export interface AdminRealmPolicyPatchInput {
     approvalRequired?: unknown;
   };
   mail?: {
-    /** Which transport sends the realm mail: mock (logs only), resend or smtp. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Which transport sends the realm mail: mock (delivers nothing), resend or smtp. null gives it its default; the merged value is checked against the policy schema (422). */
     provider?: unknown;
     /** The address the realm mail is sent from. null gives it its default; the merged value is checked against the policy schema (422). */
     fromAddress?: unknown;
