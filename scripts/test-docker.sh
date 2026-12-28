@@ -1,5 +1,31 @@
 #!/bin/bash
+# Build and start the Compose setup, and check that it answers.
+#
+# The test runs as a Compose project of its own, so its volumes are not those
+# of a QAuth installed from this repository, and it deletes only its own. It
+# cannot run beside such an install, which has the same container names and
+# ports, and refuses to start while one exists.
+#
+# Usage, from the repository's root:
+#   ./scripts/test-docker.sh           refuses to start over an earlier test's data
+#   ./scripts/test-docker.sh --reset   deletes an earlier test's data first
 set -e
+
+PROJECT=qauth-docker-test
+
+compose() {
+    docker compose --project-name "$PROJECT" "$@"
+}
+
+reset=false
+case "${1:-}" in
+    '') ;;
+    --reset) reset=true ;;
+    *)
+        echo "Unknown argument: $1 (usage: test-docker.sh [--reset])" >&2
+        exit 1
+        ;;
+esac
 
 echo "🧪 Testing QAuth Docker Setup"
 echo "================================"
@@ -64,9 +90,31 @@ fi
 echo -e "${GREEN}✅ Environment check passed${NC}"
 echo ""
 
+# Any container named as the Compose file names them, running or not, that
+# another project made: an installed QAuth.
+others="$(docker ps --all --filter 'name=^/?qauth-' \
+    --format '{{.Names}} {{.Label "com.docker.compose.project"}}' \
+    | awk -v project="$PROJECT" '$2 != project { print "   " $1 }')"
+if [ -n "$others" ]; then
+    echo -e "${RED}❌ This machine already has QAuth containers:${NC}"
+    echo "$others"
+    echo "   The test uses the same container names and ports, so it does not run beside them."
+    echo "   Nothing was changed. Run the test on another machine."
+    exit 1
+fi
+
+# What an earlier run of this test left.
+volumes="$(docker volume ls --quiet --filter "label=com.docker.compose.project=$PROJECT")"
+if [ -n "$volumes" ] && [ "$reset" = false ]; then
+    echo -e "${RED}❌ An earlier run of this test left its data:${NC}"
+    echo "$volumes" | sed 's/^/   /'
+    echo "   Run ./scripts/test-docker.sh --reset to delete it and start again. Nothing was changed."
+    exit 1
+fi
+
 # Test 1: Build Docker images
 echo "📦 Test 1: Building Docker images..."
-if docker-compose build --no-cache migration-runner auth-server ceremony-app; then
+if compose build --no-cache migration-runner auth-server ceremony-app; then
     echo -e "${GREEN}✅ Docker images built successfully${NC}"
 else
     echo -e "${RED}❌ Docker build failed${NC}"
@@ -76,8 +124,8 @@ echo ""
 
 # Test 2: Start services
 echo "🚀 Test 2: Starting services..."
-docker-compose down -v > /dev/null 2>&1 || true
-if docker-compose up -d postgres redis; then
+compose down --volumes
+if compose up -d postgres redis; then
     echo -e "${GREEN}✅ Infrastructure services started${NC}"
 else
     echo -e "${RED}❌ Failed to start infrastructure services${NC}"
@@ -88,12 +136,12 @@ fi
 echo "⏳ Waiting for PostgreSQL to be healthy..."
 timeout=60
 elapsed=0
-while ! docker-compose exec -T postgres pg_isready -U qauth -d qauth > /dev/null 2>&1; do
+while ! compose exec -T postgres pg_isready -U qauth -d qauth > /dev/null 2>&1; do
     sleep 2
     elapsed=$((elapsed + 2))
     if [ $elapsed -ge $timeout ]; then
         echo -e "${RED}❌ PostgreSQL health check timeout${NC}"
-        docker-compose logs postgres
+        compose logs postgres
         exit 1
     fi
 done
@@ -102,11 +150,11 @@ echo ""
 
 # Test 3: Run migrations
 echo "🔄 Test 3: Running migrations..."
-if docker-compose run --rm migration-runner; then
+if compose run --rm migration-runner; then
     echo -e "${GREEN}✅ Migrations completed successfully${NC}"
 else
     echo -e "${RED}❌ Migration failed${NC}"
-    docker-compose logs migration-runner
+    compose logs migration-runner
     exit 1
 fi
 echo ""
@@ -115,11 +163,11 @@ echo ""
 # port 3000 is the realm origin's: the reference proxy rules in front of the
 # auth-server and the ceremony app, which Compose starts with it.
 echo "🚀 Test 4: Starting auth-server, the ceremony app and the realm origin..."
-if docker-compose up -d realm-origin; then
+if compose up -d realm-origin; then
     echo -e "${GREEN}✅ Auth-server, ceremony app and realm origin started${NC}"
 else
     echo -e "${RED}❌ Failed to start auth-server, the ceremony app or the realm origin${NC}"
-    docker-compose logs auth-server ceremony-app realm-origin
+    compose logs auth-server ceremony-app realm-origin
     exit 1
 fi
 
@@ -133,7 +181,7 @@ while ! curl -f http://localhost:3000/ready > /dev/null 2>&1; do
     elapsed=$((elapsed + 2))
     if [ $elapsed -ge $timeout ]; then
         echo -e "${RED}❌ Auth-server health check timeout${NC}"
-        docker-compose logs auth-server
+        compose logs auth-server
         exit 1
     fi
 done
@@ -186,8 +234,8 @@ echo ""
 echo "💾 Test 7: Testing data persistence..."
 # Create a test record (if we had an API endpoint for it)
 # For now, just verify volumes exist
-if docker volume inspect qauth_postgres_data > /dev/null 2>&1 && \
-   docker volume inspect qauth_redis_data > /dev/null 2>&1; then
+if docker volume inspect "${PROJECT}_postgres_data" > /dev/null 2>&1 && \
+   docker volume inspect "${PROJECT}_redis_data" > /dev/null 2>&1; then
     echo -e "${GREEN}✅ Data volumes exist${NC}"
 else
     echo -e "${RED}❌ Data volumes not found${NC}"
@@ -202,5 +250,5 @@ echo "  - Auth API: http://localhost:3000"
 echo "  - PostgreSQL: 127.0.0.1:5432, this machine only"
 echo "  - Redis: 127.0.0.1:6379, this machine only"
 echo ""
-echo "To stop services: docker-compose down"
-echo "To view logs: docker-compose logs -f"
+echo "To stop services and delete the test's data: docker compose -p $PROJECT down --volumes"
+echo "To view logs: docker compose -p $PROJECT logs -f"

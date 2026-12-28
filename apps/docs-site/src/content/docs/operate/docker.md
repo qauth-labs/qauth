@@ -1585,6 +1585,17 @@ A comprehensive test script is available:
 ./scripts/test-docker.sh
 ```
 
+:::caution[Run it on a machine with no QAuth install.]
+The test starts the stack as a Compose project of its own, `qauth-docker-test`,
+with its own volumes, and leaves it running. It uses the same container names
+and ports as an install, so it stops without changing anything when the machine
+has QAuth containers. It also stops when an earlier run left data;
+`./scripts/test-docker.sh --reset` deletes that data, and no other. The
+script of earlier releases, 0.3.1 among them, runs `docker-compose down -v` on
+the installed project, which deletes its database: never run that one beside an
+install.
+:::
+
 This verifies:
 
 - Environment configuration
