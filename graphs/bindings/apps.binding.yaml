@@ -31,9 +31,9 @@ signIn:
   - goto: '{account.home}'
 
 # What the effect stub answers with: { examples: { <entity>: <its first example> } }. The stub writes the file as it
-# starts, so a binding can name a value a page shows, as {stub.examples.Consent.appName}.
+# starts, so a binding can name a value a page shows, as {stub.examples.Consent.appName}. The path is from `root`.
 data:
-  stub: { json: ../../dist/ui-checks/replay/effect-stub.json }
+  stub: { json: dist/ui-checks/replay/effect-stub.json }
 
 # How a step the server takes ends. The effect stub (apps/ui-checks/effect-stub) holds the request of an action a
 # scenario's setup put on hold, `run: [node, apps/ui-checks/effect-stub/control.ts, hold, <action>]`, so the state that
