@@ -58,9 +58,30 @@ describe('ci.yml', () => {
     const condition = `    needs: ${CHANGES_JOB}\n    if: needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true'\n`;
     const conditional = jobsOf(CI).filter((job) => jobText(CI, job).includes(condition));
 
-    // It has no condition of its own: it needs two of the others.
+    // These have no condition of their own: each needs one of the others.
+    expect(jobText(CI, 'coverage')).toContain('    needs: coverage-shard\n');
     expect(jobText(CI, 'conformance-matrix')).toContain('    needs: [coverage, wire-suite]\n');
-    expect([...conditional, 'conformance-matrix'].sort()).toEqual([...SKIPPED_FOR_DOCS].sort());
+    expect([...conditional, 'coverage', 'conformance-matrix'].sort()).toEqual(
+      [...SKIPPED_FOR_DOCS].sort()
+    );
+  });
+
+  it('repeats every checkout once, with the same inputs, when the first did not succeed', () => {
+    const step = '      - uses: actions/checkout@v7.0.1\n';
+    const inputs = (text: string) =>
+      (/^ {8}with:\n((?: {10}.*\n)+)/m.exec(text)?.[1] ?? '').replace(/^ *#.*\n/gm, '');
+
+    for (const job of jobsOf(CI).filter((id) => jobText(CI, id).includes('actions/checkout@'))) {
+      const [, first = '', second = '', ...more] = jobText(CI, job).split(step);
+
+      expect(more, job).toEqual([]);
+      expect(first, job).toMatch(
+        /^ {8}id: checkout\n {8}timeout-minutes: 2\n {8}continue-on-error: true\n/
+      );
+      expect(second, job).toMatch(/^ {8}if: steps\.checkout\.outcome != 'success'\n/);
+      expect(inputs(first), job).not.toBe('');
+      expect(inputs(second), job).toBe(inputs(first));
+    }
   });
 
   it('names tests that exist in the docs checks', () => {

@@ -49,7 +49,7 @@ suites skip, except on CI, where they fail.
 CI's `integration` job runs the `test-integration` target when a pull request changes what the
 suites cover: this project, the deployment and proxy files, the images, the ceremony app, and the
 parts of the auth server, the signer, the configuration and the database grants the deployment
-relies on (the target's `inputs` in `project.json`). The job's three legs split the suites: the
+relies on (the target's `inputs` in `project.json`). The job's three `stacks` legs split the suites: the
 deployment suite runs on the first, the rotation suite on the second, the sign-in suite on the
 third. The target runs alone on its leg (`parallelism: false`), so the other integration suites'
 containers do not compete with the deployment's ten.

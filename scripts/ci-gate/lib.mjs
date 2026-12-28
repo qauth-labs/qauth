@@ -40,6 +40,7 @@ export const DOCS_ONLY_OUTPUT = 'docs-only';
  * {@link CHANGES_JOB} succeeded and said so.
  */
 export const SKIPPED_FOR_DOCS = Object.freeze([
+  'coverage-shard',
   'coverage',
   'stable-surface',
   'docker-smoke',

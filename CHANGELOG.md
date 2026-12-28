@@ -1517,6 +1517,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **CI no longer builds the native ML-DSA binding for macOS and Windows.** The
+  `crypto-native` workflow builds and attests `linux-x64-gnu` and
+  `linux-arm64-gnu`, the platforms the auth-server image runs on; a release has
+  no attested `darwin-arm64` or `win32-x64-msvc` binding any more. The build
+  script still builds for the host it runs on.
 - **The developer portal's consents page, and the developer API's consents**
   ([#1512], ADR-020 §3). A person's connected apps are in the account console,
   for every user, since [#691]. The portal's `/consents` and its link in the

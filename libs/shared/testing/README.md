@@ -228,7 +228,8 @@ locally.
 `QAUTH_INTEGRATION_SHARD=<index>/<count>` runs one shard of the files: Vitest
 sorts a run's files by a hash of their path and gives each shard one contiguous
 slice, so the shards of one tree together run every file exactly once. CI's
-`integration` job runs three (#1044). A shard that gets no file of a project
+`integration` job runs three (#1044), beside three for the suites that start
+whole deployments. A shard that gets no file of a project
 passes.
 
 #### `startPostgresContainer(options?): Promise<StartedPostgres>`
