@@ -146,13 +146,14 @@ export function summaryOf({ flows, problems, skipped }) {
  * @returns {string[]}
  */
 export function changedGraphs(files, isGraph) {
+  /** @type {Set<string>} */
   const folders = new Set();
   for (const file of files.filter((path) => !path.endsWith('/binding.yaml'))) {
     const parts = file.split('/').slice(0, -1);
     while (parts.length > 0 && !isGraph(parts.join('/'))) parts.pop();
     if (parts.length > 0) folders.add(parts.join('/'));
   }
-  return [...folders].sort();
+  return [...folders].sort((a, b) => (a < b ? -1 : 1));
 }
 
 /** `text`, cut at the last line that ends within `limit` characters, and a line that says so. */
