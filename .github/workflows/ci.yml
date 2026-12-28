@@ -165,6 +165,12 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
 
+      # scripts/ is no Nx project, so `nx affected` never lints it. After it,
+      # for the project graph the module boundary rule reads.
+      - name: Lint scripts/
+        if: matrix.target == 'lint' && !cancelled()
+        run: pnpm run lint:scripts
+
       # `!cancelled()` so one run reports both a lint error and this.
       - name: Every import of shipped source is a declared dependency
         if: matrix.target == 'lint' && !cancelled()

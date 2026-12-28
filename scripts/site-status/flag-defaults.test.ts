@@ -10,7 +10,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
+// oxlint-disable-next-line qauth/enforce-module-boundaries -- scripts/ is no Nx project, and no package exports this file
 import { FEATURE_STATUS } from '../../apps/docs-site/src/lib/status.ts';
+// oxlint-disable-next-line qauth/enforce-module-boundaries -- scripts/ is no Nx project, and no package exports this file
 import * as schemas from '../../libs/server/config/src/lib/schemas/index.ts';
 
 /** A schema field, as far as this test needs one. */
