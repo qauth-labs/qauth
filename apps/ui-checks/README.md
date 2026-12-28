@@ -272,11 +272,12 @@ prints first, and nothing else on the machine. `dist/ui-checks/replay/` gets eac
 `replay.json` and `coverage.json`, and `coverage.txt`, which names each state and transition no walk
 reached.
 
-ADR-021 has CI run delurio with no account, and this needs one, so CI does not run it. In its place
+CI does not run it yet (#568), and delurio takes no pull request from a fork
+([ADR-021](../../docs/adr/021-flows-and-ui-as-semantic-graphs.md) Decision 3). So on every pull request
 [`e2e/self-test-replay.e2e.ts`](./e2e/self-test-replay.e2e.ts), one of the checks' own tests, walks the
 fixture page and its copies in the pinned Chromium: delurio's published module says which walks to take
 and what each state shows, and the test presses, runs the binding's commands and compares. It reads
-only what this fixture uses, so it is no replay of another flow, and it goes once CI can run delurio's.
+only what this fixture uses, so it is no replay of another flow.
 
 ## Known exceptions
 

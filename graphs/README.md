@@ -498,7 +498,7 @@ The one there is so far binds the worked example to a page of its own
   domain, so an action it is to answer has a `route`, and the entity it returns an example.
 - **Running it.** `pnpm nx run ui-checks:replay` runs delurio's engine, which works at delur.io and
   needs a project and a sign-in there. `apps/ui-checks/README.md` ("Replaying the UI graphs") has the
-  commands, what is sent, and the walk CI runs in its place.
+  commands, what is sent, and the walk every pull request gets without an account.
 
 ## Writing a graph
 
