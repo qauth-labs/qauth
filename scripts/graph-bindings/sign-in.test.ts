@@ -3,7 +3,7 @@
  * answers as QAuth does where they read it. The replays run them on a real one.
  */
 import { execFile } from 'node:child_process';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -22,23 +22,27 @@ interface Seen {
 }
 type Answer = readonly [status: number, headers: Record<string, string | string[]>, body?: unknown];
 
-let server: Server | undefined;
+let close: (() => void) | undefined;
 afterEach(() => {
-  server?.closeAllConnections();
-  server?.close();
+  close?.();
+  close = undefined;
 });
 
 /** Starts the server, and gives its address and what it was sent. */
 async function serve(answer: (request: Seen, before: readonly Seen[]) => Answer) {
   const seen: Seen[] = [];
-  server = createServer(async (request, response) => {
+  const server = createServer(async (request, response) => {
     const { method = '', url = '', headers } = request;
     const one = { method, path: url.split('?')[0] ?? '', headers, body: await text(request) };
     const [status, answered, body] = answer(one, seen);
     seen.push(one);
     response.writeHead(status, answered).end(body === undefined ? '' : JSON.stringify(body));
   });
-  await new Promise<void>((done) => server?.listen(0, '127.0.0.1', done));
+  close = () => {
+    server.closeAllConnections();
+    server.close();
+  };
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return { issuer: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen };
 }
 
