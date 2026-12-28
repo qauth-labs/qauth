@@ -32,7 +32,8 @@ graphs/
                          and the apps run, and how a replay signs in
   fixtures/              the seed data a replay starts from
   kits/libs-ui/          the delurio kit that draws the state pages with the look of libs/ui
-  claims.yaml            which API operations and UI routes each graph covers, or why one is exempt
+  claims.draft.yaml      which API operations and UI routes each graph covers so far; nothing reads it, and #569
+                         writes claims.yaml from it in the form delurio defines
 ```
 
 `graphs/` is also a small Nx project, `graphs` (`project.json`), whose targets only run delurio's
@@ -93,9 +94,45 @@ pnpm exec delurio page graphs/flows/core/logout
 
 writes `graphs/flows/core/logout/viz/`, which is git-ignored. CI runs neither this check nor the kit
 check ("UI graphs", below) yet: #568 will run them on every pull request, with no account and no key.
+It runs `graphs:domain-drift` ("The domain graph", below).
 
 Moving to a new delurio version, or a new format version, is one pull request that moves the pin
 and the graphs together.
+
+## The domain graph
+
+`domain/` is one domain, `qauth`, in several files. Two are written from the code and never edited by
+hand:
+
+- `entities.generated.yaml`: every Drizzle table, with its fields, refs, check constraints, and its
+  unique and partial indexes;
+- `schemas.generated.yaml`: every exported Zod schema of `apps/auth-server/src/app/schemas/` and
+  `libs/shared/validation`, as a JSON Schema of what it takes in. What JSON Schema cannot say, such as a
+  transform or a check of its own, is marked where it is: `$comment: "unrepresentable: transform"`.
+
+`domain/domain.extract.yaml` names the modules and the naming rules. An entity is its table's name
+without `oauth_`, singular, in PascalCase (`oauth_clients` is `Client`), and a ref is its column's
+without `oauth_` and `_id` (`oauth_client_id` is `client`). The other files are the hand-written
+overlays: they add what the code does not say, such as a sensitivity, an example or an action, and
+`graphs:check` fails one that gives a value the generated part gives too (`domain-twice`).
+
+After a change to a table or a schema, write the generated files again and commit them with it, so a
+reviewer reads the change to the domain in the same diff:
+
+```sh
+pnpm exec delurio extract
+pnpm nx run graphs:domain-drift
+```
+
+The second compares the committed files with the code, writes nothing, prints the difference and exits
+2 where there is one. CI runs it on every pull request that touches the tables, the schemas or a
+package they import.
+
+delurio loads the modules in a Node child of its own, with no environment, no network and no writes.
+Node only leaves the types out, so a module on the way cannot hold syntax that compiles to code: an
+`enum`, or a parameter property (`constructor(readonly reason: string)`). The run stops and names the
+file; declare the field and assign it. The libraries that had such classes turn on
+`erasableSyntaxOnly` in their `tsconfig.json`, so `typecheck` says it first.
 
 ## Flow conventions
 
@@ -284,40 +321,42 @@ kit: ../../../kits/libs-ui
 
 ### UI rules
 
-ADR-021 Decision 2 ("Rules") and ADR-020 §5 ask these of every screen. delurio's checker holds some
-of them; the others are open with delurio
-([delurio-labs/delurio#3](https://github.com/delurio-labs/delurio/issues/3)), and until they land the
-reviewer of a graph holds them:
+ADR-021 Decision 2 ("Rules") and ADR-020 §5 ask these of every screen:
 
-| Rule                                                                        | Held by                                                                |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Every control has an accessible name                                        | `graphs:kit-check` (`kit-name`)                                        |
-| Every control says its role, or which `native` control it is                | `graphs:kit-check` (`kit-role`); `graphs:check` warns (`role-missing`) |
-| An event is handled in every state that shows its node enabled              | `graphs:check` (`event-unhandled`)                                     |
-| The focus goes to a node that is shown, and returns from a dialog           | `graphs:check` (`focus-not-shown`, `returns-focus-not-dialog`)         |
-| A step has a failure path                                                   | `graphs:check` (`effect-needs-failure`)                                |
-| A dialog is labelled by its title: `{ labelledBy: [dialog, title] }`        | review                                                                 |
-| A dialog says where the focus returns: `{ returnsFocus: [dialog, opener] }` | review                                                                 |
-| A destructive action reaches its effect through a `confirm`                 | review                                                                 |
-| Every node is shown in some situation the flow reaches                      | review                                                                 |
+| Rule                                                                        | Held by                                                                                                           |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Every control has an accessible name                                        | `graphs:check` (`accessible-name-missing`), `graphs:kit-check` (`kit-name`)                                       |
+| Every control says its role, or which `native` control it is                | `graphs:kit-check` (`kit-role`); `graphs:check` warns (`role-missing`)                                            |
+| An event is handled in every state that shows its node enabled              | `graphs:check` (`event-unhandled`)                                                                                |
+| The focus goes to a node that is shown, and returns from a dialog           | `graphs:check` (`focus-not-shown`, `returns-focus-not-dialog`)                                                    |
+| A step has a failure path                                                   | `graphs:check` (`effect-needs-failure`)                                                                           |
+| A dialog is labelled by its title: `{ labelledBy: [dialog, title] }`        | `graphs:check` (`dialog-labelled`)                                                                                |
+| A dialog says where the focus returns: `{ returnsFocus: [dialog, opener] }` | `graphs:check` (`focus-return`) where it closes into a state that is not an exit; review where it closes into one |
+| A destructive action reaches its effect through a `confirm`                 | `graphs:check` (`destructive-needs-confirm`) once the action is marked; review until then ("Intents", below)      |
+| Every node is shown in some situation the flow reaches                      | `graphs:check` (`node-never-shown`)                                                                               |
 
 A dialog whose closing loads another page, such as the one that shows a new client's secret, has no
 `returnsFocus`: no node of this flow is left to take the focus.
 
 delurio reads a `returnsFocus` on every way the dialog closes while the node is still drawn, and has
 no edge for one way alone. Where a confirm leads on to a review, the app gives the focus to the review
-and the opener is disabled, so the edge is true of Cancel and Escape only. A comment above the edge
-says so, and a replay (#566) must not hold it after the confirm.
+and the opener is disabled, so the edge is true of Cancel and Escape only. The same holds where the
+page says what became of a confirmed change: `focus.<state>` names what takes the focus there. A
+comment above the edge says so, and a replay (#566) must not hold it after the confirm.
+
+A dialog that stays open while its change runs, or while the page leaves for a sign-in after it, is
+drawn in those states too, with its controls disabled there (`disabledIn`).
 
 `apps/docs-checks/fixtures/revoke-consent` is ADR-021's worked example, and
-`apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies. It also holds
-that delurio still passes the copies of the rules it does not enforce, so the pull request that moves
-delurio to a release that does learns it there, and moves the rule in the table above.
+`apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies and holds that
+delurio names it.
 
 ### Intents
 
-ADR-021 gives an action one of four intents. delurio has three words for them, `confirm`, `dismiss`
-and `secondary`, and says how a node looks with `tone`. QAuth's map to them so:
+ADR-021 gives an action one of four intents. The graphs use three words of delurio's for them,
+`confirm`, `dismiss` and `secondary`, and say how a node looks with `tone`. delurio 0.29.0 has a fourth,
+`destructive`, for the action that opens the question, and `destructive-needs-confirm` holds only an
+action marked so; no graph marks one yet (#561). QAuth's map to them so:
 
 | QAuth's intent | In `ui.yaml`                        | What it is                                                    | Drawn as `Button`'s |
 | -------------- | ----------------------------------- | ------------------------------------------------------------- | ------------------- |

@@ -1,0 +1,21 @@
+# What `delurio extract` writes entities.generated.yaml and schemas.generated.yaml from (#563): the Drizzle tables and
+# the exported Zod schemas. `pnpm exec delurio extract` writes both files again, and `nx run graphs:domain-drift` fails
+# when they are not what the code gives (graphs/README.md, "The domain graph").
+schema: delurio-graph/0
+kind: domain-extract
+id: qauth
+
+drizzle:
+  # the module drizzle-kit writes the migrations from, so a table that has one is an entity
+  modules: [libs/infra/db/src/lib/schema/index.ts]
+  # oauth_clients is Client, and the ref of oauth_client_id is client
+  strip: [oauth_]
+  # No table and no ref needs a name of its own: an exception goes under `names` (<table>: <Entity>) or `refs`.
+  types:
+    xid8: { type: integer } # a transaction id, read as a bigint (events.ts)
+
+zod:
+  modules:
+    # loaded by path: no library may import an app
+    - apps/auth-server/src/app/schemas/*.ts
+    - libs/shared/validation/src/index.ts
