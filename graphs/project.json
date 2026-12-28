@@ -44,6 +44,17 @@
         "description": "Compare the generated part of the domain graph with the code (#563, ADR-021 §2). delurio loads the modules domain/domain.extract.yaml names, the Drizzle tables and the Zod schemas, in a Node child with no environment, no network and no writes, and builds domain/entities.generated.yaml and domain/schemas.generated.yaml again without writing them. Where a committed file differs, it prints the unified diff and exits 2; it exits 1 when a module cannot be loaded, such as one whose TypeScript Node cannot run by leaving the types out, and names the file. `pnpm exec delurio extract` writes the files again. Never cached: it takes seconds, and it runs the code of every package those modules import, which a list of inputs could miss. CI runs it in the typecheck leg of the `affected` job."
       }
     },
+    "replay": {
+      "executor": "./tools/operator-tool:run",
+      "cache": false,
+      "options": {
+        "script": "scripts/graph-bindings/replay.mjs",
+        "cwd": "."
+      },
+      "metadata": {
+        "description": "Replay protocol flows on the QAuth that runs at the address of graphs/bindings/server.binding.yaml (#565): `nx run graphs:replay -- <flow id>... --project <id>`. It refuses to start without QAUTH_GRAPH_ALLOW_WRITES=1, because a replay creates users and clients, and then runs `delurio replay` with the arguments as they were typed. delurio's engine runs at delur.io, so it needs a project there and a sign-in (graphs/README.md, Replaying a protocol flow). Never cached: its input is a live server. CI does not run it yet; #568 will."
+      }
+    },
     "kit-check": {
       "executor": "nx:run-commands",
       "cache": false,

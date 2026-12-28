@@ -3,7 +3,8 @@
 # and adds only that flow's events, states and scenarios.
 #
 # Never replay against a deployment that serves real users: replays create users and clients and change the realm
-# master, and nothing asks before they write.
+# master. `nx run graphs:replay` refuses to start without QAUTH_GRAPH_ALLOW_WRITES=1; `delurio replay` started by hand
+# asks nothing.
 #
 # The server is started and seeded before the replay (graphs/README.md, "Replaying a protocol flow"). Its clients come
 # from graphs/fixtures/seed-manifest.json by the operator seed command, as the wire suite's do; no binding makes one by

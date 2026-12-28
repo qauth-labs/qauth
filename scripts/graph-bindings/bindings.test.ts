@@ -1,8 +1,10 @@
 /**
  * The bindings of the protocol flows (#565), held to what they rely on: the clients of the seed
  * manifest, the key they sign with, and secrets that come from the environment only. delurio replays
- * them on a running QAuth (graphs/README.md, "Replaying a protocol flow").
+ * them on a running QAuth (graphs/README.md, "Replaying a protocol flow"), which `graphs:replay`
+ * starts only once the server is said to take writes.
  */
+import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -78,5 +80,41 @@ describe('the shared binding', () => {
         join(ROOT, 'graphs/bindings/server.binding.yaml')
       );
     }
+  });
+});
+
+describe('graphs:replay', () => {
+  /** Runs it with no project named, which delurio refuses before it opens a connection. */
+  const replay = (confirmation: Record<string, string>) => {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [join(ROOT, 'scripts/graph-bindings/replay.mjs'), 'fixtures.health'],
+      { cwd: ROOT, encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', ...confirmation } }
+    );
+    return { status, output: stdout + stderr };
+  };
+
+  it.each([{}, { QAUTH_GRAPH_ALLOW_WRITES: '' }, { QAUTH_GRAPH_ALLOW_WRITES: 'true' }])(
+    'does not start delurio with %o',
+    (confirmation) => {
+      const { status, output } = replay(confirmation);
+      expect(status).toBe(2);
+      expect(output).toContain('Set QAUTH_GRAPH_ALLOW_WRITES=1');
+      expect(output).not.toContain('delurio replay:');
+    }
+  );
+
+  it('starts delurio with QAUTH_GRAPH_ALLOW_WRITES=1', () => {
+    const { status, output } = replay({ QAUTH_GRAPH_ALLOW_WRITES: '1' });
+    expect(output).toContain('delurio replay: --project <id> is missing');
+    expect(status).toBe(2);
+  });
+
+  it('is what the target runs', () => {
+    const { targets } = JSON.parse(readFileSync(join(ROOT, 'graphs/project.json'), 'utf8'));
+    expect(targets.replay.options).toEqual({
+      script: 'scripts/graph-bindings/replay.mjs',
+      cwd: '.',
+    });
   });
 });
