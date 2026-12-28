@@ -342,6 +342,7 @@ describe('nativeLegs', () => {
     ['libs/core/crypto-native/scripts/build-addon.mjs'],
     ['libs/core/crypto-native/a-new-file'],
     ['.github/workflows/crypto-native.yml'],
+    ['pnpm-lock.yaml'],
   ])('builds everywhere for %s', (path) => {
     expect(targets(['apps/auth-server/Dockerfile', path])).toEqual(ALL);
   });

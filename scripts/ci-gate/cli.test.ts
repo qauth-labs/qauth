@@ -129,12 +129,18 @@ describe('other-workflows.mjs', () => {
   let api: Server;
   let asked: { url: string | undefined; authorization: string | undefined }[] = [];
   let runs: unknown[] = [];
+  let jobs: unknown[] = [];
 
   beforeAll(async () => {
     api = createServer((request, response) => {
       asked.push({ url: request.url, authorization: request.headers.authorization });
-      const page = Number(new URL(request.url ?? '', 'http://api').searchParams.get('page'));
+      const url = new URL(request.url ?? '', 'http://api');
+      const page = Number(url.searchParams.get('page'));
       response.setHeader('content-type', 'application/json');
+      if (url.pathname.endsWith('/jobs')) {
+        response.end(JSON.stringify({ jobs }));
+        return;
+      }
       response.end(JSON.stringify({ workflow_runs: runs.slice((page - 1) * 100, page * 100) }));
     });
     await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
@@ -183,6 +189,18 @@ describe('other-workflows.mjs', () => {
     expect(status).toBe(EXIT_REFUSED);
     expect(output).toContain('::error::upgrade-test.yml ended as failure');
     expect(asked).toHaveLength(2);
+  });
+
+  it('reads the jobs of the attempt that failed, and refuses one that ran', async () => {
+    const path = '.github/workflows/crypto-native.yml';
+    runs = [CI_RUN, { ...UPGRADE_RUN, path, run_attempt: 2, conclusion: 'failure' }];
+    jobs = [{ conclusion: 'failure', runner_id: 4, steps: [{}] }];
+
+    const { status, output } = await check();
+
+    expect(status).toBe(EXIT_REFUSED);
+    expect(output).toContain('crypto-native.yml ended as failure');
+    expect(asked[1]?.url).toContain('/actions/runs/8/attempts/2/jobs');
   });
 
   it.each(['HEAD_SHA', 'GITHUB_TOKEN'])('exits 2 without %s', async (name) => {
@@ -416,7 +434,7 @@ describe('rerun-no-runner.mjs', () => {
         posts.push(pathname);
         response.statusCode = 201;
         response.end('{}');
-      } else if (pathname.endsWith('/jobs')) {
+      } else if (pathname.endsWith(`/attempts/${attempt}/jobs`)) {
         response.end(JSON.stringify({ jobs }));
       } else {
         const run = { status: 'completed', conclusion: 'failure', run_attempt: attempt };

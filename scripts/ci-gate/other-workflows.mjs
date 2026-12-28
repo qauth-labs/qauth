@@ -63,7 +63,10 @@ async function read({ GITHUB_TOKEN, GITHUB_API_URL, GITHUB_REPOSITORY }, path) {
 async function startsAgain(environment, run) {
   if (run.path !== RERUN_WORKFLOW || run.run_attempt >= MAX_RUN_ATTEMPTS) return false;
   if (run.status !== 'completed' || run.conclusion !== 'failure') return false;
-  const { jobs } = await read(environment, `/${run.id}/jobs?per_page=${PAGE_SIZE}`);
+  // This attempt's jobs, by its number: the next one may have started since the
+  // list of runs was read, and its jobs, which have not ended, say nothing of it.
+  const attempt = `/${run.id}/attempts/${run.run_attempt}`;
+  const { jobs } = await read(environment, `${attempt}/jobs?per_page=${PAGE_SIZE}`);
   return lackedRunner(run, jobs);
 }
 

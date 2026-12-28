@@ -793,7 +793,9 @@ jobs:
           name: vitest-blob-${{ matrix.shard }}
           path: dist/vitest-blobs/
           if-no-files-found: error
-          retention-days: 1
+          # "Re-run failed jobs" repeats the red shard alone and merges it with
+          # the other's report, so that one must still be there days later.
+          retention-days: 7
 
   # The check named `coverage`: the shards' reports as one run, held to the
   # thresholds in vitest.config.mts. No test runs here. A failed shard skips it,

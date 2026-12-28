@@ -48,7 +48,8 @@ async function main(environment) {
     // Read again rather than taken from the event: the run may have been
     // started again by hand since.
     const run = await (await request('')).json();
-    const { jobs } = await (await request('/jobs?per_page=100')).json();
+    const attempt = `/attempts/${run.run_attempt}`;
+    const { jobs } = await (await request(`${attempt}/jobs?per_page=100`)).json();
     if (!lackedRunner(run, jobs)) {
       console.log('ci-gate: the run did not fail for want of a runner; it is left as it is');
       return EXIT_OK;

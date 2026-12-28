@@ -206,11 +206,15 @@ export const NATIVE_LEGS = Object.freeze([
   { target: 'win32-x64-msvc', os: 'windows-2025', reproducible: 'report', image: false },
 ]);
 
-/** What a build on the machine itself reads: the package, and the workflow that runs it. */
+/**
+ * What a build on the machine itself reads: the package, the workflow that runs
+ * it, and what the install takes the build's command-line tool from.
+ */
 const HOST_BUILD = Object.freeze([
   /^libs\/core\/crypto-native\//,
   /^\.github\/workflows\/crypto-native\.yml$/,
   /^scripts\/ci-gate\/(?:lib|native-legs)\.mjs$/,
+  /^pnpm-(?:lock|workspace)\.yaml$/,
 ]);
 
 /** The files of the package no build of the binding reads. */
