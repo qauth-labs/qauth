@@ -1,6 +1,7 @@
-// The consent page's script: see scripts.ts. Shipped as written, so kept small.
+// The consent page's script, and the device confirmation page's: see scripts.ts. Shipped as
+// written, so kept small.
 (() => {
-  const allow = document.querySelector('button[name="decision"][value="allow"]');
+  const allow = document.querySelector('button[value="allow"],button[value="confirm"]');
   if (!allow) return;
   let timer;
   let until = 0;
@@ -25,16 +26,21 @@
       mark(false);
     }, until - now);
   };
-  const leave = () => {
-    touched = false;
+  const again = () => {
     until = 0;
     hold(0);
+  };
+  const leave = () => {
+    touched = false;
+    again();
   };
   allow.form.addEventListener('submit', (event) => {
     if (held && event.submitter == allow) event.preventDefault();
   });
   addEventListener('blur', leave);
   addEventListener('focus', () => hold(0));
+  // Something the person must read first is on the page only now.
+  addEventListener('qauthshown', again);
   document.addEventListener('visibilitychange', leave);
   // A press while it waits says the page has the person, focus or not, and makes it wait on.
   for (const press of ['pointerdown', 'keydown']) {

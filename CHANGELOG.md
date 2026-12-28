@@ -1914,6 +1914,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The device confirmation page holds "Continue" for a second**, from when the
+  details of the request are on the page, and again each time the page loses the
+  focus, as the consent page holds "Allow". "Deny" always works.
 - **Known IP addresses, one rule for every address.** An IP address somebody
   signed in from in the last 30 days is now known in the realm, not to one
   account. It skips the wait after wrong passwords and wrong reset codes for
