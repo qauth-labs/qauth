@@ -99,7 +99,7 @@ holds values and no parameter property (`constructor(readonly reason: string)`);
 and assign it in the constructor. With `verbatimModuleSyntax`, an import that is only a type says so
 (`import type { Row }`), and every other import loads its module at run time. The code is checked as
 ES modules, but the server, the CLI, the migration runner and the KEK adapters ship as CommonJS
-bundles, where `import.meta` is empty: use `__filename`; their builds refuse the other.
+bundles, where `import.meta` is empty. Use `__filename` there: those builds refuse `import.meta`.
 
 Your local runs use Nx's local cache only. CI's `affected` legs also read a self-hosted
 remote cache that only runs on main write to (`.github/actions/nx-remote-cache`), so a pull
