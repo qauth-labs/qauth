@@ -322,6 +322,30 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     ]);
   });
 
+  it('starts passkey-first again for "Not you?", and the passkey signs in there', async () => {
+    const passkey = softPasskey(RP_ID);
+    const userId = await account(PASSKEY_EMAIL, passkey);
+    const signIn = await authorize();
+    expect(
+      (await answer(signIn, IDENTIFIER, { login_hint: 'someone-else@example.com' })).statusCode
+    ).toBe(303);
+    expect((await read(signIn.id)).step).toBe(PASSWORD);
+
+    const left = locationOf(await answer(signIn, IDENTIFIER));
+    const switched = { ...signIn, id: left.slice(CEREMONY_PAGE_PREFIX.length) };
+    expect(switched.id).not.toBe(signIn.id);
+    const first = await read(switched.id);
+    expect(first.step).toBe(WEBAUTHN_GET);
+    expect(first.alternatives).toEqual(expect.arrayContaining([PASSWORD, IDENTIFIER]));
+
+    // The new interaction holds the ceremony its step offers.
+    const signedIn = await answer(switched, WEBAUTHN_GET, {
+      webauthn_response: await assertion(switched, passkey),
+    });
+    expect(signedIn.statusCode, signedIn.body).toBe(303);
+    expect((await idTokenOf(switched, signedIn))['sub']).toBe(userId);
+  });
+
   it('refuses an assertion without the user-verification flag, and the step stays', async () => {
     const passkey = softPasskey(RP_ID);
     await account(PASSKEY_EMAIL, passkey);

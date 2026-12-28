@@ -42,6 +42,7 @@ import {
   continueInteraction,
   type InteractionContinuation,
   type StartInteractionInput,
+  type SwitchedSignInStart,
 } from './interaction';
 import {
   IDENTIFIER_STEP,
@@ -54,6 +55,7 @@ import { interactionCancelRedirect } from './interaction-redirect';
 import { asksForSignInAgain } from './interaction-switch';
 import { consentAudienceOf } from './mapped-audiences';
 import { buildRedirectUrl } from './oauth-redirect';
+import type { PasskeyFirstStarter } from './passkey-first';
 import {
   grantRequestedScopes,
   registeredResourcesOf,
@@ -211,11 +213,13 @@ async function carriedSessionPrefill(
 }
 
 /**
- * The first step of the interaction a user switch starts (#619): the
- * identifier step `/oauth/authorize` starts the request's sign-in with
- * ({@link authorizationInteractionStart}, for a browser with no session),
- * with the realm's upstream providers and the switch to a registration under
- * its gate, read now. The request is checked again first, as the endpoint
+ * How the interaction a user switch starts begins (#619): as
+ * `/oauth/authorize` starts the request's sign-in for a browser with no
+ * session. That is the engine's first round while passkey sign-in is on
+ * (`passkeyFirst`, #651), so the passkey is offered here too, else the
+ * identifier step ({@link authorizationInteractionStart}), with the realm's
+ * upstream providers and the switch to a registration under its gate, read
+ * now. The request is checked again first, as the endpoint
  * checks it, for the client the gate reads; a request the checks now refuse
  * (a `dpop_jkt` that DPoP, switched on since, cannot read) still switches,
  * and is refused when it finishes. Its personal data, the request's
@@ -227,8 +231,10 @@ async function carriedSessionPrefill(
 export async function switchedSignInStep(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  held: InteractionRequest
-): Promise<InteractionStep> {
+  reply: FastifyReply,
+  held: InteractionRequest,
+  passkeyFirst: PasskeyFirstStarter | undefined
+): Promise<SwitchedSignInStart> {
   const checked = await checkAuthorizationRequest(fastify, request, held);
   const realm = requestRealm(request);
   const target =
@@ -244,7 +250,8 @@ export async function switchedSignInStep(
   );
   // `authorizationInteractionStart` answers an error only for a consent.
   if ('error' in start) throw new Error('a sign-in start is never refused');
-  return start.step;
+  const first = await passkeyFirst?.(request, reply, realm, held, false);
+  return first ?? { step: start.step };
 }
 
 /**

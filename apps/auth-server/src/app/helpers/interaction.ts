@@ -446,7 +446,7 @@ export type InteractionDecision =
       readonly kind: 'choose_account';
       readonly account: string;
       readonly signOut: boolean;
-      readonly signInStep: () => Promise<InteractionStep>;
+      readonly signInStep: () => Promise<SwitchedSignInStart>;
     };
 
 /** What {@link answerInteraction} did. */
@@ -650,6 +650,16 @@ export type InteractionSwitchResult =
   /** The new interaction: its id, for the redirect to its ceremony page. */
   | { readonly kind: 'switched'; readonly id: string; readonly expiresAt: number };
 
+/**
+ * How a request's sign-in starts again, for another account: its first step,
+ * and, for the engine's first round (#651), the personal data and the
+ * transaction that come with it.
+ */
+export type SwitchedSignInStart = Pick<
+  StartInteractionInput,
+  'step' | 'personal' | 'signInTransaction'
+>;
+
 /** What {@link switchInteractionUser} is asked. */
 export interface InteractionSwitchInput {
   /**
@@ -668,13 +678,13 @@ export interface InteractionSwitchInput {
   readonly answer?: { readonly csrf: unknown; readonly fields: unknown };
   /**
    * The new interaction's first step for the authorization request the
-   * interaction holds: the identifier step as `/oauth/authorize` starts the
-   * request's sign-in, with the realm's upstream providers and the switch to
-   * a registration under its gate (`switchedSignInStep`). Read before the
-   * turn is taken, so a failure changes nothing. The plain identifier step
-   * when absent.
+   * interaction holds, as `/oauth/authorize` starts the request's sign-in
+   * (`switchedSignInStep`): the engine's first round while passkey sign-in is
+   * on, else the identifier step, with the realm's upstream providers and the
+   * switch to a registration under its gate. Read before the turn is taken,
+   * so a failure changes nothing. The plain identifier step when absent.
    */
-  readonly firstStep?: (request: InteractionRequest) => Promise<InteractionStep>;
+  readonly firstStep?: (request: InteractionRequest) => Promise<SwitchedSignInStart>;
 }
 
 /** Why a request was refused: logged, never answered. */
@@ -2378,7 +2388,7 @@ async function settleAccountChoice(
     accounts.active?.sid === listed?.sid ? (left[0]?.sid ?? null) : accounts.active?.sid;
   const choices = await accountChoicesOf(server, left, active ?? null);
   if (choices.length === 0) {
-    return { kind: 'step', step: await decision.signInStep(), personal: {} };
+    return { kind: 'step', personal: {}, ...(await decision.signInStep()) };
   }
   return {
     kind: 'step',
@@ -2981,12 +2991,16 @@ export async function switchInteractionUser(
   // A logout's confirmation shows the account it signs out; there is no
   // other account to switch to (#675).
   if (bound.record.purpose !== 'authorization') refuse(request, 'unknown');
-  const firstStep =
+  const first: SwitchedSignInStart =
     input.firstStep === undefined
-      ? { name: IDENTIFIER_STEP, params: {}, alternatives: [] }
+      ? { step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] } }
       : await input.firstStep(bound.record.request);
-  if (interactionStepSchema.parse(firstStep).name !== IDENTIFIER_STEP) {
-    throw new Error('a user switch starts at the identifier step');
+  // The engine's first round comes with its transaction (#651).
+  if (
+    interactionStepSchema.parse(first.step).name !== IDENTIFIER_STEP &&
+    first.signInTransaction === undefined
+  ) {
+    throw new Error('a user switch starts at the identifier step, or at the first sign-in round');
   }
   const taken = await takeBound(request, bound);
   // The record the turn was taken for is the one located: the same purpose.
@@ -3013,7 +3027,7 @@ export async function switchInteractionUser(
   );
   const started = await createInteraction(request, reply, {
     target: { purpose: 'authorization', request: taken.request },
-    step: firstStep,
+    ...first,
     secrets: bound.secrets,
     replace: { secret: bound.secret, ref: taken.ref },
     // One authorization request, one absolute lifetime: switching users

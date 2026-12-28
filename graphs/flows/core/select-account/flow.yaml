@@ -443,7 +443,7 @@ states:
     response:
       status: 303
       headers:
-        Location: '/ui/interaction/<the same interaction id, at the identifier step>'
+        Location: "/ui/interaction/<the same interaction id, at the sign-in's first step>"
         Cache-Control: no-store
 
   sign_in_started.another_account:
@@ -451,13 +451,14 @@ states:
     title: Start the request's sign-in in a new interaction, and end no session
     description: >-
       The user switch (#619): this interaction is cancelled (interaction.cancelled, reason user_switch), and a new
-      one for the same request starts at its sign-in. The accounts the list showed stay signed in.
+      one for the same request starts at its sign-in's first step: the passkey where the realm starts with one (#651),
+      else the identifier. The accounts the list showed stay signed in.
     source: apps/auth-server/src/app/helpers/interaction.ts:2937
     redirect: never
     response:
       status: 303
       headers:
-        Location: '/ui/interaction/<a new interaction id, at the identifier step>'
+        Location: "/ui/interaction/<a new interaction id, at the sign-in's first step>"
         Set-Cookie: >-
           __Host-qauth_flow=<the browser's interaction secrets, the new one's in place of this one's>; Path=/;
           HttpOnly; SameSite=Lax
