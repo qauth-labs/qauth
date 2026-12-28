@@ -39,14 +39,16 @@ import { summarizeConfiguredValue } from '../trust/configured-value';
  *
  * Checked: chain bounds, strict base64, no key that spells out its own
  * parameters (see `hasPlainKeyParameters`), self-signed leaf refused, validity
- * window on every certificate INCLUDING the anchor, `cA` on every issuing
- * certificate, a real signature verification at every link, a path that
+ * window on every certificate INCLUDING the anchor, `cA` and the path length
+ * limit on every issuing certificate and the anchor, no critical extension this
+ * module does not know, a real signature verification at every link, a path that
  * terminates at a configured anchor, the anchor absent from the chain, an
  * EC P-256 leaf key (so an `ES256` header cannot be satisfied by a key of
  * another type), and the leaf's `keyUsage` (see below).
  *
- * NOT checked: certificate revocation of the chain itself (CRL/OCSP), name
- * constraints, and policy OIDs. Each is a real gap and each is called out here
+ * NOT checked: certificate revocation of the chain itself (CRL/OCSP), policy
+ * OIDs, and name constraints that are not marked critical (RFC 5280 §4.2.1.10
+ * requires the mark, and a marked one is refused). Each is a real gap and each is called out here
  * rather than left to be discovered: an operator's trust anchors are expected
  * to be a small, private, purpose-issued set.
  *
@@ -292,6 +294,7 @@ function hasEs256LeafKey(leaf: X509Certificate): boolean {
 /** DER tags touched by the key-parameter and `keyUsage` walks. */
 const DER_TAG = {
   BOOLEAN: 0x01,
+  INTEGER: 0x02,
   BIT_STRING: 0x03,
   OCTET_STRING: 0x04,
   NULL: 0x05,
@@ -305,6 +308,22 @@ const DER_TAG = {
 
 /** `keyUsage` (2.5.29.15) as a complete DER OID element. */
 const KEY_USAGE_OID_DER = Buffer.from([0x06, 0x03, 0x55, 0x1d, 0x0f]);
+
+/** `basicConstraints` (2.5.29.19) as a complete DER OID element. */
+const BASIC_CONSTRAINTS_OID_DER = Buffer.from([0x06, 0x03, 0x55, 0x1d, 0x13]);
+
+/**
+ * The extensions a certificate may mark critical, as complete DER OID elements.
+ * `keyUsage` and `basicConstraints` are read here, and `subjectAltName` by the
+ * callers that bind a name. `extKeyUsage` is known and not enforced: the
+ * purpose of a status signer has no OID yet (draft-14 §10).
+ */
+const KNOWN_CRITICAL_EXTENSION_OIDS: readonly Buffer[] = [
+  KEY_USAGE_OID_DER,
+  BASIC_CONSTRAINTS_OID_DER,
+  Buffer.from([0x06, 0x03, 0x55, 0x1d, 0x11]),
+  Buffer.from([0x06, 0x03, 0x55, 0x1d, 0x25]),
+];
 
 /** `digitalSignature` is bit 0, i.e. the most significant bit of the first byte. */
 const DIGITAL_SIGNATURE_MASK = 0x80;
@@ -450,6 +469,112 @@ function findExtensions(raw: Buffer): DerElement | undefined | 'unreadable' {
   return undefined;
 }
 
+/** One certificate extension: its OID element, whether it is critical, and its value. */
+interface CertificateExtension {
+  /** The complete DER OID element. */
+  readonly oid: Buffer;
+  readonly critical: boolean;
+  /** The `extnValue` OCTET STRING, positioned in the certificate's DER. */
+  readonly value: DerElement;
+}
+
+/**
+ * List a certificate's extensions, or `undefined` when they cannot be read.
+ *
+ * An extension that appears twice is unreadable too: RFC 5280 §4.2 forbids it,
+ * and two readers could each act on a different copy.
+ */
+function readExtensions(raw: Buffer): readonly CertificateExtension[] | undefined {
+  const extensions = findExtensions(raw);
+  if (extensions === 'unreadable') return undefined;
+  if (extensions === undefined) return [];
+
+  const sequence = readDerElement(raw, extensions.contentStart);
+  if (sequence === undefined || sequence.tag !== DER_TAG.SEQUENCE) return undefined;
+
+  const found: CertificateExtension[] = [];
+  let offset = sequence.contentStart;
+  while (offset < sequence.contentEnd) {
+    const extension = readDerElement(raw, offset);
+    if (extension === undefined || extension.tag !== DER_TAG.SEQUENCE) return undefined;
+
+    const oidElement = readDerElement(raw, extension.contentStart);
+    if (oidElement === undefined || oidElement.tag !== DER_TAG.OID) return undefined;
+    const oid = raw.subarray(extension.contentStart, oidElement.contentEnd);
+
+    // Extension ::= SEQUENCE { extnID, critical BOOLEAN DEFAULT FALSE, extnValue }
+    let critical = false;
+    let value = readDerElement(raw, oidElement.contentEnd);
+    if (value !== undefined && value.tag === DER_TAG.BOOLEAN) {
+      critical = raw[value.contentStart] !== 0x00;
+      value = readDerElement(raw, value.contentEnd);
+    }
+    if (value === undefined || value.tag !== DER_TAG.OCTET_STRING) return undefined;
+    if (found.some((earlier) => earlier.oid.equals(oid))) return undefined;
+
+    found.push({ oid, critical, value });
+    offset = extension.contentEnd;
+  }
+
+  return found;
+}
+
+/**
+ * Whether every critical extension of `certificate` is one this module knows.
+ *
+ * RFC 5280 §4.2: a system MUST reject a certificate with a critical extension
+ * it does not recognize or cannot process. Name constraints are such an
+ * extension here, so a CA limited by them is refused, never taken as unlimited.
+ */
+function hasOnlyKnownCriticalExtensions(certificate: X509Certificate): boolean {
+  const extensions = readExtensions(certificate.raw);
+  if (extensions === undefined) return false;
+  return extensions.every(
+    ({ critical, oid }) =>
+      !critical || KNOWN_CRITICAL_EXTENSION_OIDS.some((known) => known.equals(oid))
+  );
+}
+
+/**
+ * How many intermediate certificates may follow `certificate` in a path
+ * (`basicConstraints.pathLenConstraint`, RFC 5280 §4.2.1.9): `Infinity` when it
+ * sets no limit, `undefined` when it cannot be read.
+ */
+function readPathLength(certificate: X509Certificate): number | undefined {
+  const { raw } = certificate;
+  const constraints = readExtensions(raw)?.find(({ oid }) => oid.equals(BASIC_CONSTRAINTS_OID_DER));
+  if (constraints === undefined) return Infinity;
+
+  const sequence = readDerElement(raw, constraints.value.contentStart);
+  if (sequence === undefined || sequence.tag !== DER_TAG.SEQUENCE) return undefined;
+
+  // BasicConstraints ::= SEQUENCE { cA BOOLEAN DEFAULT FALSE, pathLenConstraint INTEGER OPTIONAL }
+  let offset = sequence.contentStart;
+  if (offset === sequence.contentEnd) return Infinity;
+  let member = readDerElement(raw, offset);
+  if (member !== undefined && member.tag === DER_TAG.BOOLEAN) {
+    offset = member.contentEnd;
+    if (offset === sequence.contentEnd) return Infinity;
+    member = readDerElement(raw, offset);
+  }
+  if (member === undefined || member.tag !== DER_TAG.INTEGER) return undefined;
+
+  const digits = raw.subarray(member.contentStart, member.contentEnd);
+  // Negative or empty: not a length.
+  if (digits.length === 0 || (digits[0] as number) >= 0x80) return undefined;
+  return digits.reduce((length, byte) => length * 256 + byte, 0);
+}
+
+/**
+ * Whether `issuer` may stand above `below`, the issuing certificates between it
+ * and the leaf. A self-issued certificate does not count (RFC 5280 §4.2.1.9).
+ */
+function allowsPathBelow(issuer: X509Certificate, below: readonly X509Certificate[]): boolean {
+  const limit = readPathLength(issuer);
+  if (limit === undefined) return false;
+  return below.filter(({ subject, issuer: name }) => subject !== name).length <= limit;
+}
+
 /**
  * Read the basic `keyUsage` bits (RFC 5280 §4.2.1.3) out of a certificate.
  *
@@ -461,53 +586,25 @@ function findExtensions(raw: Buffer): DerElement | undefined | 'unreadable' {
  * lives in it, and a `KeyUsage` BIT STRING never needs more than two.
  */
 function readKeyUsageBits(certificate: X509Certificate): KeyUsageReading {
-  const raw = certificate.raw;
+  const { raw } = certificate;
+  const extensions = readExtensions(raw);
+  if (extensions === undefined) return { outcome: 'unreadable' };
 
-  const extensions = findExtensions(raw);
-  if (extensions === 'unreadable') return { outcome: 'unreadable' };
-  if (extensions === undefined) return { outcome: 'absent' };
+  const keyUsage = extensions.find(({ oid }) => oid.equals(KEY_USAGE_OID_DER));
+  if (keyUsage === undefined) return { outcome: 'absent' };
 
-  const sequence = readDerElement(raw, extensions.contentStart);
-  if (sequence === undefined || sequence.tag !== DER_TAG.SEQUENCE) return { outcome: 'unreadable' };
-
-  let offset = sequence.contentStart;
-  while (offset < sequence.contentEnd) {
-    const extension = readDerElement(raw, offset);
-    if (extension === undefined || extension.tag !== DER_TAG.SEQUENCE) {
-      return { outcome: 'unreadable' };
-    }
-
-    const oid = readDerElement(raw, extension.contentStart);
-    if (oid === undefined || oid.tag !== DER_TAG.OID) return { outcome: 'unreadable' };
-
-    if (raw.subarray(extension.contentStart, oid.contentEnd).equals(KEY_USAGE_OID_DER)) {
-      // Extension ::= SEQUENCE { extnID, critical BOOLEAN DEFAULT FALSE, extnValue }
-      let value = readDerElement(raw, oid.contentEnd);
-      if (value !== undefined && value.tag === DER_TAG.BOOLEAN) {
-        value = readDerElement(raw, value.contentEnd);
-      }
-      if (value === undefined || value.tag !== DER_TAG.OCTET_STRING) {
-        return { outcome: 'unreadable' };
-      }
-
-      const bitString = readDerElement(raw, value.contentStart);
-      if (bitString === undefined || bitString.tag !== DER_TAG.BIT_STRING) {
-        return { outcome: 'unreadable' };
-      }
-
-      // Content is a leading "unused bits" count followed by the bits, most
-      // significant first. The bounds guard keeps the read below in range for a
-      // BIT STRING carrying no value bytes, which asserts nothing; OpenSSL
-      // refuses such a certificate at `checkIssued` before it ever reaches
-      // here, so this is a guard rather than a reachable branch.
-      if (bitString.contentEnd - bitString.contentStart < 2) return { outcome: 'present', bits: 0 };
-      return { outcome: 'present', bits: raw[bitString.contentStart + 1] as number };
-    }
-
-    offset = extension.contentEnd;
+  const bitString = readDerElement(raw, keyUsage.value.contentStart);
+  if (bitString === undefined || bitString.tag !== DER_TAG.BIT_STRING) {
+    return { outcome: 'unreadable' };
   }
 
-  return { outcome: 'absent' };
+  // Content is a leading "unused bits" count followed by the bits, most
+  // significant first. The bounds guard keeps the read below in range for a
+  // BIT STRING carrying no value bytes, which asserts nothing; OpenSSL
+  // refuses such a certificate at `checkIssued` before it ever reaches
+  // here, so this is a guard rather than a reachable branch.
+  if (bitString.contentEnd - bitString.contentStart < 2) return { outcome: 'present', bits: 0 };
+  return { outcome: 'present', bits: raw[bitString.contentStart + 1] as number };
 }
 
 /**
@@ -567,6 +664,9 @@ export function resolveAnchoredSigningCertificate(
     if (anchors.certificates.some((anchor) => anchor.raw.equals(certificate.raw))) {
       return { outcome: 'rejected', reason: 'anchor-in-chain' };
     }
+    if (!hasOnlyKnownCriticalExtensions(certificate)) {
+      return { outcome: 'rejected', reason: 'broken-link' };
+    }
   }
 
   for (let index = 0; index < chain.length - 1; index += 1) {
@@ -577,11 +677,19 @@ export function resolveAnchoredSigningCertificate(
     // certificates for any signer.
     if (parent.ca !== true) return { outcome: 'rejected', reason: 'broken-link' };
     if (!isIssuedBy(child, parent)) return { outcome: 'rejected', reason: 'broken-link' };
+    if (!allowsPathBelow(parent, chain.slice(1, index + 1))) {
+      return { outcome: 'rejected', reason: 'broken-link' };
+    }
   }
 
   const top = chain[chain.length - 1] as X509Certificate;
   const anchored = anchors.certificates.some(
-    (anchor) => anchor.ca === true && isTemporallyValid(anchor, now) && isIssuedBy(top, anchor)
+    (anchor) =>
+      anchor.ca === true &&
+      isTemporallyValid(anchor, now) &&
+      isIssuedBy(top, anchor) &&
+      hasOnlyKnownCriticalExtensions(anchor) &&
+      allowsPathBelow(anchor, chain.slice(1))
   );
   if (!anchored) return { outcome: 'rejected', reason: 'no-path-to-anchor' };
 

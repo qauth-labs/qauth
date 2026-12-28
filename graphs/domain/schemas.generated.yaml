@@ -903,7 +903,7 @@ schemas:
         type: array
         items: { type: string, enum: [login, register, reset] }
         $comment: "unrepresentable: refinement"
-      email_code_after_password: { default: false, type: boolean }
+      email_code_after_password: { default: false, type: boolean, $comment: "unrepresentable: refinement" }
       pkce_required: { default: true, type: boolean }
     additionalProperties: false
     source: libs/shared/validation/src/lib/first-party-profile.ts

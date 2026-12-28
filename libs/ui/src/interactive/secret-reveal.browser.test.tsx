@@ -48,6 +48,29 @@ describe('SecretReveal', () => {
     expect(onDone).toHaveBeenCalledOnce();
   });
 
+  it('takes the secret off the page before the browser keeps the page for Back', async () => {
+    const onForget = vi.fn();
+    const secret = 'b'.repeat(64);
+    await render(
+      <SecretReveal
+        title="Client created"
+        clientId="c"
+        clientSecret={secret}
+        onDone={vi.fn()}
+        onForget={onForget}
+      />
+    );
+    await expect.element(page.getByRole('group', { name: 'Client secret' })).toBeVisible();
+
+    // Read at once: nothing of the page runs after the event.
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(document.documentElement.outerHTML).not.toContain(secret);
+    expect(onForget).toHaveBeenCalledOnce();
+    await expect.element(page.getByRole('alert')).toMatchTextContent('no longer shown');
+    await expect.element(page.getByRole('button', { name: 'Close' })).toBeVisible();
+  });
+
   it('writes nothing on the server: it opens on a user action', () => {
     expect(
       renderToString(<SecretReveal title="T" clientId="c" clientSecret="s" onDone={vi.fn()} />)

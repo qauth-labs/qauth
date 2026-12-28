@@ -370,6 +370,9 @@ DATABASE_URL="postgresql://qauth:${DB_PASSWORD}@localhost:5432/qauth" \
   pnpm nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json
 ```
 
+The client's secret is in a new file that only you can read, which the command names;
+`--secrets-file=<path>` names one of your own. Store the secret, then delete the file.
+
 ---
 
 ## 4. Step-up authentication before dangerous operations

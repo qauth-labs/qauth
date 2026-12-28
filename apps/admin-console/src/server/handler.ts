@@ -2,11 +2,19 @@ import { randomUUID } from 'node:crypto';
 
 import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
+import {
+  clearArrivalCookie,
+  comesFromAnotherSite,
+  followsSignIn,
+  onwardAddress,
+  openedBy,
+} from './arrival';
 import { answerBrandLogoImage, brandLogoInputOf, runBrandLogoAction } from './brand-logo';
 import { BRAND_LOGO_ACTION_PATH, brandLogoSchemeOf } from './brand-logo-path';
 import { answerClientLogoImage, clientLogoInputOf, runClientLogoAction } from './client-logo';
 import { CLIENT_LOGO_ACTION_PATH, clientOfLogoPath } from './client-logo-path';
 import {
+  BACKCHANNEL_LOGOUT_PATH,
   CALLBACK_PATH,
   type ConsoleAuth,
   LOGIN_PATH,
@@ -15,7 +23,7 @@ import {
   type SignedInAdmin,
 } from './console-auth';
 import { isCsrfValue } from './csrf';
-import { errorResponse } from './error-document';
+import { arrivalResponse, errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { MAX_PROVIDER_TEST_BODY_BYTES, PROVIDER_TEST_ACTION_PATH } from './identity-provider-path';
 import { providerTestInputOf, runProviderTest } from './identity-providers';
@@ -221,6 +229,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  * 6. The sign-in routes (`console-auth.ts`): `GET /auth/login` and
  *    `GET /auth/callback`, and `POST /auth/logout`, which must come from the
  *    console's own pages and carry the session's check value.
+ *    `POST /auth/backchannel-logout` comes from the realm's server instead:
+ *    the signed logout token it carries is checked, and nothing else counts.
  * 7. `POST /actions/step-up`, the step-up function (`step-up.ts`): JSON of
  *    128 KiB at most, from the console's own pages, with the session's check
  *    value; it answers JSON. It starts and continues a security operation,
@@ -248,7 +258,10 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    `GET /clients/<id>/logo`, a stored logo's PNG (`brand-logo.ts`, #695;
  *    `client-logo.ts`, #1511), each made from the console's
  *    own pages or typed by the admin (`Sec-Fetch-Site`), for a signed-in admin.
- * 10. Everything else is a page: `render` answers it, `no-store`. A signed-in
+ * 10. Everything else is a page: `render` answers it, `no-store`. When another
+ *    site opened it (`Sec-Fetch-Site: cross-site` or `same-site`) and the request has a session,
+ *    a page with a link to it comes first, which calls no API (`arrival.ts`); the
+ *    page a sign-in returns to is let through. A signed-in
  *    page redirects to the signed-out page while the request has no session.
  *    A page that fails gets a `500` error page and a log line.
  *
@@ -293,7 +306,7 @@ export function createConsoleHandler(
       nonce,
       log,
       url: new URL(request.url),
-      fetchSite: request.headers.get('sec-fetch-site'),
+      fetchSite: openedBy(request),
       signedIn: () => {
         signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
         return signedIn;
@@ -334,6 +347,7 @@ export function createConsoleHandler(
 
     const posts =
       pathname === LOGOUT_PATH ||
+      pathname === BACKCHANNEL_LOGOUT_PATH ||
       pathname === STEP_UP_PATH ||
       pathname === BRAND_LOGO_ACTION_PATH ||
       pathname === CLIENT_LOGO_ACTION_PATH ||
@@ -342,6 +356,12 @@ export function createConsoleHandler(
       pathname === INSPECT_TOKEN_ACTION_PATH ||
       pathname === MAPPER_PREVIEW_ACTION_PATH ||
       pathname === PROVIDER_TEST_ACTION_PATH;
+    if (request.method === 'POST' && pathname === BACKCHANNEL_LOGOUT_PATH) {
+      // The realm's own server posts it, not a page of the console: the signed
+      // token decides, not the session's check value or the request's origin.
+      if (auth === undefined) return errorResponse('not-found', 404, traceId, locale);
+      return auth.backchannelLogout(request);
+    }
     if (request.method === 'POST' && posts) {
       return pathname === LOGOUT_PATH
         ? signOut(request, traceId, locale, signedIn)
@@ -372,6 +392,9 @@ export function createConsoleHandler(
       // number, and each callback makes a token request to the realm: a browser
       // may make only so many of either.
       const starts = pathname === LOGIN_PATH;
+      if (starts && comesFromAnotherSite(request) && (await signedIn()) !== undefined) {
+        return arrivalAt(request, auth, locale);
+      }
       const decision = (starts ? signInLimit : callbackLimit)(clientAddress(request));
       if (!decision.allowed) {
         if (decision.firstRefusal) {
@@ -400,6 +423,38 @@ export function createConsoleHandler(
     const pictured = clientOfLogoPath(pathname);
     if (pictured !== undefined) return answerClientLogoImage(request, pictured, traceId, locale);
 
+    // A signed-in page calls the admin API, so another site's link gets a page
+    // that leads on to it instead; a sign-in's return goes through, once.
+    const secure = auth !== undefined && auth.settings.publicOrigin.startsWith('https:');
+    const arrives = auth !== undefined && followsSignIn(request, secure);
+    if (
+      auth !== undefined &&
+      !arrives &&
+      pathname !== SIGNED_OUT_PATH &&
+      comesFromAnotherSite(request) &&
+      (await signedIn()) !== undefined
+    ) {
+      return arrivalAt(request, auth, locale);
+    }
+
+    const page = await renderPage(request, pathname, traceId, locale);
+    if (arrives) page.headers.append('set-cookie', clearArrivalCookie(secure));
+    return page;
+  }
+
+  /** The page that leads on to the address of `request`, which another site opened. */
+  function arrivalAt(request: Request, { settings }: ConsoleAuth, locale: string): Response {
+    const { pathname, search } = new URL(request.url);
+    return arrivalResponse(onwardAddress(`${settings.publicOrigin}${pathname}${search}`), locale);
+  }
+
+  /** The page `render` answers, `no-store`; the `500` error page when it fails. */
+  async function renderPage(
+    request: Request,
+    pathname: string,
+    traceId: string,
+    locale: string
+  ): Promise<Response> {
     let response: Response;
     try {
       response = await options.render(request);

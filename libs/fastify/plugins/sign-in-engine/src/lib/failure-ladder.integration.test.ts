@@ -312,6 +312,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
     if (!dockerUp) return testCtx.skip();
     const bound = PASSWORD_LADDER_POLICY.knownIpFreeFailures;
     expect(bound).toBe(20);
+    now += 86_400_000;
     await seed('known@example.com');
     expect(await attempt('known@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
       kind: 'complete',
@@ -363,6 +364,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
   it('counts only known IPs’ failures toward the bound: a guesser elsewhere cannot keep the owner out (#968)', async (testCtx) => {
     if (!dockerUp || redis === undefined) return testCtx.skip();
     const bound = PASSWORD_LADDER_POLICY.knownIpFreeFailures;
+    now += 86_400_000;
     await seed('known-owner@example.com');
     expect(await attempt('known-owner@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
       kind: 'complete',
@@ -397,9 +399,57 @@ describe('the failure ladder over real Redis and Postgres', () => {
     expect(await counter('known-owner@example.com')).toEqual({});
   });
 
+  it('answers an account and an address without one alike over 10 wrong passwords, from an IP the account signed in from', async (testCtx) => {
+    if (!dockerUp) return testCtx.skip();
+    const network = '203.0.113.61';
+    await seed('alike-held@example.com');
+    expect(await attempt('alike-held@example.com', PASSWORD, network)).toMatchObject({
+      kind: 'complete',
+    });
+
+    const answers = async (identifier: string) => {
+      const seen: unknown[] = [];
+      for (let i = 0; i < 10; i += 1) {
+        const result = await attempt(identifier, 'wrong', network);
+        seen.push(
+          result.kind === 'refused'
+            ? {
+                reason: result.reason,
+                wait: 'retryAfterSeconds' in result ? result.retryAfterSeconds : undefined,
+              }
+            : { kind: result.kind }
+        );
+      }
+      return seen;
+    };
+    const held = await answers('alike-held@example.com');
+    expect(await answers('alike-unheld@example.com')).toEqual(held);
+  });
+
+  it('keeps a known IP’s skipped waits for a reset’s code, whatever other known IPs tried', async (testCtx) => {
+    if (!dockerUp || redis === undefined) return testCtx.skip();
+    now += 86_400_000;
+    const ladder = createRedisFailureLadder(redis, { ipDigest, now: () => now });
+    const reserve = (identifierHmac: string, endUserIp: string) =>
+      ladder.reserve({ realmId, identifierHmac, factor: 'email_code', endUserIp });
+    const others = ['203.0.113.81', '203.0.113.82'];
+    for (const [i, ip] of [KNOWN_IP, ...others].entries()) {
+      const verdict = await reserve(`signed-in-${i}`, ip);
+      if (verdict.kind !== 'reserved') throw new Error('expected a reservation');
+      await verdict.settle('success');
+    }
+    // Two other known IPs use up every skip of theirs on the owner's counter.
+    for (const ip of others) {
+      while ((await reserve('owner-code', ip)).kind === 'reserved');
+    }
+    expect(await reserve('owner-code', OTHER_IP)).toMatchObject({ kind: 'wait' });
+    expect(await reserve('owner-code', KNOWN_IP)).toMatchObject({ kind: 'reserved' });
+  });
+
   it('still clears the run on a success from a known IP past its bound, which then skips the wait again (#968)', async (testCtx) => {
     if (!dockerUp) return testCtx.skip();
     const bound = PASSWORD_LADDER_POLICY.knownIpFreeFailures;
+    now += 86_400_000;
     await seed('known-cleared@example.com');
     expect(await attempt('known-cleared@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
       kind: 'complete',
@@ -417,6 +467,8 @@ describe('the failure ladder over real Redis and Postgres', () => {
       kind: 'complete',
     });
     expect(await counter('known-cleared@example.com')).toEqual({});
+    // Its skipped waits are counted over a day, whatever the run.
+    now += 86_400_000;
     for (let i = 0; i < bound; i += 1) {
       expect(
         isRefusedCredential(await attempt('known-cleared@example.com', 'wrong', KNOWN_IP))

@@ -93,7 +93,10 @@ import {
 import { compactVerify, type JWK } from 'jose';
 
 import type { KeyStorageAssuranceEvidence } from '../attestation/key-storage-assurance';
-import { NO_KEY_STORAGE_ASSURANCE } from '../attestation/key-storage-assurance';
+import {
+  CONVEYED_KEY_STORAGE_CLAIM,
+  NO_KEY_STORAGE_ASSURANCE,
+} from '../attestation/key-storage-assurance';
 import {
   canonicalizeIssuerIdentifier,
   type IssuerKeyResolutionMethod,
@@ -210,6 +213,13 @@ const STRIPPED_CREDENTIAL_CLAIMS = Object.freeze(['_sd', '_sd_alg', 'cnf', 'iss'
  * does not "correct" the list against the draft and find behaviour changing:
  * this is one claim STRICTER than §3.2.2.2, never looser.
  *
+ * `key_storage` is QAuth's own second addition: an issuer lowers the grade of one
+ * credential's key with it, below the grade the operator recorded, so a holder
+ * must not be able to choose whether it is seen. SD-JWT VC does not register the
+ * claim. One the holder WITHHOLDS leaves only an unknown digest, which every
+ * credential with an undisclosed claim has, so that form cannot be refused here:
+ * the operator's record must not be above what such an issuer grants at least.
+ *
  * `sub` and `iat` are deliberately ABSENT: §3.2.2.2 explicitly permits both in
  * Disclosures, and refusing them would reject compliant credentials.
  *
@@ -223,6 +233,7 @@ export const NON_SELECTIVELY_DISCLOSABLE_CLAIMS: readonly string[] = Object.free
   'vct',
   'vct#integrity',
   'status',
+  CONVEYED_KEY_STORAGE_CLAIM,
 ]);
 
 /** One Disclosure, decoded and digested. */
@@ -693,6 +704,17 @@ function resolveDisclosures(
   return disclosed;
 }
 
+/** Whether a signed claim value has a selectively disclosable part, at any depth. */
+function holdsDigest(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsDigest);
+  if (!isPlainObject(value)) return false;
+  return (
+    Object.hasOwn(value, '_sd') ||
+    Object.hasOwn(value, '...') ||
+    Object.values(value).some(holdsDigest)
+  );
+}
+
 /**
  * Refuse a credential that made a {@link NON_SELECTIVELY_DISCLOSABLE_CLAIMS}
  * claim selectively disclosable.
@@ -706,6 +728,10 @@ function resolveDisclosures(
  * and an application claim that happens to be named `exp` three levels down is
  * none of this rule's business.
  *
+ * A listed claim that is plain itself but holds digests inside is refused too: a
+ * part of it may be withheld, such as the weakest entry of a `key_storage` list
+ * or the key attestation in `cnf`, and what is left would read as the whole.
+ *
  * Runs on the verified payload, after the walk and before the returned claims
  * are assembled: nothing that reaches a caller has ever passed through here
  * unchecked.
@@ -716,7 +742,7 @@ function assertNoForbiddenSelectiveDisclosure(
 ): void {
   for (const claim of NON_SELECTIVELY_DISCLOSABLE_CLAIMS) {
     if (!Object.hasOwn(disclosedPayload, claim)) continue;
-    if (Object.hasOwn(signedPayload, claim)) continue;
+    if (Object.hasOwn(signedPayload, claim) && !holdsDigest(signedPayload[claim])) continue;
 
     throw rejectPresentation(
       'forbidden-selective-disclosure',

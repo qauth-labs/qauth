@@ -70,7 +70,8 @@ export interface SecurityLogLocation {
 
 /** The app an entry concerns: its `client_id`, and the name it declared about itself. */
 export interface SecurityLogClient {
-  readonly id: string;
+  /** Absent for an id the contract would not give: the page then says it cannot show it. */
+  readonly id?: string;
   readonly name?: string;
 }
 
@@ -98,6 +99,8 @@ export interface SecurityLogEntry {
 export interface ConsoleSecurityLog {
   /** The newest first, as the account API lists them. */
   readonly items: readonly SecurityLogEntry[];
+  /** How many entries of the page it could not read, when there are any: the page says so. */
+  readonly unreadable?: number;
   /** The cursor of the next, older page; `null` on the last page. */
   readonly nextCursor: string | null;
 }
@@ -153,14 +156,13 @@ const isText = (value: unknown, max: number): value is string =>
 export const isSecurityLogKind = (value: unknown): value is SecurityLogKind =>
   typeof value === 'string' && (SECURITY_LOG_KINDS as readonly string[]).includes(value);
 
-/** The location in `value`, `undefined` for none, `null` for one the contract would refuse. */
-function locationOf(value: unknown): SecurityLogLocation | undefined | null {
-  if (value === undefined) return undefined;
-  if (!isRecord(value)) return null;
+/** The location in `value`, `undefined` for none, and for one the contract would refuse. */
+function locationOf(value: unknown): SecurityLogLocation | undefined {
+  if (!isRecord(value)) return undefined;
   const { country, region, city } = value;
-  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) return null;
-  if (region !== undefined && !isText(region, PLACE_MAX)) return null;
-  if (city !== undefined && !isText(city, PLACE_MAX)) return null;
+  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) return undefined;
+  if (region !== undefined && !isText(region, PLACE_MAX)) return undefined;
+  if (city !== undefined && !isText(city, PLACE_MAX)) return undefined;
   return {
     country,
     ...(region === undefined ? {} : { region }),
@@ -168,17 +170,23 @@ function locationOf(value: unknown): SecurityLogLocation | undefined | null {
   };
 }
 
-/** The app in `value`, `undefined` for none, `null` for one the contract would refuse. */
-function clientOf(value: unknown): SecurityLogClient | undefined | null {
+/** The app in `value`, `undefined` for none; without the id or the name the contract would refuse. */
+function clientOf(value: unknown): SecurityLogClient | undefined {
   if (value === undefined) return undefined;
-  if (!isRecord(value)) return null;
-  const { client_id: id, client_name: name } = value;
-  if (typeof id !== 'string' || !CLIENT_ID.test(id)) return null;
-  if (name !== undefined && !isText(name, CLIENT_NAME_MAX)) return null;
-  return { id, ...(name === undefined ? {} : { name }) };
+  const { client_id: id, client_name: name } = isRecord(value) ? value : {};
+  return {
+    ...(typeof id === 'string' && CLIENT_ID.test(id) ? { id } : {}),
+    ...(isText(name, CLIENT_NAME_MAX) ? { name } : {}),
+  };
 }
 
-/** One entry of the API's answer, or `undefined` when it is not what the contract states. */
+/**
+ * One entry of the API's answer, or `undefined` when the page could not say
+ * what it is or when it happened. What an app or a browser chose about itself
+ * (the app, the device) and the place never cost the entry: the part that the
+ * contract would refuse is left out, and the sign-in it is about stays listed,
+ * to be reported.
+ */
 function entryOf(value: unknown): SecurityLogEntry | undefined {
   if (!isRecord(value)) return undefined;
   const { id, kind, occurredAt, initiator, delegated, reportable, credentialType } = value;
@@ -187,12 +195,9 @@ function entryOf(value: unknown): SecurityLogEntry | undefined {
   if (typeof initiator !== 'string' || !INITIATORS.has(initiator)) return undefined;
   if (typeof delegated !== 'boolean' || typeof reportable !== 'boolean') return undefined;
   const device = value['device'];
-  if (device !== undefined && (!isRecord(device) || !isText(device['label'], DEVICE_LABEL_MAX))) {
-    return undefined;
-  }
+  const label = isRecord(device) ? device['label'] : undefined;
   const location = locationOf(value['location']);
   const client = clientOf(value['client']);
-  if (location === null || client === null) return undefined;
   if (credentialType !== undefined) {
     if (typeof credentialType !== 'string' || !CREDENTIALS.has(credentialType)) return undefined;
   } else if (CREDENTIAL_KINDS.has(kind)) {
@@ -205,7 +210,7 @@ function entryOf(value: unknown): SecurityLogEntry | undefined {
     initiator: initiator as SecurityLogInitiator,
     delegated,
     reportable,
-    ...(device === undefined ? {} : { device: device['label'] as string }),
+    ...(isText(label, DEVICE_LABEL_MAX) ? { device: label } : {}),
     ...(location === undefined ? {} : { location }),
     ...(client === undefined ? {} : { client }),
     ...(credentialType === undefined
@@ -217,7 +222,8 @@ function entryOf(value: unknown): SecurityLogEntry | undefined {
 /**
  * The log in `value`, the account API's answer to `GET /security-log`, or
  * `undefined` when it is not what the contract states: the page shows nothing
- * it cannot read. Only the members the page shows are kept; the API never
+ * it cannot read. An entry it cannot read costs that entry alone, which is
+ * counted, unless it can read none of them. Only the members the page shows are kept; the API never
  * sends an IP address, and the page has no place for one.
  */
 export function securityLogOf(value: unknown): ConsoleSecurityLog | undefined {
@@ -230,10 +236,11 @@ export function securityLogOf(value: unknown): ConsoleSecurityLog | undefined {
   const entries: SecurityLogEntry[] = [];
   for (const item of items as unknown[]) {
     const entry = entryOf(item);
-    if (entry === undefined) return undefined;
-    entries.push(entry);
+    if (entry !== undefined) entries.push(entry);
   }
-  return { items: entries, nextCursor };
+  const unreadable = items.length - entries.length;
+  if (unreadable > 0 && entries.length === 0) return undefined;
+  return { items: entries, ...(unreadable === 0 ? {} : { unreadable }), nextCursor };
 }
 
 /**

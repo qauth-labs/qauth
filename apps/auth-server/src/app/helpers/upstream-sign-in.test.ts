@@ -733,6 +733,8 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     expect(at.upsertMany).not.toHaveBeenCalled();
     expect(at.decided).toMatchObject([
       {
+        // The page says which account at the provider it is, shortened.
+        personal: { account: 'a…@example.com' },
         upstreamLink: {
           state: 'choosing',
           trust: TRUST,
@@ -744,14 +746,18 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     ]);
   });
 
-  it('keeps them for the existing account a requested link goes on to, and writes nothing before its sign-in', async () => {
+  it('shows a requested link the account at the provider before its sign-in, offers no new account, and writes nothing', async () => {
     const at = setUp(false, COMPLETE, { state: 'requested', provider: 'oidc_corp' });
     await at.callBack();
     expect(at.upsertMany).not.toHaveBeenCalled();
     expect(at.decided).toMatchObject([
       {
+        step: { name: stepUrn('upstream_link'), params: { create: false } },
+        personal: { account: 'a…@example.com' },
         upstreamLink: {
-          state: 'signing_in',
+          state: 'choosing',
+          create: false,
+          attributes: [],
           provider: 'oidc_corp',
           externalSub: 'corp-user-1',
           trust: TRUST,
@@ -766,7 +772,18 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     // stamp of the provider's trust is no attribute (#714).
     const [{ upstreamLink }] = at.decided as [{ upstreamLink: Record<string, unknown> }];
     expect(Object.keys(upstreamLink).sort()).toEqual(
-      ['externalSub', 'iss', 'label', 'mapped', 'name', 'provider', 'state', 'trust'].sort()
+      [
+        'attributes',
+        'create',
+        'externalSub',
+        'iss',
+        'label',
+        'mapped',
+        'name',
+        'provider',
+        'state',
+        'trust',
+      ].sort()
     );
   });
 
@@ -936,6 +953,16 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       });
       expect(at.create).not.toHaveBeenCalled();
       expect(at.upsertMany).not.toHaveBeenCalled();
+    });
+
+    it('finds no account for an identity proved before it, and finds it while the trust stands', async () => {
+      const at = setUp(true);
+      expect(await createdAccount(at)).toMatchObject({ userId: 'user-1', created: false });
+      at.findProvider.mockResolvedValue({ ...ROW, config: { issuer: 'https://other.example' } });
+      expect(await createdAccount(at)).toEqual({
+        kind: 'refused',
+        reason: 'upstream_unavailable',
+      });
     });
 
     it('takes an identity a server before #714 kept while the provider exists', async () => {

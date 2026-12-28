@@ -4,7 +4,7 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import type { ChangePreviewData } from '@qauth-labs/ui/interactive';
 import { type KeyboardEvent, useId, useState } from 'react';
 
-import type { ClientChoices } from '../server/scopes';
+import type { ClientChoices, ClientOrigin } from '../server/scopes';
 import type { DescribedField } from './administration';
 import { NativeCheckbox } from './administration';
 
@@ -183,12 +183,29 @@ export function useScopeLabel(): (path: string) => string | undefined {
   };
 }
 
-/** Who a scope is open to, as a diff or a page shows it: any client, or the client_ids. */
-export function useClientsValue(): (
-  clients: AdminSchemas.AdminScope['clients'] | null
-) => string | readonly string[] | null {
+/**
+ * A client_id as a review shows it: with who registered the client, when it was not an operator,
+ * for such a client may carry any name.
+ */
+export function useClientText(choices: ClientChoices | null): (clientId: string) => string {
   const { t } = useTranslator();
-  return (clients) => (clients === ANY_CLIENT ? t('admin.scopes.clients.any') : clients);
+  const origins = new Map(choices?.clients.map((client) => [client.clientId, client.origin]));
+  return (clientId) => {
+    const origin = origins.get(clientId);
+    return origin === undefined || origin === 'operator'
+      ? clientId
+      : t('admin.scopes.client-unverified', { client: clientId, origin });
+  };
+}
+
+/** Who a scope is open to, as a diff shows it: any client, or the clients of `choices` by id. */
+export function useClientsValue(
+  choices: ClientChoices | null
+): (clients: AdminSchemas.AdminScope['clients'] | null) => string | readonly string[] | null {
+  const { t } = useTranslator();
+  const clientText = useClientText(choices);
+  return (clients) =>
+    clients === ANY_CLIENT ? t('admin.scopes.clients.any') : (clients?.map(clientText) ?? null);
 }
 
 /**
@@ -197,9 +214,11 @@ export function useClientsValue(): (
  * gets it from then on only when the scope is open to it, so a list of clients tightens, and a
  * sensitive flag tightens; the rest is neutral.
  */
-export function useNewScopeFields(): (draft: ScopeDraft) => DescribedField[] {
+export function useNewScopeFields(
+  choices: ClientChoices | null
+): (draft: ScopeDraft) => DescribedField[] {
   const label = useScopeLabel();
-  const clientsValue = useClientsValue();
+  const clientsValue = useClientsValue(choices);
   return (draft) => [
     {
       path: 'scope',
@@ -237,8 +256,10 @@ export function useNewScopeFields(): (draft: ScopeDraft) => DescribedField[] {
  * consent text one row per locale that changes, and "any client" in words. Each row keeps the
  * preview's direction and class, and the whole keeps what the save needs.
  */
-export function useScopePreview(): (preview: AdminSchemas.AdminChangePreview) => ChangePreviewData {
-  const clientsValue = useClientsValue();
+export function useScopePreview(
+  choices: ClientChoices | null
+): (preview: AdminSchemas.AdminChangePreview) => ChangePreviewData {
+  const clientsValue = useClientsValue(choices);
   return (preview) => ({
     class: preview.class,
     approvalRequired: preview.approvalRequired,
@@ -641,7 +662,7 @@ export function ClientPicker({
   const [query, setQuery] = useState('');
   const [typed, setTyped] = useState('');
   const [typedError, setTypedError] = useState<string | undefined>();
-  const names = new Map((choices?.clients ?? []).map((client) => [client.clientId, client.name]));
+  const known = new Map((choices?.clients ?? []).map((client) => [client.clientId, client]));
   const phrase = query.trim().toLowerCase();
   const matching = (choices?.clients ?? []).filter(
     (client) =>
@@ -680,30 +701,36 @@ export function ClientPicker({
         <Text>{t('admin.scopes.picker.none-picked')}</Text>
       ) : (
         <ul className="flex flex-col gap-2" aria-label={t('admin.scopes.picker.picked')}>
-          {picked.map((clientId) => (
-            <li
-              key={clientId}
-              className="border-border flex flex-wrap items-center justify-between gap-2 border-b pb-2"
-              data-picked={clientId}
-            >
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <code className="font-mono text-sm break-all">{clientId}</code>
-                {names.has(clientId) ? (
-                  <Text as="span" size="sm" tone="muted">
-                    {names.get(clientId)}
-                  </Text>
-                ) : null}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onChange(picked.filter((entry) => entry !== clientId))}
-                aria-label={t('admin.scopes.picker.remove-label', { client: clientId })}
+          {picked.map((clientId) => {
+            const client = known.get(clientId);
+            return (
+              <li
+                key={clientId}
+                className="border-border flex flex-wrap items-center justify-between gap-2 border-b pb-2"
+                data-picked={clientId}
               >
-                {t('admin.scopes.picker.remove')}
-              </Button>
-            </li>
-          ))}
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <code className="font-mono text-sm break-all">{clientId}</code>
+                  {client === undefined ? null : (
+                    <>
+                      <Text as="span" size="sm" tone="muted">
+                        {client.name}
+                      </Text>
+                      <UnverifiedName origin={client.origin} />
+                    </>
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onChange(picked.filter((entry) => entry !== clientId))}
+                  aria-label={t('admin.scopes.picker.remove-label', { client: clientId })}
+                >
+                  {t('admin.scopes.picker.remove')}
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {choices === null ? (
@@ -749,6 +776,7 @@ export function ClientPicker({
                     <code className="text-muted-foreground font-mono text-sm break-all">
                       {client.clientId}
                     </code>
+                    <UnverifiedName origin={client.origin} />
                   </span>
                   <Button
                     type="button"
@@ -799,6 +827,17 @@ export function ClientPicker({
         </p>
       </div>
     </div>
+  );
+}
+
+/** The note under a client's name that no operator gave it: who registered the client. */
+function UnverifiedName({ origin }: { readonly origin: ClientOrigin }) {
+  const { t } = useTranslator();
+  if (origin === 'operator') return null;
+  return (
+    <span className="text-sm font-medium" data-unverified={origin}>
+      {t('admin.scopes.picker.unverified', { origin })}
+    </span>
   );
 }
 

@@ -66,13 +66,35 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
       return apiKey;
     },
 
-    async listByClient(realmId: string, clientId: string, tx?: DbClient): Promise<ApiKey[]> {
+    async listByClient(
+      realmId: string,
+      clientId: string,
+      limit: number,
+      tx?: DbClient
+    ): Promise<ApiKey[]> {
       const invoker = tx ?? defaultDb;
-      return invoker
+      // The keys that work first, so the limit never leaves one of them out.
+      const rows = await invoker
         .select()
         .from(apiKeys)
         .where(and(eq(apiKeys.realmId, realmId), eq(apiKeys.clientId, clientId)))
-        .orderBy(desc(apiKeys.createdAt));
+        .orderBy(desc(isNull(apiKeys.revokedAt)), desc(apiKeys.createdAt), desc(apiKeys.id))
+        .limit(limit);
+      return rows.sort((a, b) => b.createdAt - a.createdAt);
+    },
+
+    async countActiveByClient(realmId: string, clientId: string, tx?: DbClient): Promise<number> {
+      const [row] = await (tx ?? defaultDb)
+        .select({ value: count() })
+        .from(apiKeys)
+        .where(
+          and(
+            eq(apiKeys.realmId, realmId),
+            eq(apiKeys.clientId, clientId),
+            isNull(apiKeys.revokedAt)
+          )
+        );
+      return row?.value ?? 0;
     },
 
     async countActiveByDeveloper(

@@ -150,7 +150,7 @@ await store.seedRealms(tx); // at boot: fill realms with no policies, complete m
 
 ## Versions
 
-`REALM_POLICY_SCHEMA_VERSION` is `1-rc.7`. Before QAuth 1.0.0 a breaking change raises the rc
+`REALM_POLICY_SCHEMA_VERSION` is `1-rc.8`. Before QAuth 1.0.0 a breaking change raises the rc
 number; from 1.0.0 it is `1`, and every change inside it is additive: a new field with a default,
 never a removal. `1-rc.1` (#517) bounds `bruteForce.windowSeconds` and
 `bruteForce.lockoutSeconds` at 86400 (a day); a realm that stored more under `1-rc.0` reads the
@@ -165,6 +165,8 @@ brute-force floor: `bruteForce.maxAttempts` at most 100, `bruteForce.windowSecon
 stored no schema keeps having none. `1-rc.7` (#1603) gives `bruteForce` the password failure ladder
 to rule: `bruteForce.maxAttempts` is at most 5 and `bruteForce.lockoutSeconds` at least 900, a stored
 value past either reads as it, and `bruteForce.enabled` and `bruteForce.windowSeconds` are removed.
+`1-rc.8` (#1508) keeps QAuth's words for what a connected app may do and for the confirmation of a
+security change; a stored `localization.overrides` text of such a message is removed.
 
 A release that changes the version ships an upgrade from the one before it, appended to
 `REALM_POLICY_UPGRADES` (`src/lib/upgrades.ts`): a function from a stored document of the old

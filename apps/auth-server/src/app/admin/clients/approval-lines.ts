@@ -49,13 +49,13 @@ function shownLength(character: string): number {
 /**
  * Whether `text` is shown in full: its longest escaped form fits one line.
  * An import's approval (`admin/imports/approval-fields.ts`, #531) holds its
- * lines to the same rule.
+ * lines to the same rule. `max` is the line's cap: a value's, unless given.
  */
-export function fitsLine(text: string): boolean {
+export function fitsLine(text: string, max = LINE_VALUE_MAX): boolean {
   let length = 0;
   for (const character of text) {
     length += shownLength(character);
-    if (length > LINE_VALUE_MAX) return false;
+    if (length > max) return false;
   }
   return true;
 }

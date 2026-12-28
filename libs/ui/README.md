@@ -536,7 +536,9 @@ A dialog is open while it is mounted. It moves focus into itself, cycles Tab ins
 page behind it from screen readers, and returns focus to the opener when it closes. `dismissible`
 (default true) lets Escape and the backdrop close it; `variant="alertdialog"` is described by its
 body and never closes on the backdrop. `SecretReveal` shows a client's id and its one-time secret
-in a dialog that cannot be dismissed. A dialog renders nothing on the server.
+in a dialog that cannot be dismissed, and takes the secret off the page when the page is left, before
+a browser keeps it for Back; `onForget` drops it from the parent's state. `useForgetOnPageHide`
+does the same for any other value a page shows once. A dialog renders nothing on the server.
 
 ### Admin screens: settings, diff, step-up and lists
 
@@ -689,6 +691,7 @@ page out right to left and fails what keeps its side.
 | `Select`, `SelectProps`, `SelectOption`                          | component | A button and a list box, with a hidden native `<select>` |
 | `Dialog`, `DialogProps`                                          | component | Modal `dialog` or `alertdialog`; open while mounted      |
 | `SecretReveal`, `SecretRevealProps`                              | component | A client's id and one-time secret, in a dialog           |
+| `useForgetOnPageHide`                                            | hook      | Drops a value shown once when the page is left           |
 | `DiffBeforeSave`, `DiffBeforeSaveProps`                          | component | The preview's changes before a save; opens the step-up   |
 | `ChangePreviewData`, `ChangePreviewEntryData`, `ChangeDirection` | type      | The admin API's change preview, as plain data            |
 | `needsStepUp`                                                    | function  | Whether a preview's save needs the step-up               |

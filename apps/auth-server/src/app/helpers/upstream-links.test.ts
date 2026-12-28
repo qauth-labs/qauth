@@ -7,6 +7,7 @@ import type { EngineMailer } from './engine-mail';
 import {
   finishHeldUpstreamLink,
   linkUpstreamIdentity,
+  shortenedAccount,
   unlinkUpstreamIdentity,
   upstreamAccountLabel,
 } from './upstream-links';
@@ -188,6 +189,38 @@ describe('linkUpstreamIdentity (#670)', () => {
       { provider: 'oidc_corp', credentialId: 'cred-upstream' },
       expect.objectContaining({ tx: TX, realmId: REALM_ID, userId: OWNER, actor: 'user' })
     );
+  });
+
+  it('names the account at the provider in the notice, shortened', async () => {
+    const { server } = recordingServer({
+      'userCredentials.lockUser': async () => true,
+      'users.findById': async (_realm: string, id: string) => ({
+        id,
+        enabled: true,
+        notValidBefore: null,
+      }),
+      'userCredentials.findByRealmProviderSub': async () => undefined,
+      'userCredentials.findAllByUserIdAndType': async () => [],
+      'userCredentials.create': async (data: Record<string, unknown>) => ({
+        id: 'cred-upstream',
+        ...data,
+      }),
+      'users.ownContactAddress': contactAddress,
+    });
+    const { mailer: notices, sendUncounted } = mailer();
+    await linkUpstreamIdentity(server, request, {
+      realm: REALM,
+      userId: OWNER,
+      identity: { ...IDENTITY, label: 'ada.byron@example.com' },
+      providerName: 'Corp',
+      clientId: 'portal',
+      mailer: notices,
+    });
+    expect(sendUncounted).toHaveBeenCalledWith(REALM, EMAIL, {
+      template: 'upstream_linked',
+      providerName: 'Corp',
+      account: 'a…@example.com',
+    });
   });
 
   /** The answers a refused link differs in, by what it is refused for. */
@@ -701,5 +734,29 @@ describe('unlinkUpstreamIdentity (#670)', () => {
     const { server } = recordingServer({ 'userCredentials.lockUser': async () => false });
 
     expect(await unlink(server, upstream.id, mailer().mailer)).toEqual({ kind: 'not_found' });
+  });
+});
+
+describe('shortenedAccount', () => {
+  it.each([
+    ['ada@example.com', 'a…@example.com'],
+    ['a@example.com', 'a…@example.com'],
+    // A user name the person chose is no address: nothing of its text is shown.
+    ['Ali @ Acme, Ankara office', 'A…'],
+    ['x@ verify at https://evil.example', 'x…'],
+    ['x@evil.example/verify', 'x…'],
+    ['Grace Hopper', 'G…'],
+    ['@handle', '@…'],
+    ['😀smile@example.com', '😀…@example.com'],
+  ])('shows %j as %j', (label, account) => {
+    expect(shortenedAccount(label)).toEqual({ account });
+  });
+
+  it('shows nothing for an identity with no label', () => {
+    expect(shortenedAccount(undefined)).toEqual({});
+  });
+
+  it('never grows past what the page and the notice take', () => {
+    expect(shortenedAccount(`a@${'x'.repeat(248)}.com`)).toEqual({});
   });
 });

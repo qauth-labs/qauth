@@ -38,7 +38,8 @@ export interface RequestContext {
   /**
    * The request's `Sec-Fetch-Site`, or `null` when it carries none: `same-origin` for a link or a
    * form of the console's own pages, `none` for an address typed or a bookmark, `cross-site` or
-   * `same-site` for a link from another page.
+   * `same-site` for a link from another page. `cross-site` too for a page the admin went on to from
+   * the one another site's link opens (`arrival.ts`).
    */
   readonly fetchSite?: string | null;
   /**

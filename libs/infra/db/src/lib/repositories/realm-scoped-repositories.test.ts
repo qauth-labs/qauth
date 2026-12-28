@@ -576,7 +576,11 @@ const CALLS: readonly RealmScopedCall[] = [
     (db) => createApiKeysRepository(db).findByPrefix(REALM_ID, 'qauth_0123456789abcdef'),
   ],
   ['apiKeys.findById', (db) => createApiKeysRepository(db).findById(REALM_ID, ID)],
-  ['apiKeys.listByClient', (db) => createApiKeysRepository(db).listByClient(REALM_ID, ID)],
+  ['apiKeys.listByClient', (db) => createApiKeysRepository(db).listByClient(REALM_ID, ID, 10)],
+  [
+    'apiKeys.countActiveByClient',
+    (db) => createApiKeysRepository(db).countActiveByClient(REALM_ID, ID),
+  ],
   [
     'apiKeys.countActiveByDeveloper',
     (db) => createApiKeysRepository(db).countActiveByDeveloper(REALM_ID, ID),

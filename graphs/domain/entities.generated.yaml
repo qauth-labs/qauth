@@ -621,6 +621,7 @@ entities:
     indexes:
       idx_events_chain_link: { fields: [realmId, prevHash], unique: true, where: prev_hash is not null }
       idx_events_chain_order: { fields: [realmId, seq], where: hash is not null }
+      idx_events_user_log: { fields: [realmId, subjectId, type, time, id], where: "category = 'user' and subject_type = 'user'" }
     checks:
       events_actor_delegation_chain_is_array: "actor_delegation_chain is null or jsonb_typeof(actor_delegation_chain) = 'array'"
       events_actor_has_type: actor_type is not null or (actor_id is null and actor_delegation_chain is null)

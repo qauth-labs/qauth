@@ -532,6 +532,29 @@ describe('the breach list and the forced password update (#635, real containers)
     expect(codes.get(email)).toHaveLength(1);
   });
 
+  it('refuses the current password as the new one, and keeps the required action', async () => {
+    const email = 'same-password@example.com';
+    const userId = await accountWithConsent(email, E2E_PASSWORD);
+    const id = await realmId();
+    await setBreachListSource('local');
+    await app().repositories.userRequiredActions.add({
+      realmId: id,
+      userId,
+      action: 'update_password',
+      source: 'admin',
+    });
+
+    const browser = new Browser(port);
+    const interaction = await toNewPasswordStep(browser, email, E2E_PASSWORD, 'admin');
+    const same = await browser.answer(interaction, NEW_PASSWORD, { new_password: E2E_PASSWORD });
+
+    expectNotCompleted(same, interaction);
+    const read = await browser.read(interaction);
+    expect(read.step).toBe(NEW_PASSWORD);
+    expect(read.params?.[NEW_PASSWORD]).toMatchObject({ reasons: ['blocklisted'] });
+    expect(await app().repositories.userRequiredActions.listForUser(id, userId)).toHaveLength(1);
+  });
+
   /** A form post to the token endpoint, as the suite's public client. */
   function tokenRequest(fields: Record<string, string>) {
     return app().inject({

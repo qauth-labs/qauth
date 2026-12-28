@@ -183,6 +183,11 @@ export const events = pgTable(
     index('idx_events_realm_position').on(t.realmId, t.xid, t.seq),
     index('idx_events_realm_type').on(t.realmId, t.type),
     index('idx_events_subject_id').on(t.subjectId),
+    // The account security log (migration 0140): an account's newest user
+    // events of one type, so a page reads only the types it lists.
+    index('idx_events_user_log')
+      .on(t.realmId, t.subjectId, t.type, t.time, t.id)
+      .where(sql`${t.category} = 'user' and ${t.subjectType} = 'user'`),
     // Retention (#536): a realm's rows of one category, oldest first, so a
     // batch reads only rows past their retention, and the oldest row of each
     // category is one descent per realm.

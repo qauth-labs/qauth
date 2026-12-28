@@ -2460,7 +2460,11 @@
                     "summary": "urn:qauth:ia:upstream_link:v1-rc.0",
                     "value": {
                       "step": "urn:qauth:ia:upstream_link:v1-rc.0",
-                      "data": {}
+                      "data": {
+                        "urn:qauth:ia:upstream_link:v1-rc.0": {
+                          "account": "a…@example.com"
+                        }
+                      }
                     }
                   },
                   "register": {
@@ -9860,7 +9864,16 @@
       },
       "UpstreamLinkPersonalData": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "account": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "The account at the provider the page is about, shortened (`a…@gmail.com`): what the provider gave with the identity, its email address, else its user name, else its name. The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown."
+          }
+        },
         "additionalProperties": false
       },
       "RegisterParams": {

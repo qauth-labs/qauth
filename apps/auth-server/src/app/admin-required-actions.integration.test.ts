@@ -638,6 +638,22 @@ describe('required actions, one account’s and a group’s (#700, real containe
     );
     expect(reported.statusCode, reported.body).toBe(409);
 
+    // Asked by an admin first, then reported by the person: reported as well.
+    const both = await accountWithConsent(`both-${randomUUID().slice(0, 8)}@example.com`);
+    await send('POST', actionsPath(realm.id, both), editor.token, { action: 'update_password' });
+    await app().repositories.userRequiredActions.add({
+      realmId: realm.id,
+      userId: both,
+      action: 'update_password',
+      source: 'user_report',
+    });
+    const kept = await send(
+      'DELETE',
+      `${actionsPath(realm.id, both)}/update_password`,
+      editor.token
+    );
+    expect(kept.statusCode, kept.body).toBe(409);
+
     const other = await adminWith('editor', WRITE_SCOPES);
     const onAdmin = await send('POST', actionsPath(realm.id, other.userId), editor.token, {
       action: 'update_password',

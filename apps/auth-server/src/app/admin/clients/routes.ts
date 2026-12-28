@@ -54,6 +54,7 @@ import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
 import { changePreview, changePreviewSchema } from '../change-preview';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -164,8 +165,8 @@ const CLIENT_SESSIONS_REVOKE_ALL_PATH = `${CLIENT_SESSIONS_PATH}/revoke-all`;
 /** The cursors of the admin client list carry this name. */
 const CLIENT_LIST = 'admin.clients';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const clientParams = z.object({ realmId: z.uuid(), clientId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const clientParams = z.object({ realmId: pathIdSchema, clientId: pathIdSchema });
 
 const listQuery = pageQuerySchema.extend({
   q: z.string().min(1).max(255).optional().meta({
@@ -1084,7 +1085,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       return after;
     }
   );
-  const secretParams = clientParams.extend({ secretId: z.uuid() });
+  const secretParams = clientParams.extend({ secretId: pathIdSchema });
   /** The client of the request's realm and path, as the secrets service takes it. */
   const secretHolder = (realmId: string, row: OAuthClientRecord) => ({
     id: row.id,
@@ -1240,8 +1241,8 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
     caller: { kind: 'admin', actor: adminEventActor(requestAdminCaller(request)) },
     tx: adminTransaction(request),
   });
-  const familyParams = clientParams.extend({ familyId: z.uuid() });
-  const sessionParams = clientParams.extend({ sessionId: z.uuid() });
+  const familyParams = clientParams.extend({ familyId: pathIdSchema });
+  const sessionParams = clientParams.extend({ sessionId: pathIdSchema });
 
   typed.get(
     CLIENT_FAMILIES_PATH,

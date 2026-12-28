@@ -37,6 +37,7 @@ import { tokenRealm } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { isJtiRevoked } from '../../helpers/token-revocation';
+import { refusesCaller } from '../../helpers/unauthenticated-requests';
 import { emitUserEvent, failureData } from '../../helpers/user-events';
 import {
   type IntrospectRequest,
@@ -411,9 +412,10 @@ export default async function (fastify: FastifyInstance) {
       onRequest: admitBody,
       // A body too large, unreadable or refused by the schema, and one its
       // sender never completed, are refusals of the address too.
-      onError: async (request) => {
+      // A fault of the server says nothing of the caller, and is not counted.
+      onError: async (request, _reply, error) => {
         stopReading(request);
-        await countEdgeRefusal(request);
+        if (refusesCaller(request, error)) await countEdgeRefusal(request);
       },
       onRequestAbort: async (request) => {
         stopReading(request);

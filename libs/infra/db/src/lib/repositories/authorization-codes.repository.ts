@@ -1,5 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, eq, getTableColumns, gt, gte, inArray, lt, ne } from 'drizzle-orm';
+import { and, eq, getTableColumns, gt, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 
 import type {
   AuthorizationCode,
@@ -198,7 +198,8 @@ export function createAuthorizationCodesRepository(
           and(
             eq(authorizationCodes.userId, userId),
             eq(authorizationCodes.used, false),
-            inArray(authorizationCodes.sessionId, [...sessionIds])
+            // One array, not a parameter for each: the protocol takes 65,535.
+            sql`${authorizationCodes.sessionId} = any(${sql.param([...sessionIds])}::uuid[])`
           )
         )
         .returning({ id: authorizationCodes.id });

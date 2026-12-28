@@ -6,8 +6,9 @@ export const COLOR_SCHEMES = ['light', 'dark'] as const;
 export type ColorScheme = (typeof COLOR_SCHEMES)[number];
 
 /**
- * Opens a page and waits until it is still: loaded, no request in flight, its fonts in, and two
- * frames painted. Motion is reduced first, so a transition cannot be caught half-way.
+ * Opens a page and waits until it is still: loaded, no request in flight, its fonts in, two
+ * frames painted, and the consent page's Allow button past its wait. Motion is reduced first, so
+ * a transition cannot be caught half-way.
  */
 export async function openPage(
   page: Page,
@@ -21,7 +22,21 @@ export async function openPage(
   const response = await page.goto(url, { waitUntil: 'load' });
   requireAnswer(url, response);
   await page.waitForLoadState('networkidle');
+  await allowReady(page);
   await settle(page);
+}
+
+/**
+ * Waits until the consent page's Allow button works: its script (consent.js) marks it as disabled
+ * and dims it for a second, and a check made meanwhile would see one state or the other by chance.
+ * Any other page passes at once.
+ */
+async function allowReady(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () =>
+      document.querySelector('button[name="decision"][value="allow"][aria-disabled="true"]') ===
+      null
+  );
 }
 
 /** Throws unless `url` answered as its page should: with 2xx, or with the status `pages.json` names. */

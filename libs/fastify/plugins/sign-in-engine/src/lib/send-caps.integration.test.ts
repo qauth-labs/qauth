@@ -62,6 +62,7 @@ describe('the Redis send caps’ keys', () => {
       endUserIpHmac: 'ip-hmac',
       clientKey: 'client-id',
       knownIp: false,
+      knownNetwork: false,
       afterFirstFactor: false,
     });
 

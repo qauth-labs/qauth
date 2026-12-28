@@ -232,6 +232,13 @@ export interface AdminOperationDefinition<State = unknown> {
    * which filing runs too, refuses a request that needs one its caller lacks.
    */
   readonly conditionalPermissions?: readonly string[];
+  /**
+   * Set when `render` shows only masked values of the state it reads, so a
+   * caller without the read permission of the area may file the approval and
+   * read what it answers. Without it, filing for an operation with
+   * `loadState` needs that permission. Requires `loadState`.
+   */
+  readonly masksState?: true;
   /** One sentence for the docs page. */
   readonly description: string;
   /**
@@ -324,6 +331,7 @@ const DEFINITION_KEYS: ReadonlySet<string> = new Set([
   'effects',
   'permissions',
   'conditionalPermissions',
+  'masksState',
   'description',
   'classify',
   'loadState',
@@ -522,6 +530,11 @@ function assertOperation(operation: AdminOperationDefinition): void {
   }
   if (selfProtecting !== undefined && selfProtecting !== true) {
     throw new OperationDefinitionError(`${where}: selfProtecting is true or absent`);
+  }
+  if (operation.masksState !== undefined && operation.loadState === undefined) {
+    throw new OperationDefinitionError(
+      `${where}: masksState is about the state render shows, and the operation reads none (loadState)`
+    );
   }
   // Only a security operation is approved, so only one can need a second
   // admin (#521).

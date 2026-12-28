@@ -5,6 +5,7 @@ import { PqcHbsSigningBusyError } from '@qauth-labs/shared-errors';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS } from './remote-signer';
+import type { SignerCaller } from './signer-policy';
 import {
   createSlhDsaSigningPool,
   DEFAULT_SLH_DSA_MAX_WAIT_MS,
@@ -108,7 +109,14 @@ describe('createSlhDsaSigningPool (#1248)', () => {
     await expect(refused).rejects.toBeInstanceOf(PqcHbsSigningBusyError);
     await expect(refused).rejects.toMatchObject({ statusCode: 503, retryAfterSeconds: 1 });
     expect(full).toEqual([
-      { realmId: 'busy', queued: 2, capacity: 2, closing: false, expired: false },
+      {
+        realmId: 'busy',
+        caller: 'local',
+        queued: 2,
+        capacity: 2,
+        closing: false,
+        expired: false,
+      },
     ]);
     // Another realm has a queue of its own.
     const other = signing.sign('quiet', privateKey, message(4));
@@ -127,6 +135,35 @@ describe('createSlhDsaSigningPool (#1248)', () => {
     // The first burst signature took the thread; the single one comes next.
     expect(order.indexOf('single')).toBeLessThanOrEqual(2);
   }, 30_000);
+
+  it('gives each caller of a realm a queue of its own, served in turn', async () => {
+    const signing = pool({ threads: 1, queuePerThread: 4 });
+    const order: string[] = [];
+    const track = (caller: SignerCaller, n: number) =>
+      signing.sign('shared', privateKey, message(n), caller).then(() => order.push(caller));
+    // One signs, four wait: the caller's queue is full, and the next is refused.
+    const flood = Array.from({ length: 5 }, (_, n) => track('delivery', n));
+    await expect(signing.sign('shared', privateKey, message(9), 'delivery')).rejects.toBeInstanceOf(
+      PqcHbsSigningBusyError
+    );
+    expect(() => signing.assertRoom('shared', 'delivery')).toThrow(PqcHbsSigningBusyError);
+    expect(() => signing.assertRoom('shared', 'api')).not.toThrow();
+    const token = track('api', 10);
+    await Promise.all([...flood, token]);
+    // After the one being made, and one of the flood at most.
+    expect(order.indexOf('api')).toBeLessThanOrEqual(2);
+  });
+
+  it('lets no caller hold another back by spreading its signatures over many realms', async () => {
+    const signing = pool({ threads: 1, queuePerThread: 4 });
+    const order: string[] = [];
+    const track = (realmId: string, caller: SignerCaller, n: number) =>
+      signing.sign(realmId, privateKey, message(n), caller).then(() => order.push(caller));
+    const flood = Array.from({ length: 12 }, (_, n) => track(`realm-${n}`, 'delivery', n));
+    const token = track('realm-0', 'api', 20);
+    await Promise.all([...flood, token]);
+    expect(order.indexOf('api')).toBeLessThanOrEqual(2);
+  });
 
   it('drains on close: queued signatures finish, new ones are refused', async () => {
     const full: SlhDsaQueueFull[] = [];
@@ -161,7 +198,14 @@ describe('createSlhDsaSigningPool (#1248)', () => {
 
     await expect(waiting).rejects.toBeInstanceOf(PqcHbsSigningBusyError);
     expect(full).toEqual([
-      { realmId: 'realm-a', queued: 0, capacity: 32, closing: false, expired: true },
+      {
+        realmId: 'realm-a',
+        caller: 'local',
+        queued: 0,
+        capacity: 32,
+        closing: false,
+        expired: true,
+      },
     ]);
     // The one a thread took is not cut off.
     expect(await verifies(message(0), await first)).toBe(true);

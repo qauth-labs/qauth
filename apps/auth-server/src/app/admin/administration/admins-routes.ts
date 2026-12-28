@@ -18,6 +18,7 @@ import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { passkeyAuthenticatorOf } from '../../helpers/new-factors';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -90,9 +91,13 @@ const GRANT_PATH = `${GRANTS_PATH}/:grantId`;
 /** The name the cursors of the list carry. */
 const ADMIN_LIST = 'admin.admins';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const adminParams = z.object({ realmId: z.uuid(), accountId: z.uuid() });
-const grantParams = z.object({ realmId: z.uuid(), accountId: z.uuid(), grantId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const adminParams = z.object({ realmId: pathIdSchema, accountId: pathIdSchema });
+const grantParams = z.object({
+  realmId: pathIdSchema,
+  accountId: pathIdSchema,
+  grantId: pathIdSchema,
+});
 
 /** `If-Match` on an operation that reads its state: the state's version, or `*`. */
 export const stateIfMatchHeaders = z.looseObject({

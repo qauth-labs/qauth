@@ -205,6 +205,16 @@ describe('the redirect sign-in (#710)', () => {
     expect(s.logged).toContain('warn: a sign-in was refused');
   });
 
+  it('starts again when the realm ended the session before the sign-in finished', async () => {
+    const store: SessionStore = { ...createMemorySessionStore(), endedAt: () => 9_999_999_999 };
+    const s = await setup({ store });
+    const { done, sessionCookie } = await signIn(s);
+    expect(done.status).toBe(303);
+    expect(done.headers.get('location')).toBe('/login?failed=true');
+    expect(sessionCookie).toBeUndefined();
+    expect(s.logged).toContain('warn: a sign-in started no session');
+  });
+
   it('refuses an answer from another issuer', async () => {
     const s = await setup();
     const started = await s.send('login', `${PORTAL}${LOGIN_PATH}`);
@@ -578,7 +588,7 @@ describe('the sign-out (#710)', () => {
           headers: { origin: PORTAL, cookie: `${s.auth.cookieName}=${'x'.repeat(43)}` },
         })
       )
-    ).rejects.toThrow('the store is down');
+    ).rejects.toThrow('the session store failed');
   });
 });
 

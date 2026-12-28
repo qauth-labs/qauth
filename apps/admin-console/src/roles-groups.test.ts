@@ -277,8 +277,11 @@ describe('a group’s page', () => {
     expect(html).toContain(`data-member="${GRACE_USER_ID}"`);
     expect(html).toContain(`href="/users/${GRACE_USER_ID}?tab=groups"`);
     expect(html).toContain(
-      `aria-label="${en.t('admin.groups.members.remove-label', { person: 'Grace Hopper' })}"`
+      `aria-label="${en.t('admin.groups.members.remove-label', { person: `Grace Hopper, grace@example.com, ${GRACE_USER_ID}` })}"`
     );
+    // Beside the name, which another account may carry too.
+    expect(html).toContain('<bdi>grace@example.com</bdi>');
+    expect(html).toContain(`<bdi>${GRACE_USER_ID}</bdi>`);
     expect(html).toContain('team');
     expect(html).toContain(en.t('admin.groups.picker.heading'));
     expect(html).not.toContain('data-found=');
@@ -299,8 +302,10 @@ describe('a group’s page', () => {
       )
     );
     expect(html).toContain(
-      `aria-label="${en.t('admin.groups.picker.add-label', { person: 'Alan Turing' })}"`
+      `aria-label="${en.t('admin.groups.picker.add-label', { person: `Alan Turing, alan@example.com, ${ALAN_USER_ID}` })}"`
     );
+    expect(html).toContain('<bdi>alan@example.com</bdi>');
+    expect(html).toContain(`<bdi>${ALAN_USER_ID}</bdi>`);
     expect(await page(`/groups/${SUPPORT_GROUP_ID}?q=nobody-at-all`)).toContain(
       escaped(en.t('admin.groups.picker.none', { phrase: 'nobody-at-all' }))
     );

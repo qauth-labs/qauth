@@ -539,6 +539,9 @@ export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = O
     permissions: ['users.delete'],
     description:
       "Delete an account of the realm at once, with its credentials, recovery codes, consents and everything else it holds; every session it holds ends first, and each client a session signed in to with a back-channel logout URI is sent a logout token. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's, answers as a deletion does, changes nothing and records no event. The approval binds the account as it stood when it was filed; a service account's account and one that holds an admin grant are refused.",
+    // Its approver sees each identifier masked, so a role of `users.delete`
+    // alone may file it.
+    masksState: true,
     loadState: loadAccountDeletionState,
     stateVersion: (state: unknown) => accountDeletionStateVersion(state as AccountDeletionState),
     render: renderDeletion,

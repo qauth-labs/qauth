@@ -50,6 +50,7 @@ import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
 import { changePreview, changePreviewSchema } from '../change-preview';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -61,6 +62,7 @@ import { openRequestSealedValue } from '../secrets/sealed-values';
 import { SEALED_VALUE_SCHEMA } from '../secrets/secret-members';
 import {
   checkPolicyPatch,
+  policyPatchDiff,
   readPolicyState,
   REALM_OPERATION_IDS,
   REALM_POLICY_SECRET_MEMBERS,
@@ -107,7 +109,7 @@ import { previewPolicyPatch } from './preview';
 /** The path of a realm, as the admin listener routes it. */
 const REALM_PATH = '/admin/v1-rc.0/realms/:realmId';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 const isoTime = z.iso.datetime();
 
@@ -611,6 +613,17 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
         await checkRealmPolicies(request.server, realmId, request.body, { tx });
       } catch (error) {
         throw storeRefusal(error, realmId);
+      }
+      // As the save is: a caller that may not make the change learns nothing
+      // here of the service accounts.
+      if (caller.permissions.has('realms.policies.security')) {
+        await refuseWorkloadIssuersBeyondGranter(
+          request.server,
+          caller,
+          caller.targetRealm,
+          policyPatchDiff(request.body, state).changes,
+          tx
+        );
       }
       const { registry } = request.server.adminApi;
       const preview = previewPolicyPatch(registry, realmId, request.body, state);

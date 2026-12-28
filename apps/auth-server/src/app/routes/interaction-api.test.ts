@@ -2297,12 +2297,33 @@ describe('the rate limits (#616)', () => {
     expect((await browser.send(id, 'answer', other)).statusCode).toBe(403);
   });
 
+  it('counts no post of another origin against the address, and refuses them past a count of their own', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const answer = { type: 'x', csrf: 'x', password: 'guess' };
+    const foreign = { origin: 'https://evil.example' };
+    const statuses: number[] = [];
+    for (let n = 0; n < 100 && statuses.at(-1) !== 429; n += 1) {
+      statuses.push((await browser.send(id, 'answer', answer, foreign)).statusCode);
+    }
+    expect(statuses.length).toBeGreaterThan(5);
+    expect(new Set(statuses.slice(0, -1))).toEqual(new Set([403]));
+    expect(statuses.at(-1)).toBe(429);
+
+    // The person's own answers have their whole budget: refused for the CSRF
+    // value alone, five times, then counted out.
+    for (let n = 0; n < 5; n += 1) {
+      expect((await browser.send(id, 'answer', answer)).statusCode).toBe(403);
+    }
+    expect((await browser.send(id, 'answer', answer)).statusCode).toBe(429);
+  });
+
   it('counts every post of an address before its body is read', async () => {
     const unread = (path: string) =>
       app.inject({
         method: 'POST',
         url: `/interaction/v1-rc.0/${'A'.repeat(43)}/${path}`,
-        headers: { host: 'localhost', 'content-type': 'application/json' },
+        headers: { host: 'localhost', origin: ORIGIN, 'content-type': 'application/json' },
         payload: '[',
       });
     const statuses: number[] = [];
@@ -2362,8 +2383,7 @@ describe('the rate limits (#616)', () => {
     expect((await read(id)).json()).not.toHaveProperty('notice');
 
     // Nor does a post of another origin that carries the person's cookie, as
-    // a same-site page's would: the limit refuses before the route checks the
-    // origin, so the refusal is kept only once the origin is the realm's.
+    // a same-site page's would: it is refused before any count.
     const foreignHeaders: Record<string, string>[] = [
       { 'sec-fetch-site': 'same-site' },
       { origin: 'https://evil.example' },
@@ -2376,8 +2396,7 @@ describe('the rate limits (#616)', () => {
         `type=${encodeURIComponent(PASSWORD)}&csrf=${csrf}&password=guess`,
         headers
       );
-      expect(foreign.statusCode, JSON.stringify(headers)).toBe(429);
-      expect(foreign.json()).toMatchObject({ code: 'too_many_requests' });
+      expect(foreign.statusCode, JSON.stringify(headers)).toBe(403);
       expect((await read(id)).json()).not.toHaveProperty('notice');
     }
   });

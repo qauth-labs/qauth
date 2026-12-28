@@ -8,6 +8,7 @@ import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { serviceAccountAuditState, switchServiceAccount } from '../../helpers/admin-administration';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -21,6 +22,7 @@ import {
   administrationStateVersion,
   assertOperatorRealm,
   readServiceAccountState,
+  refuseTrustedServiceAccountDeletion,
 } from './operations';
 import {
   serviceAccountCreateBodySchema,
@@ -57,8 +59,8 @@ const ENABLE_PATH = `${SERVICE_ACCOUNT_PATH}/enable`;
 /** The name the cursors of the list carry. */
 const SERVICE_ACCOUNT_LIST = 'admin.serviceAccounts';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const serviceAccountParams = z.object({ realmId: z.uuid(), serviceAccountId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const serviceAccountParams = z.object({ realmId: pathIdSchema, serviceAccountId: pathIdSchema });
 
 const noBody = (id: string) =>
   z
@@ -244,8 +246,8 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
           ...common,
           summary: 'Delete a service account',
           description:
-            'Deletes the service account, its client and its account, with its admin grants: its tokens make no admin call from the next request on. A security operation: it needs serviceAccounts.security and an approval. Idempotent by id: an id the operator realm does not hold answers 204 and changes nothing. 404 for any realm but the operator realm.',
-          'x-qauth-errors': [400, 401, 403, 404, 412, 428],
+            'Deletes the service account, its client and its account, with its admin grants: its tokens make no admin call from the next request on. A security operation: it needs serviceAccounts.security and an approval. Idempotent by id: an id the operator realm does not hold answers 204 and changes nothing. 409 while an entry of the realm policy admin.workloadIssuers names the service account: remove the entry first. 404 for any realm but the operator realm.',
+          'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
           params: serviceAccountParams,
           headers: stateIfMatchHeaders,
           body: noBody('AdminServiceAccountDeleteRequest'),
@@ -269,6 +271,7 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
         if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
           throw new PreconditionFailedError({ operation: remove.id });
         }
+        await refuseTrustedServiceAccountDeletion(request.server, realm, state, tx);
         if (state.account !== null) {
           // Through `service_accounts_delete` (migration 0096).
           if (!(await request.server.repositories.serviceAccounts.delete(realm.id, state.id, tx))) {

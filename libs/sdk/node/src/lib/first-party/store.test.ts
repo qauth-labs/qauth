@@ -67,6 +67,33 @@ describe('the memory store', () => {
     expect(store.get('c')).toBeDefined();
   });
 
+  it('keeps records with tokens however many sign-ins without any are started', async () => {
+    const { tokens: _tokens, ...pending } = RECORD;
+    const store = createMemoryFirstPartyStore({ maxEntries: 2 });
+    await store.set('signed-in', RECORD, 3600);
+    for (const key of ['a', 'b', 'c', 'd']) await store.set(key, pending, 60);
+    expect(store.get('signed-in')).toBeDefined();
+    expect(store.get('b')).toBeUndefined();
+    expect(store.get('d')).toBeDefined();
+    // A sign-in that finishes becomes a record with tokens, and is there once.
+    expect(store.replace('d', RECORD, 3600)).toBe(true);
+    for (const key of ['e', 'f', 'g']) await store.set(key, pending, 60);
+    expect(store.get('d')).toEqual(RECORD);
+    expect(store.delete('d')).toEqual(RECORD);
+    expect(store.get('d')).toBeUndefined();
+    expect(store.get('signed-in')).toBeDefined();
+  });
+
+  it('drops expired records before one that is live', async () => {
+    const store = createMemoryFirstPartyStore({ maxEntries: 2 });
+    await store.set('long', RECORD, 3600);
+    await store.set('short', RECORD, 60);
+    await vi.advanceTimersByTimeAsync(61_000);
+    await store.set('new', RECORD, 3600);
+    expect(store.get('long')).toBeDefined();
+    expect(store.get('new')).toBeDefined();
+  });
+
   it('refuses a maxEntries that is not a positive integer', () => {
     expect(() => createMemoryFirstPartyStore({ maxEntries: 0 })).toThrow(RangeError);
   });

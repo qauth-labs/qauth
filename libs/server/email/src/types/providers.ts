@@ -6,7 +6,8 @@ import type { SmtpConnectionPolicy } from '../lib/smtp-destination';
  */
 export interface MockProviderConfig {
   /**
-   * Whether to log emails to console
+   * Whether to log to console: each email in development, and elsewhere only
+   * that one was not delivered
    * @default true in non-test environments
    */
   logToConsole?: boolean;

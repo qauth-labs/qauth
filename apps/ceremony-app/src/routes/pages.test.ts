@@ -397,6 +397,33 @@ describe('the realm’s brand', () => {
 });
 
 describe('the step-read limit', () => {
+  it('counts what another site opens apart from the pages the person opens', async () => {
+    const app = createTestApp((request) =>
+      request.url.includes(INTERACTION_ID) ? json(200, STEP) : json(410, {})
+    );
+    const from = (site: string): RequestInit => ({
+      headers: { 'sec-fetch-dest': 'document', 'sec-fetch-site': site },
+    });
+    const random = `/ui/interaction/${'A'.repeat(43)}`;
+    for (let load = 0; load < 60; load += 1) {
+      const site = load % 2 === 0 ? 'cross-site' : 'same-site';
+      expect((await app.fetch(random, from(site), '192.0.2.1')).status).toBe(410);
+    }
+
+    // The person's own sign-in goes on: a page of the realm, and one opened by hand.
+    for (const site of ['same-origin', 'none']) {
+      expect((await app.fetch(START_PAGE, from(site), '192.0.2.1')).status, site).toBe(200);
+    }
+
+    // One that starts from an app now is one click away: a link to the same page.
+    const refused = await app.fetch(START_PAGE, from('cross-site'), '192.0.2.1');
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('retry-after')).toMatch(/^[0-9]+$/);
+    const html = await refused.text();
+    expect(html).toContain(`<title>${title('other-site')}</title>`);
+    expect(html).toContain(`href="/ui/interaction/${INTERACTION_ID}"`);
+  });
+
   it('stops reading for a browser that has spent its reads, and says when to retry', async () => {
     let time = 0;
     const app = createTestApp(() => json(200, STEP), {

@@ -168,7 +168,7 @@ describe('a route that fails', () => {
     expect(app.logged).toContainEqual({
       level: 'error',
       message: 'a route failed',
-      fields: { traceId: TRACE_ID, error: 'Error: the session store is down: SECRET-DETAIL' },
+      fields: { traceId: TRACE_ID, error: 'SessionError: the session store failed' },
     });
   });
 });

@@ -8,6 +8,7 @@ import {
   cimdValidationSchema,
   validateCimdRequestSchema,
 } from '../../helpers/cimd-validation-schemas';
+import { pathIdSchema } from '../path-id';
 import { ADMIN_SECURITY_SCHEME, requestAdminCaller } from '../pipeline';
 import { CIMD_OPERATION_IDS } from './operations';
 
@@ -35,7 +36,7 @@ import { CIMD_OPERATION_IDS } from './operations';
 /** The path of the validator, as the admin listener routes it. */
 const CIMD_VALIDATE_PATH = '/admin/v1-rc.0/realms/:realmId/cimd/validate';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 /** Each call's validation, made before its transaction and answered by its handler. */
 const validations = new WeakMap<FastifyRequest, CimdValidation>();

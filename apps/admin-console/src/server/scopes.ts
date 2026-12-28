@@ -60,14 +60,35 @@ export function scopeTabOf(url: URL | undefined): ScopeTab {
     : 'settings';
 }
 
-/** A client the client picker offers: its client_id, and its name. */
+/**
+ * Who registered a client, and so who chose its name: an operator, a developer, the client itself
+ * (RFC 7591), its Client ID Metadata Document, or nobody on record.
+ */
+export type ClientOrigin = 'operator' | 'developer' | 'self' | 'document' | 'none';
+
+/** Who registered `client`, as its own page says it. */
+export function clientOriginOf(
+  client: Pick<
+    AdminSchemas.AdminClient,
+    'developerId' | 'metadataDocument' | 'dynamicallyRegistered' | 'provisionedByOperator'
+  >
+): ClientOrigin {
+  if (client.developerId !== null) return 'developer';
+  if (client.metadataDocument !== null) return 'document';
+  if (client.dynamicallyRegistered) return 'self';
+  return client.provisionedByOperator ? 'operator' : 'none';
+}
+
+/** A client the client picker offers: its client_id, its name, and who registered it. */
 export interface ClientChoice {
   readonly clientId: string;
   readonly name: string;
+  readonly origin: ClientOrigin;
 }
 
 /** The realm's clients, as the client picker offers them. */
 export interface ClientChoices {
+  /** The clients an operator registered first; the others chose their names themselves. */
   readonly clients: readonly ClientChoice[];
   /** Whether the realm holds more clients than the picker read: another is typed by its client_id. */
   readonly more: boolean;
@@ -128,6 +149,12 @@ function doneOf(url: URL | undefined): ScopesDone | null {
   return done !== null && done !== undefined && SCOPES_DONE.has(done) ? (done as ScopesDone) : null;
 }
 
+/** The clients an operator registered before the rest, each part in the order it came. */
+function operatorsFirst(clients: readonly ClientChoice[]): ClientChoice[] {
+  const byOperator = (client: ClientChoice) => client.origin === 'operator';
+  return [...clients.filter(byOperator), ...clients.filter((client) => !byOperator(client))];
+}
+
 /**
  * The realm's clients (`clients.list`), page by page, up to {@link CLIENT_PAGES} pages, for the
  * client picker; `null` when the admin API refuses them or fails: the picker then takes a typed
@@ -143,12 +170,16 @@ export async function clientChoices(admin: Admin, realmId: string): Promise<Clie
         query: { limit: LIST_LIMIT, ...(cursor === undefined ? {} : { cursor }) },
       });
       clients.push(
-        ...page.data.items.map((client) => ({ clientId: client.client_id, name: client.name }))
+        ...page.data.items.map((client) => ({
+          clientId: client.client_id,
+          name: client.name,
+          origin: clientOriginOf(client),
+        }))
       );
-      if (page.data.nextCursor === null) return { clients, more: false };
+      if (page.data.nextCursor === null) return { clients: operatorsFirst(clients), more: false };
       cursor = page.data.nextCursor;
     }
-    return { clients, more: true };
+    return { clients: operatorsFirst(clients), more: true };
   } catch (error) {
     if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
     if (!isRealmRefused(error)) logged(error, 'the console could not read the clients');

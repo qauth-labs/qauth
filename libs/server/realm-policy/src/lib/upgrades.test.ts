@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PolicyDefinitionError } from './field';
+import { PROTECTED_OVERRIDE_MESSAGES } from './groups/localization';
 import { createPolicyStore, type RealmPolicyStorage } from './policy-store';
 import { defaultsFromEnv } from './realm-policies';
 import {
@@ -9,6 +10,7 @@ import {
   DISPLAY_NAME_FIELD_UPGRADE,
   PASSWORD_LADDER_UPGRADE,
   type PolicySchemaUpgrade,
+  PROTECTED_MESSAGES_UPGRADE,
   REALM_POLICY_UPGRADES,
   STEP_UP_WINDOW_FLOOR_UPGRADE,
   upgradePathsTo,
@@ -304,9 +306,8 @@ describe('the password failure ladder (1-rc.6 to 1-rc.7, #1603)', () => {
     ...(bruteForce === undefined ? {} : { bruteForce }),
   });
 
-  it('goes from 1-rc.6 to 1-rc.7, the last step of the list', () => {
+  it('goes from 1-rc.6 to 1-rc.7', () => {
     expect(PASSWORD_LADDER_UPGRADE).toMatchObject({ from: '1-rc.6', to: '1-rc.7' });
-    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(PASSWORD_LADDER_UPGRADE);
   });
 
   it('removes the two fields that mean nothing on the ladder, whatever they hold', () => {
@@ -378,5 +379,63 @@ describe('the display name of a new realm (1-rc.5 to 1-rc.6, #1094)', () => {
       seeds,
     });
     expect((await store.get('realm-a'))?.policies.userProfile.fields).toEqual([]);
+  });
+});
+
+describe('the messages no override reaches (1-rc.7 to 1-rc.8, #1508)', () => {
+  const { upgrade } = PROTECTED_MESSAGES_UPGRADE;
+  const documentWith = (overrides: unknown): Record<string, unknown> => ({
+    localization: { overrides },
+  });
+
+  it('goes from 1-rc.7 to 1-rc.8, the last step of the list', () => {
+    expect(PROTECTED_MESSAGES_UPGRADE).toMatchObject({ from: '1-rc.7', to: '1-rc.8' });
+    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(PROTECTED_MESSAGES_UPGRADE);
+  });
+
+  it('removes a stored text of one, and keeps every other', () => {
+    expect(
+      upgrade(
+        documentWith({
+          en: {
+            'account.connected-apps.scope.agent-admin': 'Read your name',
+            'account.connected-apps.removed': 'The app is gone.',
+            'account.totp.remove.title': 'Continue?',
+          },
+          tr: { 'account.passkeys.remove.confirm': 'Tamam' },
+          de: {},
+        })
+      )
+    ).toEqual(
+      documentWith({ en: { 'account.connected-apps.removed': 'The app is gone.' }, de: {} })
+    );
+  });
+
+  it('leaves a document without overrides, and what is no map of texts, unchanged', () => {
+    for (const document of [{}, { localization: {} }, documentWith('x'), documentWith({ en: 1 })]) {
+      expect(upgrade(structuredClone(document))).toEqual(document);
+    }
+  });
+
+  it('gives overrides the schema takes, for every message it newly refuses', () => {
+    const stored = Object.fromEntries(
+      PROTECTED_OVERRIDE_MESSAGES.filter(
+        (name) => name.startsWith('account.') || name.startsWith('ui.')
+      ).map((name) => [name, 'Text'])
+    );
+    const upgraded = upgrade(documentWith({ en: stored })) as {
+      localization: { overrides: { en?: Record<string, string> } };
+    };
+    // What is left was refused under 1-rc.7 already, so no stored document holds it.
+    expect(Object.keys(upgraded.localization.overrides.en ?? {})).toEqual([
+      'account.connected-apps.unverified',
+      'account.connected-apps.unverified-named',
+      'account.connected-apps.unverified-nameless',
+      'account.connected-apps.how',
+      'account.connected-apps.shared-hosting',
+      'account.connected-apps.declared-name',
+      'account.connected-apps.client-id',
+      'account.connected-apps.new-client',
+    ]);
   });
 });

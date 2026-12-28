@@ -18,11 +18,15 @@ import { UPSTREAM_LINK_STEP } from './steps';
  * reason (#1081): the page says why, and that nothing was changed, and its
  * only way on is the cancel, since the step then takes no answer.
  *
- * It names the provider alone, as text: never the identity, an address or an
- * account, so nobody learns here which account the identity could belong to.
+ * What the server draws names the provider alone. The account at the provider,
+ * shortened, is personal data: the sign-in script fills its line in for the
+ * browser that proved it, so the person sees which account they link. No
+ * account here is ever named, so nobody learns which one the identity could
+ * belong to. Without JavaScript that line stays hidden, and
+ * the one under it still says to cancel when the account is not theirs.
  */
 export function UpstreamLinkScreen({ interactionId, interaction }: ScreenProps) {
-  const { t } = useTranslator();
+  const { t, rich } = useTranslator();
   const params = interaction.params[UPSTREAM_LINK_STEP];
   // The registry shows no screen for a read without the step's params.
   if (params === undefined) return null;
@@ -58,6 +62,13 @@ export function UpstreamLinkScreen({ interactionId, interaction }: ScreenProps) 
             ? t('ceremony.upstream.link.lead', { provider })
             : t('ceremony.upstream.link.lead.existing', { provider })}
         </Text>
+        <Text data-personal-line="" hidden>
+          {rich('ceremony.upstream.link.account', {
+            provider,
+            account: () => <strong className="wrap-anywhere" data-personal="account" />,
+          })}
+        </Text>
+        <Text>{t('ceremony.upstream.link.not-yours', { provider })}</Text>
       </div>
       <StepForm
         interactionId={interactionId}

@@ -232,7 +232,8 @@ Put each in your secret store as soon as it is shown: it is never shown
 again.
 
 The CLI prints a secret only to a terminal, where it is seen and not kept.
-When standard output is not one, such as a CI job's log, a pipe or a file,
+When standard output is not one, such as a pipe or a file, or in a CI job, even
+one whose runner gives it a terminal (`CI` or the runner's own variable is set),
 an import whose plan creates such a client applies nothing and exits 1,
 unless `--print-secrets` says the output may hold a secret. A CI log keeps
 what the job prints: create clients that authenticate with a secret from a
@@ -285,7 +286,7 @@ url: https://ops.example.com/…
 ```
 
 Open the URL in the browser of the admin it enrols. As with client secrets,
-the CLI prints it only to a terminal: when standard output is not one, the
+the CLI prints it only to a terminal: when standard output is not one, or in a CI job, the
 split sends nothing and exits 1, unless `--print-secrets` says the output
 may hold a secret.
 

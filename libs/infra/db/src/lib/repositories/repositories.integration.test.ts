@@ -19,6 +19,8 @@
  * coverage gate (vitest.config.mts) exclude it — CI runs it via the dedicated
  * `test-integration` target in the `integration` job of ci.yml.
  */
+import { randomUUID } from 'node:crypto';
+
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
@@ -36,6 +38,7 @@ import {
   createApiKeysRepository,
   createAuditLogsRepository,
   createAuthorizationCodesRepository,
+  createOAuthClientSecretsRepository,
   createOAuthClientsRepository,
   createOAuthConsentsRepository,
   createRealmsRepository,
@@ -115,6 +118,88 @@ describe('repository integration (real Postgres)', () => {
       grantTypes: ['authorization_code', 'refresh_token'],
     });
   }
+
+  // --- the secrets of a client whose authentication method changes -----------
+
+  describe('oauth clients: a change of authentication method retires the secrets', () => {
+    type Method = 'none' | 'private_key_jwt' | 'client_secret_basic' | 'client_secret_post';
+    const WRITES = ['update', 'updateByAdmin', 'updateByImport'] as const;
+
+    async function secretClient(realmId: string) {
+      const clients = createOAuthClientsRepository(db().database.db);
+      return clients.create({
+        realmId,
+        clientId: 'secret-client',
+        clientSecretHash: 'first-hash',
+        name: 'Secret client',
+        redirectUris: [],
+        scopes: ['read:foo'],
+        grantTypes: ['client_credentials'],
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      });
+    }
+
+    it.each(WRITES)('%s: no old secret comes back with a secret method', async (write) => {
+      const realm = await seedRealm();
+      const client = await secretClient(realm.id);
+      const clients = createOAuthClientsRepository(db().database.db);
+      const secrets = createOAuthClientSecretsRepository(db().database.db);
+      await db().database.db.transaction((tx) =>
+        secrets.add(
+          { realmId: realm.id, clientId: client.id, secretHash: 'second-hash', label: 'Second' },
+          tx
+        )
+      );
+      const move = (tokenEndpointAuthMethod: Method) =>
+        clients[write](realm.id, client.id, { tokenEndpointAuthMethod });
+
+      const away = await move('private_key_jwt');
+      expect(away.clientSecretHash).not.toBe('first-hash');
+      expect(await secrets.listByClient(realm.id, client.id)).toEqual([]);
+
+      const back = await move('client_secret_post');
+      const held = await secrets.listByClient(realm.id, client.id);
+      expect(held.map((secret) => secret.secretHash)).toEqual([back.clientSecretHash]);
+      expect(['first-hash', 'second-hash']).not.toContain(back.clientSecretHash);
+    });
+
+    it('retires what a client moved away before kept, when it returns', async () => {
+      const realm = await seedRealm();
+      const client = await secretClient(realm.id);
+      const clients = createOAuthClientsRepository(db().database.db);
+      const secrets = createOAuthClientSecretsRepository(db().database.db);
+      // As a node of the previous release moves it: the method alone.
+      await db().database.pool.query(
+        "UPDATE oauth_clients SET token_endpoint_auth_method = 'none' WHERE id = $1",
+        [client.id]
+      );
+      expect(await secrets.listByClient(realm.id, client.id)).toHaveLength(1);
+
+      await clients.update(realm.id, client.id, {
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      });
+
+      const held = await secrets.listByClient(realm.id, client.id);
+      expect(held.map((secret) => secret.secretHash)).not.toContain('first-hash');
+    });
+
+    it.each(WRITES)('%s: a change between two secret methods keeps the secret', async (write) => {
+      const realm = await seedRealm();
+      const client = await secretClient(realm.id);
+      const clients = createOAuthClientsRepository(db().database.db);
+      const secrets = createOAuthClientSecretsRepository(db().database.db);
+
+      const updated = await clients[write](realm.id, client.id, {
+        name: 'Renamed',
+        tokenEndpointAuthMethod: 'client_secret_post',
+      });
+
+      expect(updated.clientSecretHash).toBe('first-hash');
+      expect(
+        (await secrets.listByClient(realm.id, client.id)).map((secret) => secret.secretHash)
+      ).toEqual(['first-hash']);
+    });
+  });
 
   // --- authorization-code single-use (CAS) ---------------------------------
 
@@ -584,6 +669,25 @@ describe('repository integration (real Postgres)', () => {
 
       expect(await tokens.findByUserId(userA.id)).toHaveLength(0);
       expect(await tokens.findByUserId(userB.id)).toHaveLength(1);
+    });
+
+    it('revokeAllForUser revokes a token that expired since a refresh read it', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const tokens = createRefreshTokensRepository(db().database.db);
+      const read = await seedToken(user.id, client.id, 'f'.repeat(64), 'fam-x', {
+        familyId: undefined,
+        expiresAt: Date.now() - 1,
+      });
+
+      await tokens.revokeAllForUser(user.id, 'logout');
+
+      // The rotation of the request that read it finds nothing to spend.
+      const rotated = await db().database.db.transaction((tx) =>
+        tokens.revokeIfActive(read.id, 'rotated', tx)
+      );
+      expect(rotated).toBeUndefined();
     });
 
     it('only one of two concurrent rotation compare-and-sets wins (race)', async () => {
@@ -1161,7 +1265,9 @@ describe('repository integration (real Postgres)', () => {
       await seedCode('other-session-code', other.id);
       await seedCode('no-session-code');
 
-      expect(await codes.invalidateForSessions(user.id, [opened.id])).toBe(1);
+      // More sessions than one statement takes parameters for.
+      const many = [...Array.from({ length: 70_000 }, () => randomUUID()), opened.id];
+      expect(await codes.invalidateForSessions(user.id, many)).toBe(1);
       expect(await codes.findByCode(realm.id, 'opened-code')).toBeUndefined();
       expect(await codes.findByCode(realm.id, 'other-session-code')).toBeDefined();
       expect(await codes.findByCode(realm.id, 'no-session-code')).toBeDefined();
@@ -1218,7 +1324,12 @@ describe('repository integration (real Postgres)', () => {
       const othersAtTheSameTime = await seedToken('other-user-hash', other.id, openedAt);
 
       expect(
-        await tokens.revokeFamiliesOfSignIns(user.id, [openedAt], 'new_credential_removed')
+        await tokens.revokeFamiliesOfSignIns(
+          user.id,
+          // More times than one statement takes parameters for.
+          [...Array.from({ length: 70_000 }, (_, n) => n + 1), openedAt],
+          'new_credential_removed'
+        )
       ).toBe(3);
       const rows = await db()
         .database.db.select({
@@ -2392,7 +2503,7 @@ describe('repository integration (real Postgres)', () => {
       ).rejects.toBeInstanceOf(UniqueConstraintError);
 
       // listByClient returns the live key.
-      const listed = await apiKeys.listByClient(realm.id, client.id);
+      const listed = await apiKeys.listByClient(realm.id, client.id, 10);
       expect(listed.map((k) => k.id)).toContain(created.id);
 
       // Revoke stamps revokedAt; a second revoke is idempotent (revokedAt unchanged).

@@ -10,6 +10,7 @@ export * from './command-palette';
 export * from './confirm-dialog';
 export * from './dialog';
 export * from './diff-before-save';
+export * from './forget-on-page-hide';
 export * from './secret-reveal';
 export * from './select';
 export * from './step-up-dialog';

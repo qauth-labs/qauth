@@ -70,7 +70,7 @@ export function ClientSecretsPanel({
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | undefined>(undefined);
   // The one-time value of a new secret; never kept beyond the reveal.
-  const [added, setAdded] = useState<string | null>(null);
+  const [added, setAdded] = useState<{ readonly secret: string | undefined } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
@@ -98,7 +98,7 @@ export function ClientSecretsPanel({
     const outcome = await add(trimmed.length > 0 ? trimmed : undefined);
     setAdding(false);
     if (outcome.ok) {
-      setAdded(outcome.value.clientSecret);
+      setAdded({ secret: outcome.value.clientSecret });
       setLabel('');
       return;
     }
@@ -288,7 +288,8 @@ export function ClientSecretsPanel({
         <SecretReveal
           title={t('ui.client-secrets.reveal-title')}
           clientId={clientId}
-          clientSecret={added}
+          clientSecret={added.secret}
+          onForget={() => setAdded({ secret: undefined })}
           onDone={() => {
             // Close the reveal now and put focus on the list, which reloads with the new
             // secret in it: the add form that opened the reveal is gone once two are held.

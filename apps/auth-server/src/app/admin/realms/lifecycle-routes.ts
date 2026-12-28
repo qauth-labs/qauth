@@ -24,6 +24,7 @@ import { requestClassification } from '../../plugins/admin-operations';
 import { EVERY_REALM, refuseGrantBeyondGranter } from '../administration/operations';
 import { TWO_ADMIN_WINDOW_MS } from '../approvals/two-admin';
 import { emitAdminChangeEvent } from '../change-event';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminCaller,
@@ -111,9 +112,9 @@ const REALM_LIST = 'admin.realms';
 /** The longest host name (RFC 1035 §2.3.4). */
 const MAX_HOST_LENGTH = 253;
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 const hostParams = z.object({
-  realmId: z.uuid(),
+  realmId: pathIdSchema,
   host: z.string().min(1).max(MAX_HOST_LENGTH).meta({
     description: 'The endpoint host, in any case; it is matched in its stored form.',
   }),

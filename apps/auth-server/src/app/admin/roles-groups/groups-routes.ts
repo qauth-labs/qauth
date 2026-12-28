@@ -19,6 +19,7 @@ import { rfc3339 } from '../../api-conventions/time';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -82,10 +83,18 @@ const GROUP_MEMBER_PATH = `${GROUP_MEMBERS_PATH}/:userId`;
 /** The cursors of the admin group list carry this name. */
 const GROUP_LIST = 'admin.groups';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const groupParams = z.object({ realmId: z.uuid(), groupId: z.uuid() });
-const groupRoleParams = z.object({ realmId: z.uuid(), groupId: z.uuid(), roleId: z.uuid() });
-const groupMemberParams = z.object({ realmId: z.uuid(), groupId: z.uuid(), userId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const groupParams = z.object({ realmId: pathIdSchema, groupId: pathIdSchema });
+const groupRoleParams = z.object({
+  realmId: pathIdSchema,
+  groupId: pathIdSchema,
+  roleId: pathIdSchema,
+});
+const groupMemberParams = z.object({
+  realmId: pathIdSchema,
+  groupId: pathIdSchema,
+  userId: pathIdSchema,
+});
 
 const groupPageSchema = pageSchema(adminGroupSchema).meta({ id: 'AdminGroupPage' });
 const groupMemberPageSchema = pageSchema(adminGroupMemberSchema).meta({

@@ -44,9 +44,20 @@ export function isOperatorProvisionedClient(client: ClientOriginLike): boolean {
   return client.provisionedByOperator === true;
 }
 
+/** Why an error is shown on the issuer instead of sent to the client. */
+export type ShownErrorReason = 'untrusted_client' | 'signed_in_account';
+
+const SHOWN_ERROR_REASONS: Readonly<Record<ShownErrorReason, string>> = {
+  untrusted_client:
+    'This application was not set up by the operator of this server, so you are not sent back to it automatically.',
+  signed_in_account:
+    'The answer depends on the account you are signed in to, so you are not sent back to the application automatically.',
+};
+
 function untrustedRedirectPage(
   location: string,
-  params: ShownAuthorizationError['params']
+  params: ShownAuthorizationError['params'],
+  why: ShownErrorReason
 ): string {
   const host = redirectHost(location);
   // Only an http(s) target becomes a link: the URI is client-supplied, and
@@ -75,8 +86,7 @@ function untrustedRedirectPage(
               <code>${params.error}</code>${description}.
             </p>
             <p>
-              This application was not set up by the operator of this server, so you are not sent
-              back to it automatically. Continue only if you started this sign-in and expected to
+              ${SHOWN_ERROR_REASONS[why]} Continue only if you started this sign-in and expected to
               return to <code>${host}</code>.
             </p>
             ${continueLink}
@@ -123,12 +133,13 @@ export interface ShownAuthorizationError {
 /** Answer with the page that shows an error and links to its destination. */
 export function sendUntrustedRedirectPage(
   reply: FastifyReply,
-  { location, params }: ShownAuthorizationError
+  { location, params }: ShownAuthorizationError,
+  why: ShownErrorReason = 'untrusted_client'
 ): FastifyReply {
   reply.code(400);
   reply.header('Content-Type', 'text/html; charset=utf-8');
   reply.header('Cache-Control', 'no-store');
-  return reply.send(untrustedRedirectPage(location, params));
+  return reply.send(untrustedRedirectPage(location, params, why));
 }
 
 /** Where the page of an error at the end of an interaction is, before its id. */

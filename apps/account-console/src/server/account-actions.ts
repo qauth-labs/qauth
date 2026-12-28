@@ -22,8 +22,12 @@ import { LOGIN_PATH, type RealmSetUp, setUpLoginPath } from './console-auth';
  *    answers `signInAgain`: the console's sign-in with that `max_age`, which
  *    comes back to the page with `?resume=<id>`.
  * 2. The page sends the person there; the realm asks them to sign in again.
- * 3. Back on the page, it posts `resume` with the id, and the runner repeats
- *    the action once, with the new session's token.
+ * 3. Back on the page, it posts `resume` with the id, and the runner answers
+ *    `confirm`, with the action's name: the page says what it is, and asks.
+ *    The sign-in alone changes nothing.
+ * 4. The person confirms: the page posts `resume` again, `confirmed`, and the
+ *    runner repeats the action once, with the new session's token. Or they
+ *    say no: the page posts `cancel`, and the kept action is dropped.
  *
  * The browser names the kept action by its id alone, so it cannot change the
  * action or its input between the challenge and the repeat; another person
@@ -49,7 +53,8 @@ import { LOGIN_PATH, type RealmSetUp, setUpLoginPath } from './console-auth';
  * keeps the action as it keeps one waiting for a challenge's sign-in, and
  * answers `renewSignIn`: the console's sign-in with no `max_age`, which the
  * realm's session answers at once, coming back with `?resume=<id>`. The
- * resume runs the action with the new sign-in's token; one that still needs
+ * resume runs the action with the new sign-in's token, unasked: that sign-in
+ * is the same person's, with nobody new at the browser. One that still needs
  * a renewal then is refused (`sign_in_not_renewed`), never sent round again.
  *
  * An action may ask for the recent sign-in itself, where the account API asks
@@ -178,6 +183,12 @@ export interface AccountAction {
    * `ended` with it, and the console's session ends with the answer.
    */
   readonly endsSignIn?: string;
+  /**
+   * What the page names beside the action when it asks the person to confirm it
+   * after a new sign-in, from its input, such as the new address of an address
+   * change. Without it, the page names the action alone.
+   */
+  readonly confirmDetail?: (input: unknown) => string | undefined;
 }
 
 /**
@@ -234,7 +245,17 @@ export type AccountActions = Readonly<Record<string, AccountAction>>;
 /** What the page posts, checked. */
 export type ActionInput =
   | { readonly action: 'run'; readonly name: string; readonly input: unknown }
-  | { readonly action: 'resume'; readonly id: string };
+  | {
+      readonly action: 'resume';
+      readonly id: string;
+      /** Whether the person confirmed, on the page the sign-in came back to, the action it names. */
+      readonly confirmed?: true;
+    }
+  | {
+      /** The person said no to the kept action: it is dropped, and nothing runs. */
+      readonly action: 'cancel';
+      readonly id: string;
+    };
 
 /** What the runner answers. */
 export type ActionResult =
@@ -289,6 +310,23 @@ export type ActionResult =
       readonly url: string;
     }
   | {
+      /**
+       * Kept, and waiting for the person's word: the page a challenge's sign-in
+       * came back to says what the action is, and it runs only once the person
+       * who signed in confirms it.
+       */
+      readonly kind: 'confirm';
+      readonly id: string;
+      /** The action, as the page named it. */
+      readonly name: string;
+      /** What it is about, such as the new address ({@link AccountAction.confirmDetail}). */
+      readonly detail?: string;
+    }
+  | {
+      /** Dropped at the person's word: nothing was changed. */
+      readonly kind: 'cancelled';
+    }
+  | {
       /** The action the page asked to resume is gone: never kept, already done, another's or expired. */
       readonly kind: 'closed';
     }
@@ -320,9 +358,11 @@ const ACTION_NAME = /^[a-z][a-zA-Z0-9]{0,31}(?:\.[a-z][a-zA-Z0-9]{0,31}){0,3}$/;
 export function actionInputOf(value: unknown): ActionInput | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
   const body = value as Record<string, unknown>;
-  if (body['action'] === 'resume') {
-    const id = body['id'];
-    return typeof id === 'string' && PENDING_ID.test(id) ? { action: 'resume', id } : undefined;
+  if (body['action'] === 'resume' || body['action'] === 'cancel') {
+    const { action, id, confirmed } = body;
+    if (typeof id !== 'string' || !PENDING_ID.test(id)) return undefined;
+    if (action === 'cancel') return { action, id };
+    return { action, id, ...(confirmed === true ? { confirmed } : {}) };
   }
   if (body['action'] !== 'run') return undefined;
   const name = body['name'];
@@ -374,7 +414,13 @@ type Pending = {
   readonly session: string;
   readonly until: number;
 } & (
-  | { readonly kind: 'action'; readonly name: string; readonly input: unknown }
+  | {
+      readonly kind: 'action';
+      readonly name: string;
+      readonly input: unknown;
+      /** Whether a challenge kept it: it runs only once the person who signed in confirms it. */
+      readonly asks?: true;
+    }
   | {
       readonly kind: 'result';
       readonly result: ActionResult;
@@ -514,6 +560,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
           subject: owner.subject,
           session: owner.session,
           name,
+          asks: true,
           input,
           until: now() + PENDING_LIFETIME_MS,
         });
@@ -603,6 +650,29 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       ) {
         if (entry !== undefined && entry.until <= now()) pending.delete(input.id);
         return { kind: 'closed' };
+      }
+      if (input.action === 'cancel') {
+        // A kept result is a change that was made: there is nothing to call off.
+        if (entry.kind === 'result') return { kind: 'closed' };
+        pending.delete(input.id);
+        return { kind: 'cancelled' };
+      }
+      // A kept action asks when a challenge kept it, and when the person signed
+      // in after it was kept: only the realm's session of before goes on unasked.
+      const signedInSince =
+        signIn.authTime !== undefined && signIn.authTime * 1000 > entry.until - PENDING_LIFETIME_MS;
+      if (
+        entry.kind === 'action' &&
+        (entry.asks === true || signedInSince) &&
+        input.confirmed !== true
+      ) {
+        const detail = actions[entry.name]?.confirmDetail?.(entry.input);
+        return {
+          kind: 'confirm',
+          id: input.id,
+          name: entry.name,
+          ...(detail === undefined ? {} : { detail }),
+        };
       }
       // Once: a second resume of the same id finds nothing.
       pending.delete(input.id);

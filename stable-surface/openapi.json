@@ -5776,7 +5776,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Issue a new set of ten recovery codes for the token's user, answered once; every code of the old set stops working. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. An account without a second factor or a passkey is 409 conflict. The \"recovery codes regenerated\" notice goes out.",
+        "description": "Issue a new set of ten recovery codes for the token's user, answered once; every code of the old set stops working. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. An account without a second factor or a passkey is 409 conflict, and so is a sign-in with the password alone while a second factor of the account is new. The \"recovery codes regenerated\" notice goes out.",
         "security": [
           {
             "bearerAuth": []
@@ -15815,6 +15815,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {

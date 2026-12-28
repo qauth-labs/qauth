@@ -8,5 +8,8 @@
   "ConsoleSignIn.signIn": "Sign in",
   "ConsoleSignIn.notSetUp.heading": "Sign-in is not set up yet",
   "ConsoleSignIn.notSetUp.status": "You are signed out.",
-  "ConsoleSignIn.notSetUp.explanation": "This admin console has no sign-in settings yet, so none of its pages open. Its operator sets them in its deployment."
+  "ConsoleSignIn.notSetUp.explanation": "This admin console has no sign-in settings yet, so none of its pages open. Its operator sets them in its deployment.",
+  "ConsoleSignIn.arrival.heading": "Continue to the admin console",
+  "ConsoleSignIn.arrival.explanation": "Another site opened this page. Continue if you followed a link to it; otherwise close this window.",
+  "ConsoleSignIn.arrival.continue": "Continue"
 }

@@ -217,9 +217,9 @@ describe('the password change', () => {
     expect(back.headers.get('location')).toBe(`/security?renewed=${resumeIdOf(url)}`);
     expect(browser.cookies.get(SESSION_COOKIE)).not.toBe(oldSession);
     // Back on the page, the shell reads the result, once.
-    const resumed = await post({ action: 'resume', id: resumeIdOf(url) });
+    const resumed = await post({ action: 'resume', id: resumeIdOf(url), confirmed: true });
     expect(resumed.body).toEqual({ kind: 'done', name: 'password.change', data: null });
-    expect((await post({ action: 'resume', id: resumeIdOf(url) })).body).toEqual({
+    expect((await post({ action: 'resume', id: resumeIdOf(url), confirmed: true })).body).toEqual({
       kind: 'closed',
     });
     // The new session reads the account: the password's new time.
@@ -243,13 +243,14 @@ describe('the password change', () => {
     await browser.signIn((challenged.body as { url: string }).url);
     const resumed = await post({
       action: 'resume',
+      confirmed: true,
       id: resumeIdOf((challenged.body as { url: string }).url),
     });
     expect(resumed.body.kind).toBe('renewSignIn');
     expect(realm.passwordOf(PERSON_SUBJECT)).toBe(NEW_PASSWORD);
     const url = (resumed.body as { url: string }).url;
     await browser.signIn(url);
-    expect((await post({ action: 'resume', id: resumeIdOf(url) })).body).toEqual({
+    expect((await post({ action: 'resume', id: resumeIdOf(url), confirmed: true })).body).toEqual({
       kind: 'done',
       name: 'password.change',
       data: null,

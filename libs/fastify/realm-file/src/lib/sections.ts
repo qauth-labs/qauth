@@ -174,6 +174,12 @@ export const realmFileClientSchema = clientSpecSchema.safeExtend({
     .describe(
       "The client's own sign-in policy, never looser than the realm's: every sign-in to the client is held to the stricter of the two. Left out, the client sets none."
     ),
+  suspended: z
+    .boolean()
+    .optional()
+    .describe(
+      'Whether the client is created suspended, so that it obtains no token until clients.enable lifts it: an export says so of a client that is suspended or switched off. Read only when an import creates the client; the suspension of a client the realm holds stays as it is. Left out: false.'
+    ),
   service_account_roles: z
     .array(realmFileRoleReferenceSchema)
     .max(GROUP_ROLES_MAX)

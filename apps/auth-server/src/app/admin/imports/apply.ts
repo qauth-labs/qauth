@@ -1345,7 +1345,8 @@ class PlanApplication {
           developerId: null,
           provisionedByOperator: true,
           enabled: true,
-          suspended: false,
+          suspended: client.suspended === true,
+          suspendedAt: client.suspended === true ? Date.now() : null,
         },
         this.tx
       );

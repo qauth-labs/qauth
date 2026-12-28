@@ -8,7 +8,15 @@ import type { ConsoleView } from '../server/console-data';
 import type { ResourceServerStatus } from '../server/resource-servers';
 import type { ClientChoices } from '../server/scopes';
 import { NativeCheckbox } from './administration';
-import { ANY_CLIENT, Choice, ClientPicker, FALLBACK_LOCALE, localesOf, TextField } from './scopes';
+import {
+  ANY_CLIENT,
+  Choice,
+  ClientPicker,
+  FALLBACK_LOCALE,
+  localesOf,
+  TextField,
+  useClientText,
+} from './scopes';
 import { accountLabel, userPath, usersHref } from './users';
 
 /**
@@ -111,21 +119,27 @@ export function useScopeEntryText(): (entry: AdminSchemas.AdminResourceServerSco
   };
 }
 
-/** Who may ask for the scopes, as a diff shows it: any client, or the client_ids. */
-function useClientsValue(): (
+/** Who may ask for the scopes, as a diff shows it: any client, or the clients of `choices` by id. */
+function useClientsValue(
+  choices: ClientChoices | null
+): (
   clients: AdminSchemas.AdminResourceServer['clients'] | null
 ) => string | readonly string[] | null {
   const { t } = useTranslator();
-  return (clients) => (clients === ANY_CLIENT ? t('admin.resource-servers.clients.any') : clients);
+  const clientText = useClientText(choices);
+  return (clients) =>
+    clients === ANY_CLIENT
+      ? t('admin.resource-servers.clients.any')
+      : (clients?.map(clientText) ?? null);
 }
 
 /** The admin API's preview of a resource server change, each value in words. */
-export function useResourceServerPreview(): (
-  preview: AdminSchemas.AdminChangePreview
-) => ChangePreviewData {
+export function useResourceServerPreview(
+  choices: ClientChoices | null
+): (preview: AdminSchemas.AdminChangePreview) => ChangePreviewData {
   const statusName = useResourceServerStatusName();
   const scopeText = useScopeEntryText();
-  const clientsValue = useClientsValue();
+  const clientsValue = useClientsValue(choices);
   const { t } = useTranslator();
   const valueOf = (path: string, value: unknown): unknown => {
     switch (path) {

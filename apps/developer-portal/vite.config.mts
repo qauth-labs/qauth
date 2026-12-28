@@ -15,6 +15,9 @@ const outDir = path.join(__dirname, '../../dist/apps/developer-portal');
 export default defineConfig(({ command }) => ({
   cacheDir: '../../node_modules/.vite/apps/developer-portal',
   build: {
+    // Every imported file stays a file: Vite would inline one under 4 KiB as a
+    // `data:` URL, a font among them, which the policy of src/server/headers.ts refuses.
+    assetsInlineLimit: 0,
     commonjsOptions: {
       transformMixedEsModules: true,
     },

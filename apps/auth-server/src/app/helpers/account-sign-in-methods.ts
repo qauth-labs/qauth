@@ -9,8 +9,8 @@ import {
 import { TOTP_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance } from 'fastify';
 
-import { type AccountFactor, requiredFactorOf } from './account-operation-guard';
 import { isNewCredential } from './new-factors';
+import { type AccountFactor, requiredFactorOf } from './strongest-factor';
 
 /**
  * THE ACCOUNT'S SIGN-IN METHODS (#844, #1107, #1108; ADR-017 Decision 8,

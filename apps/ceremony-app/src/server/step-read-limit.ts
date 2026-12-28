@@ -10,6 +10,12 @@
  * more reads that minute. Only reads the app sends are counted: an id that is
  * not an interaction id is answered without one.
  *
+ * A page another site opened (`openedByAnotherSite`) counts apart from those
+ * the person opened: any site can make a browser open them, and would
+ * otherwise spend the reads the person's own sign-in needs. A sign-in an app
+ * starts arrives that way too, so it is not refused outright: past that count
+ * the page links to itself, and following the link is the person's own.
+ *
  * The browser's address is the one srvx reports: the TCP peer, or the
  * `X-Forwarded-For` of a proxy named in `CEREMONY_TRUST_PROXY`. Behind a
  * proxy the app does not trust, every browser has the proxy's address and
@@ -59,6 +65,16 @@ function ipv6Prefix(canonical: string): string {
   const tailGroups = groups(tail);
   const zeros = tail === undefined ? 0 : 8 - headGroups.length - tailGroups.length;
   return [...headGroups, ...Array<string>(zeros).fill('0'), ...tailGroups].slice(0, 4).join(':');
+}
+
+/**
+ * Whether another site opened the page: the browser says so in
+ * `Sec-Fetch-Site`, which no page can set. A browser that sends none is
+ * counted as the person's own.
+ */
+export function openedByAnotherSite(headers: Headers): boolean {
+  const site = headers.get('sec-fetch-site');
+  return site !== null && site !== 'same-origin' && site !== 'none';
 }
 
 export type StepReadDecision =

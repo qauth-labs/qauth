@@ -8,7 +8,7 @@ import {
   type PasswordAttempt,
   SignInStoreUnavailableError,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import type { PasswordRejectionReason } from '@qauth-labs/shared-validation';
+import { normalizePassword, type PasswordRejectionReason } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
@@ -56,6 +56,9 @@ export type PasswordChangeResult =
 export const BREACHED_PASSWORD_MESSAGE =
   'This password appears in a list of passwords exposed in data breaches';
 
+/** The message for a new password that is the current one. */
+export const SAME_PASSWORD_MESSAGE = 'This is the password you have now';
+
 /** Whose password changes, and where the change was made. */
 export interface PasswordChanger {
   /** The account whose password changes. */
@@ -77,7 +80,8 @@ export interface PasswordChanger {
  *
  * The current password is checked as a sign-in checks it, reserved on the
  * account's failure ladder first, so a wrong one counts. The new one meets
- * the realm's one password policy (#634) and its breach list. In one
+ * the realm's one password policy (#634) and its breach list, and is not the
+ * current one. In one
  * transaction the new hash is written, over the hash just checked only (a
  * reset that committed meanwhile replaced it, and the change writes
  * nothing), the account's `update_password` action cleared, its unused
@@ -148,6 +152,11 @@ export async function changePassword(
     });
   if (!checked.valid) {
     return { kind: 'rejected', messages: [...checked.feedback], reasons: [...checked.reasons] };
+  }
+  // The current password again changes nothing, so it clears no required
+  // update. It was verified above, so the two are compared as text.
+  if (checked.password === normalizePassword(input.current)) {
+    return { kind: 'rejected', messages: [SAME_PASSWORD_MESSAGE], reasons: ['blocklisted'] };
   }
   const breach = await fastify.breachedPasswords.check(realm, checked.password);
   if (breach.kind === 'listed') {

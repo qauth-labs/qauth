@@ -8,6 +8,7 @@ import { type AdminOperation, operationSchemaExtensions } from '../../helpers/ad
 import { CLIENT_LOGO_MEDIA_TYPE, clientLogoPath } from '../../helpers/client-logo-path';
 import { requestClassification } from '../../plugins/admin-operations';
 import type { ReencodedPng } from '../images/png-upload';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -60,7 +61,7 @@ export const CLIENT_LOGO_UPLOAD_BODY_LIMIT = MAX_UPLOAD_BASE64_LENGTH + 1024;
 /** The entity a missing logo is named as. */
 const LOGO_ENTITY = 'Client logo';
 
-const clientParams = z.object({ realmId: z.uuid(), clientId: z.uuid() });
+const clientParams = z.object({ realmId: pathIdSchema, clientId: pathIdSchema });
 
 /** What the API shows of a stored logo, without its bytes. */
 export const clientLogoSchema = z

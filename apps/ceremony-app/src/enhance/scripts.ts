@@ -2,6 +2,7 @@ import adminEnrolmentScript from './admin-enrolment.js?url';
 import approvalScript from './approval.js?url';
 import challengeScript from './challenge.js?url';
 import challengeFrameScript from './challenge-frame.js?url';
+import consentScript from './consent.js?url';
 import copyScript from './copy.js?url';
 import deviceCodeScript from './device-code.js?url';
 import deviceConfirmScript from './device-confirm.js?url';
@@ -418,3 +419,19 @@ export const DEVICE_CODE_SCRIPT_URL: string = deviceCodeScript;
  * It never submits the form: the person presses one of its two buttons.
  */
 export const DEVICE_CONFIRM_SCRIPT_URL: string = deviceConfirmScript;
+
+/**
+ * The URL of the consent page's script (`consent.js`, #630). What it does: it
+ * holds "Allow" back (`aria-disabled`, its press ignored) until the page has been visible, with the
+ * focus, for one second, and again each time the page loses either. A press
+ * while "Allow" waits keeps it waiting for half a second more at least. So the
+ * person has the page in front of them before they allow anything.
+ *
+ * "Deny" always works, and so does every other form of the page. A browser
+ * that reports no focus for the page counts a press on it as one. "Allow"
+ * keeps its place in the tab order, and the focus, while it waits. Without JavaScript both
+ * buttons work at once.
+ *
+ * It never submits the form: the person presses one of its two buttons.
+ */
+export const CONSENT_SCRIPT_URL: string = consentScript;

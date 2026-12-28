@@ -348,15 +348,15 @@ states:
       groups.get on the realm the pages act on, with the group's version; a page of its members, the realm's roles
       the role picker offers, and the accounts the member picker's search (?q=) finds. A search that fails shows no
       account, and says the console could not search the accounts.
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:83
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:90
     always:
       - guard: groupGone
         target: groupNotFound
         say: 'the realm holds no group with that id'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:85
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:92
       - target: groupShown
         say: 'the admin API answers the group'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:84
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:91
 
   groupShown:
     title: Show the group's page
@@ -388,18 +388,18 @@ states:
         guard: hasMembers
         effect: [chooseRemoveMember]
         say: "the admin presses Take out on a member's row"
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:526
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:527
       ADD_MEMBER:
         target: reviewing
         guard: accountFound
         effect: [chooseAddMember]
         say: 'the admin presses Add on an account the member picker found'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:628
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:634
       SEARCH:
         target: openingGroup
         effect: [readAgain, searchAgain]
         say: 'the admin searches the accounts: the page loads again with ?q=, and with no search for an empty query'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:570
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:573
       REVIEW:
         - guard: refusedEdit
           target: groupShown
@@ -418,7 +418,7 @@ states:
           target: reviewing
           effect: [chooseUpdate]
           say: 'the admin presses Review the change on the settings'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:184
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:191
       DELETE:
         target: confirmingDelete
         guard: changeable
@@ -428,7 +428,7 @@ states:
       NAVIGATE:
         target: left
         say: "the admin leaves the page, by Back to the groups, a role's or a member's link, or the navigation"
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:88
 
   confirmingDelete:
     title: Ask for the group's name, typed
@@ -493,26 +493,26 @@ states:
         - guard: deleting
           target: deleted
           say: 'the group was deleted: the console loads the groups page with ?done=deleted'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:154
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:161
         - guard: updating
           target: updated
           say: "the settings changed: the console loads the group's page again with ?done=updated"
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:155
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:162
         - guard: carrying
           target: roleAdded
           say: 'the group carries the role: the page loads again with ?done=role-added'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:155
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:162
         - guard: stoppingCarrying
           target: roleRemoved
           say: 'the group no longer carries it: the page loads again with ?done=role-removed'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:155
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:162
         - guard: adding
           target: memberAdded
           say: 'the account was added: the page loads again with ?done=member-added, the search kept'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:156
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:163
         - target: memberRemoved
           say: 'the member was taken out: the page loads again with ?done=member-removed, the search kept'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:156
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:163
       FAIL.notRun:
         target: notMade
         say: >-
@@ -525,7 +525,7 @@ states:
         say: >-
           the admin API answers 412: the group changed since the page read its version, or what an assignment was
           approved against moved before it ran, so the review closes
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:165
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:172
 
   notMade:
     title: Say the change was not made
@@ -577,29 +577,29 @@ states:
         guard: hasMembers
         effect: [chooseRemoveMember]
         say: "the admin presses Take out on a member's row"
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:526
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:527
       ADD_MEMBER:
         target: reviewing
         guard: accountFound
         effect: [chooseAddMember]
         say: 'the admin presses Add on an account the member picker found'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:628
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:634
       SEARCH:
         target: openingGroup
         effect: [readAgain, searchAgain]
         say: 'the admin searches the accounts: the page loads again, the group as it now stands'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:570
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:573
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:88
 
   # The outcomes, each of which takes the focus.
 
   created:
     type: final
     title: Say the group was created, on its page
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:650
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:658
     response:
       body:
         outcome: >-
@@ -610,7 +610,7 @@ states:
   updated:
     type: final
     title: Say the group was changed, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:652
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:660
     response:
       body:
         outcome: >-
@@ -620,7 +620,7 @@ states:
   roleAdded:
     type: final
     title: Say the group carries the role
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:654
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:662
     response:
       body:
         outcome: >-
@@ -630,7 +630,7 @@ states:
   roleRemoved:
     type: final
     title: Say the group no longer carries the role
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:656
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:664
     response:
       body:
         outcome: >-
@@ -640,7 +640,7 @@ states:
   memberAdded:
     type: final
     title: Say the account was added to the group
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:658
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:666
     response:
       body:
         outcome: >-
@@ -651,7 +651,7 @@ states:
   memberRemoved:
     type: final
     title: Say the account was taken out of the group
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:660
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:668
     response:
       body:
         outcome: >-
@@ -671,7 +671,7 @@ states:
   groupNotFound:
     type: final
     title: Say the realm holds no such group
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:87
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:94
     response:
       body:
         outcome: >-
@@ -700,7 +700,7 @@ assertions:
     say: >-
       No change of a group's settings and no deletion is asked while the page holds no current version of it to name
       in If-Match
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:128
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:135
   - id: no-review-of-a-change-said-to-be-none
     never: "state in ['reviewing', 'steppingUp', 'notMade'] and change == 'update' and saidUnchanged"
     say: 'The form says nothing changed only while no review of a change of the settings is open'
@@ -708,4 +708,4 @@ assertions:
   - id: only-a-non-member-is-added
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'memberAdded'] and change == 'addMember' and search != 'found'"
     say: 'Only an account the member picker found that is not a member is added: a member is marked, and offers nothing'
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:619
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:625

@@ -787,6 +787,14 @@
     "message": "This is a public client, so it has no secret. Use PKCE for the authorization code flow.",
     "description": "Shown instead of a secret for an app that runs where it cannot keep one, such as a browser or a phone app. PKCE is the name of a protocol extension: keep it as it is."
   },
+  "ui.secret-reveal.gone": {
+    "message": "The secret is no longer shown. If you did not store it, make a new one on the client's page.",
+    "description": "In the dialog that showed an app's secret once, brought back by the browser's Back button after the page was left: the secret was taken off the page."
+  },
+  "ui.secret-reveal.close": {
+    "message": "Close",
+    "description": "The button that closes the same dialog once the secret is no longer shown."
+  },
   "ui.secret-reveal.done": {
     "message": "I've stored the secret",
     "description": "The button that closes the dialog once the developer has copied the secret somewhere safe."
@@ -1326,6 +1334,22 @@
   "ceremony.error.rate-limited.action": {
     "message": "Wait a minute, then reload this page.",
     "description": "What to do, on the same page."
+  },
+  "ceremony.error.other-site.title": {
+    "message": "Continue signing in",
+    "description": "Heading of the page shown when other websites opened too many sign-in pages in this browser in a short time. The person can go on with one click."
+  },
+  "ceremony.error.other-site.description": {
+    "message": "Other websites opened many sign-in pages in this browser in a short time.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.other-site.action": {
+    "message": "If you are signing in to an app now, continue here.",
+    "description": "What to do, on the same page. A button to continue follows it."
+  },
+  "ceremony.error.other-site.continue": {
+    "message": "Continue",
+    "description": "The button of the same page, which opens the sign-in page again."
   },
   "ceremony.error.unavailable.title": {
     "message": "Sign-in is not available right now",
@@ -1928,7 +1952,7 @@
     "description": "One reason the new password was refused: it has more than {max} characters."
   },
   "ceremony.new-password.reason.blocklisted": {
-    "message": "It is a common password, it is built from your address or the name of this service, or it appeared in a data breach.",
+    "message": "It is the password you have now, a common one or one built from your address or the name of this service, or it appeared in a data breach.",
     "description": "One reason the new password was refused: it is on a list of passwords this service does not accept."
   },
   "ceremony.new-password.reason.too-weak": {
@@ -3264,8 +3288,16 @@
     "description": "Under the first of those headings. {provider} is the provider’s name, as the server’s operator set it."
   },
   "ceremony.upstream.link.lead.existing": {
-    "message": "{provider} signed you in, but no account here is linked to that {provider} account yet, and it cannot start a new one.",
-    "description": "Under the second of those headings: “it” is the account at the provider, which cannot be used to create an account here. {provider} is the provider’s name, as the server’s operator set it."
+    "message": "{provider} signed you in, but no account here is linked to that {provider} account yet.",
+    "description": "Under the second of those headings: the page offers to link it to the person’s own account, and no new account. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.link.account": {
+    "message": "You are signed in to {provider} as <account></account>.",
+    "description": "Under either of those lines: which account at the provider the page is about, so that a person whose browser is signed in there as someone else sees it. {provider} is the provider’s name, as the server’s operator set it; the account is a shortened address, such as a…@gmail.com."
+  },
+  "ceremony.upstream.link.not-yours": {
+    "message": "If that {provider} account is not yours, cancel.",
+    "description": "Under that line, and shown without it when the account is not known: the browser may be signed in at the provider as someone else. {provider} is the provider’s name, as the server’s operator set it."
   },
   "ceremony.upstream.link.existing": {
     "message": "I already have an account",
@@ -3404,8 +3436,8 @@
     "description": "What a page of the account console says while a change the person asked for is being made. Read out by screen readers."
   },
   "account.action.resuming": {
-    "message": "Finishing the change you started…",
-    "description": "What a page says when the person comes back from signing in again, while the change they had started is being made."
+    "message": "Checking the change that is waiting…",
+    "description": "What a page says when the person comes back from signing in again, while it reads the change that waited for that sign-in, or makes it once they confirmed it."
   },
   "account.action.done": {
     "message": "Done. Your change is saved.",
@@ -3418,6 +3450,114 @@
   "account.action.closed-after-renewal": {
     "message": "Your change may have been made before you were signed in again here, and this page cannot show its result. Check this page before you make the change again.",
     "description": "What a page says when the account console signed the person in again after a change that ended its sign-in, such as a password change, and could no longer read the change's result: the change was most likely made, so the person checks before making it again."
+  },
+  "account.action.confirm.heading": {
+    "message": "Make this change?",
+    "description": "The heading of the question a page asks when the person comes back from signing in again for a change that waited for it. What the change is follows."
+  },
+  "account.action.confirm.what.password-change": {
+    "message": "Change your password.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.sessions-end": {
+    "message": "Sign out one of your browsers or devices.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.sessions-end-others": {
+    "message": "Sign out every other browser and device.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.sessions-end-all": {
+    "message": "Sign out everywhere, on this browser too.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.passkey-add": {
+    "message": "Add a passkey to your account.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.passkey-rename": {
+    "message": "Rename one of your passkeys.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.passkey-remove": {
+    "message": "Remove one of your passkeys.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.totp-enrol": {
+    "message": "Set up an authenticator app.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.totp-confirm": {
+    "message": "Finish setting up an authenticator app.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.totp-remove": {
+    "message": "Remove your authenticator app.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.recovery-codes": {
+    "message": "Make new recovery codes. The ones you have stop working.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.security-log-report": {
+    "message": "Report a sign-in that was not you.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.address-start": {
+    "message": "Change an address of your account.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.address-confirm": {
+    "message": "Finish changing an address of your account.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.profile": {
+    "message": "Change your profile.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.connected-app-remove": {
+    "message": "Remove an app’s access to your account.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.linked-account-add": {
+    "message": "Link an account you have at another service, to sign in with it.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.linked-account-remove": {
+    "message": "Unlink an account you sign in with.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.wallet-add": {
+    "message": "Link a wallet, to sign in with it.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.wallet-remove": {
+    "message": "Unlink a wallet you sign in with.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.account-delete": {
+    "message": "Delete your account for good.",
+    "description": "What the change does, under the question whether to make it, once the person has signed in again."
+  },
+  "account.action.confirm.what.other": {
+    "message": "Change something in your account.",
+    "description": "The same line for a change the page has no words for."
+  },
+  "account.action.confirm.who": {
+    "message": "This change was started in this browser before you signed in. If you did not start it, do not make it.",
+    "description": "The line under what the change does: someone else may have started it on a browser left open."
+  },
+  "account.action.confirm.yes": {
+    "message": "Yes, make this change",
+    "description": "The button that makes the change."
+  },
+  "account.action.confirm.no": {
+    "message": "No, change nothing",
+    "description": "The button that drops the change."
+  },
+  "account.action.cancelled": {
+    "message": "Nothing was changed.",
+    "description": "What a page says once the person said no to a change that waited for a new sign-in."
   },
   "account.action.sign-in-again": {
     "message": "For this change, sign in again: it needs a recent sign-in.",
@@ -3608,7 +3748,7 @@
     "description": "One reason the new password was refused: it is longer than {max} characters."
   },
   "account.security.password.reason.blocklisted": {
-    "message": "It is a common password, or it is built from your address or the name of this service.",
+    "message": "It is the password you have now, a common one, or one built from your address or the name of this service.",
     "description": "One reason the new password was refused: it is on a list of passwords this service does not accept."
   },
   "account.security.password.reason.too-weak": {
@@ -3870,6 +4010,14 @@
   "account.security-log.app": {
     "message": "App",
     "description": "The name of the app a security log entry concerns."
+  },
+  "account.security-log.app.unreadable": {
+    "message": "An app whose id this page cannot show",
+    "description": "In place of the app's name or id in a security log entry, when the id holds characters no app's id may hold."
+  },
+  "account.security-log.unreadable": {
+    "message": "{count, plural, one {# entry on this page could not be shown.} other {# entries on this page could not be shown.}}",
+    "description": "Under the security log's list, when some of the page's entries could not be read. {count} is how many."
   },
   "account.security-log.credential": {
     "message": "Sign-in method",
@@ -4464,8 +4612,8 @@
     "description": "The button of the same dialog that makes the new set."
   },
   "account.recovery-codes.conflict": {
-    "message": "Your account has no passkey or authenticator app, so recovery codes would replace nothing. Add one first: your codes come with it.",
-    "description": "Shown when the account refused a new set: it holds no passkey and no authenticator app."
+    "message": "Recovery codes need a passkey or an authenticator app. If you have none, add one first: your codes come with it. If you added a passkey recently, sign in with it and try again. If you added an app recently, remove it and add it again: new codes come with it.",
+    "description": "Shown when the account refused a new set: it holds no passkey and no authenticator app, or holds a recently added one that this sign-in did not use."
   },
   "account.recovery-codes.saved": {
     "message": "Your new codes are no longer shown. Each one signs you in once if you lose your passkey or authenticator app.",
@@ -4952,8 +5100,8 @@
     "description": "The first line of the same dialog."
   },
   "account.deletion.dialog.sign-in": {
-    "message": "If you signed in a while ago, we ask you to sign in again first. Your account is then deleted as soon as you are back.",
-    "description": "The second line of the same dialog: the deletion goes on by itself after that sign-in, with nothing more to confirm."
+    "message": "If you signed in a while ago, we ask you to sign in again first, and then once more whether to delete your account.",
+    "description": "The second line of the same dialog: after that sign-in the page asks again before the deletion."
   },
   "account.deletion.dialog.cancel": {
     "message": "Keep my account",
@@ -5254,6 +5402,18 @@
   "admin.signed-out.explanation": {
     "message": "The console signs you in on your realm's sign-in page, where you confirm with your passkey.",
     "description": "The second line of the same page. A passkey is the sign-in key on a phone, a computer or a security key that an admin account needs."
+  },
+  "admin.arrival.title": {
+    "message": "Continue to the admin console",
+    "description": "Title and heading of the page a signed-in admin sees first when a link on another site opened a page of the admin console."
+  },
+  "admin.arrival.body": {
+    "message": "Another site opened this page. Continue if you followed a link to it; otherwise close this window.",
+    "description": "What happened and what to do, on the same page."
+  },
+  "admin.arrival.continue": {
+    "message": "Continue",
+    "description": "The link on the same page that opens the page of the console."
   },
   "admin.error.not-found.title": {
     "message": "Page not found",
@@ -7386,6 +7546,10 @@
   "admin.admins.enrolment-link": {
     "message": "Enrolment link",
     "description": "The name of the one-time link the new admin's person enrols a passkey through; the copy button's name too."
+  },
+  "admin.admins.enrolment-gone": {
+    "message": "The enrolment link is no longer shown. If you did not pass it on, delete this account and add the admin again.",
+    "description": "Shown in place of the enrolment link on a page the browser brings back after it was left with the link on it."
   },
   "admin.admins.enrolment-expires": {
     "message": "Give this link to the person it is for. It works once and expires at {time} (UTC). This page shows it only now.",
@@ -9862,6 +10026,14 @@
   "admin.groups.field.member": {
     "message": "Member",
     "description": "The diff's row of an account added to or taken out of a group."
+  },
+  "admin.groups.field.member-identifier": {
+    "message": "Signs in with",
+    "description": "The diff's row of what that account signs in with, such as its email address, under its name."
+  },
+  "admin.groups.field.member-id": {
+    "message": "Account ID",
+    "description": "The diff's row of that account's id, which tells two accounts of the same name apart."
   },
   "admin.groups.field.created": {
     "message": "Created",
@@ -12943,6 +13115,14 @@
     "message": "List one client at least, and {count} at most, or open the scope to any client.",
     "description": "Shown when a scope open to listed clients lists none, or too many. {count} is the most it lists."
   },
+  "admin.scopes.client-unverified": {
+    "message": "{client} (name not verified: {origin, select, self {the client registered itself} document {it comes from the client's metadata document} developer {a developer registered the client} other {nobody on record registered the client}})",
+    "description": "A client in the review of who a scope or a resource server is open to, when no operator registered it. {client} is its client_id; {origin} says who did: self (dynamic registration), document (a Client ID Metadata Document), developer, or none."
+  },
+  "admin.scopes.picker.unverified": {
+    "message": "{origin, select, self {Registered itself. Its name is not verified.} document {From its own metadata document. Its name is not verified.} developer {Registered by a developer. Its name is not verified.} other {Nobody on record registered it. Its name is not verified.}}",
+    "description": "Under a client in the client picker that no operator registered, whose name may be any. {origin} says who registered it: self (dynamic registration), document (a Client ID Metadata Document), developer, or none."
+  },
   "admin.scopes.picker.picked": {
     "message": "Clients the scope is open to",
     "description": "The accessible name of the list of the clients a scope is open to, in its form."
@@ -15538,6 +15718,10 @@
   "admin.realm-file.apply.secrets": {
     "message": "The import created clients with a secret. Copy each now: it is not shown again.",
     "description": "After the import, over the secrets of the clients it created."
+  },
+  "admin.realm-file.apply.secrets-gone": {
+    "message": "The new clients' secrets are no longer shown. If you did not store one, add a new secret on the client's page.",
+    "description": "Shown in place of the secrets an import made, on a page the browser brings back after it was left with them on it."
   },
   "admin.realm-file.apply.secret-label": {
     "message": "The client secret of {client}",

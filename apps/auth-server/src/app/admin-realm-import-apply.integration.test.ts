@@ -424,6 +424,80 @@ describe('applying a realm-file import (#531, real containers)', () => {
     });
   });
 
+  it('creates no client under the name of a resource, a QAuth audience or an account', async () => {
+    const realm = await tenant('bravo');
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const account = await app().repositories.users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    await app().repositories.protectedResources.create(realm.id, 'https://api.example.com', {
+      scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false }],
+      anyClient: true,
+      clientIds: [],
+      accessTokenSigningAlg: null,
+    });
+    const base = await exported(realm.id, securityAdmin);
+    for (const clientId of [
+      'https://api.example.com',
+      'https://new.example.com',
+      'urn:qauth:aud:admin:v1-rc.0',
+      'urn:qauth:anything',
+      account.id,
+      account.id.toUpperCase(),
+    ]) {
+      const wanted: RealmFile = {
+        ...base,
+        resources: [
+          ...((base['resources'] as Record<string, unknown>[] | undefined) ?? []),
+          {
+            resource: 'https://new.example.com',
+            scopes: [{ scope: 'files:read', text: { en: 'Read your files' } }],
+            clients: 'any_client',
+          },
+        ],
+        clients: [
+          {
+            client_id: clientId,
+            name: 'Named like something else',
+            grant_types: ['client_credentials'],
+            response_types: [],
+            scopes: ['notes:read'],
+          },
+        ],
+      };
+      const planned = await plan(realm.id, securityAdmin, wanted);
+      const refused = await apply(realm.id, securityAdmin, wanted, planned.digest);
+      expect(refused.statusCode, `${clientId}: ${refused.body}`).toBe(422);
+      expect(refused.json()).toMatchObject({
+        errors: [{ pointer: '/file/clients/0/client_id' }],
+      });
+    }
+  });
+
+  it('keeps a client suspended in the realm its file is imported into', async () => {
+    const source = await tenant('bravo');
+    const target = await tenant('charlie');
+    const row = await operatorClient(source.id);
+    await app().dbPool.query('UPDATE oauth_clients SET suspended = true WHERE id = $1', [row.id]);
+    const reader = await adminOf(source.id, 'security-admin');
+    const securityAdmin = await adminOf(target.id, 'security-admin');
+    const wanted = { ...(await exported(source.id, reader)), realm: target.name };
+
+    const planned = await plan(target.id, securityAdmin, wanted);
+    const filed = await file(target.id, securityAdmin, wanted, planned.digest);
+    expect((await approve(target.id, filed.id, securityAdmin)).status).toBe('approved');
+    const applied = await apply(target.id, securityAdmin, wanted, planned.digest, {
+      approvalId: filed.id,
+    });
+    expect(applied.statusCode, applied.body).toBe(200);
+    expect(await app().repositories.oauthClients.findByClientId(target.id, 'portal')).toMatchObject(
+      { suspended: true, suspendedAt: expect.any(Number) }
+    );
+    // And the file, planned again on either realm, changes nothing.
+    expect((await plan(target.id, securityAdmin, wanted)).changes).toEqual([]);
+  });
+
   // The identityProviders section (#714), on the database's own rules.
   it('creates, changes and prunes an identity provider with its mappers, and unlinks its accounts', async () => {
     const realm = await tenant('bravo-idp');

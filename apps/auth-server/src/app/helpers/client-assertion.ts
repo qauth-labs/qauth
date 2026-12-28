@@ -453,12 +453,32 @@ export async function authenticateClientAssertion(
     throw new InvalidClientError('client_assertion lifetime exceeds the permitted maximum');
   }
 
-  // 7. Single use.
+  // 7. The client as it is now. A key set at a `jwks_uri` came from the client's
+  //    own host, which holds the request for as long as the fetch may take: an
+  //    operator may have suspended the client, or its key set moved, since.
+  let live = client;
+  if (client.jwksUri) {
+    const current = await fastify.repositories.oauthClients.findByClientId(
+      realm.id,
+      client.clientId
+    );
+    if (
+      !current ||
+      !isClientUsable(current) ||
+      current.tokenEndpointAuthMethod !== 'private_key_jwt' ||
+      current.jwksUri !== client.jwksUri
+    ) {
+      throw new InvalidClientError('the client changed while its jwks_uri was fetched');
+    }
+    live = current;
+  }
+
+  // 8. Single use.
   if (typeof jti !== 'string' || jti.length === 0 || jti.length > CLIENT_ASSERTION_MAX_JTI_LENGTH) {
     throw new InvalidClientError('client_assertion jti is missing or malformed');
   }
   await consumeAssertionJti(fastify, client.clientId, jti, exp);
 
   options.onAccepted?.(verified.payload);
-  return client;
+  return live;
 }

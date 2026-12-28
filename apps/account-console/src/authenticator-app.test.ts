@@ -205,7 +205,7 @@ describe('setting up an authenticator app', () => {
     expect(realm.totpEnrolmentOf(PERSON_SUBJECT)).toBeUndefined();
 
     await browser.signIn(url);
-    const resumed = await post({ action: 'resume', id: resumeIdOf(url) });
+    const resumed = await post({ action: 'resume', id: resumeIdOf(url), confirmed: true });
     expect(resumed.cacheControl).toBe('no-store');
     expect(resumed.body).toMatchObject({ kind: 'done', name: 'totp.enrol' });
     expect((resumed.body as { readonly data: { readonly secret: string } }).data.secret).toBe(
@@ -304,7 +304,7 @@ describe('removing the authenticator app', () => {
     expect(realm.changes()).toEqual([]);
 
     await browser.signIn(url);
-    expect((await post({ action: 'resume', id: resumeIdOf(url) })).body).toEqual({
+    expect((await post({ action: 'resume', id: resumeIdOf(url), confirmed: true })).body).toEqual({
       kind: 'done',
       name: 'totp.remove',
       data: { removed: true },
@@ -334,6 +334,7 @@ describe('removing the authenticator app', () => {
         csrf: csrfValue(TEST_SESSION_SECRET, theirs.cookies.get(SESSION_COOKIE) ?? ''),
         returnTo: PATH,
         action: 'resume',
+        confirmed: true,
         id: resumeIdOf(url),
       }),
     });

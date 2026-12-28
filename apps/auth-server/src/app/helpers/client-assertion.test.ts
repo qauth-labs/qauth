@@ -291,6 +291,22 @@ describe('authenticateClientAssertion — accepted', () => {
       expect.objectContaining({ source: 'client' })
     );
   });
+
+  it.each([
+    ['suspended', { suspended: true }],
+    ['switched off', { enabled: false }],
+  ])('refuses a client %s while its jwks_uri was fetched', async (_what, change) => {
+    const row = clientRow({ jwks: null, jwksUri: 'https://client.example.com/jwks.json' });
+    const stub = fastifyStub(row);
+    egressGet.mockImplementation(async () => {
+      stub.repositories.oauthClients.findByClientId.mockResolvedValue({ ...row, ...change });
+      return { status: 200, body: JSON.stringify({ keys: [es256Jwk] }), headers: {} };
+    });
+
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(await makeAssertion()))
+    ).rejects.toBeInstanceOf(InvalidClientError);
+  });
 });
 
 /* -------------------------------------------------------------------------- */

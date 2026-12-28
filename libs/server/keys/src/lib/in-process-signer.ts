@@ -266,14 +266,26 @@ export interface InProcessSignerOptions {
  */
 export interface HashBasedSigner {
   /**
-   * Sign `message` with `key` for `realmId`, whose queue the signature waits
-   * in.
+   * Sign `message` with `key` for `realmId`. The signature waits in the queue
+   * that `caller`, the service role that asked for the token, has for the
+   * realm.
    *
    * @returns the signature's bytes
    * @throws whatever refuses the signature, such as a full queue; the token
    *   is then not issued
    */
-  sign(realmId: string, key: SlhDsaKey, message: Uint8Array): Promise<Uint8Array>;
+  sign(
+    realmId: string,
+    key: SlhDsaKey,
+    message: Uint8Array,
+    caller?: SignerCaller
+  ): Promise<Uint8Array>;
+  /**
+   * Throw what {@link sign} would, when it would refuse a signature now for
+   * want of room: asked before the token's other signatures are made, so a
+   * refused call costs none of them. Absent: never refused ahead.
+   */
+  assertRoom?(realmId: string, caller: SignerCaller): void;
 }
 
 /**
@@ -1210,6 +1222,9 @@ export function createInProcessSignerWithKeyLists(
           throw new KeyDecryptionError({ detail: `not an ${String(pqcHbsAlg)} key` });
         }
 
+        // Before the two signatures made on this thread.
+        if (slhDsa !== undefined) hashBasedSigner.assertRoom?.(realmId, caller);
+
         // The signed pqc_alg names the parameter set of the key that signs
         // the second half; a verifier refuses any other (#1198). A set with
         // a hash-based key signs a v1-rc.1 token that names it in
@@ -1236,7 +1251,7 @@ export function createInProcessSignerWithKeyLists(
         const hbsSigning =
           slhDsa === undefined || slhDsa.kind !== 'slh-dsa'
             ? undefined
-            : hashBasedSigner.sign(realmId, slhDsa.key, signingInput);
+            : hashBasedSigner.sign(realmId, slhDsa.key, signingInput, caller);
         // Awaited below on every path; this only keeps an early throw from
         // leaving its rejection unhandled.
         hbsSigning?.catch(() => undefined);

@@ -17,6 +17,14 @@ import { familyOperation } from './family-token';
 import { FRESH_AUTHENTICATION_MAX_AGE_SECONDS, isFreshSignIn } from './fresh-sign-in';
 import { isNewCredential } from './new-factors';
 import { requestRealm } from './request-realm';
+import {
+  type AccountFactor,
+  type BoundCredential,
+  factorOfProvider,
+  holdsNewFactor,
+  provedOnlyThroughNew,
+  requiredFactorOf,
+} from './strongest-factor';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
@@ -99,12 +107,6 @@ export interface AccountOperationRules {
   readonly actChain: ActChainRule;
 }
 
-/**
- * The RFC 8176 `amr` value of an account's strongest bound factor: `pop` for
- * a passkey, `otp` for an authenticator app (TOTP), `pwd` otherwise.
- */
-export type AccountFactor = 'pop' | 'otp' | 'pwd';
-
 /** The `Retry-After` of a call refused because the guard could not read what it decides on. */
 export const ACCOUNT_LOOKUP_RETRY_SECONDS = 5;
 
@@ -139,88 +141,23 @@ export function isTargetCredential(
     : row.providerType === TOTP_PROVIDER_TYPE;
 }
 
-/** A credential row, as far as {@link requiredFactorOf} reads it. */
-export interface BoundCredential {
-  readonly id?: string;
-  readonly providerType: string;
-  readonly realmId: string;
-  /** When the credential stops being new (#1064); `null` or absent for one that never was. */
-  readonly newUntil?: number | null;
-}
-
 /**
- * The factor a fresh sign-in must prove for an account holding `credentials`
- * in `realmId` (ADR-017 Decision 8): `pop` when a passkey is bound, else `otp`
- * when an authenticator app is, else `pwd`. A disabled factor still counts as
- * bound: disabling one never lowers what a sign-in must prove (ADR-017, the
- * downgrade rule). A row of another realm is no factor here (#489), nor is a
- * credential that is new at `now` (#1064; ADR-017 Decision 8, amended
- * 2026-11-12): bound after a sign-in that proved only the password, it is not
- * the account's strongest factor until its window ends.
+ * Whether the account of the request's token holds a passkey or an
+ * authenticator app and the sign-in proved neither: what such a sign-in
+ * leaves behind must not outlast the window of a new factor (#1064). The
+ * guard lets one through only while the factor is new; this does not ask
+ * again whether it is, so a window that ends in between changes nothing. A
+ * recovery code proves neither, as {@link bindsNewFactor} says.
  */
-export function requiredFactorOf(
-  credentials: readonly BoundCredential[],
-  realmId: string,
-  now: number = Date.now()
-): AccountFactor {
-  const held = new Set(
-    credentials
-      .filter((row) => row.realmId === realmId && !isNewCredential(row, now))
-      .map((row) => row.providerType)
-  );
-  if (held.has(WEBAUTHN_PROVIDER_TYPE)) return 'pop';
-  if (held.has(TOTP_PROVIDER_TYPE)) return 'otp';
-  return 'pwd';
-}
-
-/** The `amr` value a credential of `providerType` proves at a sign-in: `pop` or `otp`, else none. */
-function factorOfProvider(providerType: string): AccountFactor | undefined {
-  if (providerType === WEBAUTHN_PROVIDER_TYPE) return 'pop';
-  if (providerType === TOTP_PROVIDER_TYPE) return 'otp';
-  return undefined;
-}
-
-/**
- * Whether the account holds a credential in `realmId` that is new at `now`
- * and proves `factor` (#1064): only then may a sign-in's `factor` have come
- * from a new credential alone.
- */
-export function holdsNewFactor(
-  factor: AccountFactor,
-  credentials: readonly BoundCredential[],
-  realmId: string,
-  now: number
-): boolean {
-  return credentials.some(
-    (row) =>
-      row.realmId === realmId &&
-      isNewCredential(row, now) &&
-      factorOfProvider(row.providerType) === factor
-  );
-}
-
-/**
- * Whether a sign-in proved `factor` only through a new credential (#1064):
- * its session names (`named`, the session's `new_credential_ids`) a
- * credential of the account that is still new at `now` and proves `factor`.
- * The engine names a credential it proved only while it is new, so such a
- * sign-in proved no other credential of that factor.
- */
-export function provedOnlyThroughNew(
-  factor: AccountFactor,
-  named: readonly string[],
-  credentials: readonly BoundCredential[],
-  realmId: string,
-  now: number
-): boolean {
-  if (named.length === 0) return false;
-  return credentials.some(
-    (row) =>
-      row.realmId === realmId &&
-      row.id !== undefined &&
-      named.includes(row.id) &&
-      isNewCredential(row, now) &&
-      factorOfProvider(row.providerType) === factor
+export async function provedPasswordOnlyBesideFactor(request: FastifyRequest): Promise<boolean> {
+  const claims = request.jwtPayload;
+  const userId = subjectOf(claims);
+  const amr = claims?.amr ?? [];
+  if (amr.includes('pop') || amr.includes('otp')) return false;
+  const realmId = requestRealm(request).id;
+  const held = await request.server.repositories.userCredentials.findAllByUserId(userId);
+  return held.some(
+    (row) => row.realmId === realmId && factorOfProvider(row.providerType) !== undefined
   );
 }
 

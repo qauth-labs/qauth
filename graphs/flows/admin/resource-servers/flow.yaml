@@ -310,7 +310,7 @@ states:
         - guard: refusedEdit
           target: updateRefused
           say: 'the admin presses Review the change with an entry the admin API would refuse'
-          source: apps/admin-console/src/components/resource-servers.tsx:295
+          source: apps/admin-console/src/components/resource-servers.tsx:309
         - guard: unchangedEdit
           target: serverShown
           effect: [sayUnchanged]
@@ -339,7 +339,7 @@ states:
     description: >-
       Under each part that does not pass, what it takes, and its fields are marked invalid: the name's rule, the
       scopes' rule, or the number of clients listed. Nothing is sent.
-    source: apps/admin-console/src/components/resource-servers.tsx:294
+    source: apps/admin-console/src/components/resource-servers.tsx:308
     on:
       TYPE:
         target: updateRefused
@@ -349,7 +349,7 @@ states:
         - guard: entryInvalid
           target: updateRefused
           say: 'the admin presses Review the change again, with the same entry'
-          source: apps/admin-console/src/components/resource-servers.tsx:295
+          source: apps/admin-console/src/components/resource-servers.tsx:309
         - guard: nothingChanged
           target: serverShown
           effect: [sayUnchanged]
@@ -455,7 +455,7 @@ states:
         - guard: refusedEdit
           target: updateRefused
           say: 'the admin presses Review the change with an entry the admin API would refuse'
-          source: apps/admin-console/src/components/resource-servers.tsx:295
+          source: apps/admin-console/src/components/resource-servers.tsx:309
         - guard: unchangedEdit
           target: serverShown
           effect: [sayUnchanged]
@@ -697,7 +697,7 @@ assertions:
   - id: nothing-sent-for-a-refused-entry
     never: "state in ['previewing', 'reviewing', 'steppingUp', 'notMade', 'updated'] and change == 'update' and entry == 'invalid'"
     say: 'A resource server is changed only from an entry that passes the form’s checks'
-    source: apps/admin-console/src/components/resource-servers.tsx:295
+    source: apps/admin-console/src/components/resource-servers.tsx:309
   - id: no-change-without-the-version
     never: "state in ['previewing', 'confirmingDelete', 'reviewing'] and (version == 'none' or moved)"
     say: >-
@@ -707,7 +707,7 @@ assertions:
   - id: no-preview-of-a-change-said-to-be-none
     never: "state in ['previewing', 'reviewing', 'steppingUp', 'notMade'] and change == 'update' and saidUnchanged"
     say: 'The form says nothing changed only while no preview or review of a change of the resource server is open'
-    source: apps/admin-console/src/components/resource-servers.tsx:296
+    source: apps/admin-console/src/components/resource-servers.tsx:310
   - id: a-decision-changes-the-status-alone
     never: "state in ['approved', 'rejected', 'disabled'] and change not in ['approve', 'reject', 'disable']"
     say: 'Only a decision approves, rejects or disables a resource server: a change of the form never moves its status'

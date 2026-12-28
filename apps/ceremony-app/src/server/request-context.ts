@@ -50,6 +50,8 @@ export interface RequestContext {
   readonly log: Logger;
   /** Counts a step read of this browser, and says whether it may be made. */
   readonly stepReadLimit: StepReadLimit;
+  /** Whether another site opened the page, so `stepReadLimit` is the count of those (`step-read-limit.ts`). */
+  readonly fromAnotherSite: boolean;
   /** The status a loader set for the page, when it is not the router's own. */
   status?: number;
   /** Headers a loader set for the page's answer, such as `Retry-After`. */

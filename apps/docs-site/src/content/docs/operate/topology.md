@@ -318,7 +318,9 @@ and ships a reference nginx configuration. In short:
   ceremony app's server must itself limit the step reads it makes for each
   browser. The reference ceremony app makes at most 60 a minute for each
   browser address in each of its replicas, which count apart, and answers the
-  rest with its rate-limited page; set its
+  rest with its rate-limited page. The pages another site opens count apart,
+  60 a minute too, and past those the page asks the person to continue with a
+  click. Without the list, the auth server's one count holds for both. Set its
   `CEREMONY_TRUST_PROXY` to the proxy's address, or every browser shares the
   proxy's one count.
 

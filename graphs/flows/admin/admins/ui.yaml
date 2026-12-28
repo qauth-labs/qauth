@@ -74,7 +74,7 @@ nodes:
       - admins_page.refused
       - admins_page.failed
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:59
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:60
   heading:
     type: text
     component: Heading
@@ -111,7 +111,7 @@ nodes:
       - deleted
       - admins_page.refused
       - admins_page.failed
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:64
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:65
   refusedNotice:
     type: status
     component: Status
@@ -146,26 +146,26 @@ nodes:
     component: Text
     text: { key: Admins.enrolmentLink }
     in: [added]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:374
+    source: apps/admin-console/src/components/added-admin.tsx:33
   enrolmentUrl:
     type: text
     component: Text
     role: code
     text: { key: Admins.enrolmentUrl, params: { link: link } }
     in: [added]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:374
+    source: apps/admin-console/src/components/added-admin.tsx:33
   enrolmentExpires:
     type: text
     component: Text
     text: { key: Admins.enrolmentExpires, params: { time: time } }
     in: [added]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:375
+    source: apps/admin-console/src/components/added-admin.tsx:34
   newApproves:
     type: text
     component: Text
     text: { oneOf: [Admins.approvesFrom, Admins.approvesNever] }
     in: [added]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:377
+    source: apps/admin-console/src/components/added-admin.tsx:38
   deleteButton:
     type: action
     component: Button
@@ -176,7 +176,7 @@ nodes:
     text: { key: Admins.deleteOpen }
     emits: DELETE
     in: [removedLast]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:396
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:399
 
   addButton:
     type: action
@@ -186,7 +186,7 @@ nodes:
     text: { key: Admins.addOpen }
     emits: ADD
     in: [listing, removedLast, added, granted, removed, deleted]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:340
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:356
 
   # The grant form: adding an admin, or granting an account another role.
   addHeading:
@@ -196,14 +196,14 @@ nodes:
     text: { key: Admins.addHeading }
     when: adding
     in: [choosingGrant]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:293
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:309
   addBody:
     type: text
     component: Text
     text: { key: Admins.addBody }
     when: adding
     in: [choosingGrant]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:296
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:312
   grantHeading:
     type: text
     component: Heading
@@ -211,14 +211,14 @@ nodes:
     text: { key: Admins.grantHeading }
     when: granting
     in: [choosingGrant]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:341
   grantBody:
     type: text
     component: Text
     text: { key: Admins.grantBody, params: { accountId: accountId } }
     when: granting
     in: [choosingGrant]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:328
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:344
   minutesField:
     type: field
     component: TextField
@@ -227,7 +227,7 @@ nodes:
     value: { literal: '60' }
     when: adding
     in: [choosingGrant]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:306
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:322
   roleSelect:
     type: field
     component: Select
@@ -332,7 +332,7 @@ nodes:
       - granted
       - removed
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:445
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:448
   accountList:
     type: list
     component: List
@@ -349,7 +349,7 @@ nodes:
       - granted
       - removed
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:448
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:451
   accountHeading:
     type: text
     component: Heading
@@ -367,7 +367,7 @@ nodes:
       - granted
       - removed
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:454
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:457
   accountKind:
     type: text
     component: Text
@@ -384,7 +384,7 @@ nodes:
       - granted
       - removed
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:463
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:466
   accountCredentials:
     type: text
     component: Text
@@ -401,7 +401,7 @@ nodes:
       - granted
       - removed
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:471
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:474
   # From when the account may approve: now, from a time in UTC, or never.
   accountApproves:
     type: text
@@ -419,7 +419,7 @@ nodes:
       - granted
       - removed
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:482
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:485
   accountRole:
     type: text
     component: Text
@@ -436,7 +436,7 @@ nodes:
       - granted
       - removed
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:506
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:509
   # Disabled while another change is being made.
   removeButton:
     type: action
@@ -463,7 +463,7 @@ nodes:
       - removed
       - deleted
     disabledIn: [choosingGrant, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:507
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:510
   grantButton:
     type: action
     component: Button
@@ -485,9 +485,12 @@ nodes:
       - removed
       - deleted
     disabledIn: [choosingGrant, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:525
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:528
 
 rules:
+  - id: the-link-leaves-with-the-page
+    rule: >-
+      The enrolment link leaves the page as the browser leaves it: a page that Back restores says the link is gone.
   - id: approves-from-in-utc
     rule: >-
       From when an account may approve another admin's request is said in words, with its date and time in UTC, never

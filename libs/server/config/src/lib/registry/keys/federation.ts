@@ -190,6 +190,16 @@ export const FEDERATION_KEYS = defineKeys([
     docs: 'As JSON, the status issuer that may sign the lists served under a URI prefix on another host.',
   },
   {
+    name: 'OID4VP_STATUS_LIST_MAX_AGE',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'shared',
+    owner: 'wallet-federation',
+    default: '172800',
+    since: '0.4.0',
+    docs: 'The oldest a status list may be, in seconds since it was issued, when its token carries no `exp`; an older one is refused, and the credential with it; from 60 to 31536000.',
+  },
+  {
     name: 'OID4VP_VERIFIER_SIGNING_KEY',
     tier: 'advanced',
     role: 'deployment',

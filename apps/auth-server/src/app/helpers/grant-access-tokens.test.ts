@@ -1,7 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { recordGrantAccessToken, revokeGrantAccessTokens } from './grant-access-tokens';
+import {
+  recordDelegatedAccessToken,
+  recordGrantAccessToken,
+  revokeGrantAccessTokens,
+} from './grant-access-tokens';
 
 /**
  * The access tokens a grant issued (#627, ADR-017 Decision 10): recorded at
@@ -24,6 +28,7 @@ function fakeRedis() {
   const hashes = new Map<string, Map<string, string>>();
   const expiries = new Map<string, number>();
   const denylist = new Map<string, number>();
+  const values = new Map<string, string>();
   const multi = () => {
     const ops: (() => unknown)[] = [];
     const chain = {
@@ -46,6 +51,14 @@ function fakeRedis() {
         });
         return chain;
       },
+      set(key: string, value: string, _ex: 'EX', seconds: number) {
+        ops.push(() => {
+          values.set(key, value);
+          expiries.set(key, seconds);
+          return 'OK';
+        });
+        return chain;
+      },
       exec: async () => ops.map((op) => [null, op()]),
     };
     return chain;
@@ -56,6 +69,7 @@ function fakeRedis() {
     denylist,
     client: {
       multi: vi.fn(multi),
+      get: vi.fn(async (key: string) => values.get(key) ?? null),
       hgetall: vi.fn(async (key: string) => Object.fromEntries(hashes.get(key) ?? [])),
       setex: vi.fn(async (key: string, ttl: number, _value: string) => {
         denylist.set(key, ttl);
@@ -149,6 +163,7 @@ describe('recordGrantAccessToken', () => {
       const chain = {
         hset: () => chain,
         expire: () => chain,
+        set: () => chain,
         exec: async () => [[new Error('WRONGTYPE'), null]],
       };
       return chain as never;
@@ -170,7 +185,62 @@ describe('recordGrantAccessToken', () => {
   });
 });
 
+describe('recordDelegatedAccessToken', () => {
+  it('records a delegated token, and one exchanged for that, against the first grant', async () => {
+    const { fastify, redis, token } = setup();
+    await recordGrantAccessToken(fastify, token('jti-1', 900), {
+      authorizationCodeId: CODE_ID,
+      refreshFamilyId: FAMILY_ID,
+    });
+
+    await recordDelegatedAccessToken(fastify, token('jti-2', 600), 'jti-1');
+    await recordDelegatedAccessToken(fastify, token('jti-3', 300), 'jti-2');
+
+    for (const key of [CODE_KEY, FAMILY_KEY]) {
+      expect([...(redis.hashes.get(key)?.keys() ?? [])]).toEqual(['jti-1', 'jti-2', 'jti-3']);
+    }
+    expect(redis.expiries.get('access-token-grant:jti-3')).toBe(300);
+  });
+
+  it('records nothing for a subject token of no recorded grant, or one without a jti', async () => {
+    const { fastify, redis, token } = setup();
+
+    await recordDelegatedAccessToken(fastify, token('jti-2', 600), 'jti-unknown');
+    await recordDelegatedAccessToken(fastify, token('jti-3', 600), undefined);
+
+    expect(redis.client.multi).not.toHaveBeenCalled();
+    expect(fastify.log.warn).not.toHaveBeenCalled();
+  });
+
+  it('logs and goes on when the grant cannot be read', async () => {
+    const { fastify, redis, token } = setup();
+    redis.client.get.mockRejectedValueOnce(new Error('connection refused'));
+
+    await expect(
+      recordDelegatedAccessToken(fastify, token('jti-2', 600), 'jti-1')
+    ).resolves.toBeUndefined();
+    expect(fastify.log.warn).toHaveBeenCalledOnce();
+  });
+});
+
 describe('revokeGrantAccessTokens', () => {
+  it('finds a token recorded while it revokes the ones it read', async () => {
+    const { fastify, redis, token } = setup();
+    await recordGrantAccessToken(fastify, token('jti-1', 900), { refreshFamilyId: FAMILY_ID });
+    redis.client.setex.mockImplementationOnce(async (key: string, ttl: number) => {
+      // An exchange that passed its first check records its token now.
+      await recordDelegatedAccessToken(fastify, token('jti-2', 600), 'jti-1');
+      redis.denylist.set(key, ttl);
+      return 'OK';
+    });
+
+    expect(await revokeGrantAccessTokens(fastify, { refreshFamilyId: FAMILY_ID })).toBe(2);
+    expect([...redis.denylist.keys()]).toEqual([
+      'revoked-access-token:jti-1',
+      'revoked-access-token:jti-2',
+    ]);
+  });
+
   it('denylists every unexpired token of the code and the family, each for its remaining life', async () => {
     const { fastify, redis, token } = setup();
     // The redemption's token is in both records; a rotation's in the family's.

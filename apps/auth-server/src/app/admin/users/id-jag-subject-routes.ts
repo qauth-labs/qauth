@@ -12,6 +12,7 @@ import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
 import { PlanChangedError } from '../imports/errors';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -68,9 +69,9 @@ import { ID_JAG_SUBJECT_OPERATION_IDS, LINK_REFUSED_MESSAGE } from './id-jag-sub
 const ACCOUNT_PATH = '/admin/v1-rc.0/realms/:realmId/users/:userId/id-jag-subjects';
 const IMPORTS_PATH = '/admin/v1-rc.0/realms/:realmId/id-jag-subjects/imports';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const accountParams = realmParams.extend({ userId: z.uuid() });
-const linkParams = accountParams.extend({ credentialId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const accountParams = realmParams.extend({ userId: pathIdSchema });
+const linkParams = accountParams.extend({ credentialId: pathIdSchema });
 
 const issuerSchema = z.string().min(1).max(2048).meta({
   description:
@@ -99,7 +100,9 @@ const emptyBody = z
 
 const importLinkSchema = z
   .strictObject({
-    userId: z.uuid().meta({ description: 'The account of the realm the subject is linked to.' }),
+    userId: pathIdSchema.meta({
+      description: 'The account of the realm the subject is linked to.',
+    }),
     issuer: issuerSchema,
     subject: subjectSchema,
   })

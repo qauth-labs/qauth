@@ -108,7 +108,7 @@ function accountPromptOf(prompt: AuthorizeQuery['prompt']): AccountPrompt | null
  * another client, is logged, never echoed, and names no account
  * ({@link UNUSABLE_ID_TOKEN_HINT}). A signer that cannot answer throws.
  */
-async function verifiedIdTokenHint(
+export async function verifiedIdTokenHint(
   fastify: FastifyInstance,
   request: FastifyRequest,
   target: AuthorizationTarget,
@@ -176,8 +176,10 @@ async function candidatesOf(
  *   answers it `login_required` itself.
  *
  * The hints are read only when there is a session to match: a browser with
- * none signs in whatever they name.
+ * none signs in whatever they name, and the finish of its interaction compares
+ * the account with the `id_token_hint`.
  *
+ * @param verifiedHint - the request's `id_token_hint` ({@link verifiedIdTokenHint})
  * @throws the signer's error when the realm's cookie or token keys cannot be read
  */
 export async function authorizationAccount(
@@ -185,16 +187,15 @@ export async function authorizationAccount(
   request: FastifyRequest,
   reply: FastifyReply,
   target: AuthorizationTarget,
-  query: AuthorizeQuery
+  query: AuthorizeQuery,
+  verifiedHint: AccountIdTokenHint | typeof UNUSABLE_ID_TOKEN_HINT | null
 ): Promise<AuthorizationAccount> {
   const accounts = await listBrowserAccounts(fastify, request, reply);
   const prompt = accountPromptOf(query.prompt);
   const matching = accounts.sessions.length > 0 && prompt !== 'select_account';
-  const [candidates, idTokenHint, freshAuthWindowMs] = await Promise.all([
+  const idTokenHint = matching ? verifiedHint : null;
+  const [candidates, freshAuthWindowMs] = await Promise.all([
     candidatesOf(fastify, accounts.sessions, matching && query.login_hint !== undefined),
-    matching
-      ? verifiedIdTokenHint(fastify, request, target, query.id_token_hint)
-      : Promise.resolve(null),
     stepUpWindowMs(fastify, { realmId: target.realm.id, clientId: target.client.clientId }),
   ]);
   const decision = decideAccount({

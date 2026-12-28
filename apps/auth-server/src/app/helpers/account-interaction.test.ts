@@ -54,7 +54,12 @@ function serverOf(errorPage: string | null = null) {
 
 describe('the rounds of an account interaction', () => {
   it('always ask for a fresh sign-in, and bind no factor', () => {
-    expect(accountRoundOf()).toEqual({ freshSignIn: true });
+    expect(accountRoundOf({})).toEqual({ freshSignIn: true });
+    // A wallet link follows it: a new way in rests on the strongest factor.
+    expect(accountRoundOf({ returnTo: WALLET_LINK_START_PATH })).toEqual({
+      freshSignIn: true,
+      strongestFactor: true,
+    });
   });
 
   it('are bound to the account interactions’ engine client, which no event names', () => {

@@ -320,7 +320,9 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     const path = `/admin/v1-rc.0/realms/${realm.id}`;
 
     async function adminWith(
-      role: { kind: 'built-in'; name: 'security-admin' } | { kind: 'custom'; roleId: string },
+      role:
+        | { kind: 'built-in'; name: 'security-admin' | 'viewer' }
+        | { kind: 'custom'; roleId: string },
       targetRealmId: string | null = realm.id
     ): Promise<string> {
       const { id: userId } = await app().repositories.users.create(
@@ -402,6 +404,23 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     refusedForAuthority(await patch(policyManager, [entry('without-grants')]));
     refusedForAuthority(await patch(securityAdmin, [entry('without-grants')]));
 
+    // The preview refuses what the save refuses, to a caller that may save it.
+    const preview = (token: string, workloadIssuers: unknown[]) =>
+      send(
+        'POST',
+        `${path}/policies/preview`,
+        token,
+        JSON.stringify({ admin: { workloadIssuers } }),
+        {
+          'content-type': 'application/merge-patch+json',
+        }
+      );
+    refusedForAuthority(await preview(policyManager, [entry(SA_NAME)]));
+    expect((await preview(everywhere, [entry(SA_NAME)])).statusCode).toBe(200);
+    // One that only reads the realm learns nothing of the account from it.
+    const viewer = await adminWith({ kind: 'built-in', name: 'viewer' });
+    expect((await preview(viewer, [entry(SA_NAME)])).statusCode).toBe(200);
+
     // The import is the same change.
     const exported = await send('GET', `${path}/realm-file`, policyManager);
     expect(exported.statusCode, exported.body).toBe(200);
@@ -440,6 +459,51 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     refusedForAuthority(
       await patch(policyManager, [entry(SA_NAME), entry(SA_NAME, 'repo:other/infra:*')])
     );
+  });
+
+  it('deletes no service account a trusted issuer still acts as', async () => {
+    const realm = await operatorRealm();
+    const { serviceAccount: account } = await serviceAccount('viewer');
+    await trustTheIssuer();
+    const { id: userId } = await app().repositories.users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    await app().repositories.adminGrants.create({
+      userId,
+      role: { kind: 'built-in', name: 'security-admin' },
+      targetRealmId: realm.id,
+      createdBy: null,
+    });
+    const token = await signBoundAccessToken(app(), realm, {
+      sub: userId,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope: 'qauth:admin:read qauth:admin:security',
+    });
+    const path = `/admin/v1-rc.0/realms/${realm.id}/service-accounts/${account.id}`;
+    const remove = async () =>
+      admin().inject({
+        method: 'DELETE',
+        url: path,
+        headers: { ...(await adminCallHeaders(token, 'DELETE', path)), 'if-match': '*' },
+      });
+    const refused = await remove();
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json()).toMatchObject({ code: 'conflict' });
+    expect(refused.body).toContain('admin.workloadIssuers');
+
+    // With the entry gone it is asked for its approval, as before.
+    const current = await app().policyStore.get(realm.id);
+    if (current === undefined) throw new Error('no policies for the operator realm');
+    await app().policyStore.update(
+      realm.id,
+      { admin: { workloadIssuers: [] } },
+      { expectedVersion: current.version }
+    );
+    const asked = await remove();
+    expect(asked.statusCode, asked.body).toBe(403);
+    expect(asked.json()).toMatchObject({ code: 'approval_required' });
   });
 
   // Acceptance criterion: a disabled service account gets no token.

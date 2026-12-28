@@ -13,6 +13,7 @@ import { type AdminOperation, operationSchemaExtensions } from '../../helpers/ad
 import { validateCustomRole } from '../../helpers/admin-roles';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -63,8 +64,8 @@ const ROLE_PATH = `${ROLES_PATH}/:roleId`;
 /** The name the cursors of the list carry. */
 const ROLE_LIST = 'admin.adminRoles';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const roleParams = z.object({ realmId: z.uuid(), roleId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const roleParams = z.object({ realmId: pathIdSchema, roleId: pathIdSchema });
 
 const rolePageSchema = pageSchema(adminRoleSchema).meta({ id: 'AdminRolePage' });
 

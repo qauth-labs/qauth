@@ -79,6 +79,7 @@ import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import {
   finishHeldUpstreamLink,
+  shortenedAccount,
   upstreamAccountLabel,
   type UpstreamLinkRefusal,
 } from './upstream-links';
@@ -122,8 +123,8 @@ import { emitUserEvent } from './user-events';
  *    (`helpers/upstream-links.ts`). The account counts as verified unless
  *    the provider's verified switch is off; the `email` attribute is verified
  *    only when the provider said so and the switch is on. An authorization
- *    request that asks to link (`qauth_link`) goes straight to the sign-in
- *    to the existing account, and refuses an identity another account holds.
+ *    request that asks to link (`qauth_link`) offers the sign-in to the
+ *    existing account alone, and refuses an identity another account holds.
  *    That sign-in offers the realm's other providers (#1080): a callback
  *    while it runs proves only the account that holds the identity it
  *    proved, never creates one and never links anything else, and an
@@ -299,7 +300,7 @@ export function upstreamRoundContext(
     // An account interaction's round (#844) is a fresh sign-in; one of a
     // request that asks for a set-up (`qauth_action`, #1108) is one too, and
     // binds the factor.
-    ...(state.purpose === 'account' ? accountRoundOf() : actionRoundOf(state.request)),
+    ...(state.purpose === 'account' ? accountRoundOf(state.request) : actionRoundOf(state.request)),
     ...extra,
     audit: async (record) => {
       const event = signInAuditEvent(record);
@@ -363,7 +364,7 @@ export const UPSTREAM_LINK_STEP = stepUrn('upstream_link');
 /**
  * The `upstream_link` step (#670): the provider that proved an identity no
  * account holds, and whether a new account is offered beside the existing
- * one. Nothing of the identity, nor any account, is on it.
+ * one. The identity is not on it: its personal data has a short form.
  */
 export function upstreamLinkStep(entry: UpstreamProviderEntry, create: boolean): InteractionStep {
   return {
@@ -598,7 +599,7 @@ function newAccountRefusal(
  * keeps the account from being created: a write of it that fails is logged.
  *
  * `trust` is what the provider trusted when it proved the identity (#714): no
- * account is created once that changed.
+ * account is created, and none is found, once that changed.
  */
 export async function resolveUpstreamAccount(
   fastify: FastifyInstance,
@@ -616,6 +617,14 @@ export async function resolveUpstreamAccount(
   // identity reads the account the other one created.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const found = await lookUpAccount(fastify, request, realm, type, subject);
+    if (found?.kind === 'account') {
+      // Read after the account: one linked under what the provider trusts now
+      // is never given to a proof from before the change.
+      const holds = await fastify.db.transaction((tx) =>
+        holdUpstreamProviderTrust(fastify, realm.id, type, trust, tx)
+      );
+      return holds ? found : { kind: 'refused', reason: 'upstream_unavailable' };
+    }
     if (found !== null) return found;
     const refusal = newAccountRefusal(fastify, realm, provider, attributes);
     if (refusal !== null) return { kind: 'refused', reason: refusal };
@@ -1159,35 +1168,18 @@ export function upstreamRouteHost(
                 upstreamLink: null,
               };
             }
-            return linkSignInDecision(
-              reply,
-              await engine.advance(
-                null,
-                null,
-                upstreamRoundContext(request, state, {
-                  receivedAt,
-                  environment,
-                  ...linkSignInRound(engines, request, type),
-                })
-              ),
-              receivedAt,
-              {
-                provider: type,
-                name: provider.entry.name,
-                ...subject,
-                trust: provider.trust,
-                ...upstreamAccountLabel(attributes),
-                ...(await keptMapped(provider, claims, [])),
-              }
-            );
           }
           if (account === null) {
             // An identity no account holds (#670; ADR-020 §3): the person
             // chooses between a new account and the existing one they sign
             // in to next. Nothing is matched, by an email or anything else.
             // An account interaction (#844) never registers: it offers the
-            // existing account only; nor does a request's set-up (#1108).
+            // existing account only; nor does a request's set-up (#1108), nor a
+            // link the request asked for, whose person sees here which account
+            // at the provider they link before they sign in.
+            const label = upstreamAccountLabel(attributes);
             const create =
+              link === undefined &&
               state.purpose === 'authorization' &&
               !asksForSetUp(state.request) &&
               newAccountRefusal(fastify, realm, provider, attributes) === null &&
@@ -1199,14 +1191,14 @@ export function upstreamRouteHost(
             return {
               kind: 'step',
               step: upstreamLinkStep(provider.entry, create),
-              personal: {},
+              personal: shortenedAccount(label.label),
               upstreamLink: {
                 state: 'choosing',
                 provider: type,
                 name: provider.entry.name,
                 ...subject,
                 trust: provider.trust,
-                ...upstreamAccountLabel(attributes),
+                ...label,
                 create,
                 ...(fresh ? { fresh: true as const } : {}),
                 attributes: kept,

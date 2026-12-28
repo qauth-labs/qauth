@@ -506,7 +506,12 @@ function firstPartyProblems(client: AdminClient): ClientFieldProblem[] {
     }
     return problems;
   }
-  if (
+  if (client.firstPartyPolicy?.emailCodeAfterPassword === true) {
+    refuse(
+      '/firstPartyPolicy/emailCodeAfterPassword',
+      'emailCodeAfterPassword is not available yet: set it to false'
+    );
+  } else if (
     !firstPartyPolicySchema.safeParse(storedFirstPartyPolicy(client.firstPartyPolicy ?? {})).success
   ) {
     refuse('/firstPartyPolicy', 'firstPartyPolicy is not a valid native_backend policy');

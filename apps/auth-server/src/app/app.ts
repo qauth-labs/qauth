@@ -691,7 +691,8 @@ async function registerEmail(
     fastify.addHook('onReady', async () => {
       await logRefusedMailTransports(
         { realms: fastify.repositories.realms, policies: fastify.policyStore, log: fastify.log },
-        { allowPlaintext: env.SMTP_ALLOW_PLAINTEXT, allowedHosts: env.SMTP_ALLOWED_HOSTS }
+        { allowPlaintext: env.SMTP_ALLOW_PLAINTEXT, allowedHosts: env.SMTP_ALLOWED_HOSTS },
+        { warnUndelivered: env.NODE_ENV === 'production' }
       );
     });
   }

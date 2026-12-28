@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -121,6 +121,54 @@ describe('db:seed-oauth-clients on the realm file (#533)', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }
+
+  it('puts a new secret in a file, not on standard output, where that is stored', async () => {
+    if (!infra) throw new Error('infrastructure not started');
+    const { runSeedProcess } = await import('./helpers/seed-oauth-clients-command');
+    const dir = mkdtempSync(path.join(tmpdir(), 'qauth-seed-'));
+    const manifest = path.join(dir, 'manifest.json');
+    const secretsPath = path.join(dir, 'secrets.txt');
+    const id = clientId('stored-output');
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        realm: E2E_REALM_NAME,
+        clients: [{ client_id: id, name: id, grant_types: ['client_credentials'] }],
+      })
+    );
+    const lines: string[] = [];
+    const line = (text: string) => lines.push(text);
+    const run = (...flags: string[]) =>
+      runSeedProcess(
+        [`--manifest=${manifest}`, ...flags],
+        { DATABASE_URL: infra?.postgres.connectionString, QAUTH_OUTPUT_IS_STORED: 'true' },
+        { out: line, err: line },
+        { operator: () => OPERATOR }
+      );
+    let own: string | undefined;
+    try {
+      expect(await run(`--secrets-file=${secretsPath}`)).toBe(0);
+      const secret = printedSecret(readFileSync(secretsPath, 'utf8'), id);
+      expect(secret).toMatch(/\S{32}/);
+      expect(lines.join('\n')).not.toContain(secret as string);
+
+      // A second run over the same file changes nothing.
+      expect(await run('--rotate', `--secrets-file=${secretsPath}`)).toBe(2);
+      expect(printedSecret(readFileSync(secretsPath, 'utf8'), id)).toBe(secret);
+
+      // Without the flag, a file of its own.
+      lines.length = 0;
+      expect(await run('--rotate')).toBe(0);
+      own = /^The secrets are in (\S+),/m.exec(lines.join('\n'))?.[1];
+      const rotated = printedSecret(readFileSync(own as string, 'utf8'), id);
+      expect(rotated).toMatch(/\S{32}/);
+      expect(rotated).not.toBe(secret);
+      expect(lines.join('\n')).not.toContain(rotated as string);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      if (own !== undefined) rmSync(path.dirname(own), { recursive: true, force: true });
+    }
+  });
 
   /** The secret the report printed for `id`, from its block. */
   function printedSecret(stdout: string, id: string): string | undefined {

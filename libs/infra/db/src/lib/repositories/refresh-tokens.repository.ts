@@ -514,13 +514,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
             revokedAt: now,
             revokedReason: reason ?? null,
           })
-          .where(
-            and(
-              eq(refreshTokens.userId, userId),
-              eq(refreshTokens.revoked, false),
-              gt(refreshTokens.expiresAt, now)
-            )
-          );
+          // An expired token too: a refresh that read it just before it expired
+          // must still lose its compare-and-set.
+          .where(and(eq(refreshTokens.userId, userId), eq(refreshTokens.revoked, false)));
       };
 
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
@@ -607,7 +603,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
                   .where(
                     and(
                       eq(refreshTokens.userId, userId),
-                      inArray(refreshTokens.authTime, [...authTimes])
+                      // One array, not a parameter for each: the protocol
+                      // takes 65,535.
+                      sql`${refreshTokens.authTime} = any(${sql.param([...authTimes])}::bigint[])`
                     )
                   )
               )

@@ -255,9 +255,21 @@ describe('what a new upstream identity joins (#670)', () => {
       'decision=create: Create a new account',
     ]);
     expect(html).toContain(`action="${CANCEL}"`);
-    // What the page is for needs no script but the theme's.
-    expect(html).not.toContain('/ui/assets/sign-in-');
+    // The sign-in script fills in the account at the provider, which only this browser reads.
+    expect(html).toContain('/ui/assets/sign-in-');
   });
+
+  it.each([true, false])(
+    'keeps a hidden line for the account at the provider, which the server never draws (create %s)',
+    async (create) => {
+      const html = await page(link(create));
+      expect(html).toMatch(
+        /<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*>You are signed in to Example Corp as <strong[^>]*data-personal="account"[^>]*><\/strong>\.<\/p>/
+      );
+      // Said with no script too.
+      expect(html).toContain('If that Example Corp account is not yours, cancel.');
+    }
+  );
 
   it('offers the existing account alone when no account can be created', async () => {
     const html = await page(link(false));

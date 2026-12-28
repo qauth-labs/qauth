@@ -1115,12 +1115,42 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
       () => ({ status_list: { idx: 1, uri: 'https://issuer.example.com/statuslists/1' } }),
     ],
     ['vct#integrity', () => 'sha256-Ag2yQ0kMBBHRJvRqQ8dJlUqSlYd0e0dGz3xj0FZ0v5U='],
+    ['key_storage', () => ['iso_18045_basic']],
   ])('refuses a credential whose %s arrives as a Disclosure', async (claim, value) => {
     const issued = await issueSdJwtVc({ selectiveClaims: { [claim]: value() } });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
+      'forbidden-selective-disclosure'
+    );
+  });
+
+  it.each([
+    ['a digest in a key_storage list', { key_storage: ['iso_18045_high', { '...': 'withheld' }] }],
+    ['a digest beside status_list', { status: { _sd: ['withheld'] } }],
+  ])('refuses %s, whose value the holder may keep back', async (_label, payloadOverrides) => {
+    const issued = await issueSdJwtVc({ payloadOverrides });
+    await expectRejection(
+      validate(
+        await presentSdJwtVc(issued, { nonce: NONCE }),
+        fixtureValidationContext(issued, NONCE)
+      ),
+      'forbidden-selective-disclosure'
+    );
+  });
+
+  it('refuses a cnf that may hold more than it shows', async () => {
+    const { holderKeys } = await issueSdJwtVc();
+    const issued = await issueSdJwtVc({
+      holderKeys,
+      cnf: { jwk: holderKeys.jwk, _sd: ['withheld'] },
+    });
+    await expectRejection(
+      validate(
+        await presentSdJwtVc(issued, { nonce: NONCE }),
+        fixtureValidationContext(issued, NONCE)
+      ),
       'forbidden-selective-disclosure'
     );
   });
@@ -1173,14 +1203,15 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
     );
   });
 
-  it('enforces the six claims §3.2.2.2 names, plus vct#integrity and nothing else', () => {
-    // Pinned because the set is the whole security property and one entry is
+  it('enforces the six claims §3.2.2.2 names, plus vct#integrity and key_storage', () => {
+    // Pinned because the set is the whole security property and two entries are
     // deliberately NOT the draft's: a later reader reconciling this list against
     // §3.2.2.2 must change the documented rationale, not just the array.
     expect([...NON_SELECTIVELY_DISCLOSABLE_CLAIMS].sort()).toEqual([
       'cnf',
       'exp',
       'iss',
+      'key_storage',
       'nbf',
       'status',
       'vct',

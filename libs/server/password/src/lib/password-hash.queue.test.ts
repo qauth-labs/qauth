@@ -217,6 +217,28 @@ describe('Argon2 queue limit', () => {
     expect(await Promise.all(queued)).toEqual(Array(5).fill(true));
   });
 
+  it('refuses a registration at once when its queue is full, and keeps it off the others', async () => {
+    const hasher = module.createPasswordHasher({ queueLimit: 2 });
+    const { hash } = await import('@node-rs/argon2');
+    const running = await occupy(hasher, 0);
+    const waiting = [1, 2].map(() => hasher.hashPassword('secret', { queue: 'registration' }));
+
+    await expect(hasher.hashPassword('secret', { queue: 'registration' })).rejects.toBeInstanceOf(
+      module.Argon2QueueFullError
+    );
+    expect(hash).not.toHaveBeenCalled();
+    // A client-secret check still finds its own queue empty.
+    const secret = hasher.verifyPassword('$argon2id$secret', 'presented', {
+      queue: 'client_secret',
+    });
+    expect(await outcomeOf(secret)).toBe('waiting');
+
+    while (started.length > 0) await finishOldest(true);
+    expect(await Promise.all(waiting)).toEqual(Array(2).fill('$argon2id$stub'));
+    expect(await secret).toBe(true);
+    await Promise.all(running);
+  });
+
   it('gives a client-secret check the next slot while the sign-in queue is full', async () => {
     const hasher = module.createPasswordHasher({ queueLimit: 1, signInQueueLimit: 3 });
     const { verify } = await import('@node-rs/argon2');

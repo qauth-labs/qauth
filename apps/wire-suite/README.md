@@ -156,7 +156,7 @@ You need Docker and a workspace install (`pnpm install`).
    starts the auth server alone.
 
 3. **Seed the realm and the clients.** The seed command provisions clients into an existing realm
-   and prints each generated secret once. It runs from this checkout, against the port the compose
+   and writes each generated secret once, to a new file it names. It runs from this checkout, against the port the compose
    Postgres publishes: the migration-runner image holds only the runner.
 
    ```bash
@@ -168,7 +168,7 @@ You need Docker and a workspace install (`pnpm install`).
      --manifest="$PWD/apps/wire-suite/seed/clients.json"
    ```
 
-   A second seed run skips the existing clients and prints no secret; add `--rotate` after the
+   A second seed run skips the existing clients and makes no secret; add `--rotate` after the
    manifest argument to issue a new one.
 
 4. **Run the suite.**
@@ -176,7 +176,7 @@ You need Docker and a workspace install (`pnpm install`).
    ```bash
    export QAUTH_BASE_URL=http://localhost:3000
    export QAUTH_WIRE_CLIENT_ID=wire-confidential
-   export QAUTH_WIRE_CLIENT_SECRET=<the secret the seed printed>
+   export QAUTH_WIRE_CLIENT_SECRET=<the secret in the file the seed named>
    export QAUTH_WIRE_ALLOW_WRITES=1
    export QAUTH_WIRE_MAIL_URL=http://localhost:8025
 
