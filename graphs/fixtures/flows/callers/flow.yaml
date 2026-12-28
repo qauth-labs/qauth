@@ -49,7 +49,7 @@ initial: idle
 states:
   idle:
     title: Wait for a request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:510
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:559
     on:
       AUTHORIZE: { target: resolvingClient, say: 'the browser asks for a code with prompt=none' }
       REVOKE: { target: authenticatingClient, say: 'the client asks to revoke a token' }
@@ -64,7 +64,7 @@ states:
       - target: login_required.no_session
   authenticatingClient:
     title: Authenticate the client
-    source: apps/auth-server/src/app/routes/oauth/revoke.ts:109
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:140
     always:
       - guard: authenticates
         target: revoked
@@ -87,7 +87,7 @@ states:
     title: Tell the client prompt=none found no session
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:450
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:512
     response:
       status: 302
       headers:
@@ -97,7 +97,7 @@ states:
     title: Tell the client prompt=none found no consent
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:653
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:668
     response:
       status: 302
       headers:
@@ -108,7 +108,7 @@ states:
     description: >-
       The answer to a token the client does not own is the same (RFC 7009 §2.2), so it says only that the client
       authenticated.
-    source: apps/auth-server/src/app/routes/oauth/revoke.ts:169
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:200
     response:
       status: 200
       body: ''
@@ -116,7 +116,7 @@ states:
     type: final
     title: Refuse a client that does not authenticate
     code: invalid_client
-    source: apps/auth-server/src/app/routes/oauth/revoke.ts:109
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:140
     response:
       status: 401
       headers:
