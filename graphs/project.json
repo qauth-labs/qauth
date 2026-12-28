@@ -11,9 +11,25 @@
     "verify": {
       "executor": "nx:noop",
       "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/apps/auth-server/**/*",
+        "{workspaceRoot}/apps/ceremony-app/src/**/*",
+        "{workspaceRoot}/apps/developer-portal/src/**/*",
+        "{workspaceRoot}/apps/admin-console/src/**/*",
+        "{workspaceRoot}/apps/account-console/src/**/*",
+        "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/scripts/graph-domain/**/*",
+        "{workspaceRoot}/scripts/graph-kit/**/*",
+        "^default",
+        "{workspaceRoot}/pnpm-lock.yaml",
+        {
+          "externalDependencies": ["@delurio/cli", "@playwright/test"]
+        }
+      ],
       "dependsOn": ["check", "kit-check", "domain-drift"],
       "metadata": {
-        "description": "Every check of the graphs that needs no server, no database and no account (#568, ADR-021 §3): `check`, `kit-check` and `domain-drift`. CI's `affected` job runs it on every pull request, a fork's included, and shows each finding on the line it names (.github/problem-matchers/delurio.json). Each of the three is cached on what it reads, so one whose inputs did not change replays its result; `kit-check` needs the browser of the pinned Playwright."
+        "description": "Every check of the graphs that needs no server, no database and no account (#568, ADR-021 §3): `check`, `kit-check` and `domain-drift`. CI's `affected` job runs it on every pull request, a fork's included, and shows each finding on the line it names, with the problem matcher delurio.json. Nx selects a target by its own inputs and not by those of the targets it depends on, so `verify` names everything the three read, which a test holds (scripts/graph-ci/lib.test.ts). Each of the three is cached on what it reads, so one whose inputs did not change replays its result; `kit-check` needs the browser of the pinned Playwright."
       }
     },
     "check": {
