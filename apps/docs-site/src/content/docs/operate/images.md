@@ -87,10 +87,10 @@ A release `vX.Y.Z` is tagged `X.Y.Z` and `X.Y`. A release candidate
 `vX.Y.Z-rc.N` is tagged only `X.Y.Z-rc.N`, so it never moves a stable tag.
 There is no `latest` tag before 1.0.
 
-The release sets the tags last, once every digest is signed, attested,
-verified and scanned, and never moves an `X.Y.Z` that exists. `X.Y` moves with
-each patch release; a digest cannot move. Pin the digest that the release's
-workflow run lists in its summary, and keep the tag only as a readable comment:
+The release sets the tags last, once every digest is signed, attested and
+verified, and never moves an `X.Y.Z` that exists. `X.Y` moves with each patch
+release; a digest cannot move. Pin the digest that the release's workflow run
+lists in its summary, and keep the tag only as a readable comment:
 
 ```yaml
 services:

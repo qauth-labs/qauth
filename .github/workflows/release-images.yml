@@ -440,8 +440,8 @@ jobs:
   # run again), this fails before it has set a tag on any image.
   #
   # A skipped scan would skip this job too, so the condition names every result
-  # itself. The scan may be skipped only while it is off; one that ran has to
-  # pass, even if it was switched off since.
+  # itself. The scan may be skipped only while it is off; one that ran in this
+  # attempt has to pass, even if it was switched off since.
   tag:
     needs: [plan, publish, verify, deployment, scan]
     if: >-

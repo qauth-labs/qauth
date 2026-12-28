@@ -33,8 +33,10 @@ function evaluate(
   { enabled = '', results = {}, publish = 'true', cancelled = false, event = 'push' }: Run
 ): boolean {
   expect(condition).not.toBe('');
+  // Only what the tag job waits for: a job that is not in its `needs` has no
+  // result there, and a condition that reads one fails here.
   const needs = Object.fromEntries(
-    ['plan', 'publish', 'verify', 'deployment', 'scan'].map((job) => [
+    neededJobs(release, 'tag').map((job) => [
       job,
       { result: results[job] ?? 'success', outputs: job === 'plan' ? { publish } : {} },
     ])

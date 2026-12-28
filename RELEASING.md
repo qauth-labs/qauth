@@ -114,9 +114,13 @@ to protect and another trusted publisher to keep.
 
    Then switch it on: in the repository settings (Settings → Secrets and
    variables → Actions → Variables), set `IMAGE_SCAN_ENABLED` to `true`. From
-   then on a release sets no image tag unless the scan passes. Say so in the
-   CHANGELOG and on the docs page `operate/images`, which until then says that no
-   release is scanned. Prove, before the next tag, that it stops a release:
+   then on a release sets no image tag unless the scan passes. Change the
+   variable only while no release is unfinished: a run that skipped the scan
+   before the change sets no tag when its failed jobs are run again.
+
+   Say in the CHANGELOG and on the docs page `operate/images`, which until then
+   says that no release is scanned, that releases are scanned now. Prove, before
+   the next tag, that the scan stops a release:
    1. Start `image-scan` by hand on `main`. It scans the latest release, and
       both images of 0.3.1 have a critical finding with a fix, so both must be
       blocked. If one passes, the policy is not in force for it, or ENOCSI does
