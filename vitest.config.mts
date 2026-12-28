@@ -40,7 +40,7 @@ export default defineConfig({
       '**/*.wire.test.ts',
       // The upgrade test (#475) talks to a RUNNING baseline release and then to
       // the new build. `apps/upgrade-test/vitest.upgrade.config.mts` runs it,
-      // through the `upgrade-test:populate`, `:verify` and `:smoke` targets and
+      // through the `upgrade-test:populate`, `:verify-upgrade` and `:smoke` targets and
       // the `upgrade-test` CI job.
       '**/*.upgrade.test.ts',
       // The distributed end-to-end suites (#543) start the reference
