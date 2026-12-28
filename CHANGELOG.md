@@ -1739,6 +1739,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   families from before the upgrade too (migration 0142). **Upgrading:** an app
   that requires a recent sign-in asks such a person for one. See the upgrade
   guide.
+- **The page that links an upstream account shows the domain of an address only
+  when the provider verified it** (`a…@example.com`); any other account shows as
+  its first character (`a…`), in the notice mail too.
 - **Callbacks of an upstream provider that belong to no sign-in of the browser
   are counted apart** from those of the sign-ins it started, each against
   `LOGIN_RATE_LIMIT`. A `form_post` answer has the general request limit until it

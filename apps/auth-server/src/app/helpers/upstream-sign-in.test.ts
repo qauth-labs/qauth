@@ -840,6 +840,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
         'externalSub',
         'iss',
         'label',
+        'labelVerified',
         'mapped',
         'name',
         'provider',
@@ -847,6 +848,17 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
         'trust',
       ].sort()
     );
+  });
+
+  it('shows no domain of an address whose verification the provider is not taken at its word for', async () => {
+    const at = setUp(false, COMPLETE, { state: 'requested', provider: 'oidc_corp' });
+    at.find.mockResolvedValue({ ...provider, marksVerified: false });
+    await at.callBack();
+    expect(at.decided).toMatchObject([
+      { personal: { account: 'a…' }, upstreamLink: { label: 'ada@example.com' } },
+    ]);
+    const [{ upstreamLink }] = at.decided as [{ upstreamLink: Record<string, unknown> }];
+    expect(upstreamLink).not.toHaveProperty('labelVerified');
   });
 
   it('tells the engine which account it just created, whose person is shown the details (#1506)', async () => {

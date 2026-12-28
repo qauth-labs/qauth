@@ -6,6 +6,7 @@ import { testSignInPolicy } from '../../testing/realm-policies';
 import type { EngineMailer } from './engine-mail';
 import {
   finishHeldUpstreamLink,
+  labelsVerifiedAddress,
   linkUpstreamIdentity,
   shortenedAccount,
   unlinkUpstreamIdentity,
@@ -194,7 +195,10 @@ describe('linkUpstreamIdentity (#670)', () => {
     );
   });
 
-  it('names the account at the provider in the notice, shortened', async () => {
+  it.each([
+    ['an address the provider verified', { labelVerified: true }, 'a…@example.com'],
+    ['any other', {}, 'a…'],
+  ])('names the account at the provider in the notice, shortened: %s', async (_, how, account) => {
     const { server } = recordingServer({
       'userCredentials.lockUser': async () => true,
       'users.findById': async (_realm: string, id: string) => ({
@@ -214,7 +218,7 @@ describe('linkUpstreamIdentity (#670)', () => {
     await linkUpstreamIdentity(server, request, {
       realm: REALM,
       userId: OWNER,
-      identity: { ...IDENTITY, label: 'ada.byron@example.com' },
+      identity: { ...IDENTITY, label: 'ada.byron@example.com', ...how },
       providerName: 'Corp',
       clientId: 'portal',
       mailer: notices,
@@ -222,7 +226,7 @@ describe('linkUpstreamIdentity (#670)', () => {
     expect(sendUncounted).toHaveBeenCalledWith(REALM, EMAIL, {
       template: 'upstream_linked',
       providerName: 'Corp',
-      account: 'a…@example.com',
+      account,
     });
   });
 
@@ -746,22 +750,58 @@ describe('shortenedAccount', () => {
   it.each([
     ['ada@example.com', 'a…@example.com'],
     ['a@example.com', 'a…@example.com'],
-    // A user name the person chose is no address: nothing of its text is shown.
+    // Whatever the provider says it verified, only a domain is shown after the `@`.
     ['Ali @ Acme, Ankara office', 'A…'],
     ['x@ verify at https://evil.example', 'x…'],
     ['x@evil.example/verify', 'x…'],
-    ['Grace Hopper', 'G…'],
     ['@handle', '@…'],
     ['😀smile@example.com', '😀…@example.com'],
-  ])('shows %j as %j', (label, account) => {
-    expect(shortenedAccount(label)).toEqual({ account });
+  ])('shows the verified address %j as %j', (label, account) => {
+    expect(shortenedAccount(label, true)).toEqual({ account });
+  });
+
+  it.each([
+    ['ada@example.com', 'a…'],
+    ['Grace Hopper', 'G…'],
+    ['😀smile@example.com', '😀…'],
+  ])('shows no domain of %j, which the provider did not verify: %j', (label, account) => {
+    expect(shortenedAccount(label, false)).toEqual({ account });
   });
 
   it('shows nothing for an identity with no label', () => {
-    expect(shortenedAccount(undefined)).toEqual({});
+    expect(shortenedAccount(undefined, false)).toEqual({});
   });
 
   it('never grows past what the page and the notice take', () => {
-    expect(shortenedAccount(`a@${'x'.repeat(248)}.com`)).toEqual({});
+    expect(shortenedAccount(`a@${'x'.repeat(248)}.com`, true)).toEqual({});
+  });
+});
+
+describe('labelsVerifiedAddress', () => {
+  const attribute = (attrKey: string, attrValue: string, verified: boolean) => ({
+    attrKey,
+    attrValue,
+    verified,
+  });
+
+  it.each([
+    ['a verified email', [attribute('email', 'ada@example.com', true)], true],
+    ['an email the provider did not verify', [attribute('email', 'ada@example.com', false)], false],
+    [
+      'a user name shaped as an address',
+      [attribute('preferred_username', 'a@example.com', true)],
+      false,
+    ],
+    [
+      'a user name beside an email no label can show',
+      [
+        attribute('email', 'a\u202e@example.com', true),
+        attribute('preferred_username', 'a@example.com', true),
+      ],
+      false,
+    ],
+    ['no attribute', [], false],
+  ])('says of %s: %j', (_, attributes, verified) => {
+    expect(labelsVerifiedAddress(attributes)).toBe(verified);
   });
 });

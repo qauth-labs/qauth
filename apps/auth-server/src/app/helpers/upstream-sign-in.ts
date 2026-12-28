@@ -82,6 +82,7 @@ import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import {
   finishHeldUpstreamLink,
+  labelsVerifiedAddress,
   shortenedAccount,
   upstreamAccountLabel,
   type UpstreamLinkRefusal,
@@ -209,7 +210,6 @@ async function readPending(
   return checked.data;
 }
 
-/** The ceremony page of the interaction `id`, on the realm's issuer. */
 /** The pending sign-in `binding` names, when this browser started it at the provider `type`. */
 async function pendingInBrowser(
   fastify: Pick<FastifyInstance, 'redis' | 'log'>,
@@ -230,6 +230,7 @@ async function pendingInBrowser(
     : undefined;
 }
 
+/** The ceremony page of the interaction `id`, on the realm's issuer. */
 export function ceremonyPageUrlOf(realm: RealmRow, id: string): string {
   return buildRealmUrl(realm, ceremonyPagePath(id));
 }
@@ -1193,6 +1194,7 @@ export function upstreamRouteHost(
             // link the request asked for, whose person sees here which account
             // at the provider they link before they sign in.
             const label = upstreamAccountLabel(attributes);
+            const vouched = provider.marksVerified && labelsVerifiedAddress(attributes);
             const create =
               link === undefined &&
               state.purpose === 'authorization' &&
@@ -1206,7 +1208,7 @@ export function upstreamRouteHost(
             return {
               kind: 'step',
               step: upstreamLinkStep(provider.entry, create),
-              personal: shortenedAccount(label.label),
+              personal: shortenedAccount(label.label, vouched),
               upstreamLink: {
                 state: 'choosing',
                 provider: type,
@@ -1214,6 +1216,7 @@ export function upstreamRouteHost(
                 ...subject,
                 trust: provider.trust,
                 ...label,
+                ...(vouched ? { labelVerified: true as const } : {}),
                 create,
                 ...(fresh ? { fresh: true as const } : {}),
                 attributes: kept,

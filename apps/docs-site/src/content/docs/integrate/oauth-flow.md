@@ -277,7 +277,8 @@ the account gives after it adds `["pop","mfa"]` beside the claim.
 `qauth_link=<type>` links an account of one of the realm's upstream identity
 providers to the person's QAuth account (#670), as the account console's
 "Link an account" does. The browser goes to that provider first. A hosted page
-then says which account there it is, in a short form (`a…@gmail.com`), and the
+then says which account there it is, in a short form (`a…@gmail.com`, or `a…`
+when the provider did not verify the address), and the
 person signs in to their QAuth account again, under its MFA policy, whatever
 session the browser already has: a session never links an account on its own
 (NIST SP 800-63C-4 §5.4). That sign-in takes the account's own factors, or

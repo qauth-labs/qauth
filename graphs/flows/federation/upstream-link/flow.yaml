@@ -314,7 +314,7 @@ states:
     description: >-
       The upstream_link step, on the interaction's ceremony page: the provider's name, "I already have an
       account", and "Create a new account" when one is offered. The account at the provider is
-      shown shortened (a…@gmail.com), to the browser that proved it alone: the step's personal data. No other claim of
+      shown shortened (a…@gmail.com for an address the provider verified, else a…), to the browser that proved it alone: the step's personal data. No other claim of
       the provider is shown, and none is matched against the realm's accounts. A link asked for with qauth_link shows
       the step too, and offers no new account.
     by: human
