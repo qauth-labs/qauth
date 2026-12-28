@@ -87,6 +87,7 @@ function gateOver(ladder: PasswordAttemptsDependencies['ladder']): PasswordAttem
     ladder,
     hardAction: {
       ceilingReached: async () => undefined,
+      ceilingWhileDisabled: async () => undefined,
       clearIgnoredMark: async () => undefined,
     },
     hardActionArmed: async () => false,
@@ -216,8 +217,10 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
       const credentials = {
         // A password whose address the mailbox proved: one the reset reaches.
         findByRealmProviderSub: vi.fn(async () => ({
+          id: 'credential-1',
           credentialData: { password_hash: 'a-hash', email_verified: true },
         })),
+        recordDisabledNotice: vi.fn(async () => true),
         setDisabledAt: vi.fn(async () => ({ id: 'credential-1' })),
         clearDisabledAt: vi.fn(async () => undefined),
       };
@@ -233,12 +236,13 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
 
     it('disables the password, alerts the operator and tells the owner, while the notice can be sent', async () => {
       const { hardAction, notices, credentials, log } = hardActionWith(true);
-      await hardAction.ceilingReached(INPUT);
+      await hardAction.ceilingReached({ ...INPUT, passwordHash: 'a-hash' });
       expect(credentials.setDisabledAt).toHaveBeenCalledWith(
         REALM_ID,
         'password',
         IDENTIFIER,
-        1_700_000_000_000
+        1_700_000_000_000,
+        'a-hash'
       );
       expect(log.error).toHaveBeenCalledWith(
         { realmId: REALM_ID, userId: 'user-1', credentialId: 'credential-1' },
@@ -250,7 +254,7 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
 
     it('disables nothing and only warns, while the owner cannot be told', async () => {
       const { hardAction, notices, credentials, log } = hardActionWith(false);
-      await hardAction.ceilingReached(INPUT);
+      await hardAction.ceilingReached({ ...INPUT, passwordHash: 'a-hash' });
       expect(credentials.setDisabledAt).not.toHaveBeenCalled();
       expect(notices.passwordDisabled).not.toHaveBeenCalled();
       expect(log.error).not.toHaveBeenCalled();

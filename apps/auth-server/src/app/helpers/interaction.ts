@@ -100,6 +100,7 @@ import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
 import { readCookie, readSessionCookie, SESSION_COOKIE_NAME } from './session-cookie';
 import { firstFactorAllowed, signInClientOf } from './sign-in-policy';
+import { noteRoundStart, roundStartOf } from './sign-in-round-start';
 import { totpSetupDisplay } from './totp-sign-in';
 import { emitUserEvent } from './user-events';
 import { walletLoginOfferedIn } from './wallet-login-request';
@@ -1804,6 +1805,7 @@ export async function answerInteraction(
   // A browser session created for an answer that was not written is ended.
   const settled: Settlement = { done: false };
   try {
+    await noteRoundStart(request);
     return await settleAnswer(request, reply, bound, taken, decide, settled);
   } catch (error) {
     // The turn first: it is what keeps the interaction answerable. Each step
@@ -2226,13 +2228,11 @@ async function settleAnswer(
   // checked: the refusal ends the session just created.
   if (
     signIn.issuedAt !== undefined &&
-    (await signInOvertaken(
-      request.server,
-      taken.realmId,
-      signIn.userId,
-      signIn.issuedAt,
-      signIn.ownPasswordChange
-    ))
+    (await signInOvertaken(request.server, taken.realmId, signIn.userId, {
+      receivedAt: signIn.issuedAt,
+      began: roundStartOf(request),
+      ownChange: signIn.ownPasswordChange,
+    }))
   ) {
     refuse(request, 'session_ended');
   }

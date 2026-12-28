@@ -830,7 +830,7 @@ export type IntrospectRequest = z.infer<typeof introspectRequestSchema>;
  * as at the token endpoint (#626): `client_secret_post` (body),
  * `client_secret_basic` (Authorization header) or the RFC 7523 §2.2
  * `private_key_jwt` assertion; the route enforces that exactly one mechanism
- * is used. `token_type_hint` is advisory only (§2.1): the server still
+ * is used. A public client sends its `client_id` alone. `token_type_hint` is advisory only (§2.1): the server still
  * determines the actual token type.
  */
 export const revokeRequestSchema = z.object({

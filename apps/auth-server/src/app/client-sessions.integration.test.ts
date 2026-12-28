@@ -557,6 +557,47 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     expect(again.statusCode).toBe(404);
   });
 
+  it('spends an unredeemed code of the client in a session that never served it, and tells no one', async () => {
+    const owner = await account();
+    const user = await account();
+    const reports = await client(owner);
+    const mail = await client(owner);
+    const signedIn = await session(user, [mail.id]);
+    const token = await developerToken(owner);
+    const realm = await defaultRealm();
+    const { rows } = await app().dbPool.query<{ id: string }>(
+      `INSERT INTO authorization_codes
+         (code, oauth_client_id, user_id, redirect_uri, code_challenge, scopes, expires_at, session_id)
+       VALUES ($1, $2, $3, 'https://reports.example/callback', $4, '["openid"]'::jsonb, $5, $6)
+       RETURNING id`,
+      [
+        randomBytes(32).toString('hex'),
+        reports.id,
+        user,
+        randomBytes(32).toString('base64url'),
+        Date.now() + 600_000,
+        signedIn.id,
+      ]
+    );
+    const url = `${DEVELOPER}/clients/${reports.id}/sessions/${signedIn.id}`;
+
+    const done = await call('DELETE', url, token);
+
+    expect(done.statusCode, done.body).toBe(204);
+    const { rows: codes } = await app().dbPool.query(
+      'SELECT used FROM authorization_codes WHERE id = $1',
+      [rows[0]?.id]
+    );
+    expect(codes).toEqual([{ used: true }]);
+    expect(
+      (await app().repositories.sessions.findById(realm.id, signedIn.id))?.revokedAt
+    ).toBeNull();
+    const served = await app().repositories.sessions.listClientsForSession(realm.id, signedIn.id);
+    expect(served.map((entry) => entry.oauthClientId)).toEqual([mail.id]);
+    expect(await eventsOf(CLIENT_SESSION_ENDED)).toEqual([]);
+    expect((await call('DELETE', url, token)).statusCode).toBe(404);
+  });
+
   it("answers 404 to a developer for every operation on another developer's client, and changes nothing", async () => {
     const owner = await account();
     const stranger = await account();

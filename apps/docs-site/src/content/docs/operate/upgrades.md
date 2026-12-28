@@ -4525,6 +4525,15 @@ page of the account security log, with the same answers. Building the index
 reads `events` once and locks its writes until the migration commits, so on a
 large table run the upgrade at a quiet hour. No role needs a new grant.
 
+### A public client revokes its own tokens
+
+`/oauth/revoke` takes a public client by its `client_id` alone, and the
+revocation endpoint's methods in discovery list `none`. Revoking the last live
+refresh token of a native app's sign-in now also ends its logout-only session,
+so an app needs no RP-initiated logout after it; one that still sends it loses
+nothing. Migration 0141 adds the nullable column
+`user_credentials.disabled_notice_at`. No role needs a new grant.
+
 ### The size of a realm file import
 
 An import through the admin API takes a file of at most 5,000 entries and makes

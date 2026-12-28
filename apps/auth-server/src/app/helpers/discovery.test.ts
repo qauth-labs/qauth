@@ -137,6 +137,8 @@ describe('buildAuthorizationServerMetadata', () => {
         'client_secret_basic',
         'client_secret_post',
         'private_key_jwt',
+        // A public client revokes its own tokens.
+        'none',
       ]);
       expect(meta['revocation_endpoint_auth_signing_alg_values_supported']).toEqual([
         ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,

@@ -1087,9 +1087,11 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     }
     expect(between).toBeGreaterThan(0);
     const { signInOvertaken } = await import('./helpers/password-reset');
-    expect(await signInOvertaken(server(), realmId, userId, between)).toBe(true);
+    expect(await signInOvertaken(server(), realmId, userId, { receivedAt: between })).toBe(true);
     // One that comes in after it, with the new password, stands.
-    expect(await signInOvertaken(server(), realmId, userId, Date.now() + 1)).toBe(false);
+    expect(await signInOvertaken(server(), realmId, userId, { receivedAt: Date.now() + 1 })).toBe(
+      false
+    );
   });
 
   it('ends the refresh family of a code being redeemed while the reset runs', async () => {

@@ -293,6 +293,12 @@ export interface PasswordHardActionInput {
   readonly identifier: string;
 }
 
+/** A failure at the ladder's ceiling, and the hash the refused password was checked against. */
+export interface PasswordCeilingInput extends PasswordHardActionInput {
+  /** The stored hash that was tried: a password that replaced it since is not disabled. */
+  readonly passwordHash: string;
+}
+
 /**
  * The hard action of the password's failure ladder (ADR-017 Decision 7,
  * #615). The engine calls it after the verdict is made, and a failure of it
@@ -306,7 +312,14 @@ export interface PasswordHardAction {
    * which the adapter checks at run time (the hosted reset is on and the
    * deployment can send the notices); unarmed, it changes nothing. Idempotent.
    */
-  ceilingReached(input: PasswordHardActionInput): Promise<void>;
+  ceilingReached(input: PasswordCeilingInput): Promise<void>;
+  /**
+   * A failure at or past the ceiling while the password is disabled already:
+   * send the owner's notice if the one of the disable never went out. The
+   * engine does not wait for it, so the answer takes no longer than one for
+   * an identifier with no account.
+   */
+  ceilingWhileDisabled(input: PasswordHardActionInput): Promise<void>;
   /**
    * The password proved the account while the lookup ignored its disabled
    * mark (the hard action unarmed): clear the mark, as the owner's reset
@@ -318,6 +331,7 @@ export interface PasswordHardAction {
 /** No hard action: a ceiling disables nothing and a mark stays. The default, for tests. */
 export const NO_HARD_ACTION: PasswordHardAction = Object.freeze({
   ceilingReached: async () => undefined,
+  ceilingWhileDisabled: async () => undefined,
   clearIgnoredMark: async () => undefined,
 });
 
@@ -431,11 +445,15 @@ export type PasswordReplacement =
    */
   | { readonly kind: 'replaced'; readonly endedBefore?: number }
   /**
-   * Nothing was written: the account is disabled (`account_disabled`), or
-   * the identifier names no password credential of the subject
-   * (`subject_mismatch`). The transaction ends.
+   * Nothing was written: the account is disabled (`account_disabled`), the
+   * identifier names no password credential of the subject
+   * (`subject_mismatch`), or the password changed while the round ran
+   * (`reset_since`). The transaction ends.
    */
-  | { readonly kind: 'refused'; readonly reason: 'account_disabled' | 'subject_mismatch' };
+  | {
+      readonly kind: 'refused';
+      readonly reason: 'account_disabled' | 'subject_mismatch' | 'reset_since';
+    };
 
 /**
  * The forced password update (#635; ADR-017 Decisions 4 and 8): the realm's
@@ -752,9 +770,11 @@ export interface RecoveryCodes {
    * in their shown form and its id. The codes are returned once and never
    * kept: the engine hands them to the round's answer alone. `null` when the
    * account holds a set the person confirmed by now (another sign-in showed
-   * it): that set stays, and nothing is written.
+   * it): that set stays, and nothing is written. `'reset_since'` when a reset,
+   * a password change or a credential's removal ended the sign-in while its
+   * round ran: nothing is written, and the transaction ends.
    */
-  issue(input: RecoveryCodeAccount): Promise<RecoveryCodeSet | null>;
+  issue(input: RecoveryCodeAccount): Promise<RecoveryCodeSet | null | 'reset_since'>;
   /**
    * Take `code`, as the person typed it, if it is an unused code of the
    * account's set: it is marked used in the write that takes it, so it works
@@ -1155,8 +1175,9 @@ export type PasskeyBinding =
    * Nothing was bound: the realm holds the credential id already
    * (`credential_exists`, the step is offered again), or the account is
    * disabled or gone (`account_disabled`, `subject_mismatch`), or it is not
-   * verified (`account_unclaimed`, ADR-017 Decision 8, #641): the
-   * transaction ends.
+   * verified (`account_unclaimed`, ADR-017 Decision 8, #641), or a reset, a
+   * password change or a credential's removal ended the sign-in while its
+   * round ran (`reset_since`): the transaction ends.
    */
   | {
       readonly kind: 'refused';
@@ -1164,7 +1185,8 @@ export type PasskeyBinding =
         | 'credential_exists'
         | 'account_disabled'
         | 'subject_mismatch'
-        | 'account_unclaimed';
+        | 'account_unclaimed'
+        | 'reset_since';
     };
 
 /**
@@ -1320,11 +1342,17 @@ export type TotpBinding =
   /**
    * Nothing was bound: the account is disabled or gone (`account_disabled`,
    * `subject_mismatch`), or its address was never proved
-   * (`account_unclaimed`, ADR-017 Decision 8). The transaction ends.
+   * (`account_unclaimed`, ADR-017 Decision 8), or a reset, a password change
+   * or a credential's removal ended the sign-in while its round ran
+   * (`reset_since`). The transaction ends.
    */
   | {
       readonly kind: 'refused';
-      readonly reason: 'account_disabled' | 'subject_mismatch' | 'account_unclaimed';
+      readonly reason:
+        | 'account_disabled'
+        | 'subject_mismatch'
+        | 'account_unclaimed'
+        | 'reset_since';
     };
 
 /** The longest ciphertext of a new secret the engine keeps in a transaction. */

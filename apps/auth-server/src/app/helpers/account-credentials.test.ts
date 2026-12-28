@@ -565,7 +565,12 @@ describe('regenerateRecoveryCodes (#844)', () => {
     const { fastify } = server([credential('password'), credential('totp')]);
     const engines = {
       forRequest: (_request: FastifyRequest, fn: () => unknown) => fn(),
-      recoveryCodes: { regenerate: vi.fn(async () => ({ codes: ['A', 'B'], setId: 'set-2' })) },
+      recoveryCodes: {
+        regenerate: vi.fn(async (_account: unknown, admit: (tx: unknown) => Promise<boolean>) => {
+          expect(await admit('tx')).toBe(true);
+          return { codes: ['A', 'B'], setId: 'set-2' };
+        }),
+      },
     } as unknown as InteractionEngines;
     expect(await regenerateRecoveryCodes(fastify, REQUEST, engines, session(['otp']))).toEqual({
       kind: 'issued',
@@ -581,7 +586,7 @@ describe('regenerateRecoveryCodes (#844)', () => {
     expect(fastify.repositories.adminGrants.recordSecurityChange).toHaveBeenCalledWith(
       REALM_ID,
       USER_ID,
-      undefined
+      'tx'
     );
   });
 });

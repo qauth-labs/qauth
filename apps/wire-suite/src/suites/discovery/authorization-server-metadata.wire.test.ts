@@ -103,6 +103,15 @@ describe('[GET /.well-known/oauth-authorization-server] RFC 8414 §2 — the met
   });
 });
 
+describe('[GET /.well-known/oauth-authorization-server] RFC 8414 §2 — public clients', () => {
+  it('lists none at the revocation endpoint, where a public client revokes its own tokens, and not at introspection (§2)', async () => {
+    const { body } = await getJsonObject(documentUrl);
+
+    expect(body['revocation_endpoint_auth_methods_supported']).toContain('none');
+    expect(body['introspection_endpoint_auth_methods_supported']).not.toContain('none');
+  });
+});
+
 describe('[GET /.well-known/oauth-authorization-server] RFC 9207 §2.3 — the issuer identification metadata parameter', () => {
   it('advertises authorization_response_iss_parameter_supported as true (§2.3)', async () => {
     const { body } = await getJsonObject(documentUrl);

@@ -548,7 +548,7 @@ describe('createSessionsRepository', () => {
       );
 
       expect(ended?.session.id).toBe(SESSION_ID);
-      expect(ended?.client.clientId).toBe('rp');
+      expect(ended?.client?.clientId).toBe('rp');
       const verbs = statementsOf(queries).map((query) =>
         query.text.toLowerCase().split(' ').slice(0, 3).join(' ')
       );
@@ -646,7 +646,7 @@ describe('createSessionsRepository', () => {
         'admin'
       );
 
-      expect(ended?.client.clientId).toBe('app');
+      expect(ended?.client?.clientId).toBe('app');
       expect(emit).not.toHaveBeenCalled();
     });
   });

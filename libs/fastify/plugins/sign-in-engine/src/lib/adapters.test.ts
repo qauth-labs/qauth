@@ -911,13 +911,14 @@ describe('the repository password updates (#635)', () => {
         | { id: string; userId: string; credentialData: Record<string, unknown> }
         | undefined;
       user: { id: string; enabled: boolean } | undefined;
+      signInStands: () => Promise<boolean>;
     }> = {}
   ) {
     const state = {
       credential: {
         id: 'cred-1',
         userId: USER,
-        credentialData: { password_hash: 'old-hash', email_verified: true, extra: 'kept' },
+        credentialData: { password_hash: 'old-hash', email_verified: true },
       } as { id: string; userId: string; credentialData: Record<string, unknown> } | undefined,
       user: { id: USER, enabled: true } as { id: string; enabled: boolean } | undefined,
       ...overrides,
@@ -930,12 +931,13 @@ describe('the repository password updates (#635)', () => {
           calls.push(`credential:${realmId}:${providerType}:${externalSub}:${tx}`);
           return state.credential;
         },
-        updateCredentialData: async (id, data, tx) => {
-          calls.push(`update:${id}:${tx}`);
+        updatePassword: async (realmId, id, data, tx, { expectedPasswordHash }) => {
+          calls.push(`update:${realmId}:${id}:${tx}`);
+          if (state.credential?.credentialData['password_hash'] !== expectedPasswordHash) {
+            return undefined;
+          }
           written.push(data);
-        },
-        clearDisabledAt: async (realmId, providerType, externalSub, tx) => {
-          calls.push(`clear:${realmId}:${providerType}:${externalSub}:${tx}`);
+          return { id };
         },
       },
       users: {
@@ -976,9 +978,9 @@ describe('the repository password updates (#635)', () => {
         hash,
         verify: async (stored, password) => stored === `hash(${password})`,
       },
-      { recorded, committed }
+      { signInStands: overrides.signInStands ?? (async () => true), recorded, committed }
     );
-    return { updates, calls, written, hash, recorded, committed };
+    return { updates, calls, written, hash, recorded, committed, state };
   }
   const input = {
     realmId: REALM,
@@ -995,10 +997,10 @@ describe('the repository password updates (#635)', () => {
     expect(await updates.replace(input)).toEqual({ kind: 'replaced', endedBefore: 1_000 });
     expect(hash).toHaveBeenCalledWith(input.password);
     expect(calls).toEqual([
+      `credential:${REALM}:password:${IDENTIFIER}:undefined`,
       `credential:${REALM}:password:${IDENTIFIER}:tx-1`,
       `user:${REALM}:${USER}:tx-1`,
-      'update:cred-1:tx-1',
-      `clear:${REALM}:password:${IDENTIFIER}:tx-1`,
+      `update:${REALM}:cred-1:tx-1`,
       `remove:${REALM}:${USER}:update_password:tx-1`,
       `link:${REALM}:${USER}:tx-1`,
       `recorded:${USER}:native-app:tx-1`,
@@ -1012,9 +1014,30 @@ describe('the repository password updates (#635)', () => {
         password_normalization: 'nfc',
         // When the password was set (#1107).
         password_set_at: expect.any(Number),
-        extra: 'kept',
       },
     ]);
+  });
+
+  it('refuses, writing nothing, when the password changed while the new one was hashed', async () => {
+    const { updates, written, hash, state, committed } = stubUpdates();
+    hash.mockImplementationOnce(async (password) => {
+      state.credential = {
+        id: 'cred-1',
+        userId: USER,
+        credentialData: { password_hash: 'another-hash', email_verified: true },
+      };
+      return `hash(${password})`;
+    });
+    expect(await updates.replace(input)).toEqual({ kind: 'refused', reason: 'reset_since' });
+    expect(written).toEqual([]);
+    expect(committed).not.toHaveBeenCalled();
+  });
+
+  it('refuses, before any hashing, a sign-in that a change ended', async () => {
+    const { updates, written, hash } = stubUpdates({ signInStands: async () => false });
+    expect(await updates.replace(input)).toEqual({ kind: 'refused', reason: 'reset_since' });
+    expect(hash).not.toHaveBeenCalled();
+    expect(written).toEqual([]);
   });
 
   it("writes nothing for another user's credential, none, or a disabled user", async () => {

@@ -96,6 +96,7 @@ function createFastifyStub() {
       refreshTokens: {
         findByTokenHashIncludingRevoked: vi.fn(),
         revokeFamily: vi.fn().mockResolvedValue(1),
+        findLogoutOnlySessionLeftBy: vi.fn().mockResolvedValue(undefined),
       },
       users: {
         // The realm's users: `user-1` only.
@@ -113,6 +114,7 @@ function createFastifyStub() {
     },
     redis: {
       setex: vi.fn().mockResolvedValue('OK'),
+      del: vi.fn().mockResolvedValue(1),
       exists: vi.fn().mockResolvedValue(0),
       // `SET … NX` as Redis answers it: the burn of a client assertion's
       // `jti` (RFC 7523 §3) fails for a key already written.
@@ -122,6 +124,7 @@ function createFastifyStub() {
         return 'OK';
       }),
     },
+    sessionService: { revoke: vi.fn().mockResolvedValue({ outcome: 'ended' }) },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
   const written = new Map<string, string>();
@@ -242,6 +245,115 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     );
     expect(emitUserEventMock.mock.calls[0]?.[3]).toMatchObject({ tx: TX });
     expect(committed).toEqual([]);
+  });
+
+  describe('the logout-only session of a native app’s sign-in', () => {
+    async function revokeFamilyToken(
+      setUp: (fastify: FastifyInstance) => void
+    ): Promise<{ fastify: FastifyInstance; statusCode: number }> {
+      const { fastify, ctx } = createFastifyStub();
+      await revokeRoute(fastify);
+      vi.mocked(
+        fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue(client);
+      (
+        fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue({
+        id: 'rt-1',
+        oauthClientId: client.id,
+        familyId: 'fam-1',
+        userId: 'user-1',
+      });
+      setUp(fastify);
+      const { reply } = makeReply();
+      await defined(ctx.handler)(
+        {
+          body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+        },
+        reply
+      );
+      return { fastify, statusCode: reply.statusCode };
+    }
+    const leftBy = (fastify: FastifyInstance) =>
+      fastify.repositories.refreshTokens.findLogoutOnlySessionLeftBy as unknown as Mock;
+
+    it('ends with its last refresh token, as a sign-out by its user', async () => {
+      const { fastify, statusCode } = await revokeFamilyToken((server) =>
+        leftBy(server).mockResolvedValue({ id: 'session-1', userId: 'user-1' })
+      );
+      expect(statusCode).toBe(200);
+      expect(leftBy(fastify)).toHaveBeenCalledWith('realm-1', 'fam-1');
+      expect(fastify.sessionService.revoke).toHaveBeenCalledWith({
+        realmId: 'realm-1',
+        sid: 'session-1',
+        reason: 'sign_out',
+        actor: { type: 'user', id: 'user-1' },
+        userId: 'user-1',
+      });
+      expect(emitUserEventMock).toHaveBeenLastCalledWith(
+        expect.anything(),
+        'urn:qauth:event:user.signed_out:v1-rc.0',
+        { sid: 'session-1' },
+        { realmId: 'realm-1', userId: 'user-1', clientId: client.clientId, actor: 'user' }
+      );
+    });
+
+    it('ends on a retry too, when the family was revoked already', async () => {
+      const { fastify } = await revokeFamilyToken((server) => {
+        (server.repositories.refreshTokens.revokeFamily as unknown as Mock).mockResolvedValue(0);
+        leftBy(server).mockResolvedValue({ id: 'session-1', userId: 'user-1' });
+      });
+      expect(fastify.sessionService.revoke).toHaveBeenCalledTimes(1);
+    });
+
+    it('is recorded once: another request that ended it first recorded it', async () => {
+      await revokeFamilyToken((server) => {
+        leftBy(server).mockResolvedValue({ id: 'session-1', userId: 'user-1' });
+        (server.sessionService.revoke as unknown as Mock).mockResolvedValue({
+          outcome: 'already_ended',
+        });
+      });
+      expect(emitUserEventMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays while it keeps another live token, and so does a browser’s session', async () => {
+      const { fastify } = await revokeFamilyToken(() => undefined);
+      expect(fastify.sessionService.revoke).not.toHaveBeenCalled();
+    });
+  });
+
+  it('takes a public client by its client_id alone, for its own tokens only', async () => {
+    const PUBLIC = { ...client, clientSecretHash: null, tokenEndpointAuthMethod: 'none' };
+    for (const [owner, revoked] of [
+      [PUBLIC.id, 1],
+      ['client-row-2', 0],
+    ] as const) {
+      const { fastify, ctx } = createFastifyStub();
+      await revokeRoute(fastify);
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+        PUBLIC
+      );
+      (
+        fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue({
+        id: 'rt-1',
+        oauthClientId: owner,
+        familyId: 'fam-1',
+        userId: 'user-1',
+      });
+      (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
+        new JWTInvalidError('not a JWT')
+      );
+      const { reply } = makeReply();
+      await defined(ctx.handler)(
+        { body: { token: 'rt-token', client_id: PUBLIC.clientId }, ip: '127.0.0.1', headers: {} },
+        reply
+      );
+      expect(reply.statusCode).toBe(200);
+      expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledTimes(revoked);
+    }
   });
 
   it('names no user when the family was revoked already, so no second SET is sent (§2.2)', async () => {

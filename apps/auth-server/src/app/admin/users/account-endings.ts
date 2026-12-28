@@ -2,7 +2,7 @@ import { tombstoneEndedSessions } from '@qauth-labs/fastify-plugin-sessions';
 import type { FastifyRequest } from 'fastify';
 
 import type { BackgroundTasks } from '../../helpers/background-tasks';
-import { recordPasswordChange } from '../../helpers/password-change-cutoff';
+import { endSignInsInProgress } from '../../helpers/password-change-cutoff';
 import { deleteSessionSideRecord } from '../../helpers/session-side-record';
 import { emitUserEvent } from '../../helpers/user-events';
 import { type adminEventActor, afterAdminCommit } from '../pipeline';
@@ -75,13 +75,15 @@ async function endSessions(
 }
 
 /**
- * Stop every sign-in in progress of the account at its next round once the
- * change committed (#844's cutoff). With `ends`, for a change that ends every
+ * Stop every sign-in in progress of the account at its next round (#844's
+ * cutoff): now, in the change's transaction and under its lock of the account,
+ * so a round that waits for the lock to store a factor or recovery codes finds
+ * the cutoff, and again once the change committed. With `ends`, for a change that ends every
  * session, end after the cutoff what a sign-in or a session opened while the
  * change ran, then tell the session cache of every session ended. None of
  * these can undo the change; a failure is logged.
  */
-export function cutSignInsAfterCommit(
+export async function cutSignIns(
   request: FastifyRequest,
   tasks: BackgroundTasks,
   account: { readonly realmId: string; readonly userId: string },
@@ -90,14 +92,15 @@ export function cutSignInsAfterCommit(
     /** The sessions the change itself ended. */
     readonly ended: readonly string[];
   }
-): void {
+): Promise<void> {
   const server = request.server;
   const { realmId, userId } = account;
+  await endSignInsInProgress(server, realmId, userId);
   afterAdminCommit(request, () => {
     tasks.run(async () => {
       let cutoff: unknown;
       try {
-        await recordPasswordChange(server, realmId, userId, Date.now());
+        await endSignInsInProgress(server, realmId, userId);
       } catch (error) {
         // Thrown again below: the sessions end whatever the cutoff did.
         if (ends === undefined) throw error;

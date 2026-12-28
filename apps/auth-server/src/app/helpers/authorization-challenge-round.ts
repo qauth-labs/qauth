@@ -69,6 +69,7 @@ import { ladderEndUserIp } from './password-attempts';
 import { signInOvertaken } from './password-reset';
 import { realmIssuer } from './realm-url';
 import type { RealmRow } from './request-realm';
+import { roundStartOf } from './sign-in-round-start';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -566,13 +567,11 @@ export function createChallengeRounds(
           const signedIn = signedInOf(result.signIn);
           if (
             signedIn !== null &&
-            (await signInOvertaken(
-              fastify,
-              realm.id,
-              signedIn.subject,
+            (await signInOvertaken(fastify, realm.id, signedIn.subject, {
               receivedAt,
-              signedIn.ownPasswordChange
-            ))
+              began: roundStartOf(request),
+              ownChange: signedIn.ownPasswordChange,
+            }))
           ) {
             if (minted.sid !== null) {
               await endBrowserSession(

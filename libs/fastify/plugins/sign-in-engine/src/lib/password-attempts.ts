@@ -44,11 +44,13 @@ export interface ReservedPasswordAttempt {
   readonly kind: 'reserved';
   /**
    * The password was refused. `account` names the account the hard action
-   * would disable: an account that exists and is enabled, whose password is
-   * usable, else `null`. It is called only when the failure counted at the
+   * would disable, and the hash the password was checked against: an account
+   * that exists and is enabled, whose password is usable, else `null`. It is called only when the failure counted at the
    * ladder's hard ceiling, so a wrong password costs no further read.
    */
-  failed(account: () => Promise<{ readonly userId: string } | null>): Promise<void>;
+  failed(
+    account: () => Promise<{ readonly userId: string; readonly passwordHash: string } | null>
+  ): Promise<void>;
   /**
    * The password proved the account: its counter is cleared, and a disabled
    * mark the lookup ignored (the hard action unarmed) is cleared too.
@@ -129,7 +131,12 @@ export function createPasswordAttempts(deps: PasswordAttemptsDependencies): Pass
         try {
           const target = await account();
           if (target !== null) {
-            await deps.hardAction.ceilingReached({ realmId, userId: target.userId, identifier });
+            await deps.hardAction.ceilingReached({
+              realmId,
+              userId: target.userId,
+              identifier,
+              passwordHash: target.passwordHash,
+            });
           }
         } catch (error) {
           report(realmId, 'the hard action', error);

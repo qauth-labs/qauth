@@ -91,7 +91,8 @@ export async function checkBreachList(
  *    When the failure counted at the ladder's hard ceiling (#615) and the
  *    identifier names an enabled account with a password not yet disabled,
  *    the hard action is called: it disables the password only while it is
- *    armed. A disabled user is never changed.
+ *    armed. A password disabled already changes no more; its owner is told if
+ *    the disable's notice never went out. A disabled user is never changed.
  * 5. Otherwise settle the attempt as a success: the password proved the
  *    account, and its counter is cleared. A disabled mark the lookup ignored
  *    (the hard action unarmed) is cleared too, as a reset would. For an
@@ -206,8 +207,17 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
         // The hard action, for an account that exists and is enabled, whose
         // password was usable: not already disabled, its data readable. A
         // disabled user is never changed.
-        if (settled.ceilingReached && candidate !== null && candidate.enabled && hash !== null) {
-          await aside('hardAction', () => deps.hardAction.ceilingReached(target(candidate.userId)));
+        if (settled.ceilingReached && candidate !== null && candidate.enabled) {
+          if (hash !== null) {
+            await aside('hardAction', () =>
+              deps.hardAction.ceilingReached({ ...target(candidate.userId), passwordHash: hash })
+            );
+          } else if (password?.disabled === true) {
+            // Not awaited: the owner's notice, if the disable's never went out.
+            void aside('hardAction', () =>
+              deps.hardAction.ceilingWhileDisabled(target(candidate.userId))
+            );
+          }
         }
         return { kind: 'refused', error: 'invalid_credentials', audit };
       };
