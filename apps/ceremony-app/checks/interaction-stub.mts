@@ -2027,7 +2027,7 @@ const REFUSED_PAGES: Readonly<Record<string, Partial<Record<RefusalReason, strin
  */
 function newPasswordOutcome(password: unknown, purpose: string | undefined): Outcome {
   if (typeof password !== 'string') return { kind: 'problem', status: 400 };
-  const length = [...password].length;
+  const length = Array.from(password).length;
   const reason: RefusalReason | undefined =
     length < MIN_LENGTH
       ? 'too_short'
@@ -2205,7 +2205,7 @@ function setupOutcome(id: string, read: StepRead, answer: Record<string, unknown
     if (typeof password !== 'string' || id === SETUP_PASSKEY_ID) {
       return { kind: 'problem', status: 400 };
     }
-    const length = [...password].length;
+    const length = Array.from(password).length;
     const refused =
       length < MIN_LENGTH ||
       length > MAX_LENGTH ||

@@ -646,7 +646,7 @@ function main() {
   if (opts.baseRef) {
     if (base === null) {
       out(
-        `${repoPath(opts.exempt)} does not exist at ${opts.baseRef}, so there is no list to ` +
+        `${repoPath(opts.exempt)} does not exist at ${String(opts.baseRef)}, so there is no list to ` +
           `compare with; this change introduces it`
       );
     } else {
@@ -659,7 +659,7 @@ function main() {
       findings.push(...added);
       out(
         `the exempt list names ${exempt.size} operations and named ${base.size} at ` +
-          `${opts.baseRef}; ${added.length} added`
+          `${String(opts.baseRef)}; ${added.length} added`
       );
     }
   }

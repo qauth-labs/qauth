@@ -283,7 +283,7 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
     }
 
     if (typeof value === 'string') {
-      const { length } = [...value];
+      const { length } = Array.from(value);
       if (length < limit(node, 'minLength', 0)) issues.push(...issue('too_small'));
       if (length > limit(node, 'maxLength', Infinity)) issues.push(...issue('too_big'));
       const { pattern, format } = node;

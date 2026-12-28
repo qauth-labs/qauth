@@ -24,7 +24,7 @@
  */
 import { userInfo } from 'node:os';
 
-import { OPERATOR_CLI_USER_MAX_LENGTH, operatorVerifiedBy } from '@qauth-labs/shared-validation';
+import { operatorVerifiedBy } from '@qauth-labs/shared-validation';
 import { and, eq, isNull } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -76,7 +76,7 @@ function recordable(name: string): boolean {
 /**
  * The operating-system user running the command, as the verification and its
  * event record it; `null` when the process has no user entry (a container
- * without one), or a name of 1 to {@link OPERATOR_CLI_USER_MAX_LENGTH}
+ * without one), or a name of 1 to `OPERATOR_CLI_USER_MAX_LENGTH`
  * characters without a control character cannot be read, so the record names
  * the command alone.
  */

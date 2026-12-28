@@ -13,7 +13,7 @@ export type PreviewProps = Readonly<
 const PREVIEW_MAX_LENGTH = 150;
 
 export const Preview = React.forwardRef<HTMLDivElement, PreviewProps>(
-  ({ children = '', ...props }, ref) => {
+  ({ children, ...props }, ref) => {
     const text = (Array.isArray(children) ? children.join('') : children).substring(
       0,
       PREVIEW_MAX_LENGTH

@@ -3,7 +3,7 @@ import {
   NO_VERIFIER_MATERIAL,
   type ProvisionedVerifierMaterial,
 } from './verifier-identity';
-import type { VerifierProfile, VerifierProfileId } from './verifier-profile.types';
+import type { VerifierProfile } from './verifier-profile.types';
 import { parseVerifierProfileId, VERIFIER_PROFILES } from './verifier-profiles';
 
 /**
@@ -20,7 +20,7 @@ import { parseVerifierProfileId, VERIFIER_PROFILES } from './verifier-profiles';
  * string from the DB, so it is parsed fail-closed rather than trusted.
  */
 export interface VerifierProfileRealmLike {
-  verifierProfile?: VerifierProfileId | string | null;
+  verifierProfile?: string | null;
 }
 
 /**
@@ -28,7 +28,7 @@ export interface VerifierProfileRealmLike {
  */
 export interface VerifierProfileEnvLike {
   /** `OID4VP_VERIFIER_PROFILE`; absent means no deployment-wide selection. */
-  OID4VP_VERIFIER_PROFILE?: VerifierProfileId | string | null;
+  OID4VP_VERIFIER_PROFILE?: string | null;
 }
 
 /**

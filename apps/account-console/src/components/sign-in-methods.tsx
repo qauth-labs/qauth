@@ -290,6 +290,12 @@ function outcomeOf(result: ActionResult): ChangeOutcome {
   return { at: 'form', result };
 }
 
+/** The text of a form's field; empty for a field it lacks or one that holds a file. */
+function textOf(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === 'string' ? value : '';
+}
+
 /**
  * The password change: the current password and a new one, posted as the
  * `password.change` action. `preview` shows a refusal's state with nothing
@@ -328,8 +334,8 @@ function PasswordChange({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     void run(PASSWORD_CHANGE_ACTION, {
-      currentPassword: String(form.get('currentPassword') ?? ''),
-      newPassword: String(form.get('newPassword') ?? ''),
+      currentPassword: textOf(form, 'currentPassword'),
+      newPassword: textOf(form, 'newPassword'),
     });
   };
 

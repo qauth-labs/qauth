@@ -79,9 +79,10 @@ async function sendOnce(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (error) {
-    const reason = (error as { cause?: { code?: unknown } }).cause?.code ?? (error as Error).name;
+    const code = (error as { cause?: { code?: unknown } }).cause?.code;
+    const reason = typeof code === 'string' ? code : (error as Error).name;
     throw new CliError(
-      `${request.method} ${new URL(request.url).origin} failed: no answer (${String(reason)}).`
+      `${request.method} ${new URL(request.url).origin} failed: no answer (${reason}).`
     );
   }
 }

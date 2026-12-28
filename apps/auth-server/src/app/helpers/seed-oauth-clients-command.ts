@@ -707,7 +707,7 @@ function readJson(path: string): unknown {
     throw new SeedFileError([
       {
         pointer: '',
-        message: `cannot read ${path}: ${(error as NodeJS.ErrnoException).code ?? error}`,
+        message: `cannot read ${path}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`,
       },
     ]);
   }

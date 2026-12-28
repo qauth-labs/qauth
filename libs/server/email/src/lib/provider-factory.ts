@@ -76,7 +76,7 @@ const ATOM_PHRASE = /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+( [A-Za-z0-9!#$%&'*+\-/=?^
  * name can neither add an address nor a header.
  */
 export function formatMailbox(name: string | null | undefined, address: string): string {
-  const cleaned = [...(name ?? '')]
+  const cleaned = Array.from(name ?? '')
     .map((character) => (isControl(character) ? ' ' : character))
     .join('')
     .trim();

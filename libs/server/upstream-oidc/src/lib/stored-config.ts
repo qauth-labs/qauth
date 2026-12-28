@@ -253,7 +253,8 @@ function parsed<T>(schema: z.ZodType<T>, value: unknown): T {
 }
 
 /**
- * Parse an admin's config and encrypt its client secret, for storage.
+ * Parse an admin's config, an {@link UpstreamOidcConfigInput} once it parses,
+ * and encrypt its client secret, for storage.
  *
  * @throws UpstreamOidcConfigError when the config does not parse
  * @throws whatever `cipher.encrypt` throws (no data-at-rest key, a caller
@@ -262,7 +263,7 @@ function parsed<T>(schema: z.ZodType<T>, value: unknown): T {
 export async function sealUpstreamOidcConfig(
   cipher: UpstreamSecretCipher,
   owner: UpstreamSecretOwner,
-  config: UpstreamOidcConfigInput | unknown
+  config: unknown
 ): Promise<StoredUpstreamOidcConfig> {
   const parsedConfig = parsed(upstreamOidcConfigSchema, config);
   const authentication = parsedConfig.clientAuthentication;

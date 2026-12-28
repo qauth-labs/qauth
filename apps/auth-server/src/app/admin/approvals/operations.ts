@@ -71,6 +71,7 @@ function engineClassify<T extends object>(classify: T): T {
  * these through, and no renderer is asked of them.
  */
 export function isApprovalEngineOperation(operation: AdminOperation | undefined): boolean {
+  // oxlint-disable-next-line typescript/unbound-method -- its brand is read, it is not called
   const classify = operation?.classify as (object & { [ENGINE_CLASSIFY]?: unknown }) | undefined;
   return (
     operation !== undefined &&

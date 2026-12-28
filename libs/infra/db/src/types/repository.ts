@@ -2290,14 +2290,22 @@ export interface RealmKeysRepository {
    * for a hybrid set's ML-DSA or SLH-DSA partner, a second `active` partner
    * of the same set and algorithm (`idx_realm_keys_one_active_partner`, #1235)
    */
-  create(input: NewRealmKeyInput, tx?: DbClient): Promise<RealmKey>;
+  readonly create: (input: NewRealmKeyInput, tx?: DbClient) => Promise<RealmKey>;
   /** Find a key by `kid` within a realm, without its wrapped material. */
-  findByKid(realmId: string, kid: string, tx?: DbClient): Promise<RealmKey | undefined>;
+  readonly findByKid: (
+    realmId: string,
+    kid: string,
+    tx?: DbClient
+  ) => Promise<RealmKey | undefined>;
   /**
    * List a realm's keys, oldest first, without their wrapped material.
    * Optionally narrowed by purpose, scope and status.
    */
-  listByRealm(realmId: string, filter?: RealmKeyFilter, tx?: DbClient): Promise<RealmKey[]>;
+  readonly listByRealm: (
+    realmId: string,
+    filter?: RealmKeyFilter,
+    tx?: DbClient
+  ) => Promise<RealmKey[]>;
   /**
    * Up to `limit` ids of the realms that hold at least one key, in ascending
    * order, after `afterRealmId` (from the first when `null`): the realms the
@@ -2350,12 +2358,12 @@ export interface RealmKeysRepository {
    * @returns the updated key, or `undefined` when the realm holds no key with
    *   `kid` in the status the step starts from.
    */
-  updateStatus(
+  readonly updateStatus: (
     realmId: string,
     kid: string,
     change: RealmKeyStatusChange,
     tx?: DbClient
-  ): Promise<RealmKey | undefined>;
+  ) => Promise<RealmKey | undefined>;
   /**
    * Retire a key in an emergency (#551): mark it `compromised` at
    * `compromisedAt`, whatever its status, end its signing (`retire_at`) and
@@ -2366,12 +2374,12 @@ export interface RealmKeysRepository {
    * @returns the updated key, or `undefined` when the realm holds no key with
    *   `kid`, or holds it compromised already.
    */
-  markCompromised(
+  readonly markCompromised: (
     realmId: string,
     kid: string,
     compromisedAt: number,
     tx?: DbClient
-  ): Promise<RealmKey | undefined>;
+  ) => Promise<RealmKey | undefined>;
   /**
    * Delete every key of one scope: a webhook subscription's secrets or an
    * upstream provider's client-assertion keys (#547). Their public rows go
@@ -2380,19 +2388,19 @@ export interface RealmKeysRepository {
    *
    * @returns the `kid`s of the deleted keys.
    */
-  deleteByScope(
+  readonly deleteByScope: (
     realmId: string,
     purpose: string,
     scopeId: string,
     tx?: DbClient
-  ): Promise<string[]>;
+  ) => Promise<string[]>;
   /**
    * Take the realm's key lock for the rest of the transaction `tx`: a
    * transaction-level advisory lock, released at commit or rollback. The key
    * boot step (#485) holds it while it imports and creates a realm's keys, so
    * nodes that boot together do that one at a time.
    */
-  lockRealm(realmId: string, tx: DbClient): Promise<void>;
+  readonly lockRealm: (realmId: string, tx: DbClient) => Promise<void>;
   /**
    * How many keys of any status, in every realm, each KEK reference wraps,
    * ordered by reference: what the KEK rotation (#545) reports, and finishes

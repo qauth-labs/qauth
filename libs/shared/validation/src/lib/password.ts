@@ -487,7 +487,7 @@ const UNPAIRED_SURROGATE_MESSAGE = 'Password contains characters that are not te
 
 /** The number of Unicode code points of `value`: what a minimum length counts. */
 function codePointLength(value: string): number {
-  return [...value].length;
+  return Array.from(value).length;
 }
 
 /** The message `errors` carries for each reason a password was refused. */

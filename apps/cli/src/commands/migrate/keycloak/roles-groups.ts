@@ -66,10 +66,10 @@ export interface ConvertedAccess {
    * each of them the default roles and groups whenever it reads them, and
    * exports only what they have besides.
    */
-  assignmentsOf(
+  readonly assignmentsOf: (
     user: Pick<KeycloakUser, 'realmRoles' | 'clientRoles' | 'groups'>,
     options?: { readonly federated?: boolean }
-  ): Assignments;
+  ) => Assignments;
 }
 
 const SAME = 'The same in QAuth.';

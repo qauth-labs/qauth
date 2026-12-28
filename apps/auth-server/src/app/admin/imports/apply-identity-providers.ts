@@ -64,8 +64,8 @@ export interface ProviderApplyContext {
     'realmUpstreamProviders' | 'upstreamProviderMappers' | 'upstreamProviderIcons'
   >;
   /** The names of the realm's profile fields, as the import's policies leave them. */
-  profileFields(): Promise<ReadonlySet<string>>;
-  emit(event: ImportUnlinkEvent): Promise<void>;
+  readonly profileFields: () => Promise<ReadonlySet<string>>;
+  readonly emit: (event: ImportUnlinkEvent) => Promise<void>;
 }
 
 /** The type of the provider `alias`. */

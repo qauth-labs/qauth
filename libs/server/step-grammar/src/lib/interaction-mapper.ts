@@ -159,7 +159,8 @@ export function createInteractionMapper(
   refuseUnknownMembers(config, ['serves'], 'config');
   const serves = new Set<StepName>();
   for (const name of config.serves) {
-    if (!isStepName(name)) throw new StepMappingError('invalid_configuration', `serves ${name}`);
+    if (!isStepName(name))
+      throw new StepMappingError('invalid_configuration', `serves ${String(name)}`);
     if (serves.has(name))
       throw new StepMappingError('invalid_configuration', `serves ${name} twice`);
     serves.add(name);

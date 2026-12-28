@@ -7,11 +7,10 @@ import {
   cookieMacInput,
   MAX_COOKIE_PAYLOAD_LENGTH,
 } from '@qauth-labs/fastify-plugin-signer';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
 import { type CookieKey, type CookieKeyHolder, cookieKeyRing } from './cookie-keys';
-import { requestRealm } from './request-realm';
 
 /**
  * The auth server's signed cookies (ADR-019 Decision 3 and Decision 9, issue

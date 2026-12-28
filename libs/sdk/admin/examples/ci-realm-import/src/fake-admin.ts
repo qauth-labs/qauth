@@ -62,7 +62,7 @@ export function createFakeAdmin({ secretClient = false } = {}): FakeAdmin {
         return Response.json({ issuer: ISSUER, token_endpoint: TOKEN_ENDPOINT });
       }
       if (url === TOKEN_ENDPOINT) {
-        const form = new URLSearchParams(String(init.body));
+        const form = new URLSearchParams(typeof init.body === 'string' ? init.body : '');
         if (headers.get('dpop') === null || form.get('subject_token') !== WORKLOAD_TOKEN) {
           return Response.json({ error: 'invalid_request' }, { status: 400 });
         }

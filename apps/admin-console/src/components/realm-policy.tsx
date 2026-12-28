@@ -214,13 +214,13 @@ export interface PolicyEditor {
   /** The last save ran. */
   readonly outcome: boolean;
   /** Ask the admin API for the preview of the drafts' patch, with `extra` members added. */
-  startReview(extra?: Readonly<Record<string, unknown>>): Promise<void>;
+  readonly startReview: (extra?: Readonly<Record<string, unknown>>) => Promise<void>;
   /** Close the review, back to editing. */
-  cancelReview(): void;
+  readonly cancelReview: () => void;
   /** Forget every draft. */
   reset(): void;
   /** The save ran: take the stored policies it answered, and forget the drafts. */
-  done(result: DoneResult): void;
+  readonly done: (result: DoneResult) => void;
   /** Say why the preview could not be had. */
   fail(message: string): void;
 }

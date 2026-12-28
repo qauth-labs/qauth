@@ -223,7 +223,7 @@ export const splitCommand: Command = {
         ? undefined
         : uuidFlag(values, 'approval', "the approval's id");
     const reason = stringFlag(values, 'reason');
-    if (reason !== undefined && [...reason].length > MAX_REASON_LENGTH) {
+    if (reason !== undefined && Array.from(reason).length > MAX_REASON_LENGTH) {
       throw new UsageError(`--reason holds at most ${MAX_REASON_LENGTH} characters.`);
     }
     checkWhereTheUrlGoes(runtime, switchFlag(values, 'print-secrets'));

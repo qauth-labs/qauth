@@ -323,9 +323,8 @@ export default async function (fastify: FastifyInstance) {
     // document being fetched. The route counts an address only for its
     // failed authentications, so nothing would bound the fetches a caller
     // could make it run, and a CIMD client never could introspect.
-    let client;
     try {
-      client = await authenticateClientRequest(fastify, realm, request, body, {
+      await authenticateClientRequest(fastify, realm, request, body, {
         allowPublic: false,
         storedClientsOnly: true,
         beforeCredentialCheck: async (found) => {

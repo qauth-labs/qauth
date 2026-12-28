@@ -443,7 +443,10 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
     const realmId = resolveRealmId(input.realmId);
     const { purpose } = input;
     if (typeof purpose !== 'string' || !isKeyPurpose(purpose)) {
-      throw new KeyCreationRefusedError('UNKNOWN_PURPOSE', `Unknown key purpose '${purpose}'`);
+      throw new KeyCreationRefusedError(
+        'UNKNOWN_PURPOSE',
+        `Unknown key purpose '${String(purpose)}'`
+      );
     }
     const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
 

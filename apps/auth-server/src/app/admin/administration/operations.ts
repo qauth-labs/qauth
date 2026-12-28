@@ -1212,12 +1212,14 @@ const THUMBPRINT_MEMBERS: Readonly<Record<string, readonly string[]>> = {
  * whole key as canonical JSON. Its `kid` comes last, as the requester chose it.
  */
 function publicKeyText(key: Readonly<Record<string, unknown>>): string {
-  const kty = String(key['kty'] ?? '?');
+  const text = (value: unknown): string =>
+    typeof value === 'string' ? value : JSON.stringify(value);
+  const kty = text(key['kty'] ?? '?');
   const members = Object.hasOwn(THUMBPRINT_MEMBERS, kty) ? THUMBPRINT_MEMBERS[kty] : undefined;
   const known = members?.every((member) => typeof key[member] === 'string') === true;
   const hashed = known ? Object.fromEntries(members.map((name) => [name, key[name]])) : key;
   const digest = createHash('sha256').update(canonicalizeJson(hashed), 'utf8').digest('base64url');
-  const kid = key['kid'] === undefined ? '' : `, kid ${String(key['kid'])}`;
+  const kid = key['kid'] === undefined ? '' : `, kid ${text(key['kid'])}`;
   return fit(`${known ? 'thumbprint' : 'SHA-256 of the key'} ${digest}, ${kty}${kid}`);
 }
 

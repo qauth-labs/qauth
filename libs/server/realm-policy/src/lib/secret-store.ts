@@ -26,7 +26,7 @@ export interface RealmSecretStore<Tx = unknown> {
    */
   put(realmId: string, path: string, value: string | null, tx?: Tx): Promise<void>;
   /** Whether the secret at `path` holds a value: what the representation shows as `<name>Set`. */
-  isSet(realmId: string, path: string, tx?: Tx): Promise<boolean>;
+  readonly isSet: (realmId: string, path: string, tx?: Tx) => Promise<boolean>;
   /**
    * The value of the secret at `path`, or `undefined` when it holds none, for
    * the one component that uses it (the realm's mail sender for the mail
@@ -170,11 +170,11 @@ export interface RealmSecretStoreWithSeed<Tx> extends RealmSecretStore<Tx> {
    * @param seeds - the secret values by path, as `secretSeedsFromEnv` reads
    *   them, less any the caller must not store in this realm
    */
-  seed(
+  readonly seed: (
     realmId: string,
     seeds: ReadonlyMap<string, string>,
     options?: RealmSecretSeedOptions<Tx>
-  ): Promise<RealmSecretSeedReport>;
+  ) => Promise<RealmSecretSeedReport>;
 }
 
 /** What {@link createRealmSecretStore} takes. */

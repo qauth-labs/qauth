@@ -66,7 +66,7 @@ function importNames(specifier) {
 
 const problems = [];
 const expectNames = (specifier, result, phase) => {
-  const expected = [...(report[specifier] ?? [])].sort();
+  const expected = Array.from(report[specifier] ?? [], String).sort();
   if (result.error) {
     problems.push(`${phase}: ${specifier} did not import:\n${result.error}`);
   } else if (JSON.stringify(result.names) !== JSON.stringify(expected)) {

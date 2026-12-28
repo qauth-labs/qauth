@@ -19,7 +19,6 @@ import {
   removeAccountCredential,
 } from '../../helpers/credential-removal';
 import { realmMailLink } from '../../helpers/realm-url';
-import type { RealmRow } from '../../helpers/request-realm';
 import { upstreamProviderNames } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';

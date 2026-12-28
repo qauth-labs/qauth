@@ -72,7 +72,7 @@ export function describePolicyDefault(field: PolicyField): string {
   if (Array.isArray(value)) {
     return value.length === 0 ? 'empty' : value.map(describeEntry).join(', ');
   }
-  return valueCode(String(value));
+  return valueCode(typeof value === 'string' ? value : JSON.stringify(value));
 }
 
 /** "Stricter when", in words. */

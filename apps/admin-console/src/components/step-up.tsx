@@ -126,12 +126,12 @@ export function useSecurityOperation(
   } = {}
 ): {
   readonly state: SecurityOperationState;
-  run(
+  readonly run: (
     operation: string,
     request: OperationRequestInput,
     reason?: string
-  ): Promise<StepUpResult | undefined>;
-  reset(): void;
+  ) => Promise<StepUpResult | undefined>;
+  readonly reset: () => void;
 } {
   const { post } = options;
   const [state, setState] = useState<SecurityOperationState>({ kind: 'idle' });

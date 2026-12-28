@@ -65,7 +65,9 @@ const UNKNOWN_KEK_REF = 'contract-unknown-kek-ref';
 function describeError(error: unknown): string {
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;
-    return code === undefined ? error.name : `${error.name} (${String(code)})`;
+    return code === undefined
+      ? error.name
+      : `${error.name} (${typeof code === 'string' ? code : JSON.stringify(code)})`;
   }
   return typeof error;
 }
