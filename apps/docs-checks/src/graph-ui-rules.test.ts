@@ -12,12 +12,14 @@ import { REPO_ROOT } from './workspace';
 /**
  * The UI rules of ADR-021 §2, tried on its worked example (#561).
  *
- * `fixtures/revoke-consent` is the example, removing an app's access, and passes. Each invalid copy
- * is the same graph with one edit that breaks one rule, and must fail with that rule's name. The
+ * The example, removing an app's access, is the graph the replay's fixture page implements
+ * (`apps/ui-checks/fixtures/replay`, #566), and passes. Each invalid copy is the same graph with one
+ * edit that breaks one rule, and must fail with that rule's name. The
  * graphs under `graphs/` are held to the same rules by `graphs:check` (graphs/README.md, "UI rules").
  */
 
-const FIXTURE = join(REPO_ROOT, 'apps/docs-checks/fixtures/revoke-consent');
+const FIXTURES = join(REPO_ROOT, 'apps/ui-checks/fixtures/replay/graphs');
+const FIXTURE = join(FIXTURES, 'revoke-consent');
 
 interface Edit {
   readonly file: 'flow.yaml' | 'ui.yaml';
@@ -102,6 +104,7 @@ const INVALID: Readonly<Record<string, { readonly breaks: string; readonly edits
 let findings: readonly (readonly [string, string, string])[] = [];
 let output = '';
 let root = '';
+let temporary = '';
 
 function writeCopy(name: string, edits: readonly Edit[]): void {
   const folder = join(root, name);
@@ -122,7 +125,10 @@ const rulesOf = (copy: string) =>
   findings.filter(([name]) => name === copy).map(([, level, rule]) => `${level} ${rule}`);
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'qauth-ui-rules-'));
+  temporary = mkdtempSync(join(tmpdir(), 'qauth-ui-rules-'));
+  // delurio looks for the domain a flow names under the nearest folder called `graphs`.
+  root = join(temporary, 'graphs');
+  cpSync(join(FIXTURES, 'domain'), join(root, 'domain'), { recursive: true });
   writeCopy('valid', []);
   for (const [rule, { edits }] of Object.entries(INVALID)) {
     writeCopy(rule, edits);
@@ -142,7 +148,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
+  rmSync(temporary, { recursive: true, force: true });
 });
 
 describe("delurio's UI rules on the worked example of ADR-021", () => {

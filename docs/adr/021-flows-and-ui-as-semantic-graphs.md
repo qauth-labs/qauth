@@ -19,6 +19,12 @@
 > publishes that tool, the graphs are written and reviewed, and CI does not gate on them. The
 > layers, the rules and the timing stand, as what QAuth requires of its graphs. Decisions 2, 3, 5
 > and 6 are restated for the change.
+>
+> **Amended 2026-12-28** (#566): the replay is the one part of delurio that needs its hosted service.
+> delurio publishes the checker, the page and the domain extraction as a tool that runs offline, but
+> its replay engine only as a service, and will not publish a local one. QAuth accepts that for the
+> replay alone. A pull request from a fork cannot use the service, so QAuth keeps a small walk of its
+> own for the page the replay is proven on. Decisions 3 and 6 are restated for the change.
 
 ## Context
 
@@ -228,6 +234,14 @@ every pull request, a contributor's included, with no account and no key. Until 
 that tool, the graphs are written and reviewed, and CI does not gate on them. QAuth builds no graph
 tooling and no compiler from graphs to code or UI.
 
+The replay is the exception (amendment of 2026-12-28). Its engine runs at delur.io and walks a QAuth
+that runs on the machine that asked, for a project there. A CI job proves itself with the short-lived
+token its CI gives it, so the repository holds no key of delurio's; a person signs in. The graphs and
+the bindings are sent, which are public, and so are a picture of each step that fails and the values a
+step uses, so a replay runs on made-up data only. delurio replays no pull request from a fork. A walk
+QAuth keeps in `apps/ui-checks` needs no account and runs on every pull request: it holds the page the
+replay is proven on to its graph, and no other flow, so it is no second engine.
+
 ### 4. Timing
 
 The graphs come area by area, graph first, in the beta order of
@@ -271,9 +285,9 @@ consumer, a stable path that does not depend on QAuth's build layout. QAuth has 
   code.
 - QAuth publishes its graphs, not a schema. 1.0 depends on no compiler.
 - QAuth uses delurio's open command-line tool as a development dependency, pinned to an exact
-  version. Nothing QAuth ships runs delurio, and QAuth needs no hosted delurio service and no
-  account. A new delurio version, or a new format version, is one pull request that moves the pin
-  and the graphs together.
+  version. Nothing QAuth ships runs delurio. Only the replay needs delurio's hosted service and an
+  account there (Decision 3); building, testing and changing QAuth needs neither. A new delurio
+  version, or a new format version, is one pull request that moves the pin and the graphs together.
 - The graphs stay outside the 1.0 stability promise.
 - Hand-written code stays the implementation. Adopting generated code for a surface would take a
   new record.
@@ -296,6 +310,8 @@ consumer, a stable path that does not depend on QAuth's build layout. QAuth has 
   both.
 - QAuth depends on delurio for its graph tooling. A check delurio lacks is missing in QAuth too
   until delurio adds it, and CI does not gate on the graphs until delurio publishes its open tool.
+- The replay depends on a service: when delur.io is down, or for a pull request from a fork, no flow is
+  replayed.
 - Graphing the existing core flows costs time in the core beta.
 - `delurio-graph/0` is young and will change. Early graphs will need migrating.
 - Contributors must learn the format.

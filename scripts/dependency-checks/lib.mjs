@@ -107,9 +107,9 @@ export const EXEMPT = {
   'apps/ceremony-app': ['react'],
   // The browser checks of #557: a test harness that is never built, published
   // or deployed, so its src/ and e2e/ are test code whose imports (Playwright,
-  // axe and the registry's zod schemas) are devDependencies, like
-  // ceremony-spike's above.
-  'apps/ui-checks': ['@playwright/test', '@axe-core/playwright', 'axe-core', 'zod'],
+  // axe, the registry's zod schemas and the delurio its replay reads the graphs
+  // with, #566) are devDependencies, like ceremony-spike's above.
+  'apps/ui-checks': ['@playwright/test', '@axe-core/playwright', '@delurio/cli', 'axe-core', 'zod'],
   // @qauth-labs/ui is the design system: helpers/ui-assets.ts reads its
   // stylesheets and fonts as files (require.resolve), which the scan does not
   // read as imports.
