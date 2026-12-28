@@ -14,7 +14,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { jobProblems, jobsOf } from './lib.mjs';
+import { jobProblems, jobsOf, REPORTED_ONLY } from './lib.mjs';
 
 const EXIT_OK = 0;
 const EXIT_REFUSED = 1;
@@ -28,17 +28,25 @@ function main(args) {
     console.error('ci-gate: usage: NEEDS=<json> node scripts/ci-gate/jobs.mjs <workflow file>');
     return EXIT_INPUT;
   }
+  let needs;
   let problems;
   try {
     const jobs = jobsOf(readFileSync(args[0], 'utf8'));
-    problems = jobProblems(JSON.parse(NEEDS), jobs, GITHUB_JOB, GITHUB_EVENT_NAME);
+    needs = JSON.parse(NEEDS);
+    problems = jobProblems(needs, jobs, GITHUB_JOB, GITHUB_EVENT_NAME);
   } catch (error) {
     console.error(`ci-gate: ${error.message}`);
     return EXIT_INPUT;
   }
   for (const problem of problems) console.error(`::error::${problem}`);
   if (problems.length > 0) return EXIT_REFUSED;
-  console.log('ci-gate: every job passed');
+  // GitHub may call a failed job with `continue-on-error` a success here; then nothing is said, and
+  // the job's own check shows it.
+  const reported = REPORTED_ONLY.filter((job) => needs[job]?.result === 'failure');
+  for (const job of reported) {
+    console.log(`::warning::\`${job}\` failed; the gate reports it and does not count it`);
+  }
+  console.log(`ci-gate: every ${reported.length > 0 ? 'other ' : ''}job passed`);
   return EXIT_OK;
 }
 

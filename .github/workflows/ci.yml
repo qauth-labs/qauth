@@ -93,6 +93,12 @@ jobs:
   # JSON. That check is not affected-scoped: it reads the whole project graph
   # and takes seconds. The `format` job checks formatting.
   #
+  # The verify leg (#568) runs `graphs:verify`: the checks of the flow graphs
+  # (graphs/README.md) that need no server, no network and no account, so a
+  # fork's pull request gets them too. `domain-drift` is one of them, and fails
+  # when a table or a schema changed and the domain graph was not generated
+  # again.
+  #
   # Remote cache (#960): a self-hosted server speaking Nx's HTTP cache spec
   # (`NX_REMOTE_CACHE_URL`, a repository variable). A push to main reads and
   # writes it with the write token, a secret of the `protected` environment,
@@ -117,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [lint, typecheck, build]
+        target: [lint, typecheck, build, verify]
     steps:
       # Full history for nx-set-shas, without file contents. The build leg
       # also keeps every tree: Starlight runs `git log --name-status` over the
@@ -166,7 +172,7 @@ jobs:
       # request, so one cannot reach main or another branch.
       - name: Restore the docs site's Astro cache
         id: astro-cache
-        if: matrix.target != 'lint'
+        if: matrix.target == 'typecheck' || matrix.target == 'build'
         uses: actions/cache/restore@v6.1.0
         with:
           path: |
@@ -181,6 +187,26 @@ jobs:
         with:
           url: ${{ vars.NX_REMOTE_CACHE_URL }}
           token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.NX_REMOTE_CACHE_WRITE_TOKEN || secrets.NX_REMOTE_CACHE_READ_TOKEN }}
+
+      # A line `file:line:column: error: … [rule-id]` becomes an annotation on
+      # the line it names. The runner makes it from the log, so it needs no
+      # token.
+      - name: Show delurio's findings on the lines they name
+        if: matrix.target == 'verify'
+        run: echo "::add-matcher::.github/problem-matchers/delurio.json"
+
+      # `graphs:kit-check` opens the drawn screens in the headless Chromium of
+      # the pinned Playwright. Only when the graphs are affected: no other
+      # project's `verify` needs it, and a download that fails must not fail a
+      # pull request that runs no check.
+      - name: Install Chromium for the kit check
+        if: matrix.target == 'verify'
+        run: |
+          affected=$(pnpm exec nx show projects --affected -t verify --json)
+          case "$affected" in
+            *'"graphs"'*) pnpm exec playwright install --with-deps chromium-headless-shell ;;
+            *) echo "The graphs are not affected: $affected" ;;
+          esac
 
       # The target reaches the script through the environment, not by
       # interpolation into it.
@@ -201,17 +227,10 @@ jobs:
         if: matrix.target == 'lint' && !cancelled()
         run: pnpm run dependency-checks
 
-      # The generated part of the domain graph (graphs/domain) is what the
-      # Drizzle tables and the Zod schemas give (#563); a difference prints its
-      # diff. In the typecheck leg, since it loads the code the leg checks.
-      - name: The generated domain graph matches the code
-        if: matrix.target == 'typecheck' && !cancelled()
-        run: pnpm exec nx affected -t domain-drift --output-style=static
-
       # Only when the docs site ran in this leg: an unaffected docs site
       # leaves no cache to save.
       - name: Save the docs site's Astro cache
-        if: matrix.target != 'lint' && steps.astro-cache.outputs.cache-hit != 'true' && hashFiles('apps/docs-site/node_modules/.astro/**') != ''
+        if: (matrix.target == 'typecheck' || matrix.target == 'build') && steps.astro-cache.outputs.cache-hit != 'true' && hashFiles('apps/docs-site/node_modules/.astro/**') != ''
         uses: actions/cache/save@v6.1.0
         with:
           path: |
@@ -430,6 +449,7 @@ jobs:
       actions: read
     outputs:
       parts: ${{ steps.list.outputs.parts }}
+      replay: ${{ steps.list.outputs.replay }}
     steps:
       - uses: actions/checkout@v7.0.1
         id: checkout
@@ -469,6 +489,11 @@ jobs:
           projects=$(pnpm exec nx show projects --affected -t ui-checks --json)
           parts=$(node apps/ui-checks/scripts/ci-parts.mts "$projects")
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
+          # The browser replay belongs to the project `ui-checks`.
+          case "$projects" in
+            *'"ui-checks"'*) echo "replay=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "replay=false" >> "$GITHUB_OUTPUT" ;;
+          esac
           echo "UI projects affected: $projects" >> "$GITHUB_STEP_SUMMARY"
 
   # The job runs in Playwright's own image, at the version @playwright/test
@@ -585,15 +610,90 @@ jobs:
           path: apps/ui-checks/snapshots/
           retention-days: 14
 
+  # delurio's browser replay of every UI graph that has a binding (#566, #568,
+  # ADR-021 §3), when the project `ui-checks` is affected, as by any change to a
+  # graph. The pages run on this machine, on made-up data, and delurio's engine
+  # walks them from delur.io through a connection this job opens. So it needs
+  # neither the container nor a browser of the jobs above.
+  #
+  # It is a job of its own for its token: `id-token: write` lets a job ask
+  # GitHub for the short-lived token that proves to delurio which repository and
+  # run it is, so the repository stores no key. The jobs above run every UI
+  # project's code and get no such token.
+  #
+  # delurio takes no pull request from a fork, and GitHub gives one no token.
+  # The job then says so in its summary, and the push to main replays.
+  ui-checks-replay:
+    needs: ui-checks-plan
+    if: needs.ui-checks-plan.outputs.replay == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Replay the UI graphs
+        if: env.FROM_FORK != 'true'
+        timeout-minutes: 10
+        run: pnpm exec nx run ui-checks:replay --output-style=static
+        env:
+          # The QAuth project at delur.io. An id, not a secret: a run there is
+          # allowed by the job's token.
+          DELURIO_PROJECT: 45560f8c-ccd6-4d0a-b70e-d3a7bf57d77c
+
+      - name: Say that a fork's pull request is not replayed
+        if: env.FROM_FORK == 'true'
+        run: echo "The UI graphs were not replayed, as delurio replays no pull request from a fork. The push to \`main\` replays them." >> "$GITHUB_STEP_SUMMARY"
+
+      # Each flow's replay.md, replay.json and coverage.json, coverage.txt, and
+      # a picture of each step that failed.
+      - name: Upload the replay and coverage reports
+        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-replay-browser
+          path: dist/ui-checks/replay/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The check named `ui-checks`, as it was before the projects were split: it
-  # passes when the plan ran and every affected project's checks passed, or
-  # when no UI project is affected. `always()`, so the job runs and fails when
-  # a project failed or the run was cancelled: a job its condition skips
-  # reports success, and a required check that was skipped does not block a
-  # merge. The step carries `always()` too: under the default `success()` a
-  # cancelled run would skip it, and the job would pass with nothing checked.
+  # passes when the plan ran and every affected project's checks passed, the
+  # replay's job included, or when no UI project is affected. `always()`, so the
+  # job runs and fails when a project failed or the run was cancelled: a job its
+  # condition skips reports success, and a required check that was skipped does
+  # not block a merge. The step carries `always()` too: under the default
+  # `success()` a cancelled run would skip it, and the job would pass with
+  # nothing checked.
   ui-checks:
-    needs: [ui-checks-plan, ui-checks-project]
+    needs: [ui-checks-plan, ui-checks-project, ui-checks-replay]
     if: ${{ always() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -604,10 +704,13 @@ jobs:
         run: |
           test "$PLAN" = success
           test "$PROJECTS" = success || { test "$PROJECTS" = skipped && test "$AFFECTED" = '[]'; }
+          test "$REPLAY" = success || { test "$REPLAY" = skipped && test "$REPLAY_AFFECTED" = false; }
         env:
           PLAN: ${{ needs.ui-checks-plan.result }}
           PROJECTS: ${{ needs.ui-checks-project.result }}
           AFFECTED: ${{ needs.ui-checks-plan.outputs.parts }}
+          REPLAY: ${{ needs.ui-checks-replay.result }}
+          REPLAY_AFFECTED: ${{ needs.ui-checks-plan.outputs.replay }}
 
   # The checks of the docs, on every pull request, one that changes prose alone
   # included, and on every push to main: the vector files against the
@@ -1282,14 +1385,28 @@ jobs:
   # Not affected-scoped, for the same reason as docker-smoke: the image is
   # assembled from the lockfile and every workspace package, so almost any
   # change can break it.
+  #
+  # Then, on the same server, delurio replays the protocol flows (#568, ADR-021
+  # §3): every flow graph whose binding is for HTTP is walked, and each state it
+  # reaches is held to what the graph says the server answers. The engine runs at
+  # delur.io and reaches the server through a connection this job opens; the job
+  # proves itself with the short-lived token GitHub signs for it
+  # (`id-token: write`), so the repository stores no key. After the wire suite,
+  # as the walks change the realm, its clients and its accounts. delurio takes no
+  # pull request from a fork, and GitHub gives one no token: the job then says so
+  # in its summary, and the push to main replays.
   wire-suite:
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    # The suite's job takes about 5 minutes and the replays may take 25, their
+    # own limit below.
+    timeout-minutes: 45
     permissions:
       contents: read
+      id-token: write
     env:
+      FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       SERVER_IMAGE: qauth/auth-server:wire
       MIGRATION_IMAGE: qauth/migration-runner:wire
       CONTAINER: qauth-auth-server-wire
@@ -1389,7 +1506,11 @@ jobs:
       # environment. It runs the command's script from this checkout's install
       # (the `db:seed-oauth-clients` target without Nx): the migration-runner
       # image holds only the runner (#474).
-      - name: Seed the realm and the wire-suite clients
+      #
+      # The same command then makes the clients the graphs' bindings name, and
+      # psql their accounts (graphs/README.md, "Replaying a protocol flow"). Each
+      # secret is QAUTH_GRAPH_SECRET_ and the client's id in capitals.
+      - name: Seed the realm, the wire-suite clients and the graphs' fixtures
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
@@ -1412,12 +1533,49 @@ jobs:
             echo "QAUTH_WIRE_CLIENT_SECRET=$secret"
           } >> "$GITHUB_ENV"
 
+          graph_output="$(pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
+            --manifest="$PWD/graphs/fixtures/seed-manifest.json")"
+          graph_secrets="$(printf '%s\n' "$graph_output" | awk '
+            /^  [a-z0-9-]+$/ { id = toupper($1); gsub("-", "_", id) }
+            $1 == "secret:" { print "QAUTH_GRAPH_SECRET_" id "=" $2 }')"
+          while IFS='=' read -r _ value; do echo "::add-mask::$value"; done <<< "$graph_secrets"
+          printf '%s\n' "$graph_output" | grep -E '^Seeded realm'
+          for name in QAUTH_GRAPH_SECRET_REPLAY_BASIC QAUTH_GRAPH_SECRET_REPLAY_POST; do
+            if ! grep -q "^$name=." <<< "$graph_secrets"; then
+              echo "::error::The seed of graphs/fixtures printed no $name."
+              exit 1
+            fi
+          done
+          printf '%s\n' "$graph_secrets" >> "$GITHUB_ENV"
+          docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
+            < graphs/fixtures/users.sql
+
+      # `core.registration-cimd` has QAuth read Client ID Metadata Documents,
+      # which it fetches from a public address over a verified certificate and in
+      # no other way. So this machine answers at a public address of a block kept
+      # for DNS sinks, where no host serves documents, and the server trusts a CA
+      # made for this run, whose key is never written. Both before the server
+      # boots. The binding's header has the reasons, its `vars` the address and
+      # the folder, which is relative to apps/auth-server.
+      - name: Make a host for the client documents of the replays
+        run: |
+          set -euo pipefail
+          sudo ip address add 192.31.196.10/32 dev lo
+          pnpm --dir apps/auth-server exec tsx src/testing/cimd-document-server-command.ts \
+            certificates tmp/cimd-documents 192.31.196.10
+
       # As docker-smoke, plus mail over SMTP to Mailpit and raised rate limits:
       # the defaults allow three registrations and five logins per window per
       # address, the code flows spend more than the default 30 token requests
       # a minute, and every request of the suite comes from one address. Raised,
       # not disabled — the rate-limit suite spends the registration budget and
-      # requires a 429. The limits are scripts/upgrade-test's.
+      # requires a 429. The limits are scripts/upgrade-test's, but for two the
+      # graph replays need higher: LOGIN_RATE_LIMIT, above the sign-ins of the
+      # suite and of the walks together, and REGISTER_CLIENT_RATE_LIMIT, which is
+      # `registerRateLimit` of graphs/flows/core/registration-dcr/binding.yaml.
+      # TOKEN_RATE_LIMIT is `tokenRateLimit` of core.token's: a walk spends each
+      # budget and requires a 429. The replays also need DPoP on and the CA of
+      # the client documents.
       #
       # The signing setup is the default one (#1409): no key variable, so the
       # first boot generates the realm's hybrid key set, and discovery
@@ -1455,12 +1613,15 @@ jobs:
             -e ALLOW_SIGN_UP=true \
             -e RATE_LIMIT_MAX=10000 \
             -e REGISTRATION_RATE_LIMIT=100 \
-            -e LOGIN_RATE_LIMIT=100 \
+            -e LOGIN_RATE_LIMIT=1000 \
             -e TOKEN_RATE_LIMIT=1000 \
             -e AUTHORIZE_RATE_LIMIT=1000 \
             -e INTROSPECT_RATE_LIMIT=1000 \
             -e USERINFO_RATE_LIMIT=1000 \
-            -e REGISTER_CLIENT_RATE_LIMIT=100 \
+            -e REGISTER_CLIENT_RATE_LIMIT=300 \
+            -e DPOP_ENABLED=true \
+            -v "$PWD/apps/auth-server/tmp/cimd-documents/ca.pem:/etc/qauth/client-documents-ca.pem:ro" \
+            -e NODE_EXTRA_CA_CERTS=/etc/qauth/client-documents-ca.pem \
             "$SERVER_IMAGE"
 
       - name: Wait for /health to report healthy
@@ -1500,6 +1661,46 @@ jobs:
           name: wire-report
           path: dist/wire-report.json
           if-no-files-found: ignore
+
+      # Every flow bound for HTTP, the token flows before the registration flows
+      # (scripts/graph-bindings/flows.mjs says why). The bindings' setups run on
+      # this machine: psql is the runner image's, and valkey-cli is redis-cli of
+      # the job's own cache container, which speaks the same protocol, so nothing
+      # is installed. A step that did not match fails the job, and so does a
+      # replay that could not run, as when delur.io does not answer: run the job
+      # again then.
+      - name: Replay the protocol flows
+        if: env.FROM_FORK != 'true'
+        timeout-minutes: 25
+        env:
+          # The QAuth project at delur.io. An id, not a secret: a run there is
+          # allowed by the job's token.
+          DELURIO_PROJECT: 45560f8c-ccd6-4d0a-b70e-d3a7bf57d77c
+          QAUTH_GRAPH_ALLOW_WRITES: '1'
+          QAUTH_GRAPH_DATABASE_URL: ${{ env.DATABASE_URL }}
+          QAUTH_GRAPH_REDIS_URL: redis://localhost:6379/0
+          REDIS_CONTAINER: ${{ job.services.redis.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexec docker exec "$REDIS_CONTAINER" redis-cli "$@"\n' > "$RUNNER_TEMP/bin/valkey-cli"
+          chmod +x "$RUNNER_TEMP/bin/valkey-cli"
+          PATH="$RUNNER_TEMP/bin:$PATH" pnpm exec nx run graphs:replay --output-style=static -- \
+            --bound --out dist/graph-replay
+
+      - name: Say that a fork's pull request is not replayed
+        if: env.FROM_FORK == 'true'
+        run: echo "The protocol flows were not replayed, as delurio replays no pull request from a fork. The push to \`main\` replays them." >> "$GITHUB_STEP_SUMMARY"
+
+      # Each flow's replay.md, replay.json and coverage.json.
+      - name: Upload the replay and coverage reports
+        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-replay-http
+          path: dist/graph-replay/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Dump container diagnostics on failure
         if: failure()
@@ -1571,6 +1772,111 @@ jobs:
           name: spec-conformance-matrix
           path: dist/conformance/
           if-no-files-found: ignore
+
+  # Every state and every transition of every flow graph is reached by a walk of
+  # a replay that passed (#568, ADR-021 §3), with no list of exceptions. It joins
+  # the reports of the two replays, writes one row per flow in the job summary,
+  # and says there what the change does to each graph it touches.
+  #
+  # `ui-checks-replay` is the one of the UI checks' jobs that leaves a report,
+  # so the job waits for it and not for `ui-checks`, which ends with the slowest
+  # screenshot. When the project `ui-checks` is not affected no browser replay
+  # ran: only the flows without screens are checked, and the summary says so. It
+  # runs whatever the two ended as: a missing, empty or malformed report fails
+  # it, and is never a pass. A fork's pull request is not replayed, so there is
+  # nothing to check, and the summary says that the push to main does.
+  #
+  # Most flows have no binding yet, so the job is red until they have one.
+  # `continue-on-error` keeps that from failing the run: a failed run on main
+  # would hold back the commit nx-set-shas compares with. The check itself stays
+  # red. What requires it is the ruleset of main, once a repository admin adds
+  # `graphs-coverage` to it; until then `ci-ok` lets its failure through and
+  # nothing else of it (`REPORTED_ONLY` in scripts/ci-gate/lib.mjs).
+  graphs-coverage:
+    needs: [changes, wire-suite, ui-checks-plan, ui-checks-replay]
+    if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' }}
+    continue-on-error: true
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+    steps:
+      # Two commits deep: what the change does is read against the first parent,
+      # the base branch of a pull request and the previous main of a push.
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      # Each by a pattern that is its whole name: a replay that left no report
+      # has no artifact, which fails a download by name and not one by pattern,
+      # and the check says it better. One step each, since the action makes a
+      # folder per artifact only when a pattern matches more than one.
+      - uses: actions/download-artifact@v8.0.2
+        if: env.FROM_FORK != 'true'
+        with:
+          pattern: graphs-replay-http
+          path: dist/graph-reports/http
+      - uses: actions/download-artifact@v8.0.2
+        if: env.FROM_FORK != 'true'
+        with:
+          pattern: graphs-replay-browser
+          path: dist/graph-reports/browser
+
+      - name: Every state and transition is reached
+        if: env.FROM_FORK != 'true'
+        run: |
+          if [ "$BROWSER_REPLAY" = false ]; then
+            browser=(--no-browser)
+          else
+            browser=(--browser dist/graph-reports/browser)
+          fi
+          node scripts/graph-ci/coverage.mjs --http dist/graph-reports/http "${browser[@]}"
+        env:
+          # `false` only when the plan ran and the project is not affected.
+          BROWSER_REPLAY: ${{ needs.ui-checks-plan.outputs.replay }}
+
+      - name: Say that a fork's pull request is not checked
+        if: env.FROM_FORK == 'true'
+        run: echo "Graph coverage was not checked, as delurio replays no pull request from a fork. The push to \`main\` replays the flows and checks it." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: What the change does to the graphs
+        if: ${{ !cancelled() }}
+        run: node scripts/graph-ci/diff.mjs --base 'HEAD^1'
+
+      - name: Upload the coverage report
+        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-coverage
+          path: dist/graph-ci/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Developer-portal boot smoke test.
   #
@@ -2401,6 +2707,7 @@ jobs:
       - gitleaks
       - ui-checks-plan
       - ui-checks-project
+      - ui-checks-replay
       - ui-checks
       - docs-checks
       - coverage-shard
@@ -2411,6 +2718,7 @@ jobs:
       - docker-smoke
       - wire-suite
       - conformance-matrix
+      - graphs-coverage
       - portal-smoke
       - ceremony-smoke
       - proxy-headers

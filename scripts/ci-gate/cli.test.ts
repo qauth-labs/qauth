@@ -48,7 +48,7 @@ describe('jobs.mjs', () => {
   beforeAll(() => {
     directory = mkdtempSync(join(tmpdir(), 'ci-gate-'));
     workflow = join(directory, 'ci.yml');
-    const jobs = ['lint', 'gitleaks', 'ci-ok'];
+    const jobs = ['lint', 'gitleaks', 'graphs-coverage', 'ci-ok'];
     writeFileSync(workflow, `jobs:\n${jobs.map((job) => `  ${job}:\n    x: y\n`).join('')}`);
   });
 
@@ -70,14 +70,26 @@ describe('jobs.mjs', () => {
 
   it('passes when every job did', async () => {
     const { status, output } = await check(
-      '{"lint":{"result":"success","outputs":{}},"gitleaks":{"result":"success"}}'
+      '{"lint":{"result":"success","outputs":{}},"gitleaks":{"result":"success"},"graphs-coverage":{"result":"success"}}'
     );
 
     expect(status, output).toBe(EXIT_OK);
+    expect(output).toContain('every job passed');
+  });
+
+  it('says that a job it only reports failed, and passes', async () => {
+    const { status, output } = await check(
+      '{"lint":{"result":"success"},"gitleaks":{"result":"success"},"graphs-coverage":{"result":"failure"}}'
+    );
+
+    expect(status, output).toBe(EXIT_OK);
+    expect(output).toContain('::warning::`graphs-coverage` failed');
+    expect(output).toContain('every other job passed');
   });
 
   it('takes a job that runs on pull requests only as skipped on a push alone', async () => {
-    const needs = '{"lint":{"result":"success"},"gitleaks":{"result":"skipped"}}';
+    const needs =
+      '{"lint":{"result":"success"},"gitleaks":{"result":"skipped"},"graphs-coverage":{"result":"success"}}';
 
     const push = await check(needs, undefined, { GITHUB_EVENT_NAME: 'push' });
     const pullRequest = await check(needs);
