@@ -31,7 +31,7 @@ async function replayBound(flows, args) {
   const out = at === -1 ? REPORTS : (args[at].split('=')[1] ?? args[at + 1]);
   const since = Date.now();
   const code = await replay([...flows, ...args], {
-    retries: 1,
+    retries: process.env.CI === 'true' ? 1 : 0,
     reported: (started) => flows.every((id) => isReported(join(out, id), started)),
   });
   if (code !== DID_NOT_MATCH && code !== ENDED_AFTER_REPORTS) return code;
