@@ -36,8 +36,9 @@ graphs/
                          writes claims.yaml from it in the form delurio defines
 ```
 
-`graphs/` is also a small Nx project, `graphs` (`project.json`), whose targets only run delurio's
-tool. It holds no code, so nothing can import it and it has no lint boundary.
+`graphs/` is also a small Nx project, `graphs` (`project.json`), whose targets run delurio's tool,
+and beside it the few rules delurio does not check yet. It holds no code, so nothing can import it
+and it has no lint boundary.
 
 The areas under `flows/` follow the beta order of ADR-018 and the apps of ADR-020: `core`,
 `authority-tree` and `federation` for protocol flows, `ceremony`, `account`, `admin` and
@@ -63,17 +64,17 @@ images install every development dependency, this one included.
 pnpm nx run graphs:check
 ```
 
-runs `delurio check graphs --strict` from the repository
-root: every directory under `graphs/` that holds a `flow.yaml` or a `nav.yaml` is loaded and
-checked, and every `flow.yaml`, `ui.yaml`, `nav.yaml`, `binding.yaml` and `catalog/*.json` is
+runs `delurio check graphs --strict` from the repository root, and beside it the rules of the domain
+graph that delurio lacks ("The rules of the domain", below). In delurio's check, every directory under
+`graphs/` that holds a `flow.yaml` or a `nav.yaml` is loaded and checked, and every `flow.yaml`, `ui.yaml`, `nav.yaml`, `binding.yaml` and `catalog/*.json` is
 checked against its kind's JSON Schema (the `schema` rule). The
 `kind: domain` files of `domain/` are read as one domain, `qauth`, merged key by key, and checked
 against the domain schema; a plain value or a list, such as an entity's `examples`, is given in one
 file only. It needs no server, no database and no network. It does read the code the graphs cite:
 every `source:` anchor is resolved from the repository root, and a file that is not there or a line
 past its end is a finding (`source-unresolved`). So Nx caches it on `graphs/**`, the code trees the
-anchors name (`apps/auth-server/` and `libs/`) and the pinned version; a test of `docs-checks`
-fails when an anchor names a file outside those trees, and the tree is then added to the inputs in
+anchors name (`apps/auth-server/` and `libs/`), the rules beside it (`scripts/graph-domain/`) and the
+pinned version; a test of `docs-checks` fails when an anchor names a file outside those trees, and the tree is then added to the inputs in
 `project.json`. A finding is a line
 `<file>:<line>:<column>: error: <message> [<rule id>]`, followed by `note:` lines where it has a
 path to show, such as the events that break an assertion. The exit code is `0` when every graph is
@@ -113,8 +114,8 @@ hand:
 `domain/domain.extract.yaml` names the modules and the naming rules. An entity is its table's name
 without `oauth_`, singular, in PascalCase (`oauth_clients` is `Client`), and a ref is its column's
 without `oauth_` and `_id` (`oauth_client_id` is `client`). The other files are the hand-written
-overlays: they add what the code does not say, such as a sensitivity, an example or an action, and
-`graphs:check` fails one that gives a value the generated part gives too (`domain-twice`).
+overlays: they add what the code does not say, such as a sensitivity, an example, an action or a
+policy, and never change what the generated part says.
 
 After a change to a table or a schema, write the generated files again and commit them with it, so a
 reviewer reads the change to the domain in the same diff:
@@ -133,6 +134,56 @@ Node only leaves the types out, so a module on the way cannot hold syntax that c
 `enum`, or a parameter property (`constructor(readonly reason: string)`). The run stops and names the
 file; declare the field and assign it. The libraries that had such classes turn on
 `erasableSyntaxOnly` in their `tsconfig.json`, so `typecheck` says it first.
+
+### Secrets
+
+A column that holds a secret, or a value made from one such as a hash or a ciphertext, is
+`sensitivity: credential` in an overlay, delurio's word for a secret: its value is never shown, logged
+or put in an example. An entity with an overlay of its own is marked there, every other one in
+`domain/sensitivity.yaml`. A pull request that adds a table or a column marks what is secret in it.
+
+A field whose name ends in `Hash`, `Secret`, `Token`, `Jwk`, `Code` or `Password`, or contains
+`Private`, always says what it is. delurio has no sensitivity for a harmless field, so one says why in
+its note:
+
+```yaml
+Client:
+  fields:
+    clientSecretHash: { sensitivity: credential }
+Realm:
+  fields:
+    revokeRefreshToken:
+      note: 'not secret: a switch of the realm, true or false'
+```
+
+A secret under another name, such as `credentialData` or `ciphertext`, is the author's and the
+reviewer's to see: no rule can tell.
+
+### Actors and scopes
+
+`domain/actors.yaml` names the callers of the three API families (ADR-019 Decision 7) and the scopes
+each one holds: `admin`, `account` and `developer`. A policy names one of them as its `actor` and one
+of that actor's scopes in `needs`, so an `admin` policy needs `qauth:admin:read`, `qauth:admin:write` or
+`qauth:admin:security`. An OAuth or OIDC flow runs as the server for a protocol caller: the actions it
+invokes are internal, and no policy names them for an actor.
+
+### The rules of the domain
+
+`graphs:check` holds the domain to these. Those of `scripts/graph-domain/` are the ones delurio does
+not check yet; they go once it does. CI holds the graphs to them already, in that folder's test.
+
+| Rule                                                                                                                                    | Checked by                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| An overlay adds to the generated part and changes nothing in it                                                                         | delurio (`domain-twice`)                                              |
+| An overlay names an entity and a field the generated part has; an entity with no table is written whole, with its `required`            | `scripts/graph-domain/` (`overlay-unknown`)                           |
+| No secret is in a policy's `read`, an entity's `examples`, a node that shows it (`holds`), a flow's `response` or the answer of a route | `scripts/graph-domain/` (`secret-projected`)                          |
+| A field whose name reads like a secret's says its `sensitivity`, or `not secret: <why>` in its note                                     | `scripts/graph-domain/` (`sensitivity-missing`)                       |
+| A policy names a declared actor, and one of the scopes that actor holds                                                                 | delurio (`policy-unknown`), `scripts/graph-domain/` (`scope-unknown`) |
+| A flow invokes an action the domain has                                                                                                 | delurio (`invoke-unknown`)                                            |
+| A placeholder in a screen's words has a value, and a node's `holds` names a field the domain has                                        | delurio (`sample-missing`, `holds-unknown`)                           |
+
+A response is held only where it points at a field, as `Client.clientSecretHash`. A plain member such as
+`code` or `refresh_token` is the protocol's value, not a field of the domain.
 
 ## Flow conventions
 

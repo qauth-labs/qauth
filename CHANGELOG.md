@@ -1332,6 +1332,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `graphs:check` holds the screens to five more rules with that release, so the
   account console's graphs draw the confirmation dialog as it stays open while
   its change runs.
+- **The domain graph says which columns are secret, who the callers are and which
+  scopes they hold** ([#564], ADR-021 §2, ADR-019 Decision 7). Every column that
+  holds a secret, or a hash or a ciphertext of one, is `sensitivity: credential`,
+  and `graphs/domain/actors.yaml` names `admin`, `account` and `developer` with
+  their scopes. `graphs:check` fails when a policy's read list, an example, a
+  screen or a response gives a secret, when a column whose name reads like a
+  secret's says nothing of it, when an overlay names a field no column generates,
+  and when a policy needs a scope its actor does not hold.
 - **The graphs mark every action that opens a destructive question** ([#561],
   ADR-020 §5, ADR-021 §2). The buttons that open the question or the review of
   such an action are `intent: destructive` in 36 graphs, so `graphs:check` fails
@@ -10225,6 +10233,7 @@ It adds migrations 0068 and 0069.
 [#560]: https://github.com/qauth-labs/qauth/issues/560
 [#561]: https://github.com/qauth-labs/qauth/issues/561
 [#563]: https://github.com/qauth-labs/qauth/issues/563
+[#564]: https://github.com/qauth-labs/qauth/issues/564
 [#565]: https://github.com/qauth-labs/qauth/issues/565
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#568]: https://github.com/qauth-labs/qauth/issues/568
