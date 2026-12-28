@@ -29,10 +29,8 @@ const PACKAGE_NAME = '@qauth-labs/server-federation';
 /**
  * Locate this library's root from the working directory.
  *
- * `import.meta.url` would be the obvious way, but the library typechecks under
- * `module: commonjs`, where it is a compile error. So: walk up from the cwd
- * (Vitest's root is the project directory), and also try the workspace-relative
- * path, accepting only a directory whose `package.json` names THIS package —
+ * Walks up from the cwd (Vitest's root is the project directory), and also tries
+ * the workspace-relative path, accepting only a directory whose `package.json` names THIS package —
  * a wrong guess fails loudly instead of scanning an empty tree.
  */
 function findLibRoot(): string {

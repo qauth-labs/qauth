@@ -51,8 +51,7 @@ import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 
 describe('repository integration (real Postgres)', () => {
   let ctx: IntegrationDb | undefined;
-  // Resolved in beforeAll (Docker probe is async — avoids top-level await,
-  // which the lib's CommonJS typecheck disallows). When Docker is absent each
+  // Resolved in beforeAll (the Docker probe is async). When Docker is absent each
   // test self-skips so non-Docker lanes stay green instead of failing.
   let dockerUp = false;
 

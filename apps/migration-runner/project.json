@@ -32,6 +32,7 @@
         "assets": [{ "input": "libs/infra/db/drizzle", "glob": "**/*", "output": "drizzle" }],
         "esbuildOptions": {
           "sourcemap": false,
+          "logOverride": { "empty-import-meta": "error" },
           "outExtension": {
             ".js": ".js"
           }

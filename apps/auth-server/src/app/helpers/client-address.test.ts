@@ -95,8 +95,7 @@ describe('clientAddressKey as a @fastify/rate-limit keyGenerator', () => {
 });
 
 /**
- * The auth-server's `src/app` directory. Walks up from the cwd (no `import.meta`:
- * this project compiles its tests as `module: commonjs`), so the lookup works
+ * The auth-server's `src/app` directory. Walks up from the cwd, so the lookup works
  * from the project directory or the workspace root.
  */
 function resolveAppDir(): string {

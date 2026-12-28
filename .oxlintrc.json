@@ -4,7 +4,7 @@
   // configuration enforced, rule for rule: Nx's flat/base, flat/typescript and
   // flat/javascript configs (@eslint/js and typescript-eslint `recommended`,
   // with Nx's changes), the module boundaries, the key custody guard,
-  // simple-import-sort and the stability library's type-only imports. A rule
+  // simple-import-sort and the type-only imports. A rule
   // of the category that is off is named below with its reason. Formatting, which
   // ESLint checked through eslint-plugin-prettier, is Oxfmt's job
   // (.oxfmtrc.json). What a package.json must declare is a script's, since
@@ -159,6 +159,15 @@
     // function says that it drops a value on purpose, and how a compile-time
     // check of a list keeps its constant.
     "typescript/no-meaningless-void-operator": "off",
+
+    // `verbatimModuleSyntax` keeps every import that is not marked `type`, so
+    // one used only as a type would load its module at run time, and so would
+    // `import { type A }`, which stays as `import 'module'`. The compiler
+    // reports neither. Node's own type stripping, with which
+    // `scripts/experimental-status.mjs` loads libs/shared/stability (#476),
+    // reads imports the same way.
+    "typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }],
+    "typescript/no-import-type-side-effects": "error",
 
     // Rules that read types (`typeAware` below), which ESLint never ran here.
     // A promise nobody awaits loses its rejection and runs past the code that
@@ -532,19 +541,6 @@
             ]
           }
         ]
-      }
-    },
-
-    // The experimental-feature registry (#476). `scripts/experimental-status.mjs`
-    // loads libs/shared/stability through Node's own type stripping, which keeps
-    // an import of a type that is not marked `type` and then finds no such
-    // export at run time. So an import used only as a type says so.
-    // `tsconfig.base.json` sets `erasableSyntaxOnly` for the other half: no enum,
-    // namespace or parameter property, which type stripping cannot remove.
-    {
-      "files": ["libs/shared/stability/src/**/*.ts"],
-      "rules": {
-        "typescript/consistent-type-imports": ["error", { "fixStyle": "inline-type-imports" }]
       }
     },
 
