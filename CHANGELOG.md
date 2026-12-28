@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
+The account console manages a person's profile, address, sign-in methods,
+sessions, connected apps and security log. The admin console manages a realm's
+settings, clients, scopes, token mappers, identity providers, webhooks, keys,
+events and brand. The developer portal gains an add-app wizard, resource
+server registration and a flow test console. QAuth serves the device
+authorization grant, imports users and realms from Keycloak, and mails
+security notices. First-party login on a native app's own screens is
+experimental and off by default. Every image a deployment runs, and the
+`qauth` command, now come with the release. It has migrations 0106 to 0140,
+and security fixes, listed under Security and Fixed. Read the
+[upgrade guide](https://docs.qauth.dev/operate/upgrades/) before you upgrade:
+
+- **Breaking**: every browser sign-in runs on the ceremony app ([#709]). Run
+  one behind every realm's origin, and send `/ui/*` to it, before the upgrade:
+  without it every browser sign-in ends in a `404`. The auth server serves no
+  page under `/ui/` any more.
+- **Breaking**: the server does not start while a removed setting is set.
+  Take `INTERACTION_UI_ENABLED`, `CEREMONY_APP_DEPLOYED` ([#709]),
+  `ACCOUNT_CHOOSER_ENABLED` ([#658]) and the nine rate-limit keys of the
+  removed routes ([#711]) out of the environment, and out of a
+  `docker-compose.yml` you copied. The
+  [configuration page](https://docs.qauth.dev/operate/configuration/) lists
+  every removed setting.
+- **Breaking**: the password routes under `/auth/` ([#711]), the old consent
+  routes ([#691]) and wallet linking's JSON API ([#1497]) are gone, with the
+  metric `qauth_login_attempts_total`. Move scripts to an operator-listed CLI
+  client ([#656]) or a service account, and alerts to the
+  `user.sign_in_failed` event.
+- **Breaking**: the developer API moves to `/developer/v1-rc.1` and the
+  audience `urn:qauth:aud:developer:v1-rc.1` ([#1512]). Run the migration
+  runner and start the auth server back to back.
+- **Breaking**: `docker-compose.yml` needs `DB_PASSWORD` and `REDIS_PASSWORD`,
+  and publishes PostgreSQL and Redis on `127.0.0.1` alone. Set both, and change
+  the password PostgreSQL's volume was made with, before you start it.
+- **Breaking**: the auth-server image runs a bundle, so an operator command is
+  `node <command>.js` in it ([#1549]), and the images are built on Debian 13
+  ([#1550]).
+- **Breaking** for the experimental plugin API: a plugin ships a manifest, and
+  the contract is `qauth-auth-method/1-rc.1` ([#950]). A plugin built for
+  `1-rc.0` stops the boot.
+- **Breaking**: the realm's brute-force settings rule the sign-in failure
+  ladder, within a new range ([#1603]).
+- **Breaking**: an account API operation that needs a fresh sign-in needs its
+  session too, so call it with the token of the sign-in's code exchange.
+- **Breaking** for custom admin roles: changing a client that holds an admin
+  scope needs `admins.security` too, and adding a workload issuer needs the
+  permissions of the service account it names ([#526]).
+- The migrations can meet running nodes in a deadlock, and several hold writes
+  for a moment. Where the roles have database users of their own, apply the new
+  grants before the new version starts.
+
 ### Added
 
 - **The realm's brand and its own texts on the sign-in pages, and the texts in
@@ -11503,7 +11556,8 @@ token carries; see Changed.
   (`redirect_uri not permitted for this environment`). Re-register a native
   app that used a scheme without a period under a reverse-domain scheme.
 
-[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/qauth-labs/qauth/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/qauth-labs/qauth/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/qauth-labs/qauth/compare/v0.2.11...v0.3.0
 [0.2.11]: https://github.com/qauth-labs/qauth/compare/v0.2.10...v0.2.11

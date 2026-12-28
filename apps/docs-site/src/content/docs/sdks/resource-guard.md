@@ -6,9 +6,8 @@ sidebar:
 lastVerified: '2026-12-15'
 ---
 
-> **Package:** `@qauth-labs/resource-guard`, at QAuth's version. 0.2.11 (npm's `latest`) and
-> 0.3.0-rc.0 (`next`) take bearer tokens; DPoP-bound tokens and the delegation chain come in the
-> release after 0.3.0-rc.0. **Stability:** stable from QAuth 1.0
+> **Package:** `@qauth-labs/resource-guard`, at QAuth's version. DPoP-bound tokens and the
+> delegation chain need 0.3.1 or later. **Stability:** stable from QAuth 1.0
 > ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §6); before 1.0 a minor release
 > may change it.
 
@@ -156,14 +155,14 @@ try {
 }
 ```
 
-Serve `guard.getProtectedResourceMetadata()` at `guard.getMetadataPath()` yourself. With DPoP (in
-the release after 0.3.0-rc.0), pass the request's `dpop` header, `method` and `url` as
+Serve `guard.getProtectedResourceMetadata()` at `guard.getMetadataPath()` yourself. With DPoP (from
+0.3.1), pass the request's `dpop` header, `method` and `url` as
 `authenticate`'s third argument, and answer a `DpopProofError` that carries a `nonce` with that
 nonce in the `DPoP-Nonce` header; the package's README shows it.
 
 ## DPoP-bound tokens
 
-_In the release after 0.3.0-rc.0._ A client that holds a DPoP key gets tokens bound to it: the token names the key's thumbprint in
+_From 0.3.1._ A client that holds a DPoP key gets tokens bound to it: the token names the key's thumbprint in
 `cnf.jkt`, and every request carries a fresh proof of the key in the `DPoP` header. A stolen copy
 of the token is useless without the key. The `dpop` option says what the guard accepts:
 
@@ -179,7 +178,7 @@ replay store (`dpopReplayStore`) so a proof is accepted once across all of them.
 
 ## Delegated tokens
 
-_In the release after 0.3.0-rc.0._ An agent that acts for a user exchanges the user's token for one of its own (RFC 8693 token
+_From 0.3.1._ An agent that acts for a user exchanges the user's token for one of its own (RFC 8693 token
 exchange). That token keeps the user as `sub` and names the agent in `act`. The guard hands the
 chain over as `request.tokenClaims.actors`, the current actor first:
 

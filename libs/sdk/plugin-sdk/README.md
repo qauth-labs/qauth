@@ -36,7 +36,7 @@ The contract is documented at
 ## Install
 
 ```bash
-npm install @qauth-labs/plugin-sdk@0.2.0-rc.1 zod
+npm install @qauth-labs/plugin-sdk@0.4.0 zod
 ```
 
 Install the version of the QAuth release your plugin is for: the SDK carries
