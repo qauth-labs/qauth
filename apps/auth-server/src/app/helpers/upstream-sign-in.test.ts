@@ -276,8 +276,24 @@ describe('upstreamRouteHost (#639)', () => {
       expect(store.has(key)).toBe(true);
     });
 
-    it('gives the form post, which is sent on as a GET, the general request ceiling', () => {
-      expect(limitOf('POST').rateLimit).toMatchObject({ max: 100, timeWindow: 60_000 });
+    it('gives the form post, which is sent on as a GET, the general request ceiling, one count per sign-in', async () => {
+      const { rateLimit } = limitOf('POST');
+      expect(rateLimit).toMatchObject({ hook: 'preHandler', max: 100, timeWindow: 60_000 });
+      park(mintFlowSecret());
+      // It comes cross-site: no flow cookie.
+      const post = async (body: unknown, type?: string) =>
+        rateLimit.keyGenerator(Object.assign(at(undefined, '', type), { body }));
+
+      const own = await post({ state: BINDING });
+      const others = await Promise.all([
+        post({ state: 'made-up' }),
+        post({ state: 'c'.repeat(43) }),
+        post({}),
+        post(undefined),
+        post({ state: BINDING }, 'oidc_other'),
+      ]);
+      expect(new Set(others).size).toBe(1);
+      expect(others).not.toContain(own);
     });
 
     it('reads the provider from the path', () => {

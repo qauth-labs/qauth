@@ -1395,7 +1395,9 @@ export function upstreamRouteHost(
  * - any other `GET` counts apart, against a budget of the same size, so what
  *   another page makes a browser load leaves the first one alone;
  * - a `POST` has the general request ceiling. It comes cross-site, without
- *   the flow cookie, and is sent on as a `GET`, which counts as above.
+ *   the flow cookie, and is sent on as a `GET`, which counts as above. One
+ *   whose `state` names a pending sign-in counts for that sign-in alone, and
+ *   every other in one count: another page knows no `state` of this browser's.
  */
 export function upstreamCallbackRateLimit(
   fastify: Pick<FastifyInstance, 'redis' | 'log'>,
@@ -1404,9 +1406,22 @@ export function upstreamCallbackRateLimit(
   if (route.method === 'POST') {
     return {
       rateLimit: {
+        // Once the form is read: it holds the `state`.
+        hook: 'preHandler',
         max: env.RATE_LIMIT_MAX,
         timeWindow: env.RATE_LIMIT_WINDOW * 1000,
-        keyGenerator: realmRateLimitKey,
+        keyGenerator: async (request: FastifyRequest) => {
+          const key = realmRateLimitKey(request);
+          // A form's route is a bounce, which declares no binding parameter: the
+          // default one. A plugin that uses another shares the count below.
+          const binding = authMethodParameters(request.body)['state'];
+          if (typeof binding !== 'string') return `${key}:no-sign-in`;
+          const realmId = requestRealm(request).id;
+          const pending = await readPending(fastify, realmId, binding, false);
+          return pending === null || pending.type !== upstreamRouteType(request.url)
+            ? `${key}:no-sign-in`
+            : `${key}:${pendingKey(realmId, binding)}`;
+        },
       },
     };
   }
