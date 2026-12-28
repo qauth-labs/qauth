@@ -567,7 +567,8 @@ provider's name, which the operator sets, is shown as text.
   error and no address form.
 - **An identity no account holds** (`upstream_link`): "Is this your first time here?", with "I
   already have an account" and, while the read's `create` says so, "Create a new account". The first
-  leads to a sign-in whose every page says which provider it links (the read's `upstreamLink`). A
+  leads to a sign-in whose every page says which provider it links (the read's `upstreamLink`). The
+  sign-in script fills in the account at the provider, shortened, from the step's personal data. A
   link that was refused shows why, and its one button ends the sign-in.
 
 ### Profile details ([#1506])

@@ -411,8 +411,9 @@ export function keptMappedAttributes(
  * - `requested`: the authorization request asked to link an account of
  *   `provider` (`qauth_link`), before the provider proved one;
  * - `choosing`: the provider proved an identity no account holds, and the
- *   `upstream_link` step asks whether it starts a new account or joins an
- *   existing one;
+ *   `upstream_link` step says which account at the provider it is and asks
+ *   whether it starts a new account or joins an existing one; for a
+ *   `requested` link it offers the existing one alone;
  * - `signing_in`: the person signs in to the existing account in this
  *   interaction. The identity attaches once that sign-in finishes the
  *   interaction (`routes/interaction-api.ts`).

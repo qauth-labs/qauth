@@ -4472,6 +4472,12 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 
 ### Sign-in requests, first-party apps and wallets
 
+- A person who links an upstream account sees which account at the provider it is,
+  in a short form (`a…@gmail.com`), and the notice email names it too. A
+  `qauth_link` request therefore shows the `upstream_link` step after the
+  provider, with `create: false`, before the sign-in. A ceremony page of your own
+  that already serves that step needs no change; to show the account, read
+  `account` from the step's personal data.
 - When a person signs in to another account than the one a request's
   `id_token_hint` names, the client gets `login_required` and no code. An app
   that lets people change accounts sends the request again without the hint.

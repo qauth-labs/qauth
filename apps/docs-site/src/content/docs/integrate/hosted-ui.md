@@ -610,8 +610,12 @@ An identity no account holds does not create an account at once (#670). The
 [`upstream_link`](/reference/interaction-api/#upstream_link) step asks first: "I
 already have an account", or a new account, which it offers only when the realm
 allows sign-up and the new account can be verified. The step names the provider
-and nothing else: no address, no account and no hint, and QAuth never looks an
-account up by an email address.
+and, in its [personal data](/reference/interaction-api/#upstream_link), the
+account at that provider in a short form (`a…@gmail.com`), so a person whose
+browser is signed in there as someone else sees it and cancels. The page shows it
+with JavaScript, and tells the person to cancel if the account is not theirs with
+or without it. The step names no
+QAuth account, and QAuth never looks an account up by an email address.
 
 "I already have an account" goes on to a sign-in to that account in the same
 interaction, under its MFA policy: the password or the passkey, then the
@@ -623,9 +627,9 @@ account only through an identity the account already holds: one no account
 holds signs in to nothing and creates nothing, whatever address the provider
 gives, and a passkey the account holds is still asked for after it. Once that
 sign-in completes, the identity joins the account it proved, the security log
-records the link, and the owner gets an email notice at the account's contact
-address (an account with none has the security log alone); the authorization
-request goes on as after any sign-in. An identity another account holds, or
+records the link, and the owner gets an email notice, which names the account at
+the provider in the same short form, at the account's contact address (an
+account with none has the security log alone); the authorization request goes on as after any sign-in. An identity another account holds, or
 took meanwhile, or an account that already has an identity of that provider,
 is refused, and nothing reaches the client: the ceremony page shows the
 `upstream_link` step again with the reason as its `error` (`already_linked`,
@@ -635,7 +639,8 @@ takes no answer; its cancel ends the request with `access_denied`.
 
 A signed-in account links a provider through an authorization request with
 [`qauth_link=<type>`](/integrate/oauth-flow/#linking-an-upstream-account): the
-provider first, then the same fresh sign-in.
+provider first, then the same step with no new account to start, then the same
+fresh sign-in.
 
 ## The device pages
 

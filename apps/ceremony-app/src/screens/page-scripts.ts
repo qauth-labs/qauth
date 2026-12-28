@@ -37,6 +37,7 @@ import {
   WEBAUTHN_CREATE_STEP,
 } from './sign-up/steps';
 import { TOTP_SETUP_STEP } from './totp/steps';
+import { UPSTREAM_LINK_STEP } from './upstream/steps';
 import { WALLET_PRESENTATION_STEP, WALLET_RESULT_STEP } from './wallet/steps';
 
 /**
@@ -54,7 +55,8 @@ import { WALLET_PRESENTATION_STEP, WALLET_RESULT_STEP } from './wallet/steps';
  * approves, which the approval script draws, and the user entity of the
  * admin's first passkey; and both send their passkey's answer through it;
  * and the page of a refused upstream sign-in, whose address form is the
- * identifier page's.
+ * identifier page's; and the page that links an upstream account, which names
+ * the account at the provider.
  *
  * Never the `recovery_codes` step's: the sign-in script reads the personal
  * data, which there takes the set's codes. Its page loads its own script.
@@ -75,6 +77,7 @@ const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
   APPROVAL_STEP,
   ADMIN_ENROLMENT_STEP,
   UPSTREAM_STEP,
+  UPSTREAM_LINK_STEP,
 ]);
 
 /** A script the page names in its head: a file of the realm origin, deferred. */

@@ -377,7 +377,7 @@ export default async function (fastify: FastifyInstance) {
    * runs in an interaction bound to the flow cookie. The interaction holds the request
    * without the routing parameter, so a way back to the first step shows it.
    * For `qauth_link` (#670) the interaction holds a `requested` link of the
-   * provider, which its callback turns into the sign-in to the account.
+   * provider, whose callback shows the `upstream_link` step, then the account's sign-in.
    */
   const startUpstream = async (
     request: FastifyRequest,

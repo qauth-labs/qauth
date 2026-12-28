@@ -1905,8 +1905,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/oauth/revoke`, nor a fault of the server at `/oauth/introspect`.
   **Upgrading:** see the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#clients-secrets-the-client-credentials-grant-and-api-keys).
-- **Sign-in requests, upstream providers and wallets, small corrections.** A
-  request a client may not make is refused before `/oauth/authorize` reads the
+- **Sign-in requests, upstream providers and wallets, small corrections.** The
+  page that links an upstream account, and the notice email after it, name the
+  account at the provider in a short form (`a…@gmail.com`); a `qauth_link`
+  request shows that page too. A request a client may not make is refused before `/oauth/authorize` reads the
   browser's accounts, and one whose consent screen cannot be shown ends on a
   QAuth page. A person who signs in to another account than the one the request's
   `id_token_hint` names gets `login_required`, not a code. Opened device links

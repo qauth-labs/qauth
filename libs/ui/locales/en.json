@@ -3288,8 +3288,16 @@
     "description": "Under the first of those headings. {provider} is the provider’s name, as the server’s operator set it."
   },
   "ceremony.upstream.link.lead.existing": {
-    "message": "{provider} signed you in, but no account here is linked to that {provider} account yet, and it cannot start a new one.",
-    "description": "Under the second of those headings: “it” is the account at the provider, which cannot be used to create an account here. {provider} is the provider’s name, as the server’s operator set it."
+    "message": "{provider} signed you in, but no account here is linked to that {provider} account yet.",
+    "description": "Under the second of those headings: the page offers to link it to the person’s own account, and no new account. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.link.account": {
+    "message": "You are signed in to {provider} as <account></account>.",
+    "description": "Under either of those lines: which account at the provider the page is about, so that a person whose browser is signed in there as someone else sees it. {provider} is the provider’s name, as the server’s operator set it; the account is a shortened address, such as a…@gmail.com."
+  },
+  "ceremony.upstream.link.not-yours": {
+    "message": "If that {provider} account is not yours, cancel.",
+    "description": "Under that line, and shown without it when the account is not known: the browser may be signed in at the provider as someone else. {provider} is the provider’s name, as the server’s operator set it."
   },
   "ceremony.upstream.link.existing": {
     "message": "I already have an account",

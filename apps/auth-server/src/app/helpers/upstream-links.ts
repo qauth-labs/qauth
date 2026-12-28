@@ -123,6 +123,33 @@ export function upstreamAccountLabel(
   return {};
 }
 
+/** What stands in a shortened label for what it leaves out, whatever its length. */
+const LEFT_OUT = '…';
+
+/**
+ * The domain of an email address, from its `@`: dotted labels of letters,
+ * digits and hyphens. A person may choose their user name at a provider, so
+ * nothing else after an `@` is shown, no sentence and no link.
+ */
+const ADDRESS_DOMAIN = /^[^@\s]+(@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
+
+/**
+ * A label ({@link upstreamAccountLabel}) as the link's page and its notice
+ * show it: an email address keeps its domain (`a…@gmail.com`), anything else
+ * its first character alone. The person sees which account at the provider it is,
+ * and nobody else learns the address. Nothing for no label, or for one whose
+ * short form cannot be shown as text.
+ */
+export function shortenedAccount(label: string | undefined): { readonly account?: string } {
+  if (label === undefined) return {};
+  const first = Array.from(label)[0] ?? '';
+  const domain = ADDRESS_DOMAIN.exec(label)?.[1] ?? '';
+  const account = `${first}${LEFT_OUT}${domain}`;
+  return account.length <= UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH && DISPLAY_TEXT.test(account)
+    ? { account }
+    : {};
+}
+
 /** Why a link was refused, as `user.upstream_link_failed` records it. */
 export type UpstreamLinkRefusal = 'already_linked' | 'provider_linked' | 'account_unavailable';
 
@@ -253,6 +280,7 @@ export async function linkUpstreamIdentity(
     await tellAccount(fastify, input.mailer, realm, userId, {
       template: 'upstream_linked',
       providerName: input.providerName,
+      ...shortenedAccount(identity.label),
     });
   }
   return result;
