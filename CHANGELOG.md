@@ -1370,7 +1370,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   key. `graphs-coverage` fails on every state and transition no replay reached,
   with no list of exceptions, and its summary has one row per flow and the
   difference of each changed graph. It is red until every flow has a binding,
-  and `ci-ok` does not count it yet. delurio replays no pull request from a
+  and `ci-ok` does not count it yet. A pull request that changes neither a
+  graph nor the server replays nothing. delurio replays no pull request from a
   fork; the push to `main` replays then. The upgrade test's target `verify` is
   now `verify-upgrade`. The shared browser binding named its data file by a path
   delurio does not read it from, and the token flow's `scopesWithheld` scenario
