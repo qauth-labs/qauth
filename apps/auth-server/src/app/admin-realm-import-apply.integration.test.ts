@@ -449,7 +449,7 @@ describe('applying a realm-file import (#531, real containers)', () => {
       const wanted: RealmFile = {
         ...base,
         resources: [
-          ...((base.resources as Record<string, unknown>[] | undefined) ?? []),
+          ...((base['resources'] as Record<string, unknown>[] | undefined) ?? []),
           {
             resource: 'https://new.example.com',
             scopes: [{ scope: 'files:read', text: { en: 'Read your files' } }],
