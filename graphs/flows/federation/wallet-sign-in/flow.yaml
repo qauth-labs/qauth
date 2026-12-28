@@ -509,11 +509,11 @@ states:
       - guard: needsFurtherStep and onReturnLeg
         target: moreOnReturn
         say: 'the account, which owes a further step: nobody is signed in yet'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:273
       - guard: needsFurtherStep
         target: step_continues.further_step
         say: 'the account, which owes a further step: the page that waited shows it'
-        source: apps/auth-server/src/app/helpers/wallet-interaction.ts
+        source: apps/auth-server/src/app/helpers/wallet-interaction.ts:344
       - guard: onReturnLeg
         target: signingInOnReturn
         say: 'the account, in the browser the wallet brought back'
@@ -596,7 +596,7 @@ states:
   moreOnReturn:
     title: Send the person back to the tab they started in, for one more step
     description: The page sets no session cookie. The tab that started shows the step the engine asks for.
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:281
     response:
       status: 200
       headers:
@@ -790,7 +790,7 @@ states:
       The credential proved the account; the sign-in engine asks for the rest as after any first factor, and the
       session starts once it is proved.
     redirect: never
-    source: libs/server/sign-in-engine/src/lib/engine.ts
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5145
     response:
       status: 200
       headers:
@@ -959,7 +959,7 @@ assertions:
   - id: a-further-step-is-never-skipped
     never: 'signedIn and needsFurtherStep'
     say: 'A credential alone signs in no account that owes the MFA policy a second factor'
-    source: libs/server/sign-in-engine/src/lib/engine.ts
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5145
   - id: a-refused-return-signs-nobody-in
     never: >-
       signedIn and state in ['return_refused.malformed_code', 'return_refused.spent_code', 'return_refused.other_browser',

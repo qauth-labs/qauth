@@ -443,7 +443,7 @@ states:
         say: >-
           a new sign-in is needed and the provider showed none, and the account has no factor of its own to prove
           beside it: the ceremony page offers the other ways in
-        source: apps/auth-server/src/app/helpers/interaction-outcomes.ts
+        source: apps/auth-server/src/app/helpers/interaction-outcomes.ts:95
       - guard: engineRefuses
         target: step_continues.unknown_identity
         say: >-
@@ -789,7 +789,7 @@ assertions:
   - id: a-session-at-the-provider-is-no-new-sign-in
     never: 'signedIn and noNewSignIn'
     say: 'Where a new sign-in is needed, an answer from a session at the provider signs nobody in by itself'
-    source: libs/server/sign-in-engine/src/lib/engine.ts
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2198
   - id: a-cancel-is-not-a-failure
     never: "state == 'step_continues.provider_declined' and not personDeclined"
     say: 'Only a cancel at the provider shows the ceremony page with provider_declined'
