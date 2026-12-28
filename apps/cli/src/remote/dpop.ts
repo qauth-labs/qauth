@@ -30,10 +30,13 @@ export interface ProofTarget {
 
 /** An ES256 key pair, made for this run. */
 export class DpopKey {
-  private constructor(
-    private readonly signer: SigningKey,
-    readonly jwk: DpopPublicJwk
-  ) {}
+  private readonly signer: SigningKey;
+  readonly jwk: DpopPublicJwk;
+
+  private constructor(signer: SigningKey, jwk: DpopPublicJwk) {
+    this.signer = signer;
+    this.jwk = jwk;
+  }
 
   /** A fresh P-256 key. */
   static generate(): DpopKey {

@@ -163,12 +163,17 @@ export function parseSeedArguments(argv: readonly string[]): SeedCommand | 'help
 
 /** A file the command refuses: its issues, each with where it is. */
 export class SeedFileError extends Error {
+  readonly issues: readonly Pick<RealmFileIssue, 'pointer' | 'message'>[];
+  /** The exit code: 2 for the system client under `clients`, 1 otherwise. */
+  readonly exitCode: number;
+
   constructor(
-    readonly issues: readonly Pick<RealmFileIssue, 'pointer' | 'message'>[],
-    /** The exit code: 2 for the system client under `clients`, 1 otherwise. */
-    readonly exitCode: number = SEED_EXIT.failed
+    issues: readonly Pick<RealmFileIssue, 'pointer' | 'message'>[],
+    exitCode: number = SEED_EXIT.failed
   ) {
     super('The file is not valid');
+    this.issues = issues;
+    this.exitCode = exitCode;
     this.name = 'SeedFileError';
   }
 }

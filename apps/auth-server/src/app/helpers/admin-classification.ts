@@ -37,11 +37,13 @@ const UNKNOWN_FIELD_BRAND = Symbol.for('qauth.adminOperations.unknownField');
  * loaded twice (the E2E harness resets modules) still recognizes it.
  */
 export class UnknownFieldError extends Error {
+  readonly field: string;
   override readonly name = 'UnknownFieldError';
   readonly [UNKNOWN_FIELD_BRAND] = true;
 
-  constructor(readonly field: string) {
+  constructor(field: string) {
     super(`classify has no rule for the field ${JSON.stringify(field)}`);
+    this.field = field;
   }
 }
 

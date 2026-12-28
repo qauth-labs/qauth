@@ -524,8 +524,11 @@ export type WalletReturn =
  * nothing, so the waiting tab's page stays valid.
  */
 class LinkConfirmationAsked extends Error {
-  constructor(readonly asked: Extract<WalletReturn, { readonly kind: 'confirm' }>) {
+  readonly asked: Extract<WalletReturn, { readonly kind: 'confirm' }>;
+
+  constructor(asked: Extract<WalletReturn, { readonly kind: 'confirm' }>) {
     super('the link waits for the person to confirm it');
+    this.asked = asked;
   }
 }
 

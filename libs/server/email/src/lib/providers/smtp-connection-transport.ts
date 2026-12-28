@@ -26,14 +26,21 @@ export interface SmtpConnectionTransportOptions extends SMTPConnectionOptions {
  * login, no proxy socket and no abort signal.
  */
 export class SmtpConnectionTransport implements Transport<SMTPSentMessageInfo> {
+  readonly options: SmtpConnectionTransportOptions;
+  private readonly process: SmtpProcess;
+  private readonly onSession?: (group: string | undefined) => void;
   readonly name = 'SMTP';
   readonly version = 'SMTPConnection';
 
   constructor(
-    readonly options: SmtpConnectionTransportOptions,
-    private readonly process: SmtpProcess,
-    private readonly onSession?: (group: string | undefined) => void
-  ) {}
+    options: SmtpConnectionTransportOptions,
+    process: SmtpProcess,
+    onSession?: (group: string | undefined) => void
+  ) {
+    this.options = options;
+    this.process = process;
+    this.onSession = onSession;
+  }
 
   send(
     mail: MailMessage<SMTPSentMessageInfo>,

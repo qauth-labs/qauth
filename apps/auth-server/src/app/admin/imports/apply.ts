@@ -610,6 +610,10 @@ type MapperRow = Awaited<
 
 /** Applies one plan: the steps of {@link applyPlan}, each with what it needs. */
 class PlanApplication {
+  private readonly tx: ImportTransaction;
+  private readonly plan: ImportPlan;
+  private readonly actor: ImportActor;
+  private readonly deps: ApplyPlanDependencies;
   readonly secrets: CreatedClientSecret[] = [];
   /** The roles each client the clients step wrote is to hold as itself, by its row id. */
   private readonly serviceAccountRoles: {
@@ -618,11 +622,16 @@ class PlanApplication {
   }[] = [];
 
   constructor(
-    private readonly tx: ImportTransaction,
-    private readonly plan: ImportPlan,
-    private readonly actor: ImportActor,
-    private readonly deps: ApplyPlanDependencies
-  ) {}
+    tx: ImportTransaction,
+    plan: ImportPlan,
+    actor: ImportActor,
+    deps: ApplyPlanDependencies
+  ) {
+    this.tx = tx;
+    this.plan = plan;
+    this.actor = actor;
+    this.deps = deps;
+  }
 
   private get realmId(): string {
     return this.plan.realmId;

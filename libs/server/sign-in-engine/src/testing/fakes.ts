@@ -107,9 +107,12 @@ export interface FakeAccount {
 
 /** An account directory over a map of normalised identifiers, recording each read. */
 export class FakeDirectory implements AccountDirectory {
+  readonly accounts: Map<string, FakeAccount>;
   readonly reads: string[] = [];
 
-  constructor(readonly accounts: Map<string, FakeAccount> = new Map()) {}
+  constructor(accounts: Map<string, FakeAccount> = new Map()) {
+    this.accounts = accounts;
+  }
 
   async findByIdentifier(realmId: string, identifier: string): Promise<SignInCandidate | null> {
     this.reads.push(`identifier:${realmId}:${identifier}`);
@@ -160,12 +163,15 @@ export class FakeDirectory implements AccountDirectory {
  * the port throw.
  */
 export class FakeBreachList implements BreachedPasswordCheck {
+  readonly listed: Set<string>;
   readonly checked: { readonly realmId: string; readonly password: string }[] = [];
   failure: Extract<BreachCheckVerdict, { kind: 'failed' }>['failure'] | undefined;
   throws = false;
   off = false;
 
-  constructor(readonly listed: Set<string> = new Set()) {}
+  constructor(listed: Set<string> = new Set()) {
+    this.listed = listed;
+  }
 
   async check(input: {
     readonly realmId: string;
@@ -185,6 +191,8 @@ export class FakeBreachList implements BreachedPasswordCheck {
  * account's hash and clears its `update_password` required action.
  */
 export class FakePasswordUpdates implements PasswordUpdates {
+  readonly directory: FakeDirectory;
+  public minimum: number;
   readonly checks: string[] = [];
   readonly replaced: {
     readonly realmId: string;
@@ -198,10 +206,10 @@ export class FakePasswordUpdates implements PasswordUpdates {
   /** The cutoff the next replacements say they left for the account's other sign-ins. */
   endedBefore: number | undefined;
 
-  constructor(
-    readonly directory: FakeDirectory,
-    public minimum = 15
-  ) {}
+  constructor(directory: FakeDirectory, minimum = 15) {
+    this.directory = directory;
+    this.minimum = minimum;
+  }
 
   async minLength(): Promise<number> {
     return this.minimum;
@@ -269,9 +277,12 @@ export class FakePasswordUpdates implements PasswordUpdates {
  * the action off the account the directory holds, recording each call.
  */
 export class FakeRequiredActions implements RequiredActionStore {
+  private readonly directory: FakeDirectory;
   readonly cleared: Parameters<RequiredActionStore['clear']>[0][] = [];
 
-  constructor(private readonly directory: FakeDirectory) {}
+  constructor(directory: FakeDirectory) {
+    this.directory = directory;
+  }
 
   async clear(input: Parameters<RequiredActionStore['clear']>[0]): Promise<void> {
     this.cleared.push(Object.freeze({ ...input }));
@@ -300,6 +311,7 @@ export type FakeProfileField = AccountProfileForm['fields'][number] & {
  * its field's `max_length`. Each read and each accepted save is recorded.
  */
 export class FakeProfiles implements AccountProfiles {
+  public schema: readonly FakeProfileField[];
   readonly values = new Map<string, Record<string, string>>();
   readonly provided = new Map<string, Record<string, string>>();
   readonly reads: string[] = [];
@@ -307,7 +319,9 @@ export class FakeProfiles implements AccountProfiles {
   /** Answers the next save in place of storing it. */
   outcome?: ProfileSaveOutcome;
 
-  constructor(public schema: readonly FakeProfileField[] = []) {}
+  constructor(schema: readonly FakeProfileField[] = []) {
+    this.schema = schema;
+  }
 
   private editable(): AccountProfileForm['fields'] {
     return this.schema.filter((field) => field.adminOnly !== true);
@@ -375,9 +389,12 @@ export function signInPolicy(
 
 /** A policy reader that returns `policy`, counting its reads. */
 export class FakePolicy implements SignInPolicyReader {
+  public policy: SignInPolicy;
   reads = 0;
 
-  constructor(public policy: SignInPolicy = signInPolicy()) {}
+  constructor(policy: SignInPolicy = signInPolicy()) {
+    this.policy = policy;
+  }
 
   async read(): Promise<SignInPolicy> {
     this.reads += 1;
@@ -428,6 +445,7 @@ export class FakeCodeSender {
  * marks the user's account, whatever its key.
  */
 export class FakeAddresses implements AddressVerifier {
+  readonly directory: FakeDirectory;
   readonly calls: {
     readonly realmId: string;
     readonly userId: string;
@@ -435,7 +453,9 @@ export class FakeAddresses implements AddressVerifier {
     readonly upstream?: string;
   }[] = [];
 
-  constructor(readonly directory: FakeDirectory) {}
+  constructor(directory: FakeDirectory) {
+    this.directory = directory;
+  }
 
   async markVerified(input: {
     readonly realmId: string;
@@ -504,6 +524,7 @@ export function passwordAccount(
  * unique-constraint race.
  */
 export class FakeRegistrations implements AccountRegistrations {
+  readonly directory: FakeDirectory;
   allows = true;
   conflict = false;
   readonly gates: { readonly realmId: string; readonly clientId: string }[] = [];
@@ -516,7 +537,9 @@ export class FakeRegistrations implements AccountRegistrations {
     readonly userId: string;
   }[] = [];
 
-  constructor(readonly directory: FakeDirectory) {}
+  constructor(directory: FakeDirectory) {
+    this.directory = directory;
+  }
 
   async allowed(input: { readonly realmId: string; readonly clientId: string }): Promise<boolean> {
     this.gates.push(Object.freeze({ ...input }));
@@ -614,10 +637,13 @@ export class FakeRegistrations implements AccountRegistrations {
  * recorded.
  */
 export class FakeUnclaimedAccounts implements UnclaimedAccounts {
+  readonly directory: FakeDirectory;
   keeps = false;
   readonly ends: (UnclaimedAccountEnd & { readonly outcome: UnclaimedAccountOutcome })[] = [];
 
-  constructor(readonly directory: FakeDirectory) {}
+  constructor(directory: FakeDirectory) {
+    this.directory = directory;
+  }
 
   async end(input: UnclaimedAccountEnd): Promise<UnclaimedAccountOutcome> {
     const account = this.directory.accounts.get(input.identifier);
@@ -646,17 +672,20 @@ export class FakeUnclaimedAccounts implements UnclaimedAccounts {
  * advancing the user's epoch in `epochs` at `now()`. Each call is recorded.
  */
 export class FakeResets implements AccountResets {
+  readonly directory: FakeDirectory;
+  readonly epochs?: FakeSessionEpochs;
+  readonly now: () => number;
   allows = true;
   readonly gates: { readonly realmId: string; readonly clientId: string }[] = [];
   readonly resets: AccountReset[] = [];
   /** Each user's session epoch, as the resets advanced it. */
   readonly epochOf = new Map<string, number>();
 
-  constructor(
-    readonly directory: FakeDirectory,
-    readonly epochs?: FakeSessionEpochs,
-    readonly now: () => number = Date.now
-  ) {}
+  constructor(directory: FakeDirectory, epochs?: FakeSessionEpochs, now: () => number = Date.now) {
+    this.directory = directory;
+    this.epochs = epochs;
+    this.now = now;
+  }
 
   async allowed(input: { readonly realmId: string; readonly clientId: string }): Promise<boolean> {
     this.gates.push(Object.freeze({ ...input }));

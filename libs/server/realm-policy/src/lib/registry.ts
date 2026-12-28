@@ -123,26 +123,25 @@ export interface PolicyIssue {
  * value, so a refused secret does not reach a log through it.
  */
 export class PolicyValidationError extends Error {
+  readonly issues: readonly PolicyIssue[];
   override readonly name = 'PolicyValidationError';
 
-  constructor(
-    message: string,
-    readonly issues: readonly PolicyIssue[]
-  ) {
+  constructor(message: string, issues: readonly PolicyIssue[]) {
     super(message);
+    this.issues = issues;
   }
 }
 
 /** An environment value that cannot seed its field. The message never repeats the value. */
 export class PolicySeedError extends Error {
+  readonly key: string;
+  readonly path: string;
   override readonly name = 'PolicySeedError';
 
-  constructor(
-    readonly key: string,
-    readonly path: string,
-    reason: string
-  ) {
+  constructor(key: string, path: string, reason: string) {
     super(`${key} cannot seed the realm policy ${path}: ${reason}`);
+    this.key = key;
+    this.path = path;
   }
 }
 

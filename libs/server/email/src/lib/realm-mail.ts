@@ -91,14 +91,12 @@ export interface RealmMailSource {
  * never a value.
  */
 export class RealmMailUnavailableError extends Error {
+  readonly realmId: string;
   override readonly name = 'RealmMailUnavailableError';
 
-  constructor(
-    readonly realmId: string,
-    reason: string,
-    options?: { cause?: unknown }
-  ) {
+  constructor(realmId: string, reason: string, options?: { cause?: unknown }) {
     super(`The realm ${realmId} cannot send mail: ${reason}`, options);
+    this.realmId = realmId;
   }
 }
 

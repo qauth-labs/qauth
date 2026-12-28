@@ -110,10 +110,13 @@ export interface ComposeConfig {
  * version of each file, so a local change is tested before it is committed.
  */
 export class Checkout {
-  private constructor(
-    readonly directory: string,
-    private readonly env: Readonly<Record<string, string | undefined>>
-  ) {}
+  readonly directory: string;
+  private readonly env: Readonly<Record<string, string | undefined>>;
+
+  private constructor(directory: string, env: Readonly<Record<string, string | undefined>>) {
+    this.directory = directory;
+    this.env = env;
+  }
 
   static async create(): Promise<Checkout> {
     const directory = await mkdtemp(join(tmpdir(), 'qauth-consoles-e2e-'));

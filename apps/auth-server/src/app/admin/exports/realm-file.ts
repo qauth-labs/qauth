@@ -52,12 +52,14 @@ import type { ImportSection, ImportState } from '../imports/section';
 
 /** A realm whose state no valid realm file describes: every reason, by item and member. */
 export class RealmFileExportError extends Error {
+  readonly issues: readonly RealmFileExportIssue[];
   override readonly name = 'RealmFileExportError';
 
-  constructor(readonly issues: readonly RealmFileExportIssue[]) {
+  constructor(issues: readonly RealmFileExportIssue[]) {
     super(
       `The realm cannot be exported as a realm file: ${issues.map((issue) => issue.message).join('; ')}`
     );
+    this.issues = issues;
   }
 }
 

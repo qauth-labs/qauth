@@ -32,11 +32,13 @@ const MESSAGES: Readonly<Record<AccountDeletionRefusal, string>> = Object.freeze
  * for it.
  */
 export class AccountDeletionConflictError extends Error {
+  readonly refusal: AccountDeletionRefusal;
   readonly statusCode = 409;
   readonly code = 'CONFLICT';
 
-  constructor(readonly refusal: AccountDeletionRefusal) {
+  constructor(refusal: AccountDeletionRefusal) {
     super(MESSAGES[refusal]);
+    this.refusal = refusal;
     this.name = 'AccountDeletionConflictError';
   }
 }

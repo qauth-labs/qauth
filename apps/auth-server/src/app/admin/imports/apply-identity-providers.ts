@@ -143,7 +143,11 @@ function mapperIn(value: unknown): StoredProviderMapper | undefined {
 
 /** Applies the identity provider changes of one plan. */
 class ProviderApplication {
-  constructor(private readonly context: ProviderApplyContext) {}
+  private readonly context: ProviderApplyContext;
+
+  constructor(context: ProviderApplyContext) {
+    this.context = context;
+  }
 
   private get realmId(): string {
     return this.context.plan.realmId;

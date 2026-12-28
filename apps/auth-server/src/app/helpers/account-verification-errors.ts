@@ -21,11 +21,13 @@ const MESSAGES: Readonly<Record<AccountVerificationRefusal, string>> = Object.fr
  * already verified, whose first verification is kept.
  */
 export class AccountVerificationConflictError extends Error {
+  readonly refusal: AccountVerificationRefusal;
   readonly statusCode = 409;
   readonly code = 'CONFLICT';
 
-  constructor(readonly refusal: AccountVerificationRefusal) {
+  constructor(refusal: AccountVerificationRefusal) {
     super(MESSAGES[refusal]);
+    this.refusal = refusal;
     this.name = 'AccountVerificationConflictError';
   }
 }

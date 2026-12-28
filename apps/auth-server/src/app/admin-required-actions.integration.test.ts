@@ -112,9 +112,12 @@ interface StepRead {
 
 /** A browser without JavaScript: a cookie jar and plain HTTP form posts on a real socket. */
 class Browser {
+  private readonly port: number;
   readonly cookies = new Map<string, string>();
 
-  constructor(private readonly port: number) {}
+  constructor(port: number) {
+    this.port = port;
+  }
 
   absorb(header: string | string[] | undefined): void {
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {

@@ -148,13 +148,16 @@ interface Entry {
  * real socket, from one address with one user agent.
  */
 class Browser {
+  private readonly port: number;
+  readonly userAgent: string;
+  readonly address: string;
   readonly cookies = new Map<string, string>();
 
-  constructor(
-    private readonly port: number,
-    readonly userAgent = FIREFOX_ON_LINUX,
-    readonly address = BERLIN_ADDRESS
-  ) {}
+  constructor(port: number, userAgent = FIREFOX_ON_LINUX, address = BERLIN_ADDRESS) {
+    this.port = port;
+    this.userAgent = userAgent;
+    this.address = address;
+  }
 
   absorb(header: string | string[] | undefined): void {
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
