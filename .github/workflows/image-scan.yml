@@ -5,6 +5,11 @@
 # again, so an advisory published after a release is seen without waiting for
 # the next one; GitHub tells the workflow's owner when a scheduled run fails.
 #
+# It is off until ENOCSI is set up: while the repository variable
+# IMAGE_SCAN_ENABLED is not `true`, a release skips it, and so do the weekly run
+# and a manual one, which then never name the `image-scan` environment
+# (RELEASING.md).
+#
 # The scanner is ENOCSI. Its Container Analyzer lists the packages of an image,
 # sends the list encrypted, and waits for the verdict of the policy that the
 # project `qauth` has there: block on a critical finding that a newer version
@@ -48,7 +53,12 @@ on:
 permissions: {}
 
 jobs:
+  # The switch is read here for this workflow's own runs alone. For a release,
+  # release-images.yml reads it before the call, so a call always scans.
   plan:
+    if: >-
+      vars.IMAGE_SCAN_ENABLED == 'true' ||
+      (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

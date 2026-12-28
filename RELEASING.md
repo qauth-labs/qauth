@@ -96,8 +96,10 @@ to protect and another trusted publisher to keep.
    its URL as the Actions secret `SITE_BUILD_HOOK` of this repository. Without
    it, `site-rebuild` fails on each published release and the site keeps
    showing the previous one.
-5. **The image scan.** Until this is done the `scan` job fails, so a release
-   sets no image tag. In ENOCSI:
+5. **The image scan.** It is off until the repository variable
+   `IMAGE_SCAN_ENABLED` is `true`. Until then a release skips its `scan` job and
+   sets its tags without a scan, and the weekly and the manual run of
+   `image-scan` do nothing. In ENOCSI:
    - a project `qauth` with one repository per image, named as the image is:
      `auth-server`, `migration-runner`, `ceremony-app`, `account-console`,
      `admin-console` and `developer-portal`. A new image needs its repository,
@@ -107,9 +109,14 @@ to protect and another trusted publisher to keep.
      it. A finding that no version fixes should not block, since nobody can act
      on it here.
    - an API token, stored as the secret `ENOCSI_CUSTOM_TOKEN` of the
-     `image-scan` environment, not of the repository.
+     `image-scan` environment, not of the repository. Create the environment
+     with its limit first (step 1).
 
-   Then prove, before the next tag, that it stops a release:
+   Then switch it on: in the repository settings (Settings → Secrets and
+   variables → Actions → Variables), set `IMAGE_SCAN_ENABLED` to `true`. From
+   then on a release sets no image tag unless the scan passes. Say so in the
+   CHANGELOG and on the docs page `operate/images`, which until then says that no
+   release is scanned. Prove, before the next tag, that it stops a release:
    1. Start `image-scan` by hand on `main`. It scans the latest release, and
       both images of 0.3.1 have a critical finding with a fix, so both must be
       blocked. If one passes, the policy is not in force for it, or ENOCSI does
@@ -153,11 +160,12 @@ to protect and another trusted publisher to keep.
      run verifies every digest with the commands of the
      [Published images](https://docs.qauth.dev/operate/images/) page, starts
      each browser app's image for two realm hosts, signs people in on the
-     reference distributed deployment made of the published images alone, and
-     has ENOCSI scan every digest for known vulnerabilities. Only when all of
-     that is green does it set the tags. If a job fails, use "Re-run failed jobs":
-     running every job again builds other digests, and a version that is already
-     tagged is refused. For a failed `scan` job, see
+     reference distributed deployment made of the published images alone, and,
+     where the image scan is on (One-time setup, step 5), has ENOCSI scan every
+     digest for known vulnerabilities. Only when all of that is green does it
+     set the tags. If a job fails, use "Re-run failed jobs": running every job
+     again builds other digests, and a version that is already tagged is
+     refused. For a failed `scan` job, see
      [below](#when-the-image-scan-stops-a-release).
    - `release-npm`: every SDK is packed at `X.Y.Z`, checked, installed into an
      empty project, and staged on npm with provenance. The `qauth` command is
@@ -204,9 +212,10 @@ file and status feed, and publishes nothing.
 
 ## When the image scan stops a release
 
-The `scan` job of `release-images` passes only when ENOCSI answers `Pass` for
-every image. Otherwise no image of the release gets its tag. The job's log says
-which of these two it was.
+This applies once the image scan is on (One-time setup, step 5). The `scan` job
+of `release-images` passes only when ENOCSI answers `Pass` for every image.
+Otherwise no image of the release gets its tag. The job's log says which of
+these two it was.
 
 **ENOCSI blocked the image** (`Process blocked`). The finding, its package and
 the version that fixes it are in ENOCSI, in the project `qauth`, under the
@@ -239,8 +248,8 @@ an image that has no repository in ENOCSI, an ENOCSI that did not answer, no
 result in 15 minutes, or a scan that a newer run of `image-scan` cancelled while
 it waited. Put that right, then use "Re-run failed jobs".
 
-The same scan runs every Monday on the images of the latest release. When
-ENOCSI blocks one then, the fix is a patch release.
+While it is on, the same scan runs every Monday on the images of the latest
+release. When ENOCSI blocks one then, the fix is a patch release.
 
 ## Rollback
 

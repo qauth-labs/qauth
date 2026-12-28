@@ -94,12 +94,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release it is. See
   [Published images](https://docs.qauth.dev/operate/images/) and
   [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
-- **The published images are scanned for known vulnerabilities** ([#1546]). A
-  release sends the package list of every digest to ENOCSI before it sets a
-  tag, and stops unless ENOCSI passes them all: its policy for QAuth blocks a
-  critical finding that a newer version fixes. The images of the latest release
-  are scanned again every week. See
-  [Published images](https://docs.qauth.dev/operate/images/#known-vulnerabilities).
 - **A realm's keys, and a realm-wide sign-out, in the admin API and the admin
   console** ([#1510], ADR-019 Decisions 7 and 9, ADR-020 Appendix). The **Keys**
   page, `keys.list` and `keys.get` show a realm's keys by purpose, each with its
@@ -10479,7 +10473,6 @@ It adds migrations 0068 and 0069.
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
-[#1546]: https://github.com/qauth-labs/qauth/issues/1546
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550

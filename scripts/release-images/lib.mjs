@@ -49,6 +49,14 @@ export function neededJobs(workflow, job) {
   return (needs?.[1] ?? '').split(',').map((name) => name.trim());
 }
 
+/** A job's `if`, on one line; empty when it has none. */
+export function jobCondition(workflow, job) {
+  const condition = /^ {4}if: (?:>-\n((?: {6}.*\n)+)|(.*)\n)/m.exec(
+    `${jobOf(workflow, job) ?? ''}\n`
+  );
+  return (condition?.[1] ?? condition?.[2] ?? '').trim().replace(/\s+/g, ' ');
+}
+
 /** The images of the docs page's table: each row that starts with an image's name. */
 export function documentedImages(page) {
   return [...page.matchAll(/^\| `ghcr\.io\/qauth-labs\/qauth\/([\w.-]+)`/gm)].map(
