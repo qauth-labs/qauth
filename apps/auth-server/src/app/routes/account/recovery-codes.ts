@@ -12,7 +12,7 @@ import {
 import { AccountFactorConflictError } from '../../helpers/account-operation-errors';
 import {
   accountOperation,
-  provedPasswordOnlyBesideNew,
+  provedPasswordOnlyBesideFactor,
 } from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { requestRealm } from '../../helpers/request-realm';
@@ -108,8 +108,8 @@ export function registerAccountRecoveryCodeRoutes(
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
-      if (await provedPasswordOnlyBesideNew(request)) {
-        throw new AccountFactorConflictError('a new second factor the sign-in did not prove');
+      if (await provedPasswordOnlyBesideFactor(request)) {
+        throw new AccountFactorConflictError('a second factor the sign-in did not prove');
       }
       const set = await regenerateAnsweredRecoveryCodes(fastify, request, factors, {
         realmId: requestRealm(request).id,

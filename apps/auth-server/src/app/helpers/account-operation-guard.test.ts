@@ -16,6 +16,7 @@ import {
   bindsNewFactor,
   checkAccountOperation,
   FRESH_AUTHENTICATION_RULES,
+  provedPasswordOnlyBesideFactor,
   requireFreshAuthentication,
 } from './account-operation-guard';
 import {
@@ -327,6 +328,31 @@ describe('the account operation guard (#663)', () => {
       expect(bindsNewFactor(tookCode, [password, settledTotp, newPasskey], REALM_ID, NOW)).toBe(
         true
       );
+    });
+  });
+
+  describe('a sign-in that proved the password alone, beside a factor (#1064)', () => {
+    const asked = (amr: string[], rows: unknown[]) =>
+      provedPasswordOnlyBesideFactor({
+        jwtPayload: { sub: USER_ID, amr },
+        realm: { id: REALM_ID },
+        server: { repositories: { userCredentials: { findAllByUserId: async () => rows } } },
+      } as never);
+    const password = credential('password');
+
+    it('is one whether the factor is new or its window has just ended', async () => {
+      for (const newUntil of [Date.now() + 60_000, Date.now() - 1, null]) {
+        expect(await asked(['pwd'], [password, { ...credential('totp'), newUntil }])).toBe(true);
+        expect(await asked(['pwd'], [password, { ...credential('webauthn'), newUntil }])).toBe(
+          true
+        );
+      }
+    });
+
+    it('is none without a factor in the realm, or when the sign-in proved one', async () => {
+      expect(await asked(['pwd'], [password, credential('totp', OTHER_REALM_ID)])).toBe(false);
+      expect(await asked(['pwd', 'otp'], [password, credential('totp')])).toBe(false);
+      expect(await asked(['pop'], [credential('webauthn')])).toBe(false);
     });
   });
 

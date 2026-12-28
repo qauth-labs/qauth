@@ -142,20 +142,23 @@ export function isTargetCredential(
 }
 
 /**
- * Whether the account of the request's token holds a new second factor
- * (#1064) and the sign-in proved neither a passkey nor an authenticator app:
- * what such a sign-in leaves behind must not outlast the factor's window. A
- * recovery code proves none either, as {@link bindsNewFactor} says.
+ * Whether the account of the request's token holds a passkey or an
+ * authenticator app and the sign-in proved neither: what such a sign-in
+ * leaves behind must not outlast the window of a new factor (#1064). The
+ * guard lets one through only while the factor is new; this does not ask
+ * again whether it is, so a window that ends in between changes nothing. A
+ * recovery code proves neither, as {@link bindsNewFactor} says.
  */
-export async function provedPasswordOnlyBesideNew(request: FastifyRequest): Promise<boolean> {
+export async function provedPasswordOnlyBesideFactor(request: FastifyRequest): Promise<boolean> {
   const claims = request.jwtPayload;
   const userId = subjectOf(claims);
   const amr = claims?.amr ?? [];
   if (amr.includes('pop') || amr.includes('otp')) return false;
   const realmId = requestRealm(request).id;
-  const now = Date.now();
   const held = await request.server.repositories.userCredentials.findAllByUserId(userId);
-  return holdsNewFactor('pop', held, realmId, now) || holdsNewFactor('otp', held, realmId, now);
+  return held.some(
+    (row) => row.realmId === realmId && factorOfProvider(row.providerType) !== undefined
+  );
 }
 
 /** What {@link bindsNewFactor} reads of the sign-in behind a token. */
