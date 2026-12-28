@@ -249,6 +249,20 @@ describe('fetchAndValidateCimdDocument', () => {
     expect(fastify.redis.set).not.toHaveBeenCalled();
   });
 
+  it.each(['https://127.0.0.1/client.json', 'https://[::1]/client.json'])(
+    'refuses %s for good: the caller wrote the address itself',
+    async (clientId) => {
+      egressGet.mockRejectedValue(blockedEgress('is a loopback address'));
+
+      const refusal = await fetchAndValidateCimdDocument(fastifyStub(), clientId, POLICY).catch(
+        (error: unknown) => error
+      );
+
+      expect(refusal).toBeInstanceOf(InvalidClientError);
+      expect(refusal).not.toBeInstanceOf(CimdAddressFailure);
+    }
+  );
+
   it('rejects a non-200 fetch', async () => {
     const fastify = fastifyStub();
     egressGet.mockResolvedValue({ status: 404, body: '', headers: {} });

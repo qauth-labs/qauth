@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 
 import { type EgressError, isEgressError } from '@qauth-labs/fastify-plugin-egress';
 import { InvalidClientError } from '@qauth-labs/shared-errors';
@@ -635,6 +636,11 @@ export interface CimdNewClientChecks {
   readonly mayCache?: (() => Promise<boolean>) | undefined;
 }
 
+/** Whether a URL's hostname is an IP address, not a name (an IPv6 one stands in brackets). */
+function isAddressLiteral(hostname: string): boolean {
+  return isIP(hostname.replace(/^\[|\]$/g, '')) !== 0;
+}
+
 /**
  * Fetch + validate a CIMD `client_id` URL into a parsed metadata document.
  *
@@ -661,7 +667,8 @@ export interface CimdNewClientChecks {
  * returns the last valid copy of the document instead, when one is kept, and
  * throws {@link CimdTransientFailure} when none is. It refuses nothing. A host
  * with an address that is not public is answered in the same way, the last valid
- * copy included; without one it throws {@link CimdAddressFailure}.
+ * copy included; without one it throws {@link CimdAddressFailure}. A `client_id`
+ * that names such an address itself is a terminal failure.
  *
  * `policy` is the CIMD policy of the realm the request resolved to
  * (`cimdPolicyOf`, ADR-019 Decisions 1 and 10, #534): a realm that switched
@@ -732,7 +739,9 @@ export async function fetchAndValidateCimdDocument(
     if (!isEgressError(err)) return transient('CIMD document fetch failed');
     if (isTransientEgressFailure(err))
       return transient(`CIMD document fetch failed: ${err.reason}`);
-    if (err.outcome === 'blocked' && err.reason === 'address') {
+    // The address of a name is what the answer must not tell. One written in
+    // the `client_id` itself is no news to the caller: it is refused for good.
+    if (err.outcome === 'blocked' && err.reason === 'address' && !isAddressLiteral(host)) {
       return transient(`CIMD fetch blocked: ${err.message}`, CimdAddressFailure);
     }
     // Distinguish in the error chain for the caller's audit log, but still
