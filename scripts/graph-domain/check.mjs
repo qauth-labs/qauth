@@ -40,6 +40,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const found = findingsOf(graphs);
   for (const line of found) console.error(line);
   const secrets = secretsOf(graphs.domain).length;
-  console.log(`graph-domain: ${secrets} secret fields, ${found.length} errors`);
+  console.log(
+    `graph-domain: ${secrets} secret fields, ${found.length} error${found.length === 1 ? '' : 's'}`
+  );
   process.exitCode = found.length === 0 ? 0 : 2;
 }
