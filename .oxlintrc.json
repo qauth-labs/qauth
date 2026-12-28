@@ -15,9 +15,14 @@
   // `nx lint` runs this through @nx/oxlint's inferred `lint` target. Comments
   // such as `eslint-disable-next-line` keep working: Oxlint reads them, and
   // maps `@typescript-eslint/<rule>` to its own `typescript/<rule>`.
-  // `jsx-a11y` is Oxlint's own port of eslint-plugin-jsx-a11y. Listing it turns
-  // no rule on; the accessibility block in `overrides` names the rules.
-  "plugins": ["eslint", "typescript", "jsx-a11y"],
+  // `jsx-a11y` is Oxlint's own port of eslint-plugin-jsx-a11y: the category
+  // brings most of its rules, and the accessibility block in `overrides` names
+  // the set that holds for the design system and the apps. The category covers
+  // the plugins listed here alone. `unicorn`, which Oxlint would add by default,
+  // is left out: its rules of the category ask for a style (`Array.from` over
+  // `new Array`), take a copy made before a loop changes the list for a useless
+  // one, and the `then` of a JSON Schema for a promise's.
+  "plugins": ["eslint", "typescript", "oxc", "jsx-a11y"],
   // ESLint plugins and rules Oxlint does not implement natively, run through
   // its JS-plugin API. That API is outside Oxlint's semver, so `oxlint` is
   // pinned exactly in the catalog.
@@ -200,6 +205,24 @@
       }
     },
     {
+      // The plugin SDK publishes its test kit: a plugin's author reads what it
+      // reports, so the rules above hold for it.
+      "files": ["libs/sdk/plugin-sdk/src/testing/**"],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "typescript/no-base-to-string": "error",
+        "typescript/require-array-sort-compare": "error",
+        "typescript/unbound-method": "error"
+      }
+    },
+    {
+      // Vendored components stay as their upstream wrote them.
+      "files": ["libs/server/email/src/lib/templates/components/**"],
+      "rules": {
+        "typescript/no-useless-default-assignment": "off"
+      }
+    },
+    {
       // These tests run a page script as the browser does, from its text.
       "files": ["apps/ceremony-app/src/enhance/*.browser.test.ts"],
       "rules": {
@@ -218,8 +241,9 @@
       // eslint-plugin-jsx-a11y's `recommended` set, as errors, on the design
       // system and every app's JSX. They catch in the editor what the browser
       // checks of apps/ui-checks catch later: an image without `alt`, a label
-      // with no control, a click handler with no keyboard. No other block
-      // sets a `jsx-a11y/` rule, so these options are the ones that apply.
+      // with no control, a click handler with no keyboard. No block after
+      // this one sets a `jsx-a11y/` rule, so these options are the ones that
+      // apply here.
       "files": ["libs/ui/**/*.tsx", "libs/ui/**/*.jsx", "apps/**/*.tsx", "apps/**/*.jsx"],
       "rules": {
         "jsx-a11y/alt-text": "error",

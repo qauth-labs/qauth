@@ -72,7 +72,7 @@ what its project's shipped source imports, and nothing more (`scripts/dependency
 formats with `.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
 except on the docs site, where it runs `astro check`.
 
-Oxlint runs its `correctness` category as errors, and rules that read types, through
+Oxlint runs the `correctness` category of its listed plugins as errors, and rules that read types, through
 `oxlint-tsgolint`. A rule of the category that is off is named in `.oxlintrc.json` with its reason.
 `typescript/no-floating-promises` refuses a promise nobody awaits: await it, handle its rejection, or
 write `void` before it where nothing may wait for it. `typescript/unbound-method` refuses a method

@@ -67,12 +67,12 @@ export function slugToRoute(slug: string): string {
   return route.endsWith('/') ? route : route + '/';
 }
 
-function walkContentFiles(dir: string, root: string, out: string[]): string[] {
+function walkContentFiles(dir: string, out: string[]): string[] {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
     const stat = statSync(full);
     if (stat.isDirectory()) {
-      walkContentFiles(full, root, out);
+      walkContentFiles(full, out);
     } else if (/\.(md|mdx)$/.test(entry)) {
       out.push(full);
     }
@@ -82,7 +82,7 @@ function walkContentFiles(dir: string, root: string, out: string[]): string[] {
 
 /** Load every page under a Starlight `docs` content collection directory. */
 export function loadContentTree(contentDocsDir: string): ContentPage[] {
-  const files = walkContentFiles(contentDocsDir, contentDocsDir, []);
+  const files = walkContentFiles(contentDocsDir, []);
   return files.map((filePath) => {
     const raw = readFileSync(filePath, 'utf8');
     const { frontmatter, body } = parseFrontmatter(raw);

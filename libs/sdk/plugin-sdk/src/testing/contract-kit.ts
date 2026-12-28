@@ -804,5 +804,7 @@ function describe(error: unknown): string {
 function describeOutcome(outcome: unknown): string {
   if (typeof outcome !== 'object' || outcome === null) return String(outcome);
   const { kind, reason } = outcome as Record<string, unknown>;
-  return reason === undefined ? String(kind) : `${String(kind)} (${String(reason)})`;
+  const text = (value: unknown): string =>
+    typeof value === 'string' ? value : (JSON.stringify(value) ?? typeof value);
+  return reason === undefined ? text(kind) : `${text(kind)} (${text(reason)})`;
 }
