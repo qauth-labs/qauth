@@ -2389,6 +2389,9 @@ importers:
       '@qauth-labs/shared-test-vectors':
         specifier: workspace:*
         version: link:../../shared/test-vectors
+      '@qauth-labs/shared-testing':
+        specifier: workspace:*
+        version: link:../../shared/testing
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
@@ -2627,6 +2630,9 @@ importers:
 
   libs/shared/testing:
     dependencies:
+      '@delurio/cli':
+        specifier: 'catalog:'
+        version: 0.29.0
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)

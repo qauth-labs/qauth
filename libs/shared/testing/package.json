@@ -6,9 +6,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./defined": "./src/lib/defined.ts",
+    "./flow-walk": "./src/lib/flow-walk.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@delurio/cli": "catalog:",
     "drizzle-orm": "catalog:",
     "fastify": "catalog:",
     "ioredis": "catalog:",
