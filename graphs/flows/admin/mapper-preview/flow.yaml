@@ -47,6 +47,14 @@ scope:
     - 'the note that more accounts match than the search offers, and an account that is disabled, which is named so'
     - 'a browser that runs no JavaScript: the preview then says it needs it'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/users
+    - POST /admin/v1-rc.0/realms/{realmId}/mappers/dry-run
+  admin-console:
+    - /clients/{clientId}
+    - /scopes/{scopeId}
+
 context:
   mapper:
     values: [chosen, none]

@@ -46,6 +46,18 @@ scope:
     - 'what a sign-in or a linking in progress meets when the provider changes under it (flows/federation/upstream-sign-in,
       flows/federation/upstream-link)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/upstream-providers
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers
+    - GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}
+    - PUT /admin/v1-rc.0/realms/{realmId}/upstream-providers/order
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/enable
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/disable
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/test
+
 context:
   # What the caller's grants and token give it.
   caller:

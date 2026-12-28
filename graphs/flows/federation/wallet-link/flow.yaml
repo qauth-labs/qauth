@@ -45,6 +45,19 @@ scope:
       in place of the closing page (account.wallet-set-up)'
     - 'a presentation the page leaves open past its end: the interaction expires on its own'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - GET /interaction/v1-rc.0/{interactionId}/wallet-status
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - GET /interaction/v1-rc.0/wallet/return
+    - POST /interaction/v1-rc.0/wallet/link/confirm
+    - GET /interaction/v1-rc.0/wallet/link
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   offer:
     values: ['on', notConfigured, 'off']

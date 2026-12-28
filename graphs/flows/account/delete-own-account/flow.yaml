@@ -43,6 +43,10 @@ scope:
       commit'
     - 'the steps after the commit that drop what the account held in Redis, whose failure is logged and undoes nothing'
 
+claims:
+  api:
+    - POST /account/v1-rc.1/deletion
+
 context:
   token:
     values: [own, delegated]

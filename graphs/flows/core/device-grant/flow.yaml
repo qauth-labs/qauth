@@ -65,6 +65,21 @@ scope:
     - 'the offline location and network databases (DEVICE_LOCATION_DB_PATH, DEVICE_NETWORK_DB_PATH), read once at the
       first confirmation: one that is not configured, absent or unreadable leaves the location or the network unknown'
 
+claims:
+  api:
+    - GET /device/status
+    - GET /device
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - GET /interaction/v1-rc.0/{interactionId}/device-details
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - POST /oauth/device_authorization
+    - POST /oauth/token
+  ceremony-app:
+    - /interaction/{interactionId}
+    - /error
+
 context:
   endpoint:
     values: [deviceAuthorization, token]

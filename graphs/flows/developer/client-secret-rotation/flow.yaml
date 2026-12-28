@@ -40,6 +40,12 @@ scope:
     - 'the client.secret_added and client.secret_retired events, written in the transaction of the change they
       record: a failed event write rolls the change back'
 
+claims:
+  api:
+    - GET /developer/v1-rc.1/clients/{clientId}/secrets
+    - POST /developer/v1-rc.1/clients/{clientId}/secrets
+    - DELETE /developer/v1-rc.1/clients/{clientId}/secrets/{secretId}
+
 context:
   caller:
     values: [owner, otherDeveloper, otherRealm]

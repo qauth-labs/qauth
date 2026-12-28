@@ -136,6 +136,14 @@ scope:
     - 'an update_password required action while the realm allows no password (#1504): no new password is asked for, and
       the action stays on the account until the realm allows passwords again'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   # The transport's authorization request carries a login_hint. It is frozen at round 0, so every round sees the same.
   loginHint:

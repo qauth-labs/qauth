@@ -29,6 +29,10 @@ scope:
     - 'the link: federation.upstream-link'
     - 'the per-address and per-realm rate limits, which answer 429 before the flow runs'
 
+claims:
+  api:
+    - DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}
+
 context:
   token:
     values: [own, delegated]

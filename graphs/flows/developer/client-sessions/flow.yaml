@@ -47,6 +47,16 @@ scope:
       revocation back'
     - 'paging: each list answers a page at a time, newest first, with a cursor for the next'
 
+claims:
+  api:
+    - GET /developer/v1-rc.1/clients/{clientId}/refresh-families
+    - DELETE /developer/v1-rc.1/clients/{clientId}/refresh-families/{familyId}
+    - GET /developer/v1-rc.1/clients/{clientId}/sessions
+    - DELETE /developer/v1-rc.1/clients/{clientId}/sessions/{sessionId}
+    - POST /developer/v1-rc.1/clients/{clientId}/sessions/revoke-all
+  developer-portal:
+    - /clients/{clientId}
+
 context:
   caller:
     values: [owner, otherDeveloper]

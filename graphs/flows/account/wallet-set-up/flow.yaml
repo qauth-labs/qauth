@@ -45,6 +45,13 @@ scope:
     - 'an interaction nobody finished, which expires (interaction.expired), and a link whose browser session ended
       meanwhile, whose answer is that of an expired interaction (federation.wallet-link)'
 
+claims:
+  api:
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - GET /oauth/authorize
+    - POST /oauth/authorize
+
 context:
   prompt:
     values: [other, create, none]

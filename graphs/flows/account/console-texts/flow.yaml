@@ -33,6 +33,10 @@ scope:
     - 'where a browser with no session, or with an ended one, is sent (flows/account/console-sign-in)'
     - 'the same texts on the sign-in pages, which each step read carries (flows/core/realm-brand)'
 
+claims:
+  api:
+    - GET /account/v1-rc.1/text-overrides
+
 context:
   session:
     values: [live, none]

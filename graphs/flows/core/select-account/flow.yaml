@@ -59,6 +59,15 @@ scope:
     - 'a store failure (the interaction store, the session service, the signer that writes the session cookie)
       answers 500; a failure before the interaction is deleted gives the turn back'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - GET /oauth/authorize
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   accounts:
     values: [none, one, several]

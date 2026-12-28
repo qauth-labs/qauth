@@ -51,6 +51,18 @@ scope:
     - 'what a refused assertion, a refused approver and a recorded decision write to the admin audit log'
     - "the approval's expiry (5 minutes after it is filed): it ends every read of it as not pending"
 
+claims:
+  api:
+    - GET /approvals/status
+    - GET /approvals/{realmId}/{approvalId}
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+  ceremony-app:
+    - /interaction/{interactionId}
+    - /error
+
 context:
   # ceremonyApp.errorPage
   errorPage:

@@ -107,6 +107,14 @@ scope:
     - 'a store failure while an audit record is written: the round fails, and the transport answers it as a failed
       round of its own'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   # The realm's accounts.allowSignUp (ALLOW_SIGN_UP seeds it), and the Interaction API serving it, when the round
   # reads the gate.

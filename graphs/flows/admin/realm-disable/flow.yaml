@@ -32,6 +32,11 @@ scope:
     - 'what a disabled realm keeps: its accounts, clients, keys, sessions and policies are untouched, and its tokens
       keep their own lifetimes; resource servers that verify them do not learn of the change'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/disable
+    - POST /admin/v1-rc.0/realms/{realmId}/enable
+
 context:
   caller:
     values: [operatorEditor, readScopeOnly, noPermission, realmLocalAdmin]

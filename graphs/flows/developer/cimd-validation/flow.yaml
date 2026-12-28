@@ -38,6 +38,12 @@ scope:
     - 'the address check of the back-channel logout URI a document names, which adds a warning and never changes the
       verdict'
 
+claims:
+  api:
+    - POST /developer/v1-rc.1/cimd/validate
+  developer-portal:
+    - /cimd
+
 context:
   caller:
     values: [developer, anonymous]

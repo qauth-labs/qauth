@@ -73,6 +73,16 @@ scope:
       account'
     - "the interaction's expiry: the record expires with the link, or sooner (INTERACTION_TTL)"
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - GET /auth/pass
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   # What the `pass` query value is.
   pass:

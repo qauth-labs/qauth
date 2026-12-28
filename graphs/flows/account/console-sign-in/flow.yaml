@@ -68,6 +68,22 @@ scope:
     - 'the action route (flows/account/console-fresh-authentication), whose sign-in again link starts a sign-in here
       with ?maxAge'
 
+claims:
+  account-console:
+    - /signed-out
+    - /
+    - /profile
+    - /profile/address
+    - /security
+    - /security/passkeys
+    - /security/authenticator-app
+    - /security/recovery-codes
+    - /security/linked-sign-ins
+    - /security/delete-account
+    - /sessions
+    - /security-log
+    - /connected-apps
+
 context:
   setUp:
     values: [true, false]

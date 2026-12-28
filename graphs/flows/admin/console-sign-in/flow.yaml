@@ -51,6 +51,65 @@ scope:
       (flows/admin/server-info)'
     - 'the step-up function (flows/admin/console-step-up), whose sign-in again link starts a sign-in here with ?fresh'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}
+    - GET /admin/v1-rc.0/realms/{realmId}/realms
+  admin-console:
+    - /signed-out
+    - /
+    - /users
+    - /users/{userId}
+    - /roles
+    - /roles/{roleId}
+    - /groups
+    - /groups/{groupId}
+    - /sessions
+    - /clients
+    - /clients/new
+    - /clients/{clientId}
+    - /scopes
+    - /scopes/{scopeId}
+    - /resource-servers
+    - /resource-servers/{resourceServerId}
+    - /identity-providers
+    - /identity-providers/new
+    - /identity-providers/{provider}
+    - /user-events
+    - /admin-events
+    - /webhooks
+    - /webhooks/new
+    - /webhooks/{subscriptionId}
+    - /search
+    - /token-inspector
+    - /keys
+    - /keys/{kid}
+    - /admins
+    - /approvals
+    - /admin-roles
+    - /two-admin
+    - /realm-file
+    - /realm-file/import
+    - /settings/login
+    - /settings/sign-in
+    - /settings/password
+    - /settings/brute-force
+    - /settings/environment
+    - /settings/self-registration
+    - /settings/resource-servers
+    - /settings/sessions
+    - /settings/email
+    - /settings/retention
+    - /settings/brand
+    - /settings/localization
+    - /settings/user-profile
+    - /settings/security-headers
+    - /service-accounts
+    - /server-info
+    - /realms
+    - /realms/new
+    - /realms/{realmId}
+
 context:
   setUp:
     values: [true, false]

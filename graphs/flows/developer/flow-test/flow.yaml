@@ -79,6 +79,15 @@ scope:
     - "the client id the developer API answers at the exchange being another than the run's, which stops the run with
       client_not_found (flow-test.ts): the developer API never answers another client for the same row"
 
+claims:
+  api:
+    - GET /developer/v1-rc.1/clients
+    - GET /developer/v1-rc.1/clients/{clientId}
+    - GET /developer/v1-rc.1/realm
+  developer-portal:
+    - /flow-test
+    - /flow-test/callback
+
 context:
   setUp:
     values: [true, false]

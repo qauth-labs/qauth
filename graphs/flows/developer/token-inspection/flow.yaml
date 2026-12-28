@@ -41,6 +41,12 @@ scope:
     - "the portal answering any failure of the call, a 403, a 5xx or a lost connection, as a failed inspection, with
       none of the API's words"
 
+claims:
+  api:
+    - POST /developer/v1-rc.1/tokens/inspect
+  developer-portal:
+    - /token-inspector
+
 context:
   caller:
     values: [developer, anonymous]

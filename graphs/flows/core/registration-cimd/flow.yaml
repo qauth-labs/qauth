@@ -53,6 +53,11 @@ scope:
       the client, and the document passes'
     - 'the client authentication keys behind a jwks_uri, which are fetched when the client authenticates, not here'
 
+claims:
+  api:
+    - GET /oauth/authorize
+    - POST /oauth/authorize
+
 context:
   # The checks before the document run in a fixed order and each refuses on its own, so one variable says which of them
   # the client_id fails, if any.

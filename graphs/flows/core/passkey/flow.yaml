@@ -81,6 +81,14 @@ scope:
     - 'a store failure while an audit record is written: the round fails, and the transport answers it as a failed
       round of its own'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   # The authorization request carries a login_hint, frozen at round 0.
   loginHint:

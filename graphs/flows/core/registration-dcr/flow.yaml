@@ -57,6 +57,10 @@ scope:
     - 'the count of the clients and the insert are not one transaction, so registrations in flight together can pass the
       maximum by their number'
 
+claims:
+  api:
+    - POST /oauth/register
+
 context:
   # Each check refuses on its own, in a fixed order, so one variable says which of them the request fails, if any. The
   # checks of the caller's token, the owner's account and the client count have variables of their own.

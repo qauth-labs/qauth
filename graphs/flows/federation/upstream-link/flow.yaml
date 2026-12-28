@@ -50,6 +50,16 @@ scope:
     - "the admin's unlink (ADM-12), which needs no sign-in of the person"
     - 'the per-address and per-realm rate limits, which answer 429 before the flow runs'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - GET /interaction/v1-rc.0/upstream/{type}/start
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   entry:
     values: [firstSignIn, qauthLink]

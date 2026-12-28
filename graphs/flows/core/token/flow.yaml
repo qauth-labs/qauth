@@ -71,6 +71,10 @@ scope:
     - "the lifetimes: the realm's and the client's own (#527, #632), the shorter one of an admin or a development token,
       and the end of a refresh family"
 
+claims:
+  api:
+    - POST /oauth/token
+
 context:
   # The checks before the grant run in a fixed order and each refuses on its own, so one variable says which of them the
   # request fails first, if any. The same holds for each grant's own checks (code, credentials, refresh).

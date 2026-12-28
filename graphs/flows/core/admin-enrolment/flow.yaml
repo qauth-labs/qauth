@@ -43,6 +43,18 @@ scope:
     - 'the sign-in with the passkey afterwards: flows/core/passkey, as for any account'
     - "the interaction's expiry: the record expires with the enrolment, or sooner (INTERACTION_TTL)"
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - POST /auth/admin-enrolment
+    - GET /auth/admin-enrolment/status
+  ceremony-app:
+    - /admin-enrolment
+    - /error
+
 context:
   # The headers the browser set: whether the post comes from a page of the realm origin.
   origin:

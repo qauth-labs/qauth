@@ -42,6 +42,11 @@ scope:
     - "other nodes' realm host caches, which answer the new host only after their entry for it expires (30 seconds)"
     - 'the operator-realm split itself (admin.realm-split), which comes before realms.create can add a realm'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/realms
+    - POST /admin/v1-rc.0/realms/{realmId}/sandbox
+
 context:
   kind:
     values: [realm, sandbox]

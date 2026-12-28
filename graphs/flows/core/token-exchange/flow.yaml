@@ -63,6 +63,10 @@ scope:
     - "how long the agent's own tokens live: the realm's setting or the agent's (#527, #632), the longer one of a
       development client"
 
+claims:
+  api:
+    - POST /oauth/token
+
 context:
   # The checks run in a fixed order and each refuses on its own, so one variable for each part of the request says which
   # of its checks the request fails first, if any.

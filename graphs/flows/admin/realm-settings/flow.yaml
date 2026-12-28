@@ -70,6 +70,26 @@ scope:
     - "the brand's logo, an image the admin API's logo operations store apart from the realm's policies
       (flows/admin/brand-logo)"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/secrets/seal
+    - GET /admin/v1-rc.0/realms/{realmId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/policies
+    - POST /admin/v1-rc.0/realms/{realmId}/policies/preview
+  admin-console:
+    - /settings/login
+    - /settings/sign-in
+    - /settings/password
+    - /settings/brute-force
+    - /settings/environment
+    - /settings/self-registration
+    - /settings/resource-servers
+    - /settings/sessions
+    - /settings/email
+    - /settings/retention
+    - /settings/brand
+    - /settings/localization
+
 context:
   screen:
     values:

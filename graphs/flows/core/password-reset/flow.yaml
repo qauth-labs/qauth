@@ -101,6 +101,14 @@ scope:
     - 'a store failure while an audit record is written: the round fails, and the transport answers it as a failed
       round of its own'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   # Whether the client may run the reset flow when the round reads the gate: on the Interaction API, a usable client
   # (the hosted pages offer the reset to every client); at the FiPA endpoint, a first_party_policy listing reset.

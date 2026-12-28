@@ -43,6 +43,13 @@ scope:
     - 'the signed-out page itself (flows/account/console-sign-in)'
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/deletion
+    - POST /account/v1-rc.1/deletion
+  account-console:
+    - /security/delete-account
+
 context:
   allowed:
     values: [true, false]

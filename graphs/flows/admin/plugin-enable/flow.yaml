@@ -41,6 +41,11 @@ scope:
       realm lookup of the admin pipeline, which run before every state drawn here'
     - "what a plugin's callback does once its route answers: the upstream step (#599) and the sign-in flow (#639)"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable
+    - POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable
+
 context:
   # What the caller's grants and token give it.
   caller:

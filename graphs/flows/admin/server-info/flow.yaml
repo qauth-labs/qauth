@@ -43,6 +43,12 @@ scope:
     - 'what the deployment runs: each switch as the node that served the call parsed it, a value it does not hold as a
       boolean left out, never a value that is not an on/off key'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/server-info
+  admin-console:
+    - /server-info
+
 context:
   token:
     values: [valid, none, refused, expired, badProof]

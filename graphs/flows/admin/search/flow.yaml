@@ -64,6 +64,12 @@ scope:
     - 'a search that finds a result of a group a console of a later version does not know: a group is added, never
       changed, and the palette ignores one its console does not draw'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/search
+  admin-console:
+    - /search
+
 context:
   # The admin API.
   token:

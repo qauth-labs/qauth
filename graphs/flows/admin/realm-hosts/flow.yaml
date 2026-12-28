@@ -31,6 +31,11 @@ scope:
     - "other nodes' realm host caches, which answer a host as it was until their entry for it expires (30 seconds)"
     - 'the default realm boot step, which adds the hosts of DEFAULT_REALM_ENDPOINT_HOSTS again at every boot'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/hosts
+    - DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}
+
 context:
   caller:
     values: [operatorEditor, readScopeOnly, noPermission, realmLocalAdmin]

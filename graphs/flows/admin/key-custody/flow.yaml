@@ -44,6 +44,11 @@ scope:
       takes the retired key out of the JWKS'
     - 'the end of the sessions a retirement signs out, which goes on after the answer (flows/admin/realm-sign-out-run)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/rotate
+    - POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/retire
+
 context:
   # What the caller's grants and token give it.
   caller:

@@ -47,6 +47,13 @@ scope:
       realm reads at the sign-in, and the realm's retention window"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/security-log
+    - POST /account/v1-rc.1/security-log/{entryId}/report
+  account-console:
+    - /security-log
+
 failures:
   readingLog:
     from: accountApi

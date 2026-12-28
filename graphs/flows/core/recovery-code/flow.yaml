@@ -69,6 +69,16 @@ scope:
     - 'a store failure while an audit record is written: the round fails, and the transport answers it as a failed
       round of its own'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - GET /interaction/v1-rc.0/{interactionId}/recovery-codes
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   # Whether the transport serves the recovery steps: the Interaction API serves both, a FiPA client neither.
   hostedPages:

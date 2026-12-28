@@ -57,6 +57,16 @@ scope:
       the "passkey removed" notice, another person''s passkey refused as not found (#1108)'
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/sign-in-methods
+    - GET /account/v1-rc.1/passkeys
+    - GET /account/v1-rc.1/passkeys/{passkeyId}
+    - PATCH /account/v1-rc.1/passkeys/{passkeyId}
+    - DELETE /account/v1-rc.1/passkeys/{passkeyId}
+  account-console:
+    - /security/passkeys
+
 context:
   offered:
     values: [true, false]

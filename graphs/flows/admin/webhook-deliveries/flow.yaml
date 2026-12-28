@@ -38,6 +38,13 @@ scope:
       flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
     - "the retry schedule, the signature of each attempt and the turn-off after failures: the sender's, not the console's"
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries
+    - POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver
+  admin-console:
+    - /webhooks/{subscriptionId}
+
 context:
   webhook:
     values: ['on', 'off']

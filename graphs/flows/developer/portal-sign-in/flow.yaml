@@ -72,6 +72,25 @@ scope:
     - 'the registration itself and the verification of a new address, which the realm hosts (flows/core/sign-up,
       flows/core/account-verification)'
 
+claims:
+  developer-portal:
+    - /auth/login
+    - /auth/callback
+    - /auth/logout
+    - /login
+    - /register
+    - /dashboard
+    - /clients
+    - /clients/new
+    - /clients/{clientId}
+    - /cimd
+    - /search
+    - /token-inspector
+    - /resource-servers
+    - /resource-servers/new
+    - /resource-servers/{resourceServerId}
+    - /flow-test
+
 context:
   setUp:
     values: [true, false]

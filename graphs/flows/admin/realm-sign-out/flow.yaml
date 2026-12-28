@@ -37,6 +37,10 @@ scope:
     - 'access tokens issued before: they stay valid until they expire, minutes later, as after every sign-out'
     - 'ending the sessions, which goes on after the answer (flows/admin/realm-sign-out-run)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/sessions/revoke-all
+
 context:
   # What the caller's grants and token give it.
   caller:

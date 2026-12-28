@@ -36,6 +36,18 @@ scope:
     - "the delivery itself, the event store's: the signature, the retry schedule, the address checked again before each
       attempt, and the turn-off after ten events in a row that could not be delivered"
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/webhooks
+    - POST /admin/v1-rc.0/realms/{realmId}/webhooks
+    - GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}
+    - POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret
+    - POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test
+    - GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries
+    - POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver
+
 context:
   caller:
     values: [securityAdmin, writeScopeOnly, noSecurityRole, noRead]

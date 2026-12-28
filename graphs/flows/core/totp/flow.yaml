@@ -68,6 +68,16 @@ scope:
     - 'a store failure while an audit record is written: the round fails, and the transport answers it as a failed
       round of its own'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - GET /interaction/v1-rc.0/{interactionId}/qr-code
+    - GET /interaction/v1-rc.0/{interactionId}/totp-key
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   # Whether the transport serves the TOTP steps it may: the Interaction API serves totp and totp_setup, a FiPA client
   # totp alone, and only when it listed the step.

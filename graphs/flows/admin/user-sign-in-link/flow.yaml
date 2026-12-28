@@ -50,6 +50,13 @@ scope:
       a link was copied"
     - "what the person does with the link, on the realm's own pages"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send
+    - POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/copy
+  admin-console:
+    - /users/{userId}
+
 context:
   kind:
     values: [person, serviceAccount]

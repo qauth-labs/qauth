@@ -43,6 +43,10 @@ scope:
       refuses from then on, since a service account lives in the operator realm"
     - "other nodes' realm host caches, which answer the new host only after their entry for it expires (30 seconds)"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/split
+
 context:
   caller:
     values: [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]

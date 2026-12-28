@@ -42,6 +42,13 @@ scope:
     - 'the consent step, when one is owed after the sign-in: core.consent'
     - 'an interaction nobody finished, which expires (interaction.expired)'
 
+claims:
+  api:
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - GET /oauth/authorize
+    - POST /oauth/authorize
+
 context:
   prompt:
     values: [other, create, none]

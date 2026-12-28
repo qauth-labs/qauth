@@ -54,6 +54,15 @@ scope:
     - 'the realm selector, which loads the same page for the realm picked, and the shell of every signed-in page
       (flows/admin/server-info/ui.yaml)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/event-types
+    - GET /admin/v1-rc.0/realms/{realmId}/event-retention
+    - GET /admin/v1-rc.0/realms/{realmId}/events
+  admin-console:
+    - /user-events
+    - /admin-events
+
 context:
   # The admin API.
   operation:

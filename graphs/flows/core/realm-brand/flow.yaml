@@ -36,6 +36,12 @@ scope:
     - "the pages that read no interaction, such as an expired request's, which show QAuth's own brand and texts"
     - 'a background colour and a font other than the system one, which the read carries and the reference app does not apply'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   step:
     values: [open, fixed]

@@ -102,6 +102,18 @@ scope:
     - 'a code the mint transaction stored whose event store write then failed: the transaction rolls back, and no code
       is left'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - GET /interaction/v1-rc.0/authorization-error/{errorId}
+    - GET /oauth/authorize
+    - POST /oauth/authorize
+  ceremony-app:
+    - /error
+
 context:
   # The checks before the session run in a fixed order and each refuses on its own, so one variable says which of them
   # the request fails first, if any.

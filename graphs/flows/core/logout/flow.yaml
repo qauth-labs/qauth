@@ -77,6 +77,19 @@ scope:
     - 'a browser whose cookie names a later session of the same account when the answer comes: the session the step
       was started for is the one that ends'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - GET /oauth/end-session
+    - POST /oauth/end-session
+    - GET /oauth/end-session/status
+  ceremony-app:
+    - /interaction/{interactionId}
+    - /error
+
 context:
   host:
     values: [realm, unknown]

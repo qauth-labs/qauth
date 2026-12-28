@@ -60,6 +60,15 @@ scope:
     - "a routed start asked for again, such as by a reload of the waiting page, or for an interaction that ended: the
       auth server's error page, with the way back to the ceremony page while there is one"
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}
+    - GET /interaction/v1-rc.0/upstream/{type}/start
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   provider:
     values: [on, off]

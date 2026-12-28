@@ -45,6 +45,14 @@ scope:
       every refresh-token family of the account for an end-all, another person's session refused as not found (#1110)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/sessions
+    - DELETE /account/v1-rc.1/sessions/{sessionId}
+    - POST /account/v1-rc.1/sessions/end-all
+  account-console:
+    - /sessions
+
 context:
   keep:
     values: [false, true]

@@ -46,6 +46,10 @@ scope:
     - 'a deadlock with a request of the same account in flight, which aborts one of the two; the call then fails and
       changes nothing, and its retry deletes the account'
 
+claims:
+  api:
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}
+
 context:
   # What the caller's grants and token give it.
   caller:

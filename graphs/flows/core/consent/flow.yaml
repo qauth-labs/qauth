@@ -77,6 +77,15 @@ scope:
     - "staging reads as production in every check drawn here; the environment is the stricter of the client's and its
       realm's ceiling, and a development client is spared only the dangerous-scope rule of the step-up gate"
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - GET /interaction/v1-rc.0/authorization-error/{errorId}
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   # where decideAuthorization answered consent, and who provisioned the client: a refusal of
   # the start goes by redirect only to a client an operator provisioned (RFC 9700 §4.11.2)

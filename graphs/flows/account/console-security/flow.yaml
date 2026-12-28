@@ -49,6 +49,13 @@ scope:
     - 'the account deletion page the section links to (flows/account/console-account-deletion)'
     - "the checks' build's previews of each account state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/sign-in-methods
+    - POST /account/v1-rc.1/password/change
+  account-console:
+    - /security
+
 context:
   password:
     values: [set, none]

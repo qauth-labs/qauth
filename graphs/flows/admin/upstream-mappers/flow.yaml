@@ -38,6 +38,14 @@ scope:
       reserved attribute'
     - 'the operations on the provider itself (admin.upstream-providers)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers
+    - GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}
+
 context:
   # What the caller's grants and token give it.
   caller:

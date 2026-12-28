@@ -66,6 +66,12 @@ scope:
     - "a hybrid token, which is read by its classical signature alone: its post-quantum half is the token endpoints' to
       check, not a report's"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/tokens/inspect
+  admin-console:
+    - /token-inspector
+
 context:
   # The admin API.
   token:

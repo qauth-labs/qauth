@@ -46,6 +46,10 @@ scope:
     - 'the end of a transaction a round ends, which is best effort: a handle the round took is spent either way, and
       a replay of it ends the transaction'
 
+claims:
+  api:
+    - POST /oauth/authorize-challenge
+
 context:
   edge:
     values: [clean, browser, unbindable, notForm, repeated, tooLarge, unreadable, refused]

@@ -51,6 +51,15 @@ scope:
       tokens a new sign-in address ends, the security log's entry (#690)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/addresses
+    - POST /account/v1-rc.1/address-change
+    - POST /account/v1-rc.1/address-change/confirm
+  account-console:
+    - /profile
+    - /profile/address
+
 context:
   use:
     values: [sign_in, contact]

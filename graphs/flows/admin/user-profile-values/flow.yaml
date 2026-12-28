@@ -43,6 +43,12 @@ scope:
       again, and a value of a field the person edits, which it refuses"
     - 'which field is typed in: the controls change the form alone, and the change (`change`) stands for them'
 
+claims:
+  api:
+    - PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}
+  admin-console:
+    - /users/{userId}
+
 context:
   kind:
     values: [person, serviceAccount]

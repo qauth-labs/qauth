@@ -60,6 +60,14 @@ scope:
     - "a rotation of the realm's cookie key while a code is live: the code's HMAC and the identifier's change with
       it, so the right code is refused once and a new code works"
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   # The send caps' answer to a code about to be mailed: accepted (sent, or quietly dropped) or a 429 tier.
   sendCaps:

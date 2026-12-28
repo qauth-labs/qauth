@@ -58,6 +58,16 @@ scope:
       flows/account/unlink-wallet)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/linked-accounts
+    - DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}
+    - GET /account/v1-rc.1/wallets
+    - DELETE /account/v1-rc.1/wallets/{walletId}
+    - GET /account/v1-rc.1/sign-in-methods
+  account-console:
+    - /security/linked-sign-ins
+
 context:
   providers:
     values: [left, allLinked, none]

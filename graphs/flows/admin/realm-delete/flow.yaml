@@ -36,6 +36,10 @@ scope:
     - "other nodes' realm host caches, which answer the deleted realm's hosts only until their entries expire (30
       seconds), and resource servers' key caches, which verify its tokens until they read its keys again"
 
+claims:
+  api:
+    - DELETE /admin/v1-rc.0/realms/{realmId}
+
 context:
   caller:
     values: [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]

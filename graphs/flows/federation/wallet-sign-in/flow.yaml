@@ -42,6 +42,18 @@ scope:
     - 'the consent and the code for the client, once signed in (core.authorization, core.consent)'
     - 'a presentation the page leaves open past its end: the interaction expires with the sign-in it belongs to'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - GET /interaction/v1-rc.0/{interactionId}/qr-code
+    - GET /interaction/v1-rc.0/{interactionId}/wallet-status
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+    - POST /interaction/v1-rc.0/{interactionId}/cancel
+    - GET /interaction/v1-rc.0/wallet/return
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   offer:
     values: ['on', 'off']

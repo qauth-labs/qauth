@@ -32,6 +32,10 @@ scope:
       it was linked, never a claim of it, drawn by the page that reads it (account.console-linked-sign-ins)'
     - 'the per-address and per-realm rate limits, which answer 429 before the flow runs'
 
+claims:
+  api:
+    - DELETE /account/v1-rc.1/wallets/{walletId}
+
 context:
   token:
     values: [own, delegated]
