@@ -249,7 +249,7 @@ beforeEach(() => {
 describe('round 0', () => {
   it('answers 503 and runs no round when the time it begins cannot be read', async () => {
     const fastify = stub();
-    memory.time.mockRejectedValueOnce(new Error('redis down'));
+    vi.spyOn(fastify.redis, 'time').mockRejectedValueOnce(new Error('redis down'));
     const { engines, advance } = fakeEngines(() => {
       throw new Error('no round may run');
     });
