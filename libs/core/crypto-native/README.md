@@ -87,15 +87,15 @@ signatures, which the auth server's metrics report by backend
 
 ## What the pinned crate compiles (#1197)
 
-`aws-lc-sys` 0.46.0, which `aws-lc-rs` 1.18.2 pulls in (`Cargo.lock`), carries
-AWS-LC 5.11.0 (`include/openssl/base.h`). Read from the crate's own sources
-(SHA-256 `f1622d8446a2d4b2ce0c7eefc73dd43a99779028d5ee5c2dd8073a658ba8a2bc`, the
-lockfile's checksum), on 2026-12-05:
+`aws-lc-sys` 0.48.0, which `aws-lc-rs` 1.20.0 pulls in (`Cargo.lock`), carries
+AWS-LC 5.16.0 (`include/openssl/base.h`). Read from the crate's own sources
+(SHA-256 `82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563`, the
+lockfile's checksum), on 2026-12-28:
 
 - `crypto/fipsmodule/ml_dsa/ml_dsa.c` builds ML-DSA-44, -65 and -87 from
   `mldsa/mldsa_native_bcm.c`, the single-file build of `mldsa-native`. The
   upstream import record (`crypto/fipsmodule/ml_dsa/META.yml` at AWS-LC
-  `v5.11.0`) names `mldsa-native` `v2.0.0`, commit `834a90d5`, imported on
+  `v5.16.0`) names `mldsa-native` `v2.0.0`, commit `834a90d5`, imported on
   2026-08-17; the crate's `sign.c` and `poly.c` are byte for byte that
   commit's `mldsa/src/sign.c` and `mldsa/src/poly.c`.
 - The arithmetic backend is `mldsa-native`'s assembly where the target has it:
@@ -107,8 +107,8 @@ lockfile's checksum), on 2026-12-05:
 - Keccak (SHA-3 and SHAKE) is AWS-LC's own, through `fips202_glue.h`, not
   `mldsa-native`'s.
 
-So the pin already compiles the `mldsa-native` import, and it stays where it
-is. [ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md) records what is
+So the pin compiles the same `mldsa-native` import as `aws-lc-rs` 1.18.2 did.
+[ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md) records what is
 machine-checked about it.
 
 ## Supply chain (#277, finding F4)
@@ -166,7 +166,7 @@ are part of the trust base. The auth server registers it at boot when it loads
    `cargo audit` plus `cargo deny check advisories bans licenses sources` over
    the crate _and its build-time surface_ (`cc`, `cmake`, `pkg-config` execute
    arbitrary code on the builder). `deny.toml` bans re-introducing `bindgen`
-   (aws-lc-sys 0.46.0 ships pregenerated bindings) and any second C crypto stack.
+   (aws-lc-sys 0.48.0 ships pregenerated bindings) and any second C crypto stack.
 
 ### Bumping `aws-lc-rs`
 

@@ -1515,6 +1515,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
   findings are gone from the two baselines, and each now fails if it returns.
 
+- **Newer signature libraries.** `@noble/post-quantum`, which
+  `@qauth-labs/resource-guard` verifies ML-DSA with, moves from 0.7.1 to 0.8.0:
+  its release notes name a much faster ML-DSA and fixes of minor issues. The
+  native ML-DSA binding is built from `aws-lc-rs` 1.20.0 (1.18.2 before), with
+  the same formally verified `mldsa-native` sources, and `jose` is at least
+  6.3.1. Stored keys, key ids and tokens do not change.
+
 ### Removed
 
 - **CI no longer builds the native ML-DSA binding for macOS and Windows.** The
@@ -2156,6 +2163,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   assistive technology still read "Copy", so voice control did not find it
   (WCAG 2.5.3). `@qauth-labs/ui` no longer has the message
   `ui.copy-field.copy-label`.
+
+- **What a mode without the hash-based signature does, corrected.** A
+  `SIGNING_ALGORITHM_MODE` without `+slh-dsa-sha2-128f` stops new SLH-DSA keys
+  only for a realm whose key set has none; a realm that has one keeps it through
+  every rotation the server makes. The boot warning, the post-quantum runbook and
+  ADR-022 said or implied otherwise. The runbook now says how to take a realm
+  off it: [Leaving the hash-based signature](https://docs.qauth.dev/operate/pqc-runbook/#leaving-the-hash-based-signature).
 
 ## [0.3.1] - 2026-12-17
 
