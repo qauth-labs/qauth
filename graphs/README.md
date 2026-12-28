@@ -447,7 +447,7 @@ all. An exit without a walk is `graphs-coverage`'s to fail on, by its name.
 
 delur.io walks only a few replays of a workspace at once, and so many an hour. `graphs:replay` and
 `ui-checks:replay` wait up to ten minutes for a place, and then fail as delurio does. `--bound` also ends
-a delurio that is still there a minute after it wrote every report, which version 0.29.0 does after
+a delurio that is still there half a minute after it wrote every report, which version 0.29.0 does after
 `core.token`, and judges the reports.
 
 **A replay creates users and clients and changes the realm.** Run it only against a throwaway server.

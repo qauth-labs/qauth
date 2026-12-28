@@ -76,7 +76,7 @@ export async function replay(
     patience = 10 * 60_000,
     every = 30_000,
     reported,
-    grace = 60_000,
+    grace = 30_000,
   } = options;
   const [file = '', ...before] = command;
   const until = Date.now() + patience;

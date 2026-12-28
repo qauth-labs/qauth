@@ -1392,7 +1392,9 @@ jobs:
   # reaches is held to what the graph says the server answers. The engine runs at
   # delur.io and reaches the server through a connection this job opens; the job
   # proves itself with the short-lived token GitHub signs for it
-  # (`id-token: write`), so the repository stores no key. After the wire suite,
+  # (`id-token: write`), so the repository stores no key. GitHub grants that to a
+  # job and not to a step, so the job's other steps could ask for a token too; a
+  # job of its own would build the image a second time. After the wire suite,
   # as the walks change the realm, its clients and its accounts. delurio takes no
   # pull request from a fork, and GitHub gives one no token: the job then says so
   # in its summary, and the push to main replays.
@@ -1400,9 +1402,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
-    # The suite's job takes about 5 minutes and the replays may take 25, their
+    # The suite's job takes about 5 minutes and the replays may take 40, their
     # own limit below.
-    timeout-minutes: 45
+    timeout-minutes: 55
     permissions:
       contents: read
       id-token: write
@@ -1669,11 +1671,12 @@ jobs:
       # the job's own cache container, which speaks the same protocol, so nothing
       # is installed. A step that did not match fails the job, and so does a
       # replay that could not run, as when delur.io does not answer: run the job
-      # again then. The limit leaves each of the two runs its ten minutes of
-      # waiting for a place there (scripts/graph-bindings/delurio.mts).
+      # again then. The walks take about 15 minutes, and the limit leaves each of
+      # the two runs its ten of waiting for a place there
+      # (scripts/graph-bindings/delurio.mts).
       - name: Replay the protocol flows
         if: env.FROM_FORK != 'true'
-        timeout-minutes: 32
+        timeout-minutes: 40
         env:
           # The QAuth project at delur.io. An id, not a secret: a run there is
           # allowed by the job's token.
