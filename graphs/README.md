@@ -445,6 +445,11 @@ they write. CI's `wire-suite` job runs that, on the server it starts for the wir
 replay cannot reach it (`skip`). `--bound` fails when a walk did not match, or when a flow has no walk at
 all. An exit without a walk is `graphs-coverage`'s to fail on, by its name.
 
+delur.io walks only a few replays of a workspace at once, and so many an hour. `graphs:replay` and
+`ui-checks:replay` wait up to ten minutes for a place, and then fail as delurio does. `--bound` also ends
+a delurio that is still there a minute after it wrote every report, which version 0.29.0 does after
+`core.token`, and judges the reports.
+
 **A replay creates users and clients and changes the realm.** Run it only against a throwaway server.
 The target refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`; `delurio replay` started by hand asks
 nothing. The server answers at `http://localhost:3000`, the address the shared binding gives. The

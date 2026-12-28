@@ -627,7 +627,7 @@ jobs:
     needs: ui-checks-plan
     if: needs.ui-checks-plan.outputs.replay == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
@@ -660,9 +660,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The limit leaves it ten minutes of waiting for a place at delur.io
+      # (scripts/graph-bindings/delurio.mts).
       - name: Replay the UI graphs
         if: env.FROM_FORK != 'true'
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: pnpm exec nx run ui-checks:replay --output-style=static
         env:
           # The QAuth project at delur.io. An id, not a secret: a run there is
@@ -1668,10 +1670,11 @@ jobs:
       # the job's own cache container, which speaks the same protocol, so nothing
       # is installed. A step that did not match fails the job, and so does a
       # replay that could not run, as when delur.io does not answer: run the job
-      # again then.
+      # again then. The limit leaves each of the two runs its ten minutes of
+      # waiting for a place there (scripts/graph-bindings/delurio.mts).
       - name: Replay the protocol flows
         if: env.FROM_FORK != 'true'
-        timeout-minutes: 25
+        timeout-minutes: 32
         env:
           # The QAuth project at delur.io. An id, not a secret: a run there is
           # allowed by the job's token.

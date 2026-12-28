@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { outcomeOf } from './outcome.mjs';
+import { isReported, outcomeOf } from './outcome.mjs';
 
 const STARTED = Date.parse('2026-12-28T12:00:00Z');
 
@@ -28,6 +28,18 @@ function write(text: string, at = STARTED + 60_000) {
   utimesSync(file, at / 1000, at / 1000);
 }
 
+describe('isReported', () => {
+  it('is true once this run wrote the coverage report, the last file', () => {
+    report(['pass']);
+    expect(isReported(folder, STARTED)).toBe(false);
+    const file = join(folder, 'coverage.json');
+    writeFileSync(file, '{}');
+    utimesSync(file, STARTED / 1000 + 1, STARTED / 1000 + 1);
+    expect(isReported(folder, STARTED)).toBe(true);
+    expect(isReported(folder, STARTED + 2000)).toBe(false);
+  });
+});
+
 describe('outcomeOf', () => {
   it('takes a flow whose walks all matched', () => {
     report(['pass', 'pass']);
@@ -38,7 +50,7 @@ describe('outcomeOf', () => {
     report(['pass', 'not bound', 'not bound']);
     expect(outcomeOf(folder, STARTED)).toEqual({
       ok: true,
-      says: 'every walk made matched (1); 2 ends have no walk, which graphs-coverage reports',
+      says: 'every walk made matched (1); ends without a walk, for graphs-coverage to report: 2',
     });
   });
 
