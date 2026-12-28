@@ -1446,8 +1446,14 @@ describe('the fresh sign-in of a security operation (#959)', () => {
   let ran: string[] = [];
   /** The `jti` the stub denylist holds. */
   let revokedJti: string | undefined;
+  /** The signing key the stub key denylist denies, and whether its copy is current. */
+  let deniedKid: string | undefined;
+  let denylistIsCurrent = true;
+  const TOKEN = `${Buffer.from('{"alg":"ES384","kid":"key-1"}').toString('base64url')}.e30.sig`;
   afterEach(() => {
     revokedJti = undefined;
+    deniedKid = undefined;
+    denylistIsCurrent = true;
   });
 
   /**
@@ -1467,7 +1473,7 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
     app.decorate('jwtUtils', {
-      extractCredentialFromHeader: () => ({ scheme: 'DPoP', token: 'token' }),
+      extractCredentialFromHeader: () => ({ scheme: 'DPoP', token: TOKEN }),
       decodeTokenUnsafe: () => ({ iss: ISSUER }),
     } as never);
     app.decorate('verifyRequestAccessToken', (async () => ({
@@ -1520,6 +1526,10 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     } as never);
     app.decorate('redis', {
       exists: async (key: string) => (revokedJti !== undefined && key.endsWith(revokedJti) ? 1 : 0),
+    } as never);
+    app.decorate('keyDenylist', {
+      isCurrent: () => denylistIsCurrent,
+      isDenied: (realmId: string, kid: string) => realmId === OPERATOR.id && kid === deniedKid,
     } as never);
     // The realm makes no operation's second approval mandatory.
     app.decorate('policyStore', {
@@ -1599,6 +1609,20 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     expect(revoked).toEqual({ statusCode: 401, code: 'INVALID_ACCESS_TOKEN' });
     expect(ran).toEqual([]);
     expect(rows).toEqual(['denied']);
+  });
+
+  it('refuses a token whose signing key was retired before its body was in', async () => {
+    const fresh = { authTime: Date.now() - 30_000 };
+    deniedKid = 'key-1';
+    expect(await rotate(fresh)).toEqual({ statusCode: 401, code: 'INVALID_ACCESS_TOKEN' });
+    expect(rows).toEqual(['denied']);
+    await instance?.close();
+
+    // Nor one whose key this node cannot check.
+    deniedKid = undefined;
+    denylistIsCurrent = false;
+    expect(await rotate(fresh)).toEqual({ statusCode: 401, code: 'INVALID_ACCESS_TOKEN' });
+    expect(ran).toEqual([]);
   });
 
   it('holds a read operation to no fresh sign-in', async () => {

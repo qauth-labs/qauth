@@ -582,7 +582,7 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
         .poll(
           async () => {
             const { rows } = await app().dbPool.query(
-              "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+              "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%\"realms\"%for no key update%'"
             );
             return answered || rows.length > 0;
           },

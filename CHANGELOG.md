@@ -1690,7 +1690,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   holds a `qauth:admin:*` scope, or gets one, needs a second admin where the realm
   makes any operation a two-admin one, and `clients.preview` says so. An approval
   counts only while the passkey it was given with is registered. A token that
-  expires or is revoked while the body of its request arrives is refused. The
+  expires or is revoked, or whose signing key is retired in an emergency, while the
+  body of its request arrives is refused. The
   deletion of a service account waits for a change of the realm's policies in
   progress, so an `admin.workloadIssuers` entry saved at the same moment is seen.
 - **The public endpoints bound and count a request before they read it.** A body
