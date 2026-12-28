@@ -4461,8 +4461,8 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   the old logs, or restrict who reads them. A proxy of your own should do
   [the same](/operate/reverse-proxy/).
 - **The distributed reference deployment** publishes port 443 on IPv4 alone. If
-  you set `QAUTH_HTTPS_PUBLISH` to a port, put the address before it:
-  `0.0.0.0:8443`.
+  you set `QAUTH_HTTPS_PUBLISH` to a port such as 8443, put the address
+  `0.0.0.0` and a colon before it.
 - **The `qauth` CLI** treats a CI job as no terminal, also where the runner gives
   it one: a job that creates clients with a secret, or splits the operator realm,
   needs `--print-secrets`.
