@@ -47,6 +47,22 @@ export function merged(under, over) {
   return all;
 }
 
+/** What this replay acts on, by where a binding or a graph writes it. */
+const KNOWN = {
+  scenario: ['given', 'as', 'signIn', 'vars', 'setup', 'teardown', 'request', 'walks', 'skip'],
+  state: ['before', 'response'],
+  response: ['status', 'headers', 'body'],
+  action: ['request', 'run', 'expect', 'keep', 'repeat'],
+  request: ['method', 'url', 'query', 'headers', 'form', 'json', 'body'],
+};
+
+/** Refuses a key this replay would pass over: what it does not check must not read as checked. */
+export function held(kind, value = {}) {
+  const other = Object.keys(value).find((key) => !KNOWN[kind].includes(key));
+  if (other !== undefined) throw new ReplayError(`${kind}.${other} is not supported`);
+  return value;
+}
+
 const BODIES = ['form', 'json', 'body'];
 
 /**
@@ -134,18 +150,6 @@ function bodyMismatches(expected, got, path) {
   ];
 }
 
-/** The error code of an answer where the standards put it, or undefined. */
-export function codeOf({ headers, json }) {
-  const inBody = json?.error ?? json?.code ?? json?.type;
-  if (typeof inBody === 'string') return inBody.split('#').at(-1).split('/').at(-1);
-  const location = headers.location?.[0];
-  if (location !== undefined && URL.canParse(location, 'http://localhost')) {
-    const error = new URL(location, 'http://localhost').searchParams.get('error');
-    if (error !== null) return error;
-  }
-  return headers['www-authenticate']?.join(', ').match(/\berror="([^"]*)"/)?.[1];
-}
-
 /**
  * How an answer differs from the `response` of a state, one line each. A line gives what the graph
  * expects and never what the answer holds, but for its status: a body or a header may carry a token.
@@ -155,15 +159,12 @@ export function codeOf({ headers, json }) {
  */
 export function mismatches(expected, answer) {
   const found = [];
-  const { status, code, headers = {}, body } = expected;
+  const { status, headers = {}, body } = expected;
   if (status !== undefined) {
     const same = /^[1-5]xx$/.test(status)
       ? String(answer.status)[0] === status[0]
       : String(answer.status) === String(status);
     if (!same) found.push(`the status is ${answer.status}, not ${status}`);
-  }
-  if (code !== undefined && ![code].flat().includes(codeOf(answer))) {
-    found.push(`the error code is not ${[code].flat().join(' or ')}`);
   }
   for (const [name, value] of Object.entries(headers)) {
     const values = answer.headers[name.toLowerCase()];

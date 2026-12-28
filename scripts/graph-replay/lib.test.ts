@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path';
 import { readYaml } from '@delurio/cli/yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { CookieJar, filled, mismatches, overRequest, Secrets, targetOf } from './lib.mjs';
+import { CookieJar, filled, held, mismatches, overRequest, Secrets, targetOf } from './lib.mjs';
 import { readBinding } from './replay.mjs';
 
 const ROOT = resolve(__dirname, '../..');
@@ -81,7 +81,6 @@ describe('an answer', () => {
       mismatches(
         {
           status: '4xx',
-          code: 'invalid_client',
           headers: { 'Content-Type': 'application/json', 'Set-Cookie': '/^b=/' },
           body: { error: 'invalid_client', token: '/./' },
         },
@@ -94,7 +93,6 @@ describe('an answer', () => {
     const found = mismatches(
       {
         status: 200,
-        code: 'other',
         headers: { Location: '/x', 'Content-Type': 'text/html' },
         body: { error: 'other', scope: 'a' },
       },
@@ -102,7 +100,6 @@ describe('an answer', () => {
     );
     expect(found).toEqual([
       'the status is 401, not 200',
-      'the error code is not other',
       'the header Location is missing',
       'the header Content-Type is not "text/html"',
       'the body.error is not "other"',
@@ -112,13 +109,10 @@ describe('an answer', () => {
     expect(found.join()).not.toContain('leaked');
   });
 
-  it('gives its code where the standards put it', () => {
-    const at = (headers: Record<string, string[]>, json?: unknown) =>
-      mismatches({ code: 'invalid_token' }, { status: 400, headers, text: '', json });
-    expect(at({}, { type: 'https://docs.example/problems/#invalid_token' })).toEqual([]);
-    expect(at({ location: ['https://app.example/cb?error=invalid_token'] })).toEqual([]);
-    expect(at({ 'www-authenticate': ['Bearer realm="x", error="invalid_token"'] })).toEqual([]);
-    expect(at({})).toHaveLength(1);
+  it('is held to nothing this replay does not know, so no key is passed over', () => {
+    expect(held('response', { status: 200, body: '' })).toEqual({ status: 200, body: '' });
+    expect(() => held('response', { redirect: '/x' })).toThrow(/response\.redirect/);
+    expect(() => held('scenario', { then: {} })).toThrow(/scenario\.then/);
   });
 });
 

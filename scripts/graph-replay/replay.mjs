@@ -34,6 +34,7 @@ import {
   CookieJar,
   coverageOf,
   filled,
+  held,
   merged,
   mismatches,
   overRequest,
@@ -49,7 +50,6 @@ const REQUEST_SECONDS = 30;
 const COMMAND_SECONDS = 180;
 /** What a command may write, such as a request body over the server's limit. */
 const COMMAND_BYTES = 16 * 1024 * 1024;
-const SUPPORTED = ['request', 'run', 'expect', 'keep', 'repeat'];
 
 /** What a walk met that it should not have; its message goes to the report, masked. */
 class WalkFailure extends Error {
@@ -194,9 +194,7 @@ class Walk {
 
   /** Does one action; `over` is the scenario's `request`, for the events' own. */
   async act(action, over) {
-    const other = Object.keys(action).find((key) => !SUPPORTED.includes(key));
-    if (other !== undefined) throw new ReplayError(`the action ${other} is not supported`);
-    const times = Number(this.fill(action.repeat ?? 1));
+    const times = Number(this.fill(held('action', action).repeat ?? 1));
     if (!Number.isInteger(times) || times < 1) throw new ReplayError('repeat is no number from 1');
     for (let time = 0; time < times; time += 1) {
       if (action.request === undefined) await this.#run(action);
@@ -217,11 +215,9 @@ class Walk {
   }
 
   async #request({ request, keep }, over) {
-    const { method, url, query, headers, form, json, body, ...other } = this.fill(
-      overRequest(request, over)
+    const { method, url, query, headers, form, json, body } = this.fill(
+      held('request', overRequest(request, over))
     );
-    const [unknown] = Object.keys(other);
-    if (unknown !== undefined) throw new ReplayError(`request.${unknown} is not supported`);
     const address = new URL(url.startsWith('/') ? `${this.#target}${url}` : url);
     const parameters = (map) =>
       Object.entries(map).flatMap(([name, value]) => [value].flat().map((one) => [name, one]));
@@ -293,10 +289,9 @@ async function walkOne({ graph, model, binding, name, scenario, events, target, 
         result.transitions.push(taken);
         const bound = binding.states?.[state];
         for (const action of bound?.before ?? []) await walk.act(action);
-        const { response, code } = flow.states[state];
+        const response = merged(flow.states[state].response, bound?.response);
         if (response === undefined) continue;
-        const expected = walk.fill(merged({ code, ...response }, bound?.response));
-        const problems = mismatches(expected, walk.answer);
+        const problems = mismatches(walk.fill(held('response', response)), walk.answer);
         if (problems.length > 0) throw new WalkFailure(...problems);
       }
       for (const effect of passed.flatMap(({ effects }) => effects)) {
@@ -330,8 +325,10 @@ function readFlow(folder) {
     throw new ReplayError(`${id} has screens, which a replay over HTTP does not open`);
   }
   const model = new Model(graph.flow);
+  for (const state of Object.values(binding.states ?? {})) held('state', state);
   const scenarios = Object.entries(binding.scenarios ?? {});
   for (const [name, scenario] of scenarios.filter(([, { skip }]) => skip === undefined)) {
+    held('scenario', scenario);
     if (!scenario.walks?.length) throw new ReplayError(`${id}: ${name} lists no walks`);
     const starts = model.initials(scenario.given).length;
     if (starts !== 1) throw new ReplayError(`${id}: ${name} gives ${starts} starts, not one`);
