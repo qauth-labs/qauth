@@ -63,13 +63,12 @@ export type WebAuthnRejectionReason =
 export class WebAuthnRejection extends Error {
   readonly statusCode = 401;
   readonly code = 'WEBAUTHN_REJECTED';
+  readonly reason: WebAuthnRejectionReason;
 
-  constructor(
-    public readonly reason: WebAuthnRejectionReason,
-    options?: { cause?: unknown }
-  ) {
+  constructor(reason: WebAuthnRejectionReason, options?: { cause?: unknown }) {
     super('The passkey response was refused', options);
     this.name = 'WebAuthnRejection';
+    this.reason = reason;
     Object.setPrototypeOf(this, WebAuthnRejection.prototype);
   }
 }
