@@ -32,7 +32,7 @@ import {
   requestAdminCaller,
 } from '../pipeline';
 import { type ChangeContext, INVITATION_LIFETIME_MS, lockedAccount } from './account-changes';
-import { cutSignInsAfterCommit, endEverySession } from './account-endings';
+import { cutSignIns, endEverySession } from './account-endings';
 import { realmCanMail } from './account-routes';
 import {
   accountEntityTag,
@@ -83,7 +83,7 @@ export { mailAfterCommit };
  *   through a link. Every session and refresh token of the account then
  *   ends and its unredeemed codes are spent, as a disablement ends them, and
  *   every sign-in in progress stops at its next round (the cutoff of
- *   `recordPasswordChange`): what the removed credential proved opens
+ *   `endSignInsInProgress`): what the removed credential proved opens
  *   nothing any longer.
  * - **The address.** A password's new address is unconfirmed until its
  *   mailbox proves it; sign-ins in progress stop, as after a removal. A send
@@ -565,7 +565,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       );
       // A reset or a sign-in under way, a code sent to the old address
       // included, stops at its next round.
-      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId });
+      await cutSignIns(request, tasks, { realmId: realm.id, userId });
       const after = await readAccount(request.server, realm.id, userId, tx);
       return answerChange(request, reply, before, after);
     }
@@ -602,7 +602,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       }
       const ended = await endEverySession(request, context, actor);
       // A sign-in under way that proved the credential finishes nothing.
-      cutSignInsAfterCommit(request, tasks, account, { actor, ended });
+      await cutSignIns(request, tasks, account, { actor, ended });
       const { credential } = outcome;
       const server = request.server;
       mailAfterCommit(
@@ -719,7 +719,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         { tx, realmId: realm.id, userId, actor }
       );
       const ended = await endEverySession(request, context, actor);
-      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId }, { actor, ended });
+      await cutSignIns(request, tasks, { realmId: realm.id, userId }, { actor, ended });
       mailAfterCommit(
         request,
         tasks,

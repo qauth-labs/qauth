@@ -8,7 +8,7 @@ import { TOTP_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { isNewCredential, passkeyAuthenticatorOf } from './new-factors';
-import { recordPasswordChange } from './password-change-cutoff';
+import { endSignInsInProgress } from './password-change-cutoff';
 import { signInMethodAllowed } from './sign-in-policy';
 import { signsInNow, type UpstreamLinkServer } from './upstream-links';
 import { emitUserEvent, type EventTransaction, type UserEventOptions } from './user-events';
@@ -318,7 +318,7 @@ export async function removeAccountCredential(
 /**
  * After a new credential's removal committed (#1064): every sign-in in
  * progress of the account ends at its next round (the password change's
- * cutoff, `recordPasswordChange`), so none that proved the credential or took
+ * cutoff, `endSignInsInProgress`), so none that proved the credential or took
  * a code of the deleted recovery set binds a factor after it; then the
  * sessions that name the credential are read again, for one a sign-in stored
  * since the removal read them, `endLiveSession` ends each live one, and the
@@ -335,7 +335,7 @@ export async function endWhatTheRemovalOpened(
   const { realmId, userId } = account;
   const sessions = new Map(opened.map((session) => [session.id, session]));
   try {
-    await recordPasswordChange(fastify, realmId, userId, Date.now());
+    await endSignInsInProgress(fastify, realmId, userId);
   } catch (error) {
     fastify.log.error(
       { err: error, realmId },

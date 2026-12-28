@@ -10,6 +10,7 @@ import type { Page } from '../api-conventions/paging';
 import { ownerCredentialStore, removeAccountCredential } from './credential-removal';
 import type { EngineMailer } from './engine-mail';
 import { endAfterLinkedAccountRemoval, endLinkedCodesAndFamilies } from './linked-account-endings';
+import { endSignInsInProgress } from './password-change-cutoff';
 import type { RealmRow } from './request-realm';
 import { tellAccount } from './security-notice';
 
@@ -146,6 +147,9 @@ export async function unlinkWallet(
     );
     if (removal.kind === 'removed') {
       await endLinkedCodesAndFamilies(fastify, { ...account, upstream: null }, tx);
+      // Last, under the account's lock: a sign-in that waits for it to bind a
+      // factor finds the cutoff.
+      await endSignInsInProgress(fastify, account.realmId, account.userId);
     }
     return removal;
   });

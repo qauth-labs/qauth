@@ -150,12 +150,27 @@ export function isTargetCredential(
  * recovery code proves neither, as {@link bindsNewFactor} says.
  */
 export async function provedPasswordOnlyBesideFactor(request: FastifyRequest): Promise<boolean> {
-  const claims = request.jwtPayload;
-  const userId = subjectOf(claims);
-  const amr = claims?.amr ?? [];
-  if (amr.includes('pop') || amr.includes('otp')) return false;
+  if (provedFactor(request)) return false;
+  const userId = subjectOf(request.jwtPayload);
+  return passwordOnlyBesideFactor(
+    request,
+    await request.server.repositories.userCredentials.findAllByUserId(userId)
+  );
+}
+
+/** Whether the sign-in behind the request's token proved a passkey or an authenticator app. */
+function provedFactor(request: FastifyRequest): boolean {
+  const amr = request.jwtPayload?.amr ?? [];
+  return amr.includes('pop') || amr.includes('otp');
+}
+
+/** {@link provedPasswordOnlyBesideFactor}, on the credentials the caller read. */
+export function passwordOnlyBesideFactor(
+  request: FastifyRequest,
+  held: readonly { readonly realmId: string; readonly providerType: string }[]
+): boolean {
+  if (provedFactor(request)) return false;
   const realmId = requestRealm(request).id;
-  const held = await request.server.repositories.userCredentials.findAllByUserId(userId);
   return held.some(
     (row) => row.realmId === realmId && factorOfProvider(row.providerType) !== undefined
   );

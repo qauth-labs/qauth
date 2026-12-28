@@ -12,6 +12,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { eventClientIdOfEngineClient } from './interaction-record';
 import { tellAccount } from './security-notice';
+import { roundOvertaken } from './sign-in-round-start';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
@@ -78,7 +79,7 @@ export interface ServerRecoveryCodesDependencies {
 export function createServerRecoveryCodes(
   fastify: FastifyInstance,
   deps: ServerRecoveryCodesDependencies
-): RepositoryRecoveryCodes {
+): RepositoryRecoveryCodes<EventTransaction> {
   const { mailer, realmOf } = deps;
   const requestOf = (what: string): FastifyRequest => {
     const request = deps.requestOf();
@@ -114,6 +115,14 @@ export function createServerRecoveryCodes(
             credentials.every((credential) => credential.providerType === WEBAUTHN_PROVIDER_TYPE)
           );
         },
+      },
+      // A removal of the account's credentials holds the same lock.
+      signInStands: async ({ realmId, userId }, tx) => {
+        const request = deps.requestOf();
+        if (!(await fastify.repositories.userCredentials.lockUser(realmId, userId, tx))) {
+          return false;
+        }
+        return request === undefined || !(await roundOvertaken(request, realmId, userId));
       },
       // The use commits with the take (ADR-019 Decision 8).
       used: async ({ realmId, userId, clientId, unusedCodes }, tx) => {

@@ -30,16 +30,17 @@ export interface PasswordUpdateRepositories<Tx> {
         }
       | undefined
     >;
-    updateCredentialData(
-      id: string,
-      credentialData: Record<string, unknown>,
-      tx?: Tx
-    ): Promise<unknown>;
-    clearDisabledAt(
+    /**
+     * Replace the password's keys of the credential and clear its disabled
+     * mark, only while its hash is `expectedPasswordHash`; `undefined` when it
+     * is not, or the credential is gone.
+     */
+    updatePassword(
       realmId: string,
-      providerType: string,
-      externalSub: string,
-      tx?: Tx
+      id: string,
+      passwordData: Readonly<Record<string, unknown>>,
+      tx: Tx,
+      options: { readonly expectedPasswordHash: string }
     ): Promise<unknown>;
   };
   readonly users: {
@@ -86,6 +87,13 @@ export interface ReplacedPassword {
 
 /** What records a replaced password, and what follows it. */
 export interface PasswordUpdateHooks<Tx> {
+  /**
+   * Whether the sign-in still stands: no reset, password change or removal of
+   * a credential ended it while its round ran. Asked once the hash that the
+   * new one replaces was read: a change of the password leaves its mark
+   * before it commits, so either this sees it or the write finds another hash.
+   */
+  signInStands(account: { readonly realmId: string; readonly userId: string }): Promise<boolean>;
   /** In the replacement's transaction: a throw rolls it back. */
   recorded(replaced: ReplacedPassword, tx: Tx): Promise<void>;
   /**
@@ -102,17 +110,20 @@ export interface PasswordUpdateHooks<Tx> {
  * repositories (#635; ADR-002: a password lives in its `user_credentials`
  * row's `credential_data`).
  *
- * `replace` hashes the new password first, outside the transaction (Argon2id
- * is slow), then in one database transaction reads the `password` credential
- * whose `external_sub` is the identifier in the realm and the user behind it,
- * and, only when that credential is the subject's and the user is enabled,
+ * `replace` reads the hash it is to replace and asks whether the sign-in still
+ * stands (`hooks.signInStands`), hashes the new password outside the
+ * transaction (Argon2id is slow), then in one database transaction reads the
+ * `password` credential whose `external_sub` is the identifier in the realm
+ * and the user behind it, and, only when that credential is the subject's, the
+ * user is enabled and the hash is still the one read,
  * writes the new hash and its normalisation marker (keeping the credential's
  * `email_verified`), clears the failure ladder's disabled mark, removes
  * the account's `update_password` required action and its unused set-up or
  * reset link, and records the change
  * (`hooks.recorded`); `hooks.committed` follows the commit. Another user's
  * credential, or none, writes nothing (`subject_mismatch`); so does a
- * disabled user (`account_disabled`). A credential whose data cannot be read
+ * disabled user (`account_disabled`), and a password that changed while the
+ * round ran (`reset_since`). A credential whose data cannot be read
  * throws, so the round is refused and nothing is written.
  */
 export function createRepositoryPasswordUpdates<Tx>(
@@ -139,6 +150,22 @@ export function createRepositoryPasswordUpdates<Tx>(
       return policy.verify(data.data.password_hash, presentedPasswordFor(data.data, password));
     },
     async replace({ realmId, clientId, userId, identifier, password, normalization, startedAt }) {
+      const before = await stores.userCredentials.findByRealmProviderSub(
+        realmId,
+        PASSWORD_PROVIDER_TYPE,
+        identifier
+      );
+      if (before === undefined || before.userId !== userId) {
+        return { kind: 'refused', reason: 'subject_mismatch' };
+      }
+      const held = passwordCredentialDataSchema.safeParse(before.credentialData);
+      if (!held.success) {
+        // Never the data itself: it holds the old hash.
+        throw new Error('malformed credential_data on the password credential to replace');
+      }
+      if (!(await hooks.signInStands({ realmId, userId }))) {
+        return { kind: 'refused', reason: 'reset_since' };
+      }
       const passwordHash = await policy.hash(password);
       const replaced: ReplacedPassword = Object.freeze({ realmId, clientId, userId, startedAt });
       const outcome = await transaction(async (tx): Promise<PasswordReplacement> => {
@@ -159,20 +186,14 @@ export function createRepositoryPasswordUpdates<Tx>(
           // Never the data itself: it holds the old hash.
           throw new Error('malformed credential_data on the password credential to replace');
         }
-        await stores.userCredentials.updateCredentialData(
-          credential.id,
-          {
-            ...credential.credentialData,
-            ...buildPasswordCredentialData(passwordHash, data.data.email_verified, normalization),
-          },
-          tx
-        );
-        await stores.userCredentials.clearDisabledAt(
+        const updated = await stores.userCredentials.updatePassword(
           realmId,
-          PASSWORD_PROVIDER_TYPE,
-          identifier,
-          tx
+          credential.id,
+          buildPasswordCredentialData(passwordHash, data.data.email_verified, normalization),
+          tx,
+          { expectedPasswordHash: held.data.password_hash }
         );
+        if (updated === undefined) return { kind: 'refused', reason: 'reset_since' };
         await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
         await stores.users.endSetupLink(realmId, userId, tx);
         await hooks.recorded(replaced, tx);

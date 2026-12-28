@@ -240,11 +240,16 @@ export async function shownProfileStep(
 export async function signInStands(
   server: FastifyInstance,
   realmId: string,
-  signIn: { readonly subject: string; readonly createdAt: number }
+  signIn: {
+    readonly subject: string;
+    readonly createdAt: number;
+    /** The cutoff the sign-in's own password update wrote, which does not end it. */
+    readonly ownPasswordChange?: number;
+  }
 ): Promise<boolean> {
   const [user, notBefore] = await Promise.all([
     server.repositories.users.findById(realmId, signIn.subject),
-    signInNotBefore(server, realmId, signIn.subject),
+    signInNotBefore(server, realmId, signIn.subject, signIn.ownPasswordChange),
   ]);
   return user?.enabled === true && (notBefore === null || signIn.createdAt > notBefore);
 }

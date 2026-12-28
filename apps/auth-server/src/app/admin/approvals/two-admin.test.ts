@@ -347,14 +347,16 @@ describe('what moves the window (#521)', () => {
       credentials: {
         // A password whose address the mailbox proved: one the hard action reaches.
         findByRealmProviderSub: vi.fn(async () => ({
+          id: 'cred-1',
           credentialData: { password_hash: 'a-hash', email_verified: true },
         })),
+        recordDisabledNotice: vi.fn(async () => true),
         setDisabledAt,
         clearDisabledAt: vi.fn(async () => ({ id: 'cred-1' })),
       },
       arming: {
         hostedReset: () => true,
-        notices: { canSend: async () => true, passwordDisabled: async () => undefined },
+        notices: { canSend: async () => true, passwordDisabled: async () => true },
       },
       log: { warn: vi.fn(), error: vi.fn() },
     });
@@ -362,6 +364,7 @@ describe('what moves the window (#521)', () => {
       realmId: REALM.id,
       userId: APPROVER_ID,
       identifier: 'admin@example.com',
+      passwordHash: 'a-hash',
     });
     expect(setDisabledAt).toHaveBeenCalled();
     expect(recordSecurityChange).not.toHaveBeenCalled();

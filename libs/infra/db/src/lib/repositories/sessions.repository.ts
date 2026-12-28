@@ -4,9 +4,11 @@ import {
   count,
   desc,
   eq,
+  exists,
   getTableColumns,
   gt,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -360,6 +362,11 @@ export function createSessionsRepository(
    * `user.client_session_ended` notice per session when it has a
    * `backchannel_logout_uri`. A session whose registry no longer holds the
    * client by then is passed over.
+   *
+   * With `codesToo`, a session is selected too when it is behind an unredeemed
+   * code of the client while its registry does not hold the client, such as a
+   * device's approved request it has not collected: the code is spent, and the
+   * session is among the ended with no `client`, whom no notice is written.
    */
   async function endClientPart(
     t: DbClient,
@@ -367,20 +374,40 @@ export function createSessionsRepository(
     oauthClientId: string,
     where: SQL | undefined,
     reason: ClientSessionEndReason,
-    limit: number
+    limit: number,
+    codesToo = false
   ): Promise<EndedClientSessionsBatch> {
     const at = Date.now();
+    const registered = inArray(
+      sessions.id,
+      t
+        .select({ id: sessionClients.sessionId })
+        .from(sessionClients)
+        .where(eq(sessionClients.oauthClientId, oauthClientId))
+    );
+    const holdsCode = exists(
+      t
+        .select({ one: sql`1` })
+        .from(authorizationCodes)
+        .where(
+          and(
+            eq(authorizationCodes.sessionId, sessions.id),
+            eq(authorizationCodes.oauthClientId, oauthClientId),
+            eq(authorizationCodes.used, false)
+          )
+        )
+    );
     const locked = await t
       .select(getTableColumns(sessions))
       .from(sessions)
-      .innerJoin(
-        sessionClients,
+      .where(
         and(
-          eq(sessionClients.sessionId, sessions.id),
-          eq(sessionClients.oauthClientId, oauthClientId)
+          eq(sessions.realmId, realmId),
+          isNull(sessions.revokedAt),
+          codesToo ? or(registered, holdsCode) : registered,
+          where
         )
       )
-      .where(and(eq(sessions.realmId, realmId), isNull(sessions.revokedAt), where))
       .orderBy(asc(sessions.id))
       .limit(limit)
       .for('no key update', { of: sessions });
@@ -393,7 +420,7 @@ export function createSessionsRepository(
         and(anyOf(sessionClients.sessionId, ids), eq(sessionClients.oauthClientId, oauthClientId))
       )
       .returning();
-    await t
+    const spent = await t
       .update(authorizationCodes)
       .set({ used: true, usedAt: at })
       .where(
@@ -402,7 +429,8 @@ export function createSessionsRepository(
           eq(authorizationCodes.oauthClientId, oauthClientId),
           eq(authorizationCodes.used, false)
         )
-      );
+      )
+      .returning({ sessionId: authorizationCodes.sessionId });
     const clients = await withClientDetails(
       t,
       removed,
@@ -412,7 +440,12 @@ export function createSessionsRepository(
     const served = clientsBySession(clients);
     for (const session of locked) {
       const part = served.get(session.id)?.[0];
-      if (part === undefined) continue;
+      if (part === undefined) {
+        if (codesToo && spent.some((code) => code.sessionId === session.id)) {
+          ended.push({ session, client: null });
+        }
+        continue;
+      }
       if (part.notify) {
         await events.emit(t as DbTransaction, {
           type: CLIENT_SESSION_ENDED_EVENT,
@@ -827,7 +860,8 @@ export function createSessionsRepository(
     async endClientSession(realmId, sessionId, oauthClientId, reason, tx) {
       const batch = await inReadCommitted(
         'sessions.endClientSession',
-        (t) => endClientPart(t, realmId, oauthClientId, eq(sessions.id, sessionId), reason, 1),
+        (t) =>
+          endClientPart(t, realmId, oauthClientId, eq(sessions.id, sessionId), reason, 1, true),
         tx
       );
       return batch.ended[0];

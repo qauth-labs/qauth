@@ -50,13 +50,14 @@ import {
   createServerLadderParts,
   passwordFailureClearing,
 } from './password-attempts';
-import { recordPasswordChange, resetAllowed, signInNotBefore } from './password-reset';
+import { endSignInsInProgress, resetAllowed, signInNotBefore } from './password-reset';
 import { createServerAccountProfiles } from './profile-step';
 import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
 import { createServerPasswordRehash, createServerPasswordUpdates } from './server-passwords';
 import { signInPolicyReaderOf } from './sign-in-policy';
+import { noteRoundStart } from './sign-in-round-start';
 import { createServerUnclaimedAccounts } from './unclaimed-accounts';
 import { upstreamProviderDirectory } from './upstream-providers';
 import { emitUserEvent, type EventTransaction } from './user-events';
@@ -136,7 +137,7 @@ export interface InteractionEngines {
    * once. The account API's regeneration runs over ports of its own (#1109,
    * `account-factors.ts`).
    */
-  readonly recoveryCodes: RepositoryRecoveryCodes;
+  readonly recoveryCodes: RepositoryRecoveryCodes<EventTransaction>;
   /**
    * The engine's mail of the process: the link of an upstream account
    * (#670) tells the owner through it.
@@ -480,6 +481,9 @@ export function createInteractionEngines(
             actor: 'user',
           }
         );
+        // Before the commit too: a sign-in's forced update reads the new
+        // password only with the cutoff that ends it.
+        await endSignInsInProgress(fastify, realmId, userId);
       },
       // None of these can undo the reset, and none may fail it: each failure
       // is logged. The epoch in Postgres refuses every older session and
@@ -502,9 +506,7 @@ export function createInteractionEngines(
         );
         // The reset's own time is from before its commit. A sign-in that came in
         // between proved the old password: this cutoff, from after it, ends it.
-        await after('sign_ins_in_progress', () =>
-          recordPasswordChange(fastify, realmId, userId, Date.now())
-        );
+        await after('sign_ins_in_progress', () => endSignInsInProgress(fastify, realmId, userId));
         await after('browser_sessions', () =>
           endBrowserSessions(fastify, realmId, userId, { reason: 'reset' })
         );
@@ -636,7 +638,10 @@ export function createInteractionEngines(
     checkRequest: (request, checks) => {
       roundRequestChecks.set(request, checks);
     },
-    forRequest: (request, rounds) => roundRequests.run(request, rounds),
+    forRequest: async (request, rounds) => {
+      await noteRoundStart(request);
+      return roundRequests.run(request, rounds);
+    },
     recoveryCodes,
     mailer,
     linkResets: resets,

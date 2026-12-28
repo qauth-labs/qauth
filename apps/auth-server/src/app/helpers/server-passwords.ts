@@ -10,10 +10,13 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
 import type { AccountSetupPasswords } from './account-setup';
+import { NOT_VALID_BEFORE_MARGIN_MS } from './account-validity';
 import type { EngineMailer } from './engine-mail';
 import { eventClientIdOfEngineClient } from './interaction-record';
+import { endSignInsInProgress } from './password-change-cutoff';
 import { endAfterPasswordChange, endCodesAndFamiliesOf } from './password-change-endings';
 import { tellAccount } from './security-notice';
+import { noteOwnChange, roundOvertaken } from './sign-in-round-start';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
@@ -70,6 +73,11 @@ export function createServerPasswordUpdates(
     readonly requestOf: () => FastifyRequest | undefined;
   }
 ): PasswordUpdates {
+  /** The cutoff each update wrote in its transaction, by the round that made it. */
+  const written = new WeakMap<
+    FastifyRequest,
+    { readonly at: number; readonly previous: number | null }
+  >();
   return createRepositoryPasswordUpdates<EventTransaction>(
     {
       userCredentials: fastify.repositories.userCredentials,
@@ -79,6 +87,10 @@ export function createServerPasswordUpdates(
     (work) => fastify.db.transaction(work),
     serverPasswordPolicy(fastify),
     {
+      signInStands: async ({ realmId, userId }) => {
+        const request = options.requestOf();
+        return request === undefined || !(await roundOvertaken(request, realmId, userId));
+      },
       recorded: async ({ realmId, clientId, userId }, tx) => {
         const request = options.requestOf();
         if (request === undefined) {
@@ -97,6 +109,9 @@ export function createServerPasswordUpdates(
             actor: 'user',
           }
         );
+        // Before the commit too: another round that finds this password
+        // written finds the cutoff that ends it.
+        written.set(request, await endSignInsInProgress(fastify, realmId, userId));
       },
       committed: async ({ realmId, userId, startedAt }) => {
         const cutoff = await endAfterPasswordChange(fastify, { realmId, userId });
@@ -112,9 +127,15 @@ export function createServerPasswordUpdates(
         }
         // A change that ended this sign-in too while the round ran still ends
         // it: only a cutoff from before it began may give way to its own.
+        const request = options.requestOf();
+        const first = request === undefined ? undefined : written.get(request);
+        if (cutoff === undefined || first === undefined || cutoff.previous !== first.at) return {};
         const own =
-          cutoff !== undefined && (cutoff.previous === null || cutoff.previous < startedAt);
-        return own ? { endedBefore: cutoff.at } : {};
+          first.previous === null || first.previous + NOT_VALID_BEFORE_MARGIN_MS < startedAt;
+        if (!own) return {};
+        // The round goes on, and may still give the account recovery codes.
+        if (request !== undefined) noteOwnChange(request, cutoff.at);
+        return { endedBefore: cutoff.at };
       },
     }
   );

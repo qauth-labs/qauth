@@ -295,7 +295,7 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
     });
     const { recoveryCodes } = createInteractionEngines(app(), { tasks: TASKS });
     const issued = await recoveryCodes.issue({ realmId, userId });
-    if (issued === null) throw new Error('no recovery set issued');
+    if (issued === null || issued === 'reset_since') throw new Error('no recovery set issued');
     expect(await recoveryCodes.confirm({ realmId, userId, setId: issued.setId })).toBe(true);
     return secret;
   }

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import { recordPasswordChange } from './password-change-cutoff';
+import { endSignInsInProgress } from './password-change-cutoff';
 import { deleteSessionSideRecord } from './session-side-record';
 import type { EventTransaction } from './user-events';
 
@@ -78,7 +78,7 @@ export async function endAfterLinkedAccountRemoval(
   // The cutoff first: a sign-in that finishes after it gets no session, and
   // one that finished before is ended below.
   await attempt(
-    () => recordPasswordChange(fastify, realmId, userId, Date.now()),
+    () => endSignInsInProgress(fastify, realmId, userId),
     'a linked account was removed, but the sign-ins in progress could not be ended'
   );
   await attempt(

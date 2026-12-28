@@ -256,8 +256,8 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
     notice: { readonly addressHmac: string; readonly kind: OnceANoticeKind },
     passFlow: MailPassFlow,
     mailOf: (pass: string) => EngineMail
-  ): Promise<void> {
-    await underClaim({ realmId: realm.id, ...notice }, async () => {
+  ): Promise<boolean> {
+    return underClaim({ realmId: realm.id, ...notice }, async () => {
       const pass = await deps.caps.mintPass({
         realmId: realm.id,
         addressHmac: notice.addressHmac,
@@ -267,14 +267,15 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
     });
   }
 
-  /** Run `sendNotice` under the day's claim of `mark`, given back when it fails; nothing when it is claimed. */
+  /** Run `sendNotice` under the day's claim of `mark`, given back when it fails; `false`, and nothing sent, when it is claimed. */
   async function underClaim(
     mark: Parameters<SendCapStore['claimNotice']>[0],
     sendNotice: () => Promise<void>
-  ): Promise<void> {
-    if (!(await deps.caps.claimNotice(mark))) return;
+  ): Promise<boolean> {
+    if (!(await deps.caps.claimNotice(mark))) return false;
     try {
       await sendNotice();
+      return true;
     } catch (error) {
       // Best effort: a release that fails leaves the claim to run out.
       await deps.caps.releaseNotice(mark).catch(() => undefined);
@@ -472,7 +473,7 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
         const realm = await deps.realmOf(realmId);
         if (realm === undefined) throw new Error('the realm of a disabled password is gone');
         const addressHmac = await deps.digests.identifierDigest({ realmId, identifier });
-        await sendOnceADay(
+        return sendOnceADay(
           realm,
           identifier,
           { addressHmac, kind: 'password_disabled' },

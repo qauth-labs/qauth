@@ -19,6 +19,7 @@ import type { EngineMailer, MailRealm } from './engine-mail';
 import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
 import { endAfterLinkedAccountRemoval, endLinkedCodesAndFamilies } from './linked-account-endings';
+import { endSignInsInProgress } from './password-change-cutoff';
 import type { RealmRow } from './request-realm';
 import { tellAccount } from './security-notice';
 import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
@@ -492,6 +493,9 @@ export async function unlinkUpstreamIdentity(
     if (removal.kind === 'removed') {
       const upstream = removal.credential.providerType;
       await endLinkedCodesAndFamilies(fastify, { ...account, upstream }, tx);
+      // Last, under the account's lock: a sign-in that waits for it to bind a
+      // factor finds the cutoff.
+      await endSignInsInProgress(fastify, account.realmId, account.userId);
     }
     return removal;
   });
