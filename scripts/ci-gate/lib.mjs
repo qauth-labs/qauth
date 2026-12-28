@@ -35,6 +35,16 @@ export const MAY_SKIP = Object.freeze(['ui-checks-project', 'ui-checks-replay'])
 export const REPORTED_ONLY = Object.freeze(['graphs-coverage']);
 
 /**
+ * The job that says whether the protocol flows are replayed, and its output.
+ * `graphs-coverage` has nothing to check when they are not, and is skipped. Only
+ * the string `false` of a plan that succeeded makes that skip right, on a pull
+ * request alone: a push to `main` always replays.
+ */
+export const REPLAY_PLAN_JOB = 'ui-checks-plan';
+export const PROTOCOL_REPLAY_OUTPUT = 'protocol-replay';
+export const SKIPPED_WITHOUT_REPLAY = Object.freeze(['graphs-coverage']);
+
+/**
  * The jobs that run on a pull request only, so a push to `main` skips them. On
  * a pull request a skipped one fails the gate like any other.
  */
@@ -192,8 +202,14 @@ export function jobProblems(needs, jobs, gate, event) {
     event === 'pull_request' &&
     changes?.result === 'success' &&
     changes.outputs?.[DOCS_ONLY_OUTPUT] === 'true';
+  const plan = Object.hasOwn(needs, REPLAY_PLAN_JOB) ? needs[REPLAY_PLAN_JOB] : undefined;
+  const noReplay =
+    event === 'pull_request' &&
+    plan?.result === 'success' &&
+    plan.outputs?.[PROTOCOL_REPLAY_OUTPUT] === 'false';
   const maySkip = [
     ...MAY_SKIP,
+    ...(noReplay ? SKIPPED_WITHOUT_REPLAY : []),
     ...(event === 'pull_request' ? [] : PULL_REQUEST_ONLY),
     ...(docsOnly ? SKIPPED_FOR_DOCS : []),
   ];

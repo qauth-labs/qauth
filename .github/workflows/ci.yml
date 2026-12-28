@@ -450,6 +450,7 @@ jobs:
     outputs:
       parts: ${{ steps.list.outputs.parts }}
       replay: ${{ steps.list.outputs.replay }}
+      protocol-replay: ${{ steps.replays.outputs.protocol-replay }}
     steps:
       - uses: actions/checkout@v7.0.1
         id: checkout
@@ -495,6 +496,26 @@ jobs:
             *) echo "replay=false" >> "$GITHUB_OUTPUT" ;;
           esac
           echo "UI projects affected: $projects" >> "$GITHUB_STEP_SUMMARY"
+
+      # Whether `wire-suite` replays the protocol flows (#568): when the change
+      # touches what a replay reads, the graphs, the server with its libraries or
+      # the replay's scripts (`inputs` of `graphs:replay`), and whenever the
+      # browser replay runs, so coverage never has the browser's report alone. A
+      # push to main always replays. Only `false` skips it, so a value that is
+      # missing does not.
+      - name: Decide whether the protocol flows are replayed
+        id: replays
+        run: |
+          projects=$(pnpm exec nx show projects --affected -t replay --json)
+          case "$GITHUB_EVENT_NAME $BROWSER_REPLAY $projects" in
+            'pull_request false '*'"graphs"'*) replay=true ;;
+            'pull_request false ['*']') replay=false ;;
+            *) replay=true ;;
+          esac
+          echo "protocol-replay=$replay" >> "$GITHUB_OUTPUT"
+          echo "Protocol flows replayed: $replay" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          BROWSER_REPLAY: ${{ steps.list.outputs.replay }}
 
   # The job runs in Playwright's own image, at the version @playwright/test
   # pins and by digest (a tag can be pushed again): its Chromium build and its
@@ -1396,11 +1417,13 @@ jobs:
   # (`id-token: write`), so the repository stores no key. GitHub grants that to a
   # job and not to a step, so the job's other steps could ask for a token too; a
   # job of its own would build the image a second time. After the wire suite,
-  # as the walks change the realm, its clients and its accounts. delurio takes no
-  # pull request from a fork, and GitHub gives one no token: the job then says so
-  # in its summary, and the push to main replays.
+  # as the walks change the realm, its clients and its accounts. A pull request
+  # that touches neither a graph nor the server skips them, as they would find
+  # what they found on main (`ui-checks-plan` decides). delurio takes no pull
+  # request from a fork, and GitHub gives one no token: the job then says so in
+  # its summary, and the push to main replays.
   wire-suite:
-    needs: changes
+    needs: [changes, ui-checks-plan]
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
     # The suite's job takes about 5 minutes and the replays may take 40, their
@@ -1676,7 +1699,7 @@ jobs:
       # the two runs its ten of waiting for a place there
       # (scripts/graph-bindings/delurio.mts).
       - name: Replay the protocol flows
-        if: env.FROM_FORK != 'true'
+        if: env.FROM_FORK != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false'
         timeout-minutes: 40
         env:
           # The QAuth project at delur.io. An id, not a secret: a run there is
@@ -1697,6 +1720,10 @@ jobs:
       - name: Say that a fork's pull request is not replayed
         if: env.FROM_FORK == 'true'
         run: echo "The protocol flows were not replayed, as delurio replays no pull request from a fork. The push to \`main\` replays them." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say that this change needs no replay
+        if: env.FROM_FORK != 'true' && needs.ui-checks-plan.outputs.protocol-replay == 'false'
+        run: echo "The protocol flows were not replayed, as the change touches neither a graph, nor the server, nor its libraries." >> "$GITHUB_STEP_SUMMARY"
 
       # Each flow's replay.md, replay.json and coverage.json.
       - name: Upload the replay and coverage reports
@@ -1790,7 +1817,9 @@ jobs:
   # ran: only the flows without screens are checked, and the summary says so. It
   # runs whatever the two ended as: a missing, empty or malformed report fails
   # it, and is never a pass. A fork's pull request is not replayed, so there is
-  # nothing to check, and the summary says that the push to main does.
+  # nothing to check, and the summary says that the push to main does. A pull
+  # request that no replay is due for skips the job, which `ci-ok` accepts only
+  # when the plan said so.
   #
   # Most flows have no binding yet, so the job is red until they have one.
   # `continue-on-error` keeps that from failing the run: a failed run on main
@@ -1800,7 +1829,7 @@ jobs:
   # nothing else of it (`REPORTED_ONLY` in scripts/ci-gate/lib.mjs).
   graphs-coverage:
     needs: [changes, wire-suite, ui-checks-plan, ui-checks-replay]
-    if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false' }}
     continue-on-error: true
     runs-on: ubuntu-26.04
     timeout-minutes: 20

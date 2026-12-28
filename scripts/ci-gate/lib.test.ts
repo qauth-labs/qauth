@@ -18,10 +18,13 @@ import {
   MAY_SKIP,
   notProse,
   otherWorkflows,
+  PROTOCOL_REPLAY_OUTPUT,
   PULL_REQUEST_ONLY,
+  REPLAY_PLAN_JOB,
   REPORTED_ONLY,
   runsToCancel,
   SKIPPED_FOR_DOCS,
+  SKIPPED_WITHOUT_REPLAY,
   waitForOtherWorkflows,
 } from './lib.mjs';
 
@@ -68,13 +71,23 @@ describe('ci.yml', () => {
     // These have no condition of their own: each needs one of the others.
     expect(jobText(CI, 'coverage')).toContain('    needs: coverage-shard\n');
     expect(jobText(CI, 'conformance-matrix')).toContain('    needs: [coverage, wire-suite]\n');
-    // This one runs whatever the replays ended as, so it says both.
+    // This one also waits for the plan of the replays.
+    expect(jobText(CI, 'wire-suite')).toContain(
+      `    needs: [${CHANGES_JOB}, ${REPLAY_PLAN_JOB}]\n    if: needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true'\n`
+    );
+    // This one runs whatever the replays ended as, unless none is due.
     expect(jobText(CI, 'graphs-coverage')).toContain(
-      `    if: \${{ !cancelled() && needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true' }}\n`
+      `    if: \${{ !cancelled() && needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true' && needs.${REPLAY_PLAN_JOB}.outputs.${PROTOCOL_REPLAY_OUTPUT} != 'false' }}\n`
     );
-    expect([...conditional, 'coverage', 'conformance-matrix', 'graphs-coverage'].sort()).toEqual(
-      [...SKIPPED_FOR_DOCS].sort()
-    );
+    expect(
+      [
+        ...conditional,
+        'coverage',
+        'conformance-matrix',
+        'wire-suite',
+        ...SKIPPED_WITHOUT_REPLAY,
+      ].sort()
+    ).toEqual([...SKIPPED_FOR_DOCS].sort());
   });
 
   it('lets the run pass over the failure of the jobs the gate only reports, and no other', () => {
@@ -269,6 +282,28 @@ describe('jobProblems', () => {
     expect(problems('failure')).toEqual([]);
     expect(problems('cancelled')).toEqual(['`graphs-coverage` ended as cancelled']);
     expect(problems('skipped')).toEqual(['`graphs-coverage` ended as skipped']);
+  });
+
+  it('takes a skipped graphs-coverage only on a pull request whose plan says no replay is due', () => {
+    const problems = (plan: { result: string; outputs?: Record<string, string> }, event: string) =>
+      jobProblems(
+        { ...passed, [REPLAY_PLAN_JOB]: plan, 'graphs-coverage': { result: 'skipped' } },
+        [...jobs, REPLAY_PLAN_JOB, 'graphs-coverage'],
+        'ci-ok',
+        event
+      );
+    const said = (value: string) => ({
+      result: 'success',
+      outputs: { [PROTOCOL_REPLAY_OUTPUT]: value },
+    });
+    const refused = ['`graphs-coverage` ended as skipped'];
+
+    expect(problems(said('false'), 'pull_request')).toEqual([]);
+    expect(problems(said('false'), 'push')).toEqual(refused);
+    expect(problems(said('true'), 'pull_request')).toEqual(refused);
+    expect(problems(said(''), 'pull_request')).toEqual(refused);
+    expect(problems({ result: 'success' }, 'pull_request')).toEqual(refused);
+    expect(problems({ ...said('false'), result: 'failure' }, 'pull_request')).toHaveLength(2);
   });
 
   it('takes a skipped gitleaks on a push, and not on a pull request', () => {
