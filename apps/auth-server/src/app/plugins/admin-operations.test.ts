@@ -430,31 +430,31 @@ describe('the classification per request (#508)', () => {
         const held = request.adminOperation as OperationClassification;
         const asWritable = held as unknown as Record<string, unknown>;
         tryTo('assign the property', () => {
-          (request as unknown as Record<string, unknown>).adminOperation = weaker;
+          (request as unknown as Record<string, unknown>)['adminOperation'] = weaker;
         });
         tryTo('redefine the property', () =>
           Object.defineProperty(request, 'adminOperation', { value: weaker })
         );
         tryTo('delete the property', () => {
-          delete (request as unknown as Record<string, unknown>).adminOperation;
+          delete (request as unknown as Record<string, unknown>)['adminOperation'];
         });
         tryTo('Reflect.set', () => Reflect.set(request, 'adminOperation', weaker));
         tryTo('Reflect.defineProperty', () =>
           Reflect.defineProperty(request, 'adminOperation', { value: weaker })
         );
         tryTo('lower the class', () => {
-          asWritable.class = 'read';
+          asWritable['class'] = 'read';
         });
         tryTo('drop the effects', () => {
           (held.effects as string[]).length = 0;
         });
         tryTo('pop an effect', () => (held.effects as string[]).pop());
         tryTo('replace the permissions', () => {
-          asWritable.permissions = ['realms.read'];
+          asWritable['permissions'] = ['realms.read'];
         });
         tryTo('splice a permission', () => (held.permissions as string[]).splice(0, 2));
         tryTo('clear failedClosed', () => {
-          asWritable.failedClosed = 'threw';
+          asWritable['failedClosed'] = 'threw';
         });
         tryTo('swap the prototype', () => Object.setPrototypeOf(held, weaker));
         return { class: request.adminOperation?.class };
@@ -575,16 +575,16 @@ describe('the classification per request (#508)', () => {
           }
         };
         tryTo('add a body member', () => {
-          (request.body as Record<string, unknown>).password = 1;
+          (request.body as Record<string, unknown>)['password'] = 1;
         });
         tryTo('replace the body', () => {
-          (request as unknown as Record<string, unknown>).body = { password: 1 };
+          (request as unknown as Record<string, unknown>)['body'] = { password: 1 };
         });
         tryTo('change a query member', () => {
-          (request.query as Record<string, unknown>).dryRun = 'false';
+          (request.query as Record<string, unknown>)['dryRun'] = 'false';
         });
         tryTo('replace the parameters', () => {
-          (request as unknown as Record<string, unknown>).params = {};
+          (request as unknown as Record<string, unknown>)['params'] = {};
         });
         seen.push(request.body, requestClassification(request).class);
         return {};
@@ -611,7 +611,7 @@ describe('the classification per request (#508)', () => {
     app = Fastify({ logger: false });
     await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
     app.addHook('preHandler', async (request) => {
-      (request.body as Record<string, unknown>).password = 1;
+      (request.body as Record<string, unknown>)['password'] = 1;
     });
     app.patch(
       '/admin/v1-rc.0/widgets/policies',

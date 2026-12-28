@@ -194,7 +194,7 @@ function buildIssueStateScanSet(): ScannablePage[] {
   const sitePages: ScannablePage[] = loadContentTree(contentDir).map((page) => ({
     id: page.slug,
     content: page.body,
-    unbuiltClaims: page.frontmatter.unbuiltClaims === true,
+    unbuiltClaims: page.frontmatter['unbuiltClaims'] === true,
   }));
 
   const repoFiles = ['README.md', 'docs/README.md', 'AGENTS.md'].map((rel) => ({

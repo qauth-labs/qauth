@@ -74,7 +74,7 @@ export async function verifyTokenRequestProof(
   client: { dpopBoundAccessTokens?: boolean; firstPartyProfile?: string | null }
 ): Promise<string | undefined> {
   if (!fastify.dpop) return undefined;
-  if (request.headers.dpop === undefined && client.dpopBoundAccessTokens !== true) {
+  if (request.headers['dpop'] === undefined && client.dpopBoundAccessTokens !== true) {
     return undefined;
   }
   const { thumbprint, nextNonce } = await fastify.dpop.verifyRequest(request, {

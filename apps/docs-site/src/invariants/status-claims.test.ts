@@ -210,7 +210,7 @@ function buildRealScanSet(): ScannablePage[] {
   const sitePages: ScannablePage[] = loadContentTree(contentDir).map((page) => ({
     id: page.slug,
     content: page.body,
-    unbuiltClaims: page.frontmatter.unbuiltClaims === true,
+    unbuiltClaims: page.frontmatter['unbuiltClaims'] === true,
   }));
 
   // No frontmatter on either file, so `unbuiltClaims` is left `undefined` —

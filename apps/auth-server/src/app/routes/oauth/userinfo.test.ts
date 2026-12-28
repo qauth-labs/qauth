@@ -1066,7 +1066,7 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
       async (req: { headers: Record<string, string>; jwtPayload?: unknown }) => {
         // The body token MUST be normalised to a Bearer credential so the
         // shared verification path handles it identically to the header method.
-        expect(req.headers.authorization).toBe('Bearer body.token');
+        expect(req.headers['authorization']).toBe('Bearer body.token');
         req.jwtPayload = { sub: 'user-1', scope: 'openid email', iss: ISSUER, ...OWN_AUDIENCE };
       }
     );
@@ -1166,7 +1166,7 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
       async (req: { headers: Record<string, string> }) => {
         // The JSON body token must NOT have been promoted to an Authorization
         // header (RFC 6750 §2.2 restricts the body method to form-encoding).
-        expect(req.headers.authorization).toBeUndefined();
+        expect(req.headers['authorization']).toBeUndefined();
         throw new JWTInvalidError('Missing or malformed Authorization header');
       }
     );

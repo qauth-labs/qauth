@@ -123,7 +123,7 @@ async function renderAll(
   const env = {
     ...process.env,
     NODE_OPTIONS:
-      `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=${DELURIO_HEAP_MB}`.trim(),
+      `${process.env['NODE_OPTIONS'] ?? ''} --max-old-space-size=${DELURIO_HEAP_MB}`.trim(),
   };
   for (const graph of graphs) {
     await run(delurio, ['page', `graphs/${graph.id}`, '--out', join(out, graph.id)], {

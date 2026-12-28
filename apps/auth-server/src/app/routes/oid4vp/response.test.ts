@@ -1798,7 +1798,7 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
 
   it('(OID4VP 1.0 §8.2) redirect_uri is an absolute URI under the issuer and carries nothing but the Response Code', async () => {
     const { body } = await submit(accepted, sameDeviceState());
-    const redirectUri = body.redirect_uri as string;
+    const redirectUri = body['redirect_uri'] as string;
     const url = new URL(redirectUri);
 
     // Absolute (RFC 3986 §4.3), on the request realm's issuer — never
@@ -1838,11 +1838,11 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
       testRealm({ id: 'realm-b', issuer: 'https://id.other.example' })
     );
 
-    expect(new URL(body.redirect_uri as string).origin).toBe('https://id.other.example');
-    expect(new URL(body.redirect_uri as string).pathname).toBe(
+    expect(new URL(body['redirect_uri'] as string).origin).toBe('https://id.other.example');
+    expect(new URL(body['redirect_uri'] as string).pathname).toBe(
       '/interaction/v1-rc.0/wallet/return'
     );
-    expect(body.redirect_uri).not.toContain('jwt-issuer.example.net');
+    expect(body['redirect_uri']).not.toContain('jwt-issuer.example.net');
   });
 
   it('never returns redirect_uri on a refusal', async () => {

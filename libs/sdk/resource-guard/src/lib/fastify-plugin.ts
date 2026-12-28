@@ -101,7 +101,7 @@ const PLUGIN_NAME = '@qauth-labs/resource-guard';
 function requestFieldsOf(request: FastifyRequest): AuthenticateRequest {
   return {
     pqcSignature: request.headers[PQC_SIGNATURE_FIELD],
-    dpop: request.headers.dpop,
+    dpop: request.headers['dpop'],
     method: request.method,
     url: request.url,
   };

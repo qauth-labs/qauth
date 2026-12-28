@@ -277,7 +277,7 @@ export function createChallengeRounds(
       const { realm, client, body, endUserIp, peerIp, environment, receivedAt, taken, dpopJkt } =
         input;
       const issuer = resolveIssuerIdentifier(realmIssuer(realm));
-      const answered = body.qauth_interaction_type;
+      const answered = body['qauth_interaction_type'];
       const stepLabel =
         taken === null
           ? INITIAL_STEP
@@ -392,7 +392,7 @@ export function createChallengeRounds(
       };
       let roundAnswer: RoundAnswer | null = null;
       if (taken === null) {
-        const listed = body.interaction_types_supported;
+        const listed = body['interaction_types_supported'];
         const listing = listed === undefined ? [] : (readInteractionTypesSupported(listed) ?? []);
         const flow = requestedFlow(body);
         roundState = {

@@ -5535,8 +5535,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     const reply = createReply();
     const result = (await handler(request, reply)) as Record<string, unknown>;
 
-    expect(result.access_token).toBe('signed.jwt.token');
-    expect(result.refresh_token).toBe('refresh-token-plain');
+    expect(result['access_token']).toBe('signed.jwt.token');
+    expect(result['refresh_token']).toBe('refresh-token-plain');
     // Password hasher MUST NOT have been called — public client, no secret to verify.
     expect(fastify.passwordHasher.verifyPassword as unknown as Mock).not.toHaveBeenCalled();
   });
@@ -8620,7 +8620,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     // confidential auth path rejects it before any exchange logic runs.
     const { fastify, ctx } = setupExchangeStub({ confidential: false });
     const req = exchangeRequest();
-    delete (req.body as Record<string, unknown>).client_secret; // public: no secret
+    delete (req.body as Record<string, unknown>)['client_secret']; // public: no secret
     await expect(invoke(fastify, ctx, req)).rejects.toThrow(InvalidClientError);
     expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();

@@ -430,8 +430,8 @@ describe('POST /api/clients (create) — #86', () => {
 
     // 201 + plaintext secret present exactly here.
     expect(state.statusCode).toBe(201);
-    expect(typeof body.clientSecret).toBe('string');
-    expect((body.clientSecret as string).length).toBe(64); // 32 bytes hex
+    expect(typeof body['clientSecret']).toBe('string');
+    expect((body['clientSecret'] as string).length).toBe(64); // 32 bytes hex
 
     // developer_id is taken from the token subject, never the body.
     const created = defined(
@@ -441,7 +441,7 @@ describe('POST /api/clients (create) — #86', () => {
     expect(created.clientId).toMatch(/^[0-9a-f-]{36}$/);
     expect(created.requirePkce).toBe(true);
     // Only the hash is persisted — never the plaintext.
-    expect(created.clientSecretHash).not.toBe(body.clientSecret);
+    expect(created.clientSecretHash).not.toBe(body['clientSecret']);
     expect(created.clientSecretHash).toContain('argon2id$');
 
     // Response is not cacheable (carries a secret).
@@ -626,7 +626,7 @@ describe('POST /api/clients (create) — #86', () => {
 
     const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
 
-    expect(body.clientSecret).toBeUndefined();
+    expect(body['clientSecret']).toBeUndefined();
     // A sentinel hash is still stored so the NOT NULL column is satisfied.
     const created = defined(
       (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
@@ -653,7 +653,7 @@ describe('POST /api/clients (create) — #86', () => {
 
     const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
 
-    expect(body.clientSecret).toBeUndefined();
+    expect(body['clientSecret']).toBeUndefined();
     // The stored hash is of a value no one was given: a later switch to a
     // secret method needs a secret made on the client's secrets route.
     const created = defined(
@@ -852,7 +852,7 @@ describe('GET /api/clients/:id (get one) — #87', () => {
       'realm-1',
       '0190a000-0000-7000-8000-000000000001'
     );
-    expect(body.id).toBe('0190a000-0000-7000-8000-000000000001');
+    expect(body['id']).toBe('0190a000-0000-7000-8000-000000000001');
     const serialized = JSON.stringify(body);
     expect(serialized).not.toContain('clientSecretHash');
     expect(serialized).not.toContain('argon2id$super-secret-hash');
@@ -967,7 +967,7 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
     )[2];
     expect(updateArg).toEqual({ name: 'Renamed', enabled: false });
-    expect(body.name).toBe('Renamed');
+    expect(body['name']).toBe('Renamed');
     expect(JSON.stringify(body)).not.toContain('clientSecretHash');
   });
 
@@ -996,7 +996,7 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
     )[2];
     expect(updateArg).toEqual({ enabled: true });
-    expect(body.enabled).toBe(true);
+    expect(body['enabled']).toBe(true);
   });
 
   // ANT-2026-DR5XI3LV: an operator's cut-off is `suspended`, which the owner
@@ -1031,7 +1031,7 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     expect(updateArg).not.toHaveProperty('suspended');
     expect(updateArg).not.toHaveProperty('suspendedAt');
     // The owner can see why the client is still refused.
-    expect(body.suspended).toBe(true);
+    expect(body['suspended']).toBe(true);
   });
 
   it('never writes ID-JAG targets on PATCH (ADR-011, #434 — seed manifest only)', async () => {
@@ -1206,13 +1206,13 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
       reply
     )) as Record<string, unknown>;
 
-    expect(typeof body.clientSecret).toBe('string');
-    expect((body.clientSecret as string).length).toBe(64);
+    expect(typeof body['clientSecret']).toBe('string');
+    expect((body['clientSecret'] as string).length).toBe(64);
     const added = defined((store.add as unknown as Mock).mock.calls[0]);
     expect(added[0]).toMatchObject({ realmId: 'realm-1', clientId: CLIENT_ROW_ID });
     expect(added[0].secretHash).toContain('argon2id$');
     // Only the hash is persisted, never the plaintext.
-    expect(added[0].secretHash).not.toBe(body.clientSecret);
+    expect(added[0].secretHash).not.toBe(body['clientSecret']);
     expect(added[1]).toBe(TX);
     // The old secret keeps working: nothing is retired, and the column is
     // the repository's to keep in step, not a client update's.
@@ -1845,7 +1845,7 @@ describe('client-management events', () => {
         scopes: ['openid', 'email'],
         authMethod: 'client_secret_post',
       },
-      clientEventOptions(body.clientId as string)
+      clientEventOptions(body['clientId'] as string)
     );
     // The checked emitter accepted it: nothing was swallowed by the best-effort wrapper.
     expect(fastify.log.warn).not.toHaveBeenCalled();
@@ -1920,7 +1920,7 @@ describe('client-management events are best-effort (one-time secret must survive
     const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
 
     expect(state.statusCode).toBe(201);
-    expect(typeof body.clientSecret).toBe('string');
+    expect(typeof body['clientSecret']).toBe('string');
     // The failure was swallowed and logged, not propagated.
     expect(fastify.log.warn).toHaveBeenCalled();
   });

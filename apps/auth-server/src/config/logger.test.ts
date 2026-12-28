@@ -844,9 +844,9 @@ describe('serializeErrorForLog', () => {
       code: 'ALREADY_EXISTS',
       statusCode: 409,
     });
-    expect(parsed.err.stack).toContain('UniqueConstraintError: Unique constraint violated');
-    expect(parsed.err.stack).toContain(`caused by: Error: Failed query: ${query}\n    at `);
-    expect(parsed.err.stack).toContain('caused by: Error: duplicate key value');
+    expect(parsed.err['stack']).toContain('UniqueConstraintError: Unique constraint violated');
+    expect(parsed.err['stack']).toContain(`caused by: Error: Failed query: ${query}\n    at `);
+    expect(parsed.err['stack']).toContain('caused by: Error: duplicate key value');
     expect(parsed.err).not.toHaveProperty('cause');
   });
 

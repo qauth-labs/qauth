@@ -83,7 +83,10 @@ file sets; the flags projects still set for themselves move there one by one (#1
 be `undefined`: check it where it is read and say what happens when it is missing, never with `!`.
 In the database library, `returnedRow` reads the row an insert always returns. In a test, `?.` is
 enough where the matcher fails on `undefined`; elsewhere use `assert.isDefined` (Vitest) or
-`defined` from `@qauth-labs/shared-testing/defined`.
+`defined` from `@qauth-labs/shared-testing/defined`. With
+`noPropertyAccessFromIndexSignature`, `record.name` means that the type declares `name`; a key
+that only an index signature allows, such as a request header, an environment variable or a claim,
+is read as `record['name']`.
 
 Your local runs use Nx's local cache only. CI's `affected` legs also read a self-hosted
 remote cache that only runs on main write to (`.github/actions/nx-remote-cache`), so a pull

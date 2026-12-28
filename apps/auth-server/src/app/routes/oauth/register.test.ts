@@ -285,10 +285,10 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       reply
     )) as Record<string, unknown>;
 
-    expect(result.token_endpoint_auth_method).toBe('client_secret_basic');
-    expect(typeof result.client_secret).toBe('string');
-    expect((result.client_secret as string).length).toBeGreaterThanOrEqual(32);
-    expect(result.client_secret_expires_at).toBe(0);
+    expect(result['token_endpoint_auth_method']).toBe('client_secret_basic');
+    expect(typeof result['client_secret']).toBe('string');
+    expect((result['client_secret'] as string).length).toBeGreaterThanOrEqual(32);
+    expect(result['client_secret_expires_at']).toBe(0);
   });
 
   it('refuses every registration, before it hashes or stores anything, in a realm that switched it off (#696)', async () => {
@@ -341,8 +341,8 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       reply
     )) as Record<string, unknown>;
 
-    expect(result.client_id).toBeDefined();
-    expect(result.scope).toBe('openid');
+    expect(result['client_id']).toBeDefined();
+    expect(result['scope']).toBe('openid');
   });
 
   it('rejects http:// redirect_uris for non-loopback hosts (OAuth 2.1 §10.3)', async () => {
@@ -524,7 +524,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       reply
     )) as Record<string, unknown>;
 
-    expect(result.client_id).toBeDefined();
+    expect(result['client_id']).toBeDefined();
     expect('client_secret' in result).toBe(false);
     expect('application_type' in result).toBe(false);
   });
@@ -551,7 +551,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     )) as Record<string, unknown>;
 
     // Echoed back in the registration response.
-    expect(result.is_agent).toBe(true);
+    expect(result['is_agent']).toBe(true);
     // Persisted on the client row.
     expect(state.createdClients[0].isAgent).toBe(true);
     // Captured in the registration event.
@@ -585,7 +585,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       const uris = ['https://app.example/signed-out', 'com.example.app:/signed-out'];
       const { result, state } = await registerWith({ post_logout_redirect_uris: uris });
       expect(state.createdClients[0].postLogoutRedirectUris).toEqual(uris);
-      expect(result.post_logout_redirect_uris).toEqual(uris);
+      expect(result['post_logout_redirect_uris']).toEqual(uris);
     });
 
     it('stores [] and echoes nothing when the request names none', async () => {
@@ -652,7 +652,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       });
       const result = await run();
       expect(state.createdClients[0]).toMatchObject({ idTokenSignedResponseAlg: 'ML-DSA-65' });
-      expect(result.id_token_signed_response_alg).toBe('ML-DSA-65');
+      expect(result['id_token_signed_response_alg']).toBe('ML-DSA-65');
       expect(fastify.jwtUtils.getIdTokenSigningAlgorithms).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'realm-1' })
       );
@@ -734,8 +734,8 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
         backchannelLogoutUriSource: 'client',
         backchannelLogoutSessionRequired: true,
       });
-      expect(result.backchannel_logout_uri).toBe('https://app.example/backchannel');
-      expect(result.backchannel_logout_session_required).toBe(true);
+      expect(result['backchannel_logout_uri']).toBe('https://app.example/backchannel');
+      expect(result['backchannel_logout_session_required']).toBe(true);
       // A client-registered destination: never the allowlist (ADR-019 Decision 8).
       expect(validateDestination).toHaveBeenCalledWith('https://app.example/backchannel', {
         purpose: 'backchannel-logout',
@@ -983,7 +983,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     )) as Record<string, unknown>;
 
     expect(fastify.policyStore.ofRealm).toHaveBeenCalledWith(current);
-    expect(result.scope).toBe('openid profile');
+    expect(result['scope']).toBe('openid profile');
     expect(fastify.repositories.realms.update).not.toHaveBeenCalled();
   });
 
@@ -1005,7 +1005,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     )) as Record<string, unknown>;
 
     // No scope is allowed, and the list is not rewritten from the environment.
-    expect(result.scope ?? '').toBe('');
+    expect(result['scope'] ?? '').toBe('');
     expect(fastify.repositories.realms.update).not.toHaveBeenCalled();
   });
 
@@ -1036,7 +1036,7 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
 
     expect(fastify.repositories.realms.findById).toHaveBeenCalledWith('realm-tenant');
     expect(fastify.repositories.realms.update).not.toHaveBeenCalled();
-    expect(result.scope).toBe('openid');
+    expect(result['scope']).toBe('openid');
     expect(state.createdClients[0].realmId).toBe('realm-tenant');
   });
 

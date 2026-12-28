@@ -363,7 +363,9 @@ describe('each realm sends through its own mail transport (#529)', () => {
       lines
     );
     // The boot says so, naming the realm, the host and the key to set.
-    expect(lines.filter((line) => line.level === 50 && line.policy === 'mail.smtp.host')).toEqual([
+    expect(
+      lines.filter((line) => line['level'] === 50 && line.policy === 'mail.smtp.host')
+    ).toEqual([
       expect.objectContaining({
         level: 50,
         realm: E2E_REALM_NAME,
@@ -397,7 +399,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
       strictLines
     );
     expect(
-      strictLines.filter((line) => line.level === 50 && line.policy === 'mail.smtp.secure')
+      strictLines.filter((line) => line['level'] === 50 && line.policy === 'mail.smtp.secure')
     ).toEqual([
       expect.objectContaining({ level: 50, host: '127.0.0.1', variable: ['SMTP_ALLOW_PLAINTEXT'] }),
     ]);
@@ -510,7 +512,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
       ).rows
     ).toEqual([{ name: 'mail.smtp.password' }]);
     // No warning or error names it: it was seeded, not skipped.
-    expect(lines.filter((line) => line.realm === 'beta')).toEqual([]);
+    expect(lines.filter((line) => line['realm'] === 'beta')).toEqual([]);
 
     await requestMail(secondApp, 'grace@example.com', HOST_B);
     const [message] = await serverA.waitForMessages(1);

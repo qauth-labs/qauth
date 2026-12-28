@@ -568,7 +568,7 @@ export async function validateIdJagAssertion(
     typeof verified.claims === 'object' &&
     verified.claims !== null &&
     'cnf' in verified.claims &&
-    !isDpopConfirmation(verified.claims.cnf)
+    !isDpopConfirmation(verified.claims['cnf'])
   ) {
     throw new IdJagValidationError(
       'unsupported_confirmation',

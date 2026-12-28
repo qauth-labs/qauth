@@ -359,7 +359,9 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
    * as the environment's seeds.
    */
   async function accessTokenLifespan(realmId: string, by: Admin): Promise<number> {
-    const lifespan = (await exportedPolicies(realmId, by)).tokens?.['accessTokenLifespanSeconds'];
+    const lifespan = (await exportedPolicies(realmId, by))['tokens']?.[
+      'accessTokenLifespanSeconds'
+    ];
     if (typeof lifespan !== 'number')
       throw new Error('the realm file has no access-token lifetime');
     return lifespan;
@@ -632,7 +634,7 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     ]);
 
     // The sandbox takes the live realm's value back: the path is no longer offered.
-    const liveName = (await exportedPolicies(live.id, securityAdmin)).mail?.['fromName'];
+    const liveName = (await exportedPolicies(live.id, securityAdmin))['mail']?.['fromName'];
     expect(typeof liveName).toBe('string');
     await setPolicies(sandbox.id, { mail: { fromName: liveName } });
     const stale = await apply(live.id, securityAdmin, sandbox.id, planned.digest, { select });

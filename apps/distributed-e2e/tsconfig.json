@@ -5,7 +5,6 @@
     "module": "esnext",
     "types": ["node"],
     "noEmit": true,
-    "noPropertyAccessFromIndexSignature": true,
     "noImplicitReturns": true
   },
   "include": ["src/**/*.ts"]

@@ -294,6 +294,6 @@ describe('realm policies at boot on the auth server (#516)', () => {
     // changed in the environment, to looser values: the stored, stricter ones
     // apply, and no further warning is needed (#529). The mail keys agree
     // with the stored values.
-    expect(secondWarnings.filter((line) => line.environment !== undefined)).toEqual([]);
+    expect(secondWarnings.filter((line) => line['environment'] !== undefined)).toEqual([]);
   });
 });

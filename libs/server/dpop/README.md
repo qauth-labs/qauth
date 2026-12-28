@@ -30,7 +30,7 @@ const dpop = createDpopVerifier({
 });
 
 const { thumbprint } = await dpop.verify({
-  proof: request.headers.dpop, // the DPoP header: a string, a list, or undefined
+  proof: request.headers['dpop'], // the DPoP header: a string, a list, or undefined
   method: request.method,
   // The server's own origin from its configuration, and the request path. Never the proof,
   // the Host header or an absolute-form request target, which dpopRequestUrl refuses.

@@ -671,7 +671,7 @@ describe('session lists and revocations on a real Postgres and Redis (#550)', ()
       // One slot at a time: a run takes its lock in real time, and a clock
       // moved past its slot first would make it skip the run.
       const logged = (msg: string) =>
-        lines.find((line) => line.msg === msg)?.job as string | undefined;
+        lines.find((line) => line['msg'] === msg)?.['job'] as string | undefined;
       await clock.advanceTo(5 * 60_000);
       await vi.waitFor(() => expect(logged('lapsed sessions ended')).toBe('session-expiry'), {
         timeout: 15_000,
