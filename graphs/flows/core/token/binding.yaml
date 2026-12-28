@@ -3159,10 +3159,10 @@ scenarios:
     walks: [[REDEEM_CODE]]
 
   scopesWithheld:
-    # an admin scope alone, for a client that does not list the admin API
+    # an admin scope alone, which the client lists, for an account that holds no admin grant
     given:
       gate: open
-      method: none
+      method: assertion
       mechanisms: single
       secret: matches
       assertion: good
@@ -3176,9 +3176,26 @@ scenarios:
       refresh: active
       issuance: scopesWithheld
     vars:
+      codeClient: token-admin
       codeScopes: '["qauth:admin:read"]'
     setup:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
     walks: [[REDEEM_CODE]]
 
   resourceWithoutKey:
