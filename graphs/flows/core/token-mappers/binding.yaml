@@ -1,0 +1,502 @@
+# core.token-mappers bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #568). The flow is the
+# claim step inside a grant, and what it adds is inside the token, so its event is a command and no request:
+# scripts/graph-bindings/token-claims.mjs asks for the token (or for userinfo) and prints the claims, and each scenario
+# says in `prints` what that line has to hold.
+#
+# Never run it against a deployment that serves real users: its setups add mappers, a role and resources to the realm
+# master, and three of them take a table away for as long as the walk lasts.
+#
+# A mapper, the role `replay-editor` and the resources are written by the setup and deleted by the teardown; the setup
+# deletes first what a walk that broke off has left. The code is written as core.token's binding writes it. A store that
+# fails is a table under another name: FAIL.server gives it its name back and asks again with the same code, which
+# shows that the failed grant spent nothing.
+schema: delurio-graph/0
+kind: binding
+flow: core.token-mappers
+extends: ../../../bindings/server.binding.yaml
+
+vars:
+  client: token-web
+  redirectUri: https://token-web.example/callback
+  code: graphs-replay-throwaway-code-of-the-token-mappers
+  codeResources: '[]'
+  user: 0199fa20-5e1a-7000-8000-000000000001 # verified@sign-in.example
+  mapperClient: token-web
+  # the mappers, as SQL: a brace would start a placeholder
+  roleMapper: >-
+    jsonb_build_object('type', 'role', 'claim', jsonb_build_array('replay_roles'), 'tokens',
+    jsonb_build_array('access_token', 'userinfo'))
+  constantMapper: >-
+    jsonb_build_object('type', 'constant', 'claim', jsonb_build_array('replay_tier'), 'tokens',
+    jsonb_build_array('access_token'), 'value', 'gold')
+  secondMapper: >-
+    jsonb_build_object('type', 'constant', 'claim', jsonb_build_array('replay_tier'), 'tokens',
+    jsonb_build_array('access_token'), 'value', 'silver')
+  reservedMapper: >-
+    jsonb_build_object('type', 'constant', 'claim', jsonb_build_array('sub'), 'tokens',
+    jsonb_build_array('access_token'), 'value', 'somebody-else')
+  audienceMapper: jsonb_build_object('type', 'audience', 'resource', 'https://token-mappers.example/notes')
+  mapper: '{roleMapper}'
+  # what the resource of the audience mapper says of who may use it: any_client, client_ids
+  openTo: "true, '[]'"
+  asks: code # what token-claims.mjs asks for with the code: its token, or userinfo
+  table: token_mappers # the table a scenario takes away
+
+  sql:
+    code: >-
+      DELETE FROM authorization_codes WHERE code = '{code}';
+      INSERT INTO authorization_codes (code, oauth_client_id, user_id, issued_via, redirect_uri, code_challenge,
+      code_challenge_method, scopes, resource, expires_at, used, created_at)
+      SELECT '{code}', c.id, '{user}', 'authorize', '{redirectUri}', '{pkce.challenge}', 'S256',
+      '["openid", "profile"]', '{codeResources}', t.now + 300000, false, t.now - 60000
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
+      CROSS JOIN (SELECT (extract(epoch FROM now()) * 1000)::bigint AS now) t WHERE c.client_id = '{client}'
+    mapper: >-
+      INSERT INTO token_mappers (realm_id, oauth_client_id, name, definition, created_at)
+      SELECT c.realm_id, c.id, 'replay', {mapper}, 1
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master' WHERE c.client_id = '{mapperClient}'
+    laterMapper: >-
+      INSERT INTO token_mappers (realm_id, oauth_client_id, name, definition, created_at)
+      SELECT c.realm_id, c.id, 'replay-later', {secondMapper}, 2
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master' WHERE c.client_id = '{mapperClient}'
+    role: >-
+      INSERT INTO roles (realm_id, name) SELECT id, 'replay-editor' FROM realms WHERE name = 'master'
+    userRole: >-
+      INSERT INTO user_roles (user_id, role_id) SELECT '{user}', id FROM roles WHERE name = 'replay-editor'
+    clientRole: >-
+      INSERT INTO oauth_client_roles (realm_id, oauth_client_id, role_id) SELECT o.realm_id, c.id, o.id FROM roles o
+      JOIN oauth_clients c ON c.realm_id = o.realm_id AND c.client_id = 'replay-basic' WHERE o.name = 'replay-editor'
+    resources: >-
+      INSERT INTO protected_resources (realm_id, resource, any_client, client_ids)
+      SELECT id, 'https://token-mappers.example/notes', {openTo} FROM realms WHERE name = 'master';
+      INSERT INTO protected_resources (realm_id, resource, any_client)
+      SELECT id, 'https://token-mappers.example/named', true FROM realms WHERE name = 'master'
+    away: ALTER TABLE {table} RENAME TO replay_away
+    back: ALTER TABLE IF EXISTS replay_away RENAME TO {table}
+    undo: >-
+      DELETE FROM token_mappers WHERE name IN ('replay', 'replay-later');
+      DELETE FROM roles WHERE name = 'replay-editor';
+      DELETE FROM protected_resources WHERE resource LIKE 'https://token-mappers.example/%'
+
+events:
+  CLAIMS:
+    - run:
+        - node
+        - scripts/graph-bindings/token-claims.mjs
+        - '{asks}'
+        - '{issuer}'
+        - sub
+        - aud
+        - replay_roles
+        - replay_tier
+        - '--client={client}'
+        - '--redirect-uri={redirectUri}'
+        - '--code={code}'
+        - '--verifier={pkce.verifier}'
+        - --secret-of=replay-basic:QAUTH_GRAPH_SECRET_REPLAY_BASIC
+      expect: '{prints}'
+  # the table is back, and the grant that failed is asked for again: its code was not spent
+  FAIL.server:
+    - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+    - run:
+        - node
+        - scripts/graph-bindings/token-claims.mjs
+        - '{asks}'
+        - '{issuer}'
+        - sub
+        - aud
+        - replay_roles
+        - replay_tier
+        - '--client={client}'
+        - '--redirect-uri={redirectUri}'
+        - '--code={code}'
+        - '--verifier={pkce.verifier}'
+        - --secret-of=replay-basic:QAUTH_GRAPH_SECRET_REPLAY_BASIC
+      expect: '{printsAfter}'
+
+scenarios:
+  accountRole:
+    # the account's role, which a mapper of the client writes
+    given:
+      grant: code
+      mapper: client
+      mapperType: role
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      prints: 'replay_roles=["replay-editor"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userRole}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  clientRole:
+    # the role a client holds as itself
+    given:
+      grant: clientCredentials
+      mapper: client
+      mapperType: role
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      asks: client
+      mapperClient: replay-basic
+      prints: 'replay_roles=["replay-editor"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientRole}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  clientWithoutRole:
+    # a client that holds no role as itself
+    given:
+      grant: clientCredentials
+      mapper: client
+      mapperType: role
+      check: passes
+      hasValue: false
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      asks: client
+      mapperClient: replay-basic
+      prints: 'replay_roles=absent replay_tier=absent'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  clientWithOtherMapper:
+    # a client that acts as itself, and a mapper that is for the people who sign in to it
+    given:
+      grant: clientCredentials
+      mapper: client
+      mapperType: constant
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      asks: client
+      mapperClient: replay-basic
+      mapper: '{constantMapper}'
+      prints: 'replay_roles=absent replay_tier=absent'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientRole}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  noMapper:
+    # neither the client nor a scope has a mapper
+    given:
+      grant: code
+      mapper: none
+      mapperType: role
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      prints: 'replay_roles=absent replay_tier=absent'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userRole}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  reservedClaim:
+    # a stored mapper that writes sub, which the server sets itself: the token names the account all the same
+    given:
+      grant: code
+      mapper: client
+      mapperType: constant
+      check: reservedClaim
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      mapper: '{reservedMapper}'
+      prints: '200 sub="{user}"'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  accountWithoutRole:
+    # an account that holds no role
+    given:
+      grant: code
+      mapper: client
+      mapperType: role
+      check: passes
+      hasValue: false
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      prints: 'replay_roles=absent'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  claimTaken:
+    # two mappers that write one claim: the earlier one keeps it
+    given:
+      grant: code
+      mapper: client
+      mapperType: constant
+      check: passes
+      hasValue: true
+      claimTaken: true
+      resourceFit: fits
+    vars:
+      mapper: '{constantMapper}'
+      prints: 'replay_tier="gold"'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.laterMapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  audience:
+    # a resource that takes the token joins its audience
+    given:
+      grant: code
+      mapper: client
+      mapperType: audience
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      mapper: '{audienceMapper}'
+      prints: 'aud=["token-web","https://token-mappers.example/notes"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.resources}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  audienceAtUserinfo:
+    # an audience mapper at userinfo, which has no audience to add to
+    given:
+      grant: userinfo
+      mapper: client
+      mapperType: audience
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      asks: userinfo
+      mapper: '{audienceMapper}'
+      prints: '200 sub="{user}" aud=absent'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.resources}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  namedResource:
+    # a request that named another resource: the token is for that one alone
+    given:
+      grant: code
+      mapper: client
+      mapperType: audience
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: resourceNamed
+    vars:
+      mapper: '{audienceMapper}'
+      codeResources: '["https://token-mappers.example/named"]'
+      prints: 'aud=["https://token-mappers.example/named"] '
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.resources}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  closedResource:
+    # a resource that is open to another client only
+    given:
+      grant: code
+      mapper: client
+      mapperType: audience
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: closedToClient
+    vars:
+      mapper: '{audienceMapper}'
+      openTo: 'false, ''["token-basic"]'''
+      prints: 'aud=["token-web"] '
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.resources}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS]]
+
+  clientRolesUnread:
+    # the table of the clients' own roles is away
+    given:
+      grant: clientCredentials
+      mapper: client
+      mapperType: role
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      asks: client
+      mapperClient: replay-basic
+      table: oauth_client_roles
+      prints: 500 server_error
+      printsAfter: 'replay_roles=["replay-editor"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientRole}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.away}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS, FAIL.server]]
+
+  mappersUnread:
+    # the table of the mappers is away
+    given:
+      grant: code
+      mapper: client
+      mapperType: role
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      prints: 500 server_error
+      printsAfter: 'replay_roles=["replay-editor"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userRole}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.away}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS, FAIL.server]]
+
+  accountUnread:
+    # the table of the account's groups is away. The same grant without a mapper does not read it, and is good
+    given:
+      grant: code
+      mapper: client
+      mapperType: role
+      check: passes
+      hasValue: true
+      claimTaken: false
+      resourceFit: fits
+    vars:
+      table: group_members
+      prints: 500 server_error
+      printsAfter: 'replay_roles=["replay-editor"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userRole}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.away}']
+      - run:
+          - node
+          - scripts/graph-bindings/token-claims.mjs
+          - '{asks}'
+          - '{issuer}'
+          - sub
+          - aud
+          - replay_roles
+          - replay_tier
+          - '--client={client}'
+          - '--redirect-uri={redirectUri}'
+          - '--code={code}'
+          - '--verifier={pkce.verifier}'
+          - --secret-of=replay-basic:QAUTH_GRAPH_SECRET_REPLAY_BASIC
+        expect: 200 sub=
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.back}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+    walks: [[CLAIMS, FAIL.server]]
