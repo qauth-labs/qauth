@@ -249,7 +249,7 @@ describe('bootMlDsaBackend', () => {
     }
   );
 
-  it('counts the signatures the registered backend makes, under the backend that made them', () => {
+  it('counts the signatures the registered backend makes, under the backend that made them', async () => {
     bootMlDsaBackend(options({ setting: 'typescript', status: ABSENT, register: undefined }));
     const backend = getSignatureBackend('ML-DSA-65', BOTH);
     const { privateKey, publicKey } = backend.generateKeyPair();
@@ -257,7 +257,7 @@ describe('bootMlDsaBackend', () => {
 
     const signature = backend.sign(privateKey, message);
     backend.sign(privateKey, message);
-    backend.verify(publicKey, message, signature);
+    await backend.verify(publicKey, message, signature);
 
     expect(mlDsaSignatureCount('typescript')).toBe(2);
     expect(mlDsaSignatureCount('native')).toBe(0);

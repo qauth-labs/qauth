@@ -4,7 +4,7 @@ import { decodeProtectedHeader } from 'jose';
 import { assert, describe, expect, it } from 'vitest';
 
 import { ML_DSA_ALGORITHMS, type MlDsaAlgorithm } from './algorithms';
-import { getSignatureBackend } from './backend-registry';
+import { getSignatureBackend, registerSignatureBackend } from './backend-registry';
 import { CryptoVerificationError } from './errors';
 import type { MlDsaKey } from './keys';
 import { importPublicMlDsaJwk, signMlDsaJws, verifyMlDsaJwsWithHeader } from './ml-dsa-jws';
@@ -91,6 +91,25 @@ describe.each(ML_DSA_ALGORITHMS)('a plain %s JWS (#1241)', (alg) => {
 });
 
 describe('verifyMlDsaJwsWithHeader refuses (#1241)', () => {
+  it('through a registered backend whose verify rejects rather than throws', async () => {
+    const { backend, privateKey, publicKey } = keysOf('ML-DSA-65');
+    const token = sign(privateKey);
+    registerSignatureBackend({
+      ...backend,
+      async verify() {
+        throw new Error('the backend refused the signature');
+      },
+    });
+    try {
+      await expect(verifyMlDsaJwsWithHeader(token, publicKey, SELECTION)).rejects.toMatchObject({
+        name: 'CryptoVerificationError',
+        reason: 'invalid',
+      });
+    } finally {
+      registerSignatureBackend(backend);
+    }
+  });
+
   const { privateKey, publicKey } = keysOf('ML-DSA-65');
 
   it('a token whose alg is not the key parameter set, before the signature', async () => {
