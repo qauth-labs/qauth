@@ -1,0 +1,45 @@
+# GitHub sometimes finds no macOS machine for crypto-native's darwin-arm64 build
+# within 15 minutes, cancels the job and fails the run, with the code
+# unchanged. This starts such a run's failed jobs again, up to three attempts in
+# all, so nobody has to press the button; a pull request's, a push's and a
+# release tag's alike. A job that ran and failed is never started again. CI's
+# `other-workflows` job waits for the new attempt instead of failing the gate.
+# scripts/ci-gate holds the rule.
+#
+# `workflow_run` runs with a token that may start runs again, whoever opened the
+# pull request. It is safe here because the job runs main's script and reads
+# nothing of the other run but its status: no code, artifact, cache or title.
+name: rerun when no runner was found
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] main's script only, see above
+    workflows: ['crypto-native supply chain']
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: rerun-no-runner-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      # The repository is public, so the clone needs no token, and the job no
+      # action: git and Node are on the runner's image.
+      - name: Fetch main
+        run: git clone --quiet --depth 1 --branch "$DEFAULT_BRANCH" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+      # No install: the script uses Node's standard library only.
+      - name: Start the run again if it found no runner
+        run: node scripts/ci-gate/rerun-no-runner.mjs
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          GITHUB_TOKEN: ${{ github.token }}

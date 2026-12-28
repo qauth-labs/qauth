@@ -8,7 +8,9 @@
  *
  * Every rule fails closed. A job that did not succeed fails the gate whatever
  * the reason, a job of the workflow the gate does not wait for fails it too,
- * and so does another workflow's run that cannot be read in time. A difference
+ * and so does another workflow's run that cannot be read in time. One failure
+ * alone is waited out: a job no runner was found for, which
+ * `rerun-no-runner.mjs` starts again. A difference
  * that cannot be read, or holds a file that is not on the list of prose, runs
  * every job.
  *
@@ -40,6 +42,7 @@ export const DOCS_ONLY_OUTPUT = 'docs-only';
  * {@link CHANGES_JOB} succeeded and said so.
  */
 export const SKIPPED_FOR_DOCS = Object.freeze([
+  'coverage-shard',
   'coverage',
   'stable-surface',
   'docker-smoke',
@@ -192,12 +195,90 @@ export function jobProblems(needs, jobs, gate, event) {
 }
 
 /**
+ * The platforms crypto-native.yml builds the native binding on. The two Linux
+ * ones are built through the auth-server image's builder stage; the others on
+ * the machine itself, which reads the package alone.
+ */
+export const NATIVE_LEGS = Object.freeze([
+  { target: 'linux-x64-gnu', os: 'ubuntu-26.04', reproducible: 'require', image: true },
+  { target: 'linux-arm64-gnu', os: 'ubuntu-24.04-arm', reproducible: 'require', image: true },
+  { target: 'darwin-arm64', os: 'macos-15', reproducible: 'report', image: false },
+  { target: 'win32-x64-msvc', os: 'windows-2025', reproducible: 'report', image: false },
+]);
+
+/** What a build on the machine itself reads: the package, and the workflow that runs it. */
+const HOST_BUILD = Object.freeze([
+  /^libs\/core\/crypto-native\//,
+  /^\.github\/workflows\/crypto-native\.yml$/,
+  /^scripts\/ci-gate\/(?:lib|native-legs)\.mjs$/,
+]);
+
+/** The files of the package no build of the binding reads. */
+const NOT_BUILT = Object.freeze([
+  /^libs\/core\/crypto-native\/src\/[^/]+\.ts$/,
+  /^libs\/core\/crypto-native\/(?:README\.md|\.gitignore|tsconfig[^/]*\.json|vitest\.config\.mts)$/,
+]);
+
+/**
+ * The platforms to build in this run. A pull request that changes no file the
+ * build on macOS and Windows reads leaves those two out: the image's
+ * Dockerfile, the shared vectors and the package's TypeScript cannot change
+ * their bytes, and a macOS machine can take longer to get than the build.
+ *
+ * @param {readonly string[] | null} changed the files a pull request changes; null for every other
+ *   run (a push to `main`, a release tag, one by hand) and for a difference that cannot be read
+ * @returns {readonly (typeof NATIVE_LEGS)[number][]}
+ */
+export function nativeLegs(changed) {
+  const everywhere =
+    changed === null ||
+    changed.length === 0 ||
+    changed.some(
+      (path) =>
+        HOST_BUILD.some((pattern) => pattern.test(path)) &&
+        !NOT_BUILT.some((pattern) => pattern.test(path))
+    );
+  return everywhere ? NATIVE_LEGS : NATIVE_LEGS.filter(({ image }) => image);
+}
+
+/**
+ * How often a run may start in all when no runner is found for a job of it.
+ */
+export const MAX_RUN_ATTEMPTS = 3;
+
+/**
+ * Whether a run failed only because no runner was found for a job, as
+ * happens when the hosted macOS machines are taken: the service gives up after
+ * about 15 minutes and cancels the job, which then has no runner and not one step. The run ends
+ * as `failure`; one that a newer push or a person cancelled ends as
+ * `cancelled`, and its jobs may look the same. A job that ran and did not pass
+ * is a real failure, whatever the others did.
+ *
+ * @param {{ status: string, conclusion: string | null }} run
+ * @param {readonly { conclusion: string | null, runner_id: number | null, steps?: readonly unknown[] }[]} jobs
+ *   the jobs of its latest attempt
+ * @returns {boolean}
+ */
+export function lackedRunner(run, jobs) {
+  if (run.status !== 'completed' || run.conclusion !== 'failure') return false;
+  const ended = jobs.filter(({ conclusion }) => !PASSING.has(conclusion));
+  return (
+    ended.length > 0 &&
+    ended.every(
+      ({ conclusion, runner_id: runner, steps }) =>
+        conclusion === 'cancelled' && !runner && (steps ?? []).length === 0
+    )
+  );
+}
+
+/**
  * Where the other workflows of a pull request stand: the latest run of each,
  * among the runs of its head commit. A workflow whose path filter the pull
  * request does not match has no run, and is not waited for.
  *
  * @param {readonly { id: number, workflow_id: number, run_number: number, path: string,
- *   status: string, conclusion: string | null }[]} runs
+ *   status: string, conclusion: string | null, startsAgain?: boolean }[]} runs `startsAgain` marks
+ *   a failed run that `rerun-no-runner.mjs` starts again, which is waited for
  * @param {number} ownRunId this CI run
  * @returns {{ pending: string[], failed: string[], passed: string[] }}
  * @throws Error when this CI run is not listed: the list is not this pull
@@ -214,8 +295,8 @@ export function otherWorkflows(runs, ownRunId) {
     if (known === undefined || run.run_number > known.run_number) latest.set(run.workflow_id, run);
   }
   const standing = { pending: [], failed: [], passed: [] };
-  for (const { path, status, conclusion } of latest.values()) {
-    if (status !== 'completed') standing.pending.push(path);
+  for (const { path, status, conclusion, startsAgain } of latest.values()) {
+    if (status !== 'completed' || startsAgain === true) standing.pending.push(path);
     else if (PASSING.has(conclusion)) standing.passed.push(path);
     else standing.failed.push(`${path} ended as ${conclusion}`);
   }

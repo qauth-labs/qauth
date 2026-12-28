@@ -19,6 +19,13 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Every job checks out in two steps: one that may take two minutes, and one that
+# runs only when it failed or ran out of them. A checkout takes seconds, but
+# with `filter: tree:0` git asks GitHub for the trees while it writes the
+# files, and that request can hang with no limit of its own: twice in one day
+# it held a job until the job's own ten minutes were over, and failed the run.
+# The second step repeats the first one's `with`; scripts/ci-gate's tests hold
+# the two together.
 jobs:
   # Does the pull request change prose alone? Then the jobs that read none are
   # skipped: each carries `if: needs.changes.outputs.docs-only != 'true'`, and
@@ -40,6 +47,15 @@ jobs:
     steps:
       # Two commits deep: the merge commit and its parents.
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 2
@@ -110,6 +126,15 @@ jobs:
       # git fetches each commit's tree from the remote one at a time. That was
       # about 850 fetches and 9 minutes of a 9.5-minute docs-site build.
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: ${{ matrix.target == 'build' && 'blob:none' || 'tree:0' }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: ${{ matrix.target == 'build' && 'blob:none' || 'tree:0' }}
           fetch-depth: 0
@@ -209,6 +234,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -256,6 +289,15 @@ jobs:
     steps:
       # Two commits: the merge commit and its first parent, the base branch.
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 2
@@ -337,6 +379,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -358,15 +408,14 @@ jobs:
   # `affected` job: each UI project's `ui-checks` target runs when its inputs
   # (the project, what it depends on, apps/ui-checks) change.
   #
-  # One job per affected project, side by side: `ui-checks-plan` lists the
-  # projects, `ui-checks-project` runs each one's checks in a job of its own,
-  # and `ui-checks` passes only when every one of them did. With all six
-  # affected, as by a change to libs/ui's catalog or on a branch that takes
-  # in main, one job running them one after another took 24 to 28 minutes,
-  # admin-console alone 12 to 14, and its 25-minute limit cut #1485's runs
-  # off while ceremony-app's checks ran. Side by side, the longest project
-  # sets the time. Each job runs one project, so its checks have the
-  # runner's four cores for their four browsers.
+  # One job per affected project, side by side, and several for a long one:
+  # `ui-checks-plan` lists them, `ui-checks-project` runs each, and
+  # `ui-checks` passes only when every one of them did. The longest job sets
+  # the time, so admin-console's checks (18 minutes in one job) run in three
+  # parts and ceremony-app's (10 minutes) in two.
+  # apps/ui-checks/scripts/ci-parts.mts says which suites a part runs, and its
+  # test that the parts of a project hold every suite once. Each job runs one
+  # part, so its checks have the runner's four cores for their four browsers.
   ui-checks-plan:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -374,9 +423,18 @@ jobs:
       contents: read
       actions: read
     outputs:
-      projects: ${{ steps.list.outputs.projects }}
+      parts: ${{ steps.list.outputs.parts }}
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 0
@@ -396,14 +454,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - uses: nrwl/nx-set-shas@v5.1.0
 
-      # A JSON array of project names, `[]` when no UI project is affected.
-      # Nx reads the base and head nx-set-shas exported. stdout only: pnpm's
-      # warnings go to stderr.
-      - name: List the affected UI projects
+      # A JSON array with one entry per job, `[]` when no UI project is
+      # affected. Nx reads the base and head nx-set-shas exported. stdout only:
+      # pnpm's warnings go to stderr.
+      - name: List the jobs of the affected UI projects
         id: list
         run: |
           projects=$(pnpm exec nx show projects --affected -t ui-checks --json)
-          echo "projects=$projects" >> "$GITHUB_OUTPUT"
+          parts=$(node apps/ui-checks/scripts/ci-parts.mts "$projects")
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
           echo "UI projects affected: $projects" >> "$GITHUB_STEP_SUMMARY"
 
   # The job runs in Playwright's own image, at the version @playwright/test
@@ -414,18 +473,18 @@ jobs:
   # no download to cache, and a Playwright bump moves the image with it
   # (apps/ui-checks/README.md). The report, and the expected, actual and diff
   # images of a failed comparison, are uploaded whatever the outcome, as
-  # `ui-checks-<project>`. `fail-fast: false`, so a red project does not
+  # `ui-checks-<part>`. `fail-fast: false`, so a red part does not
   # cancel the others and one run reports every failure.
   #
-  # The longest project, admin-console, takes 17 to 22 minutes; the job gets
-  # 45, so neither a project that grew nor the second run after a failure,
-  # which writes the baselines, is cut off before it ends.
+  # The longest part takes about 8 minutes; the job gets 30, so neither a
+  # project that grew nor the second run after a failure, which writes the
+  # baselines, is cut off before it ends.
   ui-checks-project:
-    name: ui-checks (${{ matrix.project }})
+    name: ui-checks (${{ matrix.part.name }})
     needs: ui-checks-plan
-    if: needs.ui-checks-plan.outputs.projects != '[]'
+    if: needs.ui-checks-plan.outputs.parts != '[]'
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     permissions:
       contents: read
     container:
@@ -435,16 +494,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(needs.ui-checks-plan.outputs.projects) }}
+        part: ${{ fromJSON(needs.ui-checks-plan.outputs.parts) }}
     env:
-      PROJECT: ${{ matrix.project }}
+      PROJECT: ${{ matrix.part.project }}
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
         with:
           filter: tree:0
           fetch-depth: 0
           # The checks run the branch's code, which writes the folders this job
           # uploads; no token stays in .git/config for it to read.
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          fetch-depth: 0
           persist-credentials: false
 
       # The container runs as root on a checkout the runner's user owns, and
@@ -468,13 +536,18 @@ jobs:
       # the tasks it depends on, one at a time.
       - name: Run the UI checks
         id: checks
-        run: pnpm exec nx run-many -t ui-checks --projects="$PROJECT" --parallel=1 --output-style=static
+        run: |
+          read -ra options <<< "$PLAYWRIGHT_OPTIONS"
+          pnpm exec nx run-many -t ui-checks --projects="$PROJECT" --parallel=1 --output-style=static -- "${options[@]}"
+        env:
+          # Playwright's options for the part; empty for a project in one job.
+          PLAYWRIGHT_OPTIONS: ${{ matrix.part.arguments }}
 
       - name: Upload the report and the screenshot diffs
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ui-checks-${{ matrix.project }}
+          name: ui-checks-${{ matrix.part.id }}
           path: dist/ui-checks/
           if-no-files-found: ignore
           retention-days: 14
@@ -482,13 +555,13 @@ jobs:
       # After a failed run, the visual suite runs again and writes the
       # screenshots this container makes over the baselines they differ from
       # (a missing one the first run wrote already). When any changed, they go
-      # up as `ui-checks-snapshots-<project>`, in the layout of
+      # up as `ui-checks-snapshots-<part>`, in the layout of
       # apps/ui-checks/snapshots: after a deliberate change to a page, look at
       # them and commit them, with no Docker needed. The job stays failed
       # either way. apps/ui-checks's own tests have no visual suite.
       - name: Write this container's screenshots as baselines
         id: rewrite
-        if: failure() && steps.checks.outcome == 'failure' && matrix.project != 'ui-checks'
+        if: failure() && steps.checks.outcome == 'failure' && matrix.part.project != 'ui-checks'
         run: |
           pnpm exec nx run-many -t ui-checks --projects="$PROJECT" --parallel=1 --output-style=static -- --project=visual --update-snapshots=changed --reporter=dot || true
           if [ -n "$(git status --porcelain -- apps/ui-checks/snapshots)" ]; then
@@ -499,7 +572,7 @@ jobs:
         if: failure() && steps.rewrite.outputs.changed == 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ui-checks-snapshots-${{ matrix.project }}
+          name: ui-checks-snapshots-${{ matrix.part.id }}
           path: apps/ui-checks/snapshots/
           retention-days: 14
 
@@ -525,7 +598,7 @@ jobs:
         env:
           PLAN: ${{ needs.ui-checks-plan.result }}
           PROJECTS: ${{ needs.ui-checks-project.result }}
-          AFFECTED: ${{ needs.ui-checks-plan.outputs.projects }}
+          AFFECTED: ${{ needs.ui-checks-plan.outputs.parts }}
 
   # The checks of the docs, on every pull request, one that changes prose alone
   # included, and on every push to main: the vector files against the
@@ -547,10 +620,19 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
         with:
           filter: tree:0
           # The upgrade guide's grants are compared with the latest release tag's,
           # and the versions on the generated pages with every release's.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
           fetch-depth: 0
           persist-credentials: false
 
@@ -628,15 +710,33 @@ jobs:
   # it reads build output (every workspace package resolves to its sources) or
   # git history (none of it is affected-scoped), so it needs neither a build
   # first nor nx-set-shas' full clone.
-  coverage:
+  #
+  # Two runners share the files, since one took 11 minutes: Vitest sorts them by
+  # a hash of their path and gives each shard one contiguous slice, so every
+  # file runs once. A shard's own coverage says nothing, so its thresholds are
+  # off here; `coverage`, below, merges the shards' reports and applies them.
+  coverage-shard:
+    name: coverage (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -672,10 +772,81 @@ jobs:
       - name: Install Chromium for the browser tests
         run: pnpm exec playwright install --with-deps chromium-headless-shell
 
-      # `--reporter=default --reporter=json` keeps the human output AND emits the
-      # machine report the conformance matrix joins against, so the suite is not
-      # run twice (#400).
-      - run: pnpm exec vitest run --config vitest.unit.config.mts --coverage --reporter=default --reporter=json --outputFile.json=dist/vitest-report.json
+      - name: Run the shard's tests
+        run: >-
+          pnpm exec vitest run --config vitest.unit.config.mts --coverage
+          --shard="$SHARD"
+          --coverage.reporter=text-summary
+          --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
+          --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
+          --reporter=default --reporter=blob
+          --outputFile.blob="dist/vitest-blobs/$BLOB.json"
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          BLOB: ${{ matrix.shard }}
+
+      - name: Upload the shard's report
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: vitest-blob-${{ matrix.shard }}
+          path: dist/vitest-blobs/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The check named `coverage`: the shards' reports as one run, held to the
+  # thresholds in vitest.config.mts. No test runs here. A failed shard skips it,
+  # and the gate refuses the shard; for prose alone both are skipped.
+  coverage:
+    needs: coverage-shard
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      # Into one folder, and nothing else in it: Vitest merges every file there.
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: vitest-blob-*
+          path: dist/vitest-blobs
+          merge-multiple: true
+
+      - name: Both shards left a report
+        run: test "$(find dist/vitest-blobs -type f | wc -l)" = 2
+
+      # The JSON reporter emits the machine report the conformance matrix joins
+      # against, so the suite is not run twice (#400).
+      - name: Merge the reports and check the thresholds
+        run: >-
+          pnpm exec vitest run --config vitest.unit.config.mts --coverage
+          --mergeReports=dist/vitest-blobs
+          --reporter=default --reporter=json
+          --outputFile.json=dist/vitest-report.json
 
       # Handed to the `conformance-matrix` job, which joins it with the wire
       # suite's report (#450). Deliberately NOT `if: always()`: when the suite
@@ -700,17 +871,23 @@ jobs:
   # GitHub-hosted runners ship a Docker daemon, and `requireDockerOrSkip()`
   # fails rather than skips when `CI` is set, so this job cannot pass vacuously.
   #
-  # Three runners share the suites (#1044). Each leg runs every affected
-  # project's `test-integration` with QAUTH_INTEGRATION_SHARD=<leg>/<legs>, and
-  # vitest.integration.config.mts gives the leg its slice of each project's
-  # files: Vitest sorts a project's files by a hash of their path and cuts the
-  # list into contiguous slices, so every file runs on exactly one leg. On one
-  # runner the job took 8 to 12 minutes whenever the auth server's suite ran,
-  # the longest of CI; by the measured file times the longest of its three
-  # slices holds about 3.3 minutes of tests. `fail-fast: false`, so a red leg
-  # does not cancel the others and one run reports every failing file.
+  # Six runners share the suites (#1044), in two groups of three. `suites` holds
+  # every affected project but the ones in STACK_PROJECTS, and `stacks` those:
+  # each of them starts whole deployments with Docker Compose and runs alone on
+  # its runner (`parallelism: false`), so behind the others they added 2 to 8
+  # minutes to every leg. One `--exclude` is the complement of the other, so a
+  # project is in one group, and a new one in `suites`.
+  #
+  # Each leg runs its group's `test-integration` with
+  # QAUTH_INTEGRATION_SHARD=<leg>/3. vitest.integration.config.mts gives the leg
+  # its slice of each project's files: Vitest sorts a project's files by a hash
+  # of their path and cuts the list into contiguous slices, so every file runs
+  # on exactly one leg. The stack projects take whole suites by the same
+  # variable (their config says which), which spreads them evenly over three
+  # legs. `fail-fast: false`, so a red leg does not cancel the others and one
+  # run reports every failing file.
   integration-shard:
-    name: integration (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+    name: integration (${{ matrix.group }} ${{ matrix.shard }}/3)
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     permissions:
@@ -719,9 +896,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        group: [suites, stacks]
         shard: [1, 2, 3]
+    env:
+      STACK_PROJECTS: consoles-e2e distributed-e2e examples
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 0
@@ -759,9 +948,17 @@ jobs:
       # E2E boots the real server against testcontainers Postgres + Redis, and
       # it is the only place the OID4VP flow, `acr` propagation and the
       # password-login invariant are asserted end to end.
-      - run: pnpm exec nx affected -t test-integration
+      - name: Run the affected integration suites
+        run: |
+          if [ "$GROUP" = stacks ]; then
+            exclude="*,!${STACK_PROJECTS// /,!}"
+          else
+            exclude="${STACK_PROJECTS// /,}"
+          fi
+          pnpm exec nx affected -t test-integration --exclude="$exclude"
         env:
-          QAUTH_INTEGRATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          GROUP: ${{ matrix.group }}
+          QAUTH_INTEGRATION_SHARD: ${{ matrix.shard }}/3
 
       # Nx prints nothing of a task that passed. This is what the consoles-e2e
       # suite did (#1601): the commands of the docs page operate/consoles on an
@@ -809,6 +1006,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 0
@@ -901,6 +1107,14 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1117,6 +1331,14 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1293,6 +1515,14 @@ jobs:
     needs: [coverage, wire-suite]
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1355,6 +1585,14 @@ jobs:
       CONTAINER: qauth-developer-portal-smoke
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1523,6 +1761,14 @@ jobs:
       INTERACTION_ID: aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1742,6 +1988,14 @@ jobs:
       QAUTH_CEREMONY_APP_IMAGE: qauth/ceremony-app:proxy-headers
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1804,6 +2058,14 @@ jobs:
       CONTAINER: qauth-${{ matrix.app }}-smoke
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -2070,6 +2332,14 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -2122,6 +2392,7 @@ jobs:
       - ui-checks-project
       - ui-checks
       - docs-checks
+      - coverage-shard
       - coverage
       - integration-shard
       - integration
@@ -2141,6 +2412,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false

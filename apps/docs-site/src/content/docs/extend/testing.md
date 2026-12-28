@@ -210,9 +210,11 @@ it, named in that project's `project.json`. A suite that starts reading a file o
 a published document or another app's source, must name the file there too, or a change to that
 file alone will not run the suite.
 
-Three runners share the suites. Each runs every affected project's `test-integration` with its own
-shard of the files (`QAUTH_INTEGRATION_SHARD`, which `vitest.integration.config.mts` reads), so
-every file runs exactly once, and the `integration` check passes when all three shards do. To run
+Six runners share the suites. Three run the affected projects' `test-integration` with a shard of
+the files each (`QAUTH_INTEGRATION_SHARD`, which `vitest.integration.config.mts` reads), so every
+file runs exactly once. The other three share the projects that start whole deployments with Docker
+Compose (`consoles-e2e`, `distributed-e2e` and `examples`), split by the same variable. The
+`integration` check passes when all six do. To run
 one shard locally, set the variable: `QAUTH_INTEGRATION_SHARD=2/3 pnpm exec nx run auth-server:test-integration`.
 
 ## Tier 3 — the repo-wide coverage gate
@@ -231,7 +233,8 @@ container-backed suite grows.
 
 CI runs this in its **own job**, `coverage`, and has no job for the
 per-project `test` targets: this one run holds every one of those tests, under the same settings.
-The threshold is evaluated once across the whole fast unit suite rather than per project. Running
+Two runners share its files, and the job merges their reports, so
+the threshold is evaluated once across the whole fast unit suite rather than per project. Running
 `nx affected -t test` locally therefore tells you nothing about the gate; run the command above
 before assuming a large deletion is safe.
 

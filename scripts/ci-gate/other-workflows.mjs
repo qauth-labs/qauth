@@ -20,7 +20,7 @@
  */
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { waitForOtherWorkflows } from './lib.mjs';
+import { lackedRunner, MAX_RUN_ATTEMPTS, waitForOtherWorkflows } from './lib.mjs';
 
 const EXIT_OK = 0;
 const EXIT_REFUSED = 1;
@@ -32,6 +32,9 @@ const INTERVAL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const PAGE_SIZE = 100;
 
+/** The workflow rerun-no-runner.yml watches: the one with a macOS job. */
+const RERUN_WORKFLOW = '.github/workflows/crypto-native.yml';
+
 const REQUIRED = [
   'HEAD_SHA',
   'GITHUB_TOKEN',
@@ -40,28 +43,44 @@ const REQUIRED = [
   'GITHUB_RUN_ID',
 ];
 
+async function read({ GITHUB_TOKEN, GITHUB_API_URL, GITHUB_REPOSITORY }, path) {
+  const response = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs${path}`, {
+    headers: {
+      accept: 'application/vnd.github+json',
+      authorization: `Bearer ${GITHUB_TOKEN}`,
+      'x-github-api-version': '2022-11-28',
+    },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+  return response.json();
+}
+
+/**
+ * Whether `rerun-no-runner.mjs` starts this run again. Only for the workflow it
+ * watches, and not after the last attempt.
+ */
+async function startsAgain(environment, run) {
+  if (run.path !== RERUN_WORKFLOW || run.run_attempt >= MAX_RUN_ATTEMPTS) return false;
+  if (run.status !== 'completed' || run.conclusion !== 'failure') return false;
+  const { jobs } = await read(environment, `/${run.id}/jobs?per_page=${PAGE_SIZE}`);
+  return lackedRunner(run, jobs);
+}
+
 /** Every run a pull request started on its head commit. */
-async function readRuns({ HEAD_SHA, GITHUB_TOKEN, GITHUB_API_URL, GITHUB_REPOSITORY }) {
+async function readRuns(environment) {
   const runs = [];
   for (let page = 1; ; page += 1) {
     const query = new URLSearchParams({
-      head_sha: HEAD_SHA,
+      head_sha: environment.HEAD_SHA,
       event: 'pull_request',
       per_page: String(PAGE_SIZE),
       page: String(page),
     });
-    const url = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs?${query}`;
-    const response = await fetch(url, {
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${GITHUB_TOKEN}`,
-        'x-github-api-version': '2022-11-28',
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-    const { workflow_runs: listed } = await response.json();
-    runs.push(...listed);
+    const { workflow_runs: listed } = await read(environment, `?${query}`);
+    for (const run of listed) {
+      runs.push({ ...run, startsAgain: await startsAgain(environment, run) });
+    }
     if (listed.length < PAGE_SIZE) return runs;
   }
 }

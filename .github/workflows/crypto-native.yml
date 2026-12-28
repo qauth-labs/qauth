@@ -68,10 +68,21 @@ jobs:
     outputs:
       aws-lc-rs: ${{ steps.pins.outputs.aws-lc-rs }}
       aws-lc-sys: ${{ steps.pins.outputs.aws-lc-sys }}
+      legs: ${{ steps.legs.outputs.legs }}
     steps:
+      # Two commits deep: the merge commit and its parents, for `legs`.
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
+
+      # The platforms `build` runs on: all of them, but for a pull request that
+      # changes nothing the macOS and Windows builds read, which builds the two
+      # Linux ones. A push to main and a release tag always build all four.
+      # No install: the script uses Node's standard library only.
+      - name: Which platforms to build
+        id: legs
+        run: node scripts/ci-gate/native-legs.mjs | tee -a "$GITHUB_OUTPUT"
 
       - name: aws-lc-rs must stay EXACT-pinned
         working-directory: ${{ env.CRATE_DIR }}
@@ -161,6 +172,9 @@ jobs:
   #    Determinism: each leg rebuilds into another target directory. On the
   #    two Linux targets a difference fails the leg; on macOS and Windows it
   #    is reported in the run's summary (README, "Supply chain").
+  #
+  #    GitHub may find no macOS machine in time and cancel that leg;
+  #    rerun-no-runner.yml then starts it again.
   # ---------------------------------------------------------------------------
   build:
     name: build ${{ matrix.target }}
@@ -174,21 +188,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: linux-x64-gnu
-            os: ubuntu-26.04
-            reproducible: require
-            image: true
-          - target: linux-arm64-gnu
-            os: ubuntu-24.04-arm
-            reproducible: require
-            image: true
-          - target: darwin-arm64
-            os: macos-15
-            reproducible: report
-          - target: win32-x64-msvc
-            os: windows-2025
-            reproducible: report
+        # The list is NATIVE_LEGS in scripts/ci-gate/lib.mjs.
+        include: ${{ fromJSON(needs.pins.outputs.legs) }}
     env:
       TARGET: ${{ matrix.target }}
       REPRODUCIBLE: ${{ matrix.reproducible }}

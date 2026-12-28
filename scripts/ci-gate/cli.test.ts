@@ -400,3 +400,76 @@ describe('cancel-closed.mjs', () => {
     expect(posts).toEqual([]);
   });
 });
+
+describe('rerun-no-runner.mjs', () => {
+  const NO_RUNNER = { conclusion: 'cancelled', runner_id: 0, steps: [] };
+  let api: Server;
+  let attempt = 1;
+  let jobs: unknown[] = [];
+  let posts: string[] = [];
+
+  beforeAll(async () => {
+    api = createServer((request, response) => {
+      const { pathname } = new URL(request.url ?? '', 'http://api');
+      response.setHeader('content-type', 'application/json');
+      if (request.method === 'POST') {
+        posts.push(pathname);
+        response.statusCode = 201;
+        response.end('{}');
+      } else if (pathname.endsWith('/jobs')) {
+        response.end(JSON.stringify({ jobs }));
+      } else {
+        const run = { status: 'completed', conclusion: 'failure', run_attempt: attempt };
+        response.end(JSON.stringify(run));
+      }
+    });
+    await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
+  });
+
+  beforeEach(() => {
+    attempt = 1;
+    jobs = [NO_RUNNER];
+    posts = [];
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => api.close(resolve));
+  });
+
+  const check = (environment: Record<string, string> = {}) =>
+    run('rerun-no-runner.mjs', [], {
+      RUN_ID: '20',
+      GITHUB_TOKEN: 'a-token',
+      GITHUB_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+      GITHUB_REPOSITORY: 'some-org/some-repo',
+      ...environment,
+    });
+
+  it('starts a run again whose job found no runner', async () => {
+    const { status, output } = await check();
+
+    expect(status, output).toBe(EXIT_OK);
+    expect(posts).toEqual(['/repos/some-org/some-repo/actions/runs/20/rerun-failed-jobs']);
+  });
+
+  it('leaves a run whose job failed', async () => {
+    jobs = [NO_RUNNER, { conclusion: 'failure', runner_id: 4, steps: [{}] }];
+
+    expect((await check()).status).toBe(EXIT_OK);
+    expect(posts).toEqual([]);
+  });
+
+  it('stops after the last attempt, and says so', async () => {
+    attempt = 3;
+
+    const { status, output } = await check();
+
+    expect(status).toBe(EXIT_OK);
+    expect(output).toContain('::warning::No runner was found in 3 attempts');
+    expect(posts).toEqual([]);
+  });
+
+  it('exits 2 without the run', async () => {
+    expect((await check({ RUN_ID: '' })).status).toBe(EXIT_INPUT);
+  });
+});

@@ -25,9 +25,13 @@ that catches the same faults in the editor is Oxlint's `jsx-a11y` plugin on libs
 
 Every registered project has a `ui-checks` target. CI lists the projects whose target is affected
 (`nx show projects --affected -t ui-checks`) and runs each one's checks in a job of its own,
-`ui-checks (<project>)`, side by side; the `ui-checks` check passes when all of them did. So a
+`ui-checks (<project>)`, side by side. A project whose checks take long is split into parts by
+suite (`scripts/ci-parts.mts`), each a job: `ui-checks (admin-console 1/3)`. A new suite goes into
+a part of every split project, which `src/ci-parts.test.ts` requires. The `ui-checks` check passes
+when all of the jobs did. So a
 change to a project, to anything it depends on, or to this directory runs its checks. Each job
-uploads `dist/ui-checks/` as the artifact `ui-checks-<project>`: the HTML report, and for each
+uploads `dist/ui-checks/` as the artifact `ui-checks-<project>`, or
+`ui-checks-<project>-<part>`: the HTML report, and for each
 failed comparison the expected, actual and diff images.
 
 ```bash
@@ -320,7 +324,7 @@ it.
 
 Without Docker, take CI's: when a project's checks fail, its job runs the `visual` suite again
 with `--update-snapshots=changed` and uploads the result as the artifact
-`ui-checks-snapshots-<project>`, in the layout of `snapshots/`. Copy in the PNGs of the pages you meant to change, and only PNGs.
+`ui-checks-snapshots-<project>` (with `-<part>` for a split project), in the layout of `snapshots/`. Copy in the PNGs of the pages you meant to change, and only PNGs.
 
 ## Moving Playwright
 
