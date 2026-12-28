@@ -1340,10 +1340,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   screen or a response gives a secret, when a column whose name reads like a
   secret's says nothing of it, when an overlay names a field no column generates,
   and when a policy needs a scope its actor does not hold.
-- **A protocol flow's graph is replayed over HTTP against a running QAuth**
-  ([#565], ADR-021 §3). `nx run graphs:replay -- <flow folder>...` sends each walk
-  of a flow's binding as requests and fails on a state whose answer is not the
-  graph's, naming it. It refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`.
+- **The protocol flows' graphs are bound to a running QAuth, for delurio's replay
+  over HTTP** ([#565], ADR-021 §3). `delurio replay` sends each walk of a flow's
+  binding as requests and fails on a state whose answer is not the graph's.
   `graphs/bindings/server.binding.yaml` holds what every flow shares: the server,
   a client for each way of authenticating, the account and its sign-in.
 - **The graphs mark every action that opens a destructive question** ([#561],

@@ -8,9 +8,9 @@ Nothing here is compiled into code.
 The graphs are written in `delurio-graph/0`, the format of delurio, a separate project that owns
 the format and every tool that reads it: the checker, the test-path generator, the replay on a
 running QAuth, the state pages and the domain extraction. QAuth defines no schema of its own and
-builds no graph tooling (ADR-021, amendment of 2026-10-22). Three small scripts stand in for what
-delurio has not published yet in a form that runs here, `scripts/graph-kit/`, `scripts/graph-domain/`
-and `scripts/graph-replay/`, and each goes once delurio has its own.
+builds no graph tooling (ADR-021, amendment of 2026-10-22). Two small scripts stand in for checks
+delurio has not published yet, `scripts/graph-kit/` and `scripts/graph-domain/`, and each goes once
+delurio has its check.
 
 **The graphs are outside the 1.0 stability promise** (ADR-021 Decision 6).
 
@@ -394,27 +394,29 @@ has the commands.
 ### Replaying a protocol flow
 
 ```sh
-pnpm nx run graphs:replay -- graphs/fixtures/flows/health graphs/fixtures/flows/callers
+pnpm exec delurio login
+pnpm exec delurio replay fixtures.health fixtures.callers --project <id>
 ```
 
-sends each walk of the named flows to a running QAuth and holds every state it reaches to the answer
-the graph gives. It exits `0` when every walk passed, `1` when one did not, naming the state and what
-differed, and `2` when it could not run. Each flow's `replay.md`, `replay.json` and `coverage.json` go
-to `dist/graph-replay/<flow id>/`, and `delurio coverage <flow folder> --report <coverage.json>` says
-which states and transitions no walk reached.
+has delurio's engine send each walk of the named flows to the QAuth that runs on this machine, and
+holds every state it reaches to the answer the graph gives. The engine runs at delur.io and reaches
+the server through a connection this machine opens, so a replay needs an account there and a project,
+whose id is `<id>`. ADR-021 allows that for the replay alone. The command exits `0` when every step
+matched, `1` when one did not and `2` when it could not run. Each flow's `replay.md`, `replay.json`
+and `coverage.json` go under `.delurio/replay/`, and `delurio coverage <flow folder> --report
+<coverage.json>` says which states and transitions no walk reached.
 
-A replay creates users and clients, and changes the realm. So it runs against a throwaway server, and
-refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`. It reads:
+**A replay creates users and clients and changes the realm, and nothing asks before it writes.** Run it
+only against a throwaway server. The server answers at `http://localhost:3000`, the address the shared
+binding gives. The bindings' commands run on this machine and read:
 
 | Variable                      | Meaning                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------- |
-| `QAUTH_GRAPH_ALLOW_WRITES`    | Must be exactly `1`. Confirms the server may be written to.                 |
-| `QAUTH_BASE_URL`              | The server's issuer, e.g. `http://localhost:3000`.                          |
 | `QAUTH_GRAPH_DATABASE_URL`    | The server's database, for the scenarios that change it with `psql`.        |
 | `QAUTH_GRAPH_REDIS_URL`       | The server's cache, for the scenarios that empty a count with `valkey-cli`. |
 | `QAUTH_GRAPH_SECRET_<CLIENT>` | A client's secret, as the seed command printed it.                          |
 
-`health` needs the first two alone. For the others, start the server as the wire suite does
+`health` needs none of them. For the others, start the server as the wire suite does
 (`apps/wire-suite/README.md`), and once its first boot has made the realm, seed the clients and the
 accounts of `fixtures/`. The seed prints each secret once; this hands them to the shell:
 
@@ -428,15 +430,8 @@ psql "$QAUTH_GRAPH_DATABASE_URL" -v ON_ERROR_STOP=1 -f graphs/fixtures/users.sql
 
 A client that exists is skipped and prints no secret; `--rotate` gives each a new one. The stores have
 names of their own, so a replay never writes to the `DATABASE_URL` that a shell or an `.env` happens
-to hold. The log names the server and the host and name of each store. The report and the log mask
-every other value read from the environment, and every value of four characters or more that a step
-kept. Of an answer they show its status and the names of fields the graph does not declare, never a
-value.
-
-delurio has a replay of its own, `delurio replay`. In 0.29.0 it runs on delurio's hosted engine and
-needs an account, which ADR-021 §6 rules out for QAuth, so `scripts/graph-replay/` stands in. It reads
-the same bindings by the same rules (delurio's SPEC.md §7), as far as QAuth's bindings use them: a
-scenario must list its `walks`, and a flow with a `ui.yaml` is refused.
+to hold. A value a step reads from the environment is sent to delurio's engine when the step asks for
+it, and is masked in every report, so replay with throwaway secrets only.
 
 ## UI graphs
 

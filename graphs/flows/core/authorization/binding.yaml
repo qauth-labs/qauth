@@ -40,6 +40,9 @@ vars:
   scope: openid profile
   authorizeRateLimit: 1000
   meanwhile: SELECT 1
+  # an event below keeps the real id before it uses it. delurio 0.29.0 fills the address for its report before that, so
+  # the name needs a value from the start
+  interaction: none-yet
   # what a scenario's setup and teardown write, in the realm master, the fixtures' own
   sql:
     consent: >-

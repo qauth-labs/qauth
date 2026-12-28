@@ -69,7 +69,7 @@ scenarios:
     setup:
       - run:
           - node
-          - scripts/graph-replay/client-authentication.mjs
+          - scripts/graph-bindings/client-authentication.mjs
           - basic
           - '{clients.basic.id}'
           - QAUTH_GRAPH_SECRET_REPLAY_BASIC
@@ -91,7 +91,7 @@ scenarios:
     setup:
       - run:
           - node
-          - scripts/graph-replay/client-authentication.mjs
+          - scripts/graph-bindings/client-authentication.mjs
           - assertion
           - '{clients.key.id}'
           - '{issuer}'
