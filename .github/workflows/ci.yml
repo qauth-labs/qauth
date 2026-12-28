@@ -536,6 +536,8 @@ jobs:
       # the tasks it depends on, one at a time.
       - name: Run the UI checks
         id: checks
+        # In a container the default shell is `sh`, which has no arrays.
+        shell: bash
         run: |
           read -ra options <<< "$PLAYWRIGHT_OPTIONS"
           pnpm exec nx run-many -t ui-checks --projects="$PROJECT" --parallel=1 --output-style=static -- "${options[@]}"
