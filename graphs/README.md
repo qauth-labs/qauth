@@ -35,8 +35,7 @@ graphs/
                          users.sql (the accounts)
     flows/<flow>/        two flows that prove the shared server binding: health and callers
   kits/libs-ui/          the delurio kit that draws the state pages with the look of libs/ui
-  claims.draft.yaml      which API operations and UI routes each graph covers so far; nothing reads it, and #569
-                         writes claims.yaml from it in the form delurio defines
+  claims.yaml            every API operation and every page, each with the graphs that cover it or why none does
 ```
 
 `graphs/` is also a small Nx project, `graphs` (`project.json`), whose targets run delurio's tool,
@@ -104,8 +103,9 @@ writes `graphs/flows/core/logout/viz/`, which is git-ignored.
 pnpm nx run graphs:verify
 ```
 
-runs the three checks that need no server, no network and no account: this one, the kit check ("UI
-graphs", below) and `graphs:domain-drift` ("The domain graph", below). CI's `affected (verify)` job
+runs the four checks that need no server, no network and no account: this one, the kit check ("UI
+graphs", below), `graphs:domain-drift` ("The domain graph", below) and `graphs:claims` ("Claims",
+below). CI's `affected (verify)` job
 runs it on every pull request that changes a graph or the code the checks read, a fork's included, and
 shows each finding on the line it names. On a push to `main` the findings also go to the repository's
 code scanning.
@@ -129,6 +129,67 @@ check is red until each flow has one. Until then its failure does not fail `ci-o
 
 Moving to a new delurio version, or a new format version, is one pull request that moves the pin
 and the graphs together.
+
+## Claims
+
+A flow's pull request does not merge without its graph (ADR-021 Decision 4). `graphs:claims` holds two
+things to that: every API operation and every page has a graph or a reason, and a change to the code
+of a graph changes the graph.
+
+```sh
+pnpm nx run graphs:claims
+```
+
+### Every operation and page has an entry
+
+`claims.yaml` names what lists them, the OpenAPI documents of the auth server and the route tree of
+each UI app, and gives each operation (`METHOD /path`) and each page (its path) one entry (delurio's
+SPEC.md §15). The entry has one class:
+
+| Class                       | For                                                                                                                                                 |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flows: [<flow id>, …]`     | what a flow graph draws. Each flow lists it back in `claims` of its `flow.yaml`                                                                     |
+| `resource: <Entity>`        | a plain create, read, update or delete of one entity of the domain graph, with no steps to draw                                                     |
+| `stateless: <why>`          | one request, one answer and no state, such as discovery. The wire suite covers it                                                                   |
+| `system: <why>`             | what is for machines and operators, such as a health check                                                                                          |
+| `pending: { issue, until }` | a flow that still has no graph: the issue that tracks it, and the day it is due, which no check reads. **It may only shrink**: CI refuses a new one |
+
+So a new operation or page comes with its entry, and with its graph when it is a flow.
+`graphs:check` fails when one has no entry (`claim-missing`), when an entry is for something that is
+gone (`claim-gone`), when the entry and the flow do not name each other (`claim-unlisted`), and when no
+domain has the entity (`claim-entity-unknown`). A new UI app, or a document for a new API family, is a
+new source; a test in `scripts/graph-ci/` fails until it is there.
+
+What no source lists has no entry. The admin and account consoles answer `/auth/*`, `/actions/*` and
+a few downloads from their own servers, outside the route trees, so a new address there is the
+reviewer's to see. Its graph still cites the code.
+
+### Code and graph change together
+
+`graphs:claims` then reads the change itself. It fails on a `pending` entry the base branch does not
+have (`claim-pending-added`), and when a line a `source:` names changed, or one right beside it, and no
+file of that graph did (`graph-untouched`). An anchor without a line stands for its whole file; the
+Drizzle tables are cited so. Bring the graph up to date, or, where it still describes the code, say why
+on a line of its own in the pull request's description, with a reason of at least 10 characters:
+
+```text
+Graph: unchanged — the check moved to its own function, and nothing it decides changed
+```
+
+The line answers for every graph of the change, and never for a `pending` entry. CI reads the
+description as it was when the run started, and a re-run reads the same one: after you edit it, push,
+or close and reopen the pull request.
+
+By hand the change is compared with `origin/main`. `--base` names another revision, and `--description`
+a file with the description:
+
+```sh
+pnpm nx run graphs:claims -- --base <revision> --description <file>
+```
+
+The rule is a net, not a proof: it stops a quiet change to a handler, and it cannot tell whether a
+graph that changed is right. An anchor says only which line it names, so when lines move, move the
+anchors of that code too: one left behind watches another line. The reviewer reads the graph's diff.
 
 ## The domain graph
 
@@ -623,6 +684,6 @@ refuses that replay so far.
 
 ## Writing a graph
 
-A flow's pull request does not merge without its graph (ADR-021 Decision 4). The rules each graph
-must satisfy are in ADR-021 Decision 2. The authoring guide and the definition of done come with
+A flow's pull request does not merge without its graph (ADR-021 Decision 4; "Claims", above). The
+rules each graph must satisfy are in ADR-021 Decision 2. The authoring guide and the definition of done come with
 #570.
