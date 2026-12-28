@@ -15,10 +15,6 @@
     "message": "Copied",
     "description": "The same button for two seconds after a copy worked."
   },
-  "ui.copy-field.copy-label": {
-    "message": "Copy {label}",
-    "description": "The name screen readers give the copy button. {label} is the name of the value, such as \"Client ID\"."
-  },
   "ui.copy-field.copied-status": {
     "message": "{label} copied",
     "description": "What a screen reader announces after a copy worked. {label} is the name of the value, such as \"Client ID\"."

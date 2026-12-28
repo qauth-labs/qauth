@@ -15,8 +15,8 @@ const withMessage = (key: MessageKey, message: string): Messages => ({
 
 describe('a translator', () => {
   it('fills a message’s arguments', () => {
-    expect(translatorFor('en').t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe(
-      'Copy Client ID'
+    expect(translatorFor('en').t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
+      'Client ID copied'
     );
   });
 
@@ -77,13 +77,15 @@ describe('a translator', () => {
     // A translated message that names an argument the page does not pass.
     const broken = createTranslator(
       'de',
-      withMessage('ui.copy-field.copy-label', '{nicht} kopieren')
+      withMessage('ui.copy-field.copied-status', '{nicht} kopieren')
     );
-    expect(broken.t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe('Copy Client ID');
+    expect(broken.t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
+      'Client ID copied'
+    );
   });
 
   it('throws when the English message itself cannot take the values', () => {
-    expect(() => translatorFor('en').t('ui.copy-field.copy-label')).toThrow();
+    expect(() => translatorFor('en').t('ui.copy-field.copied-status')).toThrow();
   });
 
   it('names its locale and direction', () => {
@@ -99,8 +101,8 @@ describe('a translator', () => {
 });
 
 describe('a realm’s override', () => {
-  const label = 'ui.copy-field.copy-label';
-  const own = 'Copy Client ID';
+  const label = 'ui.copy-field.copied-status';
+  const own = 'Client ID copied';
 
   it('wins over the catalog’s message', () => {
     const t = translatorFor('en', { [label]: 'Take {label}' });
@@ -110,10 +112,10 @@ describe('a realm’s override', () => {
   });
 
   it.each([
-    ['is no ICU MessageFormat', 'Copy {label'],
-    ['names an argument the page does not pass', 'Copy {thing}'],
+    ['is no ICU MessageFormat', '{label copied'],
+    ['names an argument the page does not pass', '{thing} copied'],
     ['names an argument in a branch that is not taken', '{label, select, x {{thing}} other {y}}'],
-    ['names a member every object has', 'Copy {constructor}'],
+    ['names a member every object has', '{constructor} copied'],
     ['formats its argument as what it is not', '{label, date, long}'],
   ])('shows the catalog’s message when it %s', (_case, text) => {
     expect(translatorFor('en', { [label]: text }).t(label, { label: 'Client ID' })).toBe(own);
@@ -138,7 +140,7 @@ describe('a realm’s override', () => {
 
   it('gives way to the locale’s own message, not the English one', () => {
     const pseudo = translatorFor(PSEUDO_LOCALE, { [label]: '{broken' });
-    expect(pseudo.t(label, { label: 'Client ID' })).toBe('[Çöþý Client ID öñé]');
+    expect(pseudo.t(label, { label: 'Client ID' })).toBe('[Client ID çöþîéð öñé]');
   });
 
   it('is never kept for a page without overrides', () => {
@@ -151,8 +153,8 @@ describe('the test locale', () => {
   const pseudo = translatorFor(PSEUDO_LOCALE);
 
   it('accents every letter and keeps the message’s shape', () => {
-    expect(pseudo.t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe(
-      '[Çöþý Client ID öñé]'
+    expect(pseudo.t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
+      '[Client ID çöþîéð öñé]'
     );
     expect(pseudo.t('ceremony.title')).toBe('[Šîĝñ îñ öñé]');
   });

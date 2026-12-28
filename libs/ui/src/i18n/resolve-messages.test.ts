@@ -119,9 +119,9 @@ describe('resolveMessages', () => {
   it('reads an override as ICU MessageFormat, as the message it replaces', () => {
     const translator = createTranslator(
       'en',
-      resolveMessages('en', { 'ui.copy-field.copy-label': 'Take {label} with you' })
+      resolveMessages('en', { 'ui.copy-field.copied-status': 'Take {label} with you' })
     );
-    expect(translator.t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe(
+    expect(translator.t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
       'Take Client ID with you'
     );
     // An apostrophe is text, unless it quotes a brace.

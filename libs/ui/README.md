@@ -470,8 +470,8 @@ ceremony page.
 <CopyField label="Client ID" value={client.clientId} />
 ```
 
-A read-only value with a copy button named "Copy <label>"; a copy is announced. The value renders
-on the server; the button needs JavaScript and a secure context.
+A read-only value with a copy button named "Copy <label>", its visible text and then the label; a
+copy is announced. The value renders on the server; the button needs JavaScript and a secure context.
 
 ### Checkbox and Switch
 
