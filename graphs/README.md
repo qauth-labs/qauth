@@ -414,9 +414,9 @@ refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`. It reads:
 | `QAUTH_GRAPH_REDIS_URL`       | The server's cache, for the scenarios that empty a count with `valkey-cli`. |
 | `QAUTH_GRAPH_SECRET_<CLIENT>` | A client's secret, as the seed command printed it.                          |
 
-`health` needs the first two alone. For the others, seed the server first, as the wire suite does
-(`apps/wire-suite/README.md`), with the clients and the accounts of `fixtures/`. The seed prints each
-secret once; this hands them to the shell:
+`health` needs the first two alone. For the others, start the server as the wire suite does
+(`apps/wire-suite/README.md`), and once its first boot has made the realm, seed the clients and the
+accounts of `fixtures/`. The seed prints each secret once; this hands them to the shell:
 
 ```sh
 eval "$(DATABASE_URL="$QAUTH_GRAPH_DATABASE_URL" pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
