@@ -1509,6 +1509,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Action for contributors**: run `pnpm install`, and use
   `pnpm nx affected -t lint` and `pnpm dependency-checks` where you ran
   `pnpm nx affected -t lint dependency-checks`.
+
 - **`graphs:check` runs delurio 0.28.0** (ADR-021). `@delurio/cli` moves from
   0.24.0 to 0.28.0, and no graph changes for it. The binding schema takes more
   of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
