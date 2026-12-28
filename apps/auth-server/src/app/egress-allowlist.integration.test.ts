@@ -382,7 +382,7 @@ describe('the egress allowlist (real containers)', () => {
           `https://127.0.0.1:${fixture.port}/client.json`,
           await defaultRealmCimdPolicy(app)
         )
-      ).rejects.toMatchObject({ detail: expect.stringContaining('CIMD fetch blocked') });
+      ).rejects.toMatchObject({ errorDescription: expect.stringContaining('CIMD fetch blocked') });
       await expect(
         get(app, `https://127.0.0.1:${fixture.port}/x`, 'operator', E2E_REALM_NAME)
       ).rejects.toMatchObject({ reason: 'address', outcome: 'blocked' });
