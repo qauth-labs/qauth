@@ -5,17 +5,49 @@
   "projectType": "application",
   "tags": ["scope:ui-checks", "type:testing"],
   "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        { "externalDependencies": ["vitest", "@delurio/cli"] },
+        { "env": "CI" },
+        { "dependentTasksOutputFiles": "**/*.js", "transitive": true },
+        "{workspaceRoot}/graphs/bindings/apps.binding.yaml",
+        "{workspaceRoot}/graphs/**/binding.yaml"
+      ],
+      "metadata": {
+        "description": "The unit tests of the checks' own code. bindings.test.ts (#566) reads every binding a browser replay walks, under graphs/ and beside the fixture page, and fails on a locator by test id or CSS that does not say why, so the bindings are inputs. effect-stub/server.test.ts runs the effect stub on the fixture's domain, which the pinned delurio writes out as an OpenAPI document, hence @delurio/cli among the external dependencies. Setting `inputs` replaces the inferred array, so the first six entries are the inferred defaults re-declared, with that one added."
+      }
+    },
     "ui-checks": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["default", "^default"],
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/graphs/bindings/apps.binding.yaml",
+        { "externalDependencies": ["@delurio/cli", "@playwright/test"] }
+      ],
       "options": {
         "command": "pnpm exec playwright test",
         "cwd": "apps/ui-checks",
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "The checks' own tests (#557): each check fails on the defect it is for, on the pages in fixtures/, and passes a page without it. Every UI project that registers pages in pages.json has a `ui-checks` target of its own, which runs the checks on those pages; CI's `ui-checks` job runs `nx affected -t ui-checks`. Needs the browser of the pinned Playwright (`pnpm exec playwright install chromium-headless-shell`), or the CI container. Never cached: the result depends on the browser, which Nx does not hash."
+        "description": "The checks' own tests (#557): each check fails on the defect it is for, on the pages in fixtures/, and passes a page without it; and the replay's fixture page (#566), walked through its graph's binding on the effect stub, with three broken copies that must fail (e2e/self-test-replay.e2e.ts). Every UI project that registers pages in pages.json has a `ui-checks` target of its own, which runs the checks on those pages; CI's `ui-checks` job runs `nx affected -t ui-checks`. Needs the browser of the pinned Playwright (`pnpm exec playwright install chromium-headless-shell`), or the CI container. Never cached: the result depends on the browser, which Nx does not hash."
+      }
+    },
+    "replay": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node scripts/replay.ts",
+        "cwd": "apps/ui-checks",
+        "forwardAllArgs": true
+      },
+      "metadata": {
+        "description": "Replay every UI graph that has a binding with delurio's own engine (#566, ADR-021 §3): `delurio replay` on each flow with a ui.yaml whose binding.yaml extends graphs/bindings/apps.binding.yaml, against the effect stub and the fixture page, which it starts; then `delurio coverage`. Writes replay.md, replay.json, coverage.json and coverage.txt to dist/ui-checks/replay. The engine runs at delur.io and walks the pages through a connection this machine opens, so it needs a project there (DELURIO_PROJECT) and a person signed in with `pnpm exec delurio login`; no other target does, and CI does not run this one. `-- --copy <name>` serves a broken copy of the fixture page, which it must fail. Exit 0 every step matched, 1 one did not, 2 it could not run. Never cached: the engine is a service."
       }
     },
     "update-snapshots": {

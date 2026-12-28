@@ -1,0 +1,110 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { APPS_BINDING, boundFlows, GRAPHS_FOLDERS, readBinding } from './bindings.ts';
+import { loadPages, WORKSPACE_ROOT } from './registry.ts';
+
+/** The bindings of the UI graphs (#566): what a replay walks, and how it may find an element. */
+
+const flows = GRAPHS_FOLDERS.flatMap(boundFlows);
+
+/**
+ * The lines of a binding that find an element by what no person perceives, a test id or a CSS
+ * selector (an element id is one), and do not say why in a comment on the line or above it.
+ */
+function unexplainedLocators(text: string): string[] {
+  const lines = text.split('\n');
+  return lines.filter(
+    (line, at) =>
+      /(?:^|[\s{,])["']?(?:testId|css)["']?\s*:/.test(line.replace(/#.*$/, '')) &&
+      !/\s#\s*\S/.test(line) &&
+      !/^\s*#\s*\S/.test(lines[at - 1] ?? '')
+  );
+}
+
+describe("the apps' binding", () => {
+  const { binding } = readBinding(APPS_BINDING);
+
+  it('has the address of every app with graphs, as pages.json serves it', () => {
+    const served = loadPages()
+      .apps.filter(({ project }) => project !== 'ui')
+      .map(({ server }) => server.url);
+    expect(Object.values(binding.apps).sort()).toEqual(served.sort());
+  });
+
+  it("opens each account's own app", () => {
+    const accounts = binding['accounts'] as Record<string, { home: string }>;
+    const { accountConsole, adminConsole, developerPortal } = binding.apps;
+    expect(Object.values(accounts).map(({ home }) => home)).toEqual(
+      [accountConsole, adminConsole, developerPortal].map((app) => `${app}/`)
+    );
+  });
+});
+
+describe('the flows a browser replay walks', () => {
+  it('include the fixture page, under the shared binding', () => {
+    const fixture = flows.find(({ id }) => id === 'fixture.revoke-consent');
+    const { binding, files } = readBinding(join(fixture?.folder ?? '', 'binding.yaml'));
+    expect(files.map((file) => relative(WORKSPACE_ROOT, file))).toEqual([
+      'apps/ui-checks/fixtures/replay/graphs/revoke-consent/binding.yaml',
+      'graphs/bindings/apps.binding.yaml',
+    ]);
+    expect(Object.keys(binding.apps)).toContain('accountConsole');
+    expect(Object.keys(binding.events)).toEqual(['DONE', 'FAIL.server']);
+  });
+
+  it('find no element by a test id, a CSS class or an element id without saying why', () => {
+    const files = new Set(
+      flows.flatMap(({ folder }) => readBinding(join(folder, 'binding.yaml')).files)
+    );
+    expect(files.size).toBeGreaterThan(1);
+    for (const file of files) {
+      const found = unexplainedLocators(readFileSync(file, 'utf8'));
+      expect(found, relative(WORKSPACE_ROOT, file)).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['nodes: { pay: { testId: pay } }', 1],
+    ['    css: "#pay"', 1],
+    ['    "css": .pay', 1],
+    ['    css: iframe .pay # the provider draws it, and names it nothing', 0],
+    ['# the provider draws it, and names it nothing\n    css: .pay', 0],
+    ['    role: button\n    name: Pay', 0],
+  ])('are held to that by a locator such as %j', (text, count) => {
+    expect(unexplainedLocators(text)).toHaveLength(count);
+  });
+});
+
+describe('boundFlows', () => {
+  let root = '';
+  const write = (folder: string, files: Record<string, string>) => {
+    mkdirSync(join(root, folder), { recursive: true });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(root, folder, name), text);
+  };
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'qauth-bindings-'));
+    const extending = (parent: string, flow: string) =>
+      `kind: binding\nflow: ${flow}\nextends: ${parent}\n`;
+    write('account/page', {
+      'ui.yaml': '',
+      'binding.yaml': extending('../../account.yaml', 'account.page'),
+    });
+    write('.', { 'account.yaml': `kind: binding\nextends: ${APPS_BINDING}\n` });
+    write('core/endpoint', { 'binding.yaml': extending(APPS_BINDING, 'core.endpoint') });
+    write('core/error-page', {
+      'ui.yaml': '',
+      'binding.yaml': extending('../server.yaml', 'core.error-page'),
+    });
+    write('core/unbound', { 'ui.yaml': '' });
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it('takes a flow with screens whose binding comes to the apps, and no other', () => {
+    expect(boundFlows(root)).toEqual([{ id: 'account.page', folder: join(root, 'account/page') }]);
+  });
+});

@@ -201,6 +201,81 @@ would; that state has a budget of its own, 163,840 bytes and 9 requests, so the 
 stays tight. Raising a budget is a pull request that edits the file, and says why. The reference proxy does not compress its answers yet; the budget is what
 a page costs once it does.
 
+## Replaying the UI graphs
+
+A UI graph (`graphs/README.md`) says what each state of a flow shows. A replay holds the app to it: it
+walks the flow in a browser, finds each node by the role and the accessible name the graph gives it,
+and checks what the graph says is shown, disabled and focused. The flow's `binding.yaml` ties the two
+together and extends [`graphs/bindings/apps.binding.yaml`](../../graphs/bindings/apps.binding.yaml).
+
+### The effect stub
+
+A page shows "Removing access" for as long as the request runs, and "Access was not removed" only when
+it fails. [`effect-stub/`](./effect-stub) is a small API server that makes both happen on demand. It
+answers each action of a domain graph that has a `route`:
+
+| Mode   | What the action answers                                                                      | Command                                    |
+| ------ | -------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `ok`   | The example of the entity it returns (the default)                                           | `control.ts ok Consent.revoke`             |
+| `fail` | A problem document: a refusal of the action with its status, or a 500 where no code is given | `control.ts fail Consent.revoke not_found` |
+| `hold` | Nothing, until `control.ts release` answers it, or `release --fail <code>` fails it          | `control.ts hold Consent.revoke`           |
+
+A binding runs these commands: `hold` in a scenario's `setup`, so the state that invokes the action
+stays on the screen, and `release` in the events `DONE` and `FAIL.<class>`. `release` waits up to ten
+seconds for a request that is still on its way, and the action stays on hold for the next one.
+
+It is a server and not a route in the browser, since the consoles call their API from their own
+server. Started alone, it runs until it is stopped:
+
+```bash
+node apps/ui-checks/effect-stub/serve.ts --domain graphs/domain --upstream http://127.0.0.1:4462
+```
+
+`--upstream` gets every request that is no action of the domain, such as the reads of a page whose
+actions are not drawn yet. The stub listens on 127.0.0.1:4470 (`--port`) and asks nobody who they
+are: it is for tests on one machine.
+
+An app is pointed at it by the variable that says where its API is:
+
+| App                | Variable                      | What else is behind it                                                                                                      |
+| ------------------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ceremony-app`     | `INTERACTION_API_URL`         | Nothing. A form posts to the page's own origin, so the front sends `/interaction/` to the stub too                          |
+| `account-console`  | `ACCOUNT_CONSOLE_ISSUER`      | The realm's sign-in: the realm behind `--upstream` must name the stub's address as its issuer                               |
+| `admin-console`    | `ADMIN_CONSOLE_ADMIN_API_URL` | Nothing. The console signs each call for the address it calls, so an API behind `--upstream` must expect the stub's address |
+| `developer-portal` | `AUTH_SERVER_URL`             | Nothing                                                                                                                     |
+
+Each app's check server (`apps/<app>/checks/serve.mts`) sets that variable to its own fake API today.
+The pull request that binds an app's first flow puts the stub between the two.
+
+### The fixture page
+
+[`fixtures/replay/`](./fixtures/replay) proves the binding and the stub: `page.html`, plain HTML and a
+few lines of script, implements ADR-021's worked example, removing an app's access
+(`graphs/revoke-consent`), and `server.ts` serves it as a console would, calling the API itself. The
+same file makes three broken copies, each with one edit: a dialog labelled by nothing, a focus that
+does not come back after Cancel, and a button with the wrong name.
+
+### Running a replay
+
+```bash
+pnpm exec delurio login                                        # once
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay              # every UI graph with a binding
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay -- --copy unlabelled   # a broken copy: it must fail
+```
+
+This is delurio's own engine. It runs at [delur.io](https://delur.io) and walks the pages through a
+connection this machine opens, so it needs a project there and a sign-in. The graphs and the bindings
+of the replayed flows are sent, and the engine reaches the addresses of the binding's `apps`, which it
+prints first, and nothing else on the machine. `dist/ui-checks/replay/` gets each flow's `replay.md`,
+`replay.json` and `coverage.json`, and `coverage.txt`, which names each state and transition no walk
+reached.
+
+ADR-021 has CI run delurio with no account, and this needs one, so CI does not run it. In its place
+[`e2e/self-test-replay.e2e.ts`](./e2e/self-test-replay.e2e.ts), one of the checks' own tests, walks the
+fixture page and its copies in the pinned Chromium: delurio's published module says which walks to take
+and what each state shows, and the test presses, runs the binding's commands and compares. It reads
+only what this fixture uses, so it is no replay of another flow, and it goes once CI can run delurio's.
+
 ## Known exceptions
 
 [`a11y-allowlist.json`](./a11y-allowlist.json) lists the axe findings a page may keep, each with

@@ -1,0 +1,104 @@
+/**
+ * Serves the fixture page of the replay (#566) as a console serves its own: the page and its action
+ * come from this server, which calls the API itself, so no request of the API is ever the browser's.
+ */
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+
+const HOST = '127.0.0.1';
+const PAGE = join(import.meta.dirname, 'page.html');
+/** The one consent the page shows; the effect stub answers the entity's example whatever the id. */
+const CONSENT = '/account/consents/0199fa10-5c6d-7e8f-9a0b-1c2d3e4f5a6b';
+
+interface Copy {
+  readonly breaks: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** The broken copies of the page: each is the page with one edit, and a replay must fail it. */
+export const COPIES = {
+  unlabelled: {
+    breaks: 'the dialog is labelled by nothing',
+    from: ' aria-labelledby="title"',
+    to: '',
+  },
+  'focus-lost': {
+    breaks: 'Cancel does not give the focus back to Remove access',
+    from: "cancel.addEventListener('click', () => ask.close());",
+    to: "cancel.addEventListener('click', () => { ask.close(); document.activeElement.blur(); });",
+  },
+  'wrong-name': {
+    breaks: 'the button that confirms is named Delete, not Remove',
+    from: 'id="confirm">Remove</button>',
+    to: 'id="confirm">Delete</button>',
+  },
+} as const satisfies Record<string, Copy>;
+
+export type CopyName = keyof typeof COPIES;
+export const isCopy = (name: string): name is CopyName => Object.hasOwn(COPIES, name);
+
+export interface FixtureOptions {
+  /** The API's origin: the effect stub. */
+  readonly api: string;
+  /** 0 takes a free one. */
+  readonly port: number;
+  /** A broken copy in the page's place. */
+  readonly copy?: CopyName | undefined;
+}
+
+export interface Fixture {
+  readonly origin: string;
+  close(): Promise<void>;
+}
+
+function pageOf(copy: CopyName | undefined): string {
+  const page = readFileSync(PAGE, 'utf8');
+  if (copy === undefined) return page;
+  const { from, to } = COPIES[copy];
+  // An edit that no longer finds its text would serve the good page under a broken name.
+  if (page.split(from).length !== 2)
+    throw new Error(`${copy}: page.html does not hold "${from}" once`);
+  return page.replace(from, () => to);
+}
+
+const escaped = (text: string) =>
+  text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+
+export async function startFixture({ api, port, copy }: FixtureOptions): Promise<Fixture> {
+  const page = pageOf(copy);
+
+  async function answer(route: string, response: ServerResponse): Promise<void> {
+    if (route === 'GET /') {
+      const read = await fetch(new URL(CONSENT, api));
+      if (!read.ok) return void response.writeHead(502).end();
+      const { appName } = (await read.json()) as { appName: string };
+      response
+        .writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+        .end(page.replaceAll('{{app}}', () => escaped(appName)));
+    } else if (route === 'POST /revoke') {
+      const revoked = await fetch(new URL(CONSENT, api), { method: 'DELETE' });
+      response.writeHead(revoked.ok ? 204 : 502).end();
+    } else {
+      response.writeHead(404).end();
+    }
+  }
+
+  const server = createServer((request, response) => {
+    request.resume();
+    answer(`${request.method} ${request.url}`, response).catch(() => response.writeHead(502).end());
+  });
+  server.listen(port, HOST);
+  await once(server, 'listening');
+  return {
+    origin: `http://${HOST}:${(server.address() as AddressInfo).port}`,
+    close: async () => {
+      server.close();
+      server.closeAllConnections();
+      await once(server, 'close');
+    },
+  };
+}
