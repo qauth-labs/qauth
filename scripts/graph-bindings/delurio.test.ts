@@ -17,7 +17,10 @@ beforeEach(() => {
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
 /** Replays with a delurio that ends each start as listed, the last one ever after; gives its starts too. */
-async function replayed(ends: readonly { code: number; says?: string }[], patience = 60_000) {
+async function replayed(
+  ends: readonly { code: number; says?: string }[],
+  { patience = 60_000, retries = 0 } = {}
+) {
   const starts = join(directory, 'starts');
   const file = join(directory, 'delurio.mjs');
   writeFileSync(starts, '');
@@ -34,6 +37,7 @@ async function replayed(ends: readonly { code: number; says?: string }[], patien
   const code = await replay(['a.flow', '--out', 'x'], {
     command: [process.execPath, file],
     patience,
+    retries,
     every: 5,
   });
   return { code, starts: readFileSync(starts, 'utf8').trimEnd().split('\n') };
@@ -55,9 +59,22 @@ describe('replay', () => {
   });
 
   it('fails as delurio does once it waited long enough', async () => {
-    const { code, starts } = await replayed([{ code: 2, says: FULL }], 0);
+    const { code, starts } = await replayed([{ code: 2, says: FULL }], { patience: 0 });
     expect(code).toBe(2);
     expect(starts).toHaveLength(1);
+  });
+
+  it.each([
+    ['starts one that could not run again', [2, 0], 0, 2],
+    ['starts it again no more often than it was told', [2, 2, 0], 2, 2],
+    ['starts none again that did not match', [1, 0], 1, 1],
+  ])('%s', async (_label, codes, code, starts) => {
+    const ended = await replayed(
+      codes.map((of) => ({ code: of, says: 'delurio replay: the tunnel broke' })),
+      { retries: 1 }
+    );
+    expect(ended.code).toBe(code);
+    expect(ended.starts).toHaveLength(starts);
   });
 
   describe('of a delurio that stays after its reports', () => {
