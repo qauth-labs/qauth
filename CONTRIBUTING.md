@@ -86,7 +86,8 @@ enough where the matcher fails on `undefined`; elsewhere use `assert.isDefined` 
 `defined` from `@qauth-labs/shared-testing/defined`. With
 `noPropertyAccessFromIndexSignature`, `record.name` means that the type declares `name`; a key
 that only an index signature allows, such as a request header, an environment variable or a claim,
-is read as `record['name']`.
+is read as `record['name']`. With `noImplicitReturns`, a function that returns a value on one path
+says what it returns on every other: end the path that has none with `return undefined`.
 
 Your local runs use Nx's local cache only. CI's `affected` legs also read a self-hosted
 remote cache that only runs on main write to (`.github/actions/nx-remote-cache`), so a pull
