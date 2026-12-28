@@ -32,8 +32,8 @@ graphs/
                          and the apps run, and how a replay signs in
   fixtures/              the seed data a replay starts from
   kits/libs-ui/          the delurio kit that draws the state pages with the look of libs/ui
-  claims.draft.yaml      which API operations and UI routes each graph covers; #569 makes it
-                         claims.yaml, in the form delurio checks
+  claims.draft.yaml      which API operations and UI routes each graph covers so far; nothing reads it, and #569
+                         writes claims.yaml from it in the form delurio defines
 ```
 
 `graphs/` is also a small Nx project, `graphs` (`project.json`), whose targets only run delurio's
@@ -94,9 +94,45 @@ pnpm exec delurio page graphs/flows/core/logout
 
 writes `graphs/flows/core/logout/viz/`, which is git-ignored. CI runs neither this check nor the kit
 check ("UI graphs", below) yet: #568 will run them on every pull request, with no account and no key.
+It runs `graphs:domain-drift` ("The domain graph", below).
 
 Moving to a new delurio version, or a new format version, is one pull request that moves the pin
 and the graphs together.
+
+## The domain graph
+
+`domain/` is one domain, `qauth`, in several files. Two are written from the code and never edited by
+hand:
+
+- `entities.generated.yaml`: every Drizzle table, with its fields, refs, check constraints, and its
+  unique and partial indexes;
+- `schemas.generated.yaml`: every exported Zod schema of `apps/auth-server/src/app/schemas/` and
+  `libs/shared/validation`, as a JSON Schema of what it takes in. What JSON Schema cannot say, such as a
+  transform or a check of its own, is marked where it is: `$comment: "unrepresentable: transform"`.
+
+`domain/domain.extract.yaml` names the modules and the naming rules. An entity is its table's name
+without `oauth_`, singular, in PascalCase (`oauth_clients` is `Client`), and a ref is its column's
+without `oauth_` and `_id` (`oauth_client_id` is `client`). The other files are the hand-written
+overlays: they add what the code does not say, such as a sensitivity, an example or an action, and
+`graphs:check` fails one that gives a value the generated part gives too (`domain-twice`).
+
+After a change to a table or a schema, write the generated files again and commit them with it, so a
+reviewer reads the change to the domain in the same diff:
+
+```sh
+pnpm exec delurio extract
+pnpm nx run graphs:domain-drift
+```
+
+The second compares the committed files with the code, writes nothing, prints the difference and exits
+2 where there is one. CI runs it on every pull request that touches the tables, the schemas or a
+package they import.
+
+delurio loads the modules in a Node child of its own, with no environment, no network and no writes.
+Node only leaves the types out, so a module on the way cannot hold syntax that compiles to code: an
+`enum`, or a parameter property (`constructor(readonly reason: string)`). The run stops and names the
+file; declare the field and assign it. The libraries that had such classes turn on
+`erasableSyntaxOnly` in their `tsconfig.json`, so `typecheck` says it first.
 
 ## Flow conventions
 
@@ -324,17 +360,18 @@ A dialog whose closing loads another page, such as the one that shows a new clie
 
 delurio reads a `returnsFocus` on every way the dialog closes while the node is still drawn, and has
 no edge for one way alone. Where a confirm leads on to a review, the app gives the focus to the review
-and the opener is disabled, so the edge is true of Cancel and Escape only. A comment above the edge
-says so, and a replay (#566) must not hold it after the confirm.
+and the opener is disabled, so the edge is true of Cancel and Escape only. The same holds where the
+page says what became of a confirmed change: `focus.<state>` names what takes the focus there. A
+comment above the edge says so, and a replay (#566) must not hold it after the confirm.
 
-A dialog that stays open while its change runs, as every dialog of the account console does, is drawn in
-the state that runs the step too, over the same page, with each control the app turns off in
-`disabledIn`. Left out of that state, it would read as closed there, with nothing to hold the focus. The
-same holds of a state in which the page is leaving, for a new sign-in or a sign-out.
+A dialog that stays open while its change runs, or while the page leaves for a sign-in or a sign-out
+after it, as every dialog of the account console does, is drawn in those states too, with the controls
+the app turns off there in `disabledIn`. Left out of such a state, it would read as closed there, with
+nothing to hold the focus.
 
 `apps/docs-checks/fixtures/revoke-consent` is ADR-021's worked example, and
-`apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies, which must fail
-with that rule's name.
+`apps/docs-checks/src/graph-ui-rules.test.ts` breaks one rule in each of its copies and holds that
+delurio names it.
 
 ### Intents
 

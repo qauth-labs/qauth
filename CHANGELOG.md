@@ -1222,6 +1222,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The domain graph's tables and request schemas are generated from the code**
+  ([#563], ADR-021 §2). `graphs/domain/entities.generated.yaml` holds every
+  Drizzle table and `schemas.generated.yaml` every exported Zod schema of the
+  auth server's `app/schemas/` and of `@qauth-labs/shared-validation`, written
+  by delurio 0.29.0, which `@delurio/cli` moves to. CI runs `graphs:domain-drift`, which prints the
+  difference and fails when a table or a schema changed and the files did not.
+  `graphs:check` holds the screens to five more rules with that release, so the
+  account console's graphs draw the confirmation dialog as it stays open while
+  its change runs.
+- **The graphs mark every action that opens a destructive question** ([#561],
+  ADR-020 §5, ADR-021 §2). The buttons that open the question or the review of
+  such an action are `intent: destructive` in 36 graphs, so `graphs:check` fails
+  one that runs before it was confirmed. A test fails on an action drawn as
+  dangerous that carries no mark, and `graphs/README.md` says what no rule holds.
 - **The realm's brute-force settings rule the sign-in failure ladder** ([#1603],
   ADR-017 Decision 7, ADR-020 §3). **Breaking.** They ruled the lockout of the
   removed password routes alone. `bruteForce.maxAttempts` is now the number of
@@ -2676,15 +2690,6 @@ to 0101. Read the
 
 ### Changed
 
-- **`graphs:check` enforces every UI rule of ADR-021** ([#561], ADR-020 §5).
-  `@delurio/cli` moves from 0.28.0 to 0.29.0, which also fails, under
-  `--strict`, a control or a dialog with no name, a dialog that closes with
-  nothing said of where the focus goes, a destructive action that runs before
-  it was confirmed, and a node no situation shows. The buttons that open the
-  question or the review of such an action are marked `intent: destructive` in 36
-  graphs, and the account console's graphs draw the dialog that stays open while
-  its change runs. The draft of the claims registry is `graphs/claims.draft.yaml` until
-  [#569] writes it in the form delurio now checks.
 - **`graphs:check` runs delurio 0.28.0** (ADR-021). `@delurio/cli` moves from
   0.24.0 to 0.28.0, and no graph changes for it. The binding schema takes more
   of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
@@ -9946,10 +9951,10 @@ It adds migrations 0068 and 0069.
 [#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
 [#561]: https://github.com/qauth-labs/qauth/issues/561
+[#563]: https://github.com/qauth-labs/qauth/issues/563
 [#565]: https://github.com/qauth-labs/qauth/issues/565
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#568]: https://github.com/qauth-labs/qauth/issues/568
-[#569]: https://github.com/qauth-labs/qauth/issues/569
 [#571]: https://github.com/qauth-labs/qauth/issues/571
 [#572]: https://github.com/qauth-labs/qauth/issues/572
 [#573]: https://github.com/qauth-labs/qauth/issues/573

@@ -20,8 +20,8 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # The owner's own package and its six prebuilt platform packages,
   # provenance-signed (delurio-labs/delurio's release workflow at tag v0.29.0).
-  # Taken early with the owner's approval: 0.29.0 is the first release that
-  # checks the UI rules of ADR-021 (#561). Published 2026-12-25T12:56:34Z:
+  # 0.29.0 is the first release with `delurio extract`, which writes the domain
+  # graph from the code and runs in CI (#563). Published 2026-12-25T12:56:34Z:
   # remove after 2027-01-01T12:57Z.
   - '@delurio/cli@0.29.0'
   - '@delurio/cli-darwin-arm64@0.29.0'
@@ -578,14 +578,10 @@ catalog:
   # binding what a replay over HTTP needs (#565) and fails a walk its events do
   # not bind (`binding-walks`); 0.27.0 reads a `delurio.yaml` where there is one
   # (there is none here: this pin is the pin); 0.28.0 adds `delurio lsp` and
-  # judges no graph differently. 0.29.0 fails the rest of the UI rules of
-  # ADR-021 (#561): a control or a dialog with no name
-  # (`accessible-name-missing`, `dialog-labelled`), a dialog that closes with
-  # nothing said of the focus (`focus-return`), an action marked `destructive`
-  # that runs unconfirmed (`destructive-needs-confirm`) and a node no situation
-  # shows (`node-never-shown`); it also holds a `claims.yaml` to a schema
-  # (#569). Its new `replay`, `login` and `extract` are not run here: `check` and
-  # `page` still use no network and run none of the project's code.
+  # judges no graph differently. 0.29.0 adds `delurio extract`, which `nx run
+  # graphs:domain-drift` runs (#563), and holds the screens to five more rules
+  # (`accessible-name-missing`, `dialog-labelled`, `focus-return`,
+  # `destructive-needs-confirm`, `node-never-shown`).
   # Provenance-signed; no advisory names it, its six platform packages or elkjs
   # 0.12.1, its one other dependency (checked 2026-12-26).
   '@delurio/cli': '0.29.0'

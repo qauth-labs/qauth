@@ -470,6 +470,7 @@ nodes:
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
+  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [dialog, removeOpen] }
 
 rules:

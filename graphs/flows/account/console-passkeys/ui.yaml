@@ -972,6 +972,7 @@ edges:
   - { labelledBy: [renameDialog, renameTitle] }
   - { labelledBy: [removeDialog, removeTitle] }
   - { returnsFocus: [renameDialog, renameButton] }
+  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [removeDialog, removeButton] }
 
 rules:

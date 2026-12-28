@@ -14,7 +14,7 @@ import { REPO_ROOT } from './workspace';
  *
  * `fixtures/revoke-consent` is the example, removing an app's access, and passes. Each invalid copy
  * is the same graph with one edit that breaks one rule, and must fail with that rule's name. The
- * graphs under `graphs/` are held to the same rules by `graphs:check`.
+ * graphs under `graphs/` are held to the same rules by `graphs:check` (graphs/README.md, "UI rules").
  */
 
 const FIXTURE = join(REPO_ROOT, 'apps/docs-checks/fixtures/revoke-consent');
@@ -25,7 +25,7 @@ interface Edit {
   readonly to: string;
 }
 
-/** The invalid copies: the rule each must fail with, and what it does to the example. */
+/** The invalid copies: the rule each breaks, and what it does to the example. */
 const INVALID: Readonly<Record<string, { readonly breaks: string; readonly edits: Edit[] }>> = {
   'event-unhandled': {
     breaks: 'the confirm button stays enabled while the removal runs, which handles no CONFIRM',
@@ -62,7 +62,7 @@ const INVALID: Readonly<Record<string, { readonly breaks: string; readonly edits
         from: '      FAIL.server: { target: asking, effect: [markTried] }\n',
         to: '',
       },
-      // The failure notice waits for that failure, and would never be shown.
+      // The failure notice would wait for a failure that no longer comes, and break node-never-shown too.
       { file: 'ui.yaml', from: '    when: tried\n', to: '' },
     ],
   },
