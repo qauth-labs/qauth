@@ -468,6 +468,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Before the first tag, so a run that stops half way has said it too.
+      - name: Say that no image was scanned
+        if: needs.scan.result == 'skipped'
+        run: |
+          echo "::notice::The image scan is off (IMAGE_SCAN_ENABLED), so these images were not scanned for known vulnerabilities."
+          echo "The image scan is off, so these images were not scanned for known vulnerabilities." >> "$GITHUB_STEP_SUMMARY"
       - name: Tag every image, or none
         run: |
           set -euo pipefail
@@ -501,8 +507,3 @@ jobs:
               echo "- \`$name:$tag\` is \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
             done
           done
-      - name: Say that no image was scanned
-        if: needs.scan.result == 'skipped'
-        run: |
-          echo "::notice::The image scan is off (IMAGE_SCAN_ENABLED), so these images were not scanned for known vulnerabilities."
-          echo "The image scan is off, so these images were not scanned for known vulnerabilities." >> "$GITHUB_STEP_SUMMARY"

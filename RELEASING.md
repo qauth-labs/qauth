@@ -121,15 +121,19 @@ to protect and another trusted publisher to keep.
    Say in the CHANGELOG and on the docs page `operate/images`, which until then
    says that no release is scanned, that releases are scanned now. Prove, before
    the next tag, that the scan stops a release:
-   1. Start `image-scan` by hand on `main`. It scans the latest release, and
-      both images of 0.3.1 have a critical finding with a fix, so both must be
-      blocked. If one passes, the policy is not in force for it, or ENOCSI does
-      not know the finding.
-   2. ENOCSI gives its verdict by the repository's name, not by the scan. On
-      your own machine, in a repository made for this test and under the same
-      policy, have the analyzer scan an image that passes and right after it
-      one that must be blocked. The second has to exit 1. If it exits 0, ENOCSI
-      answered with the first verdict, and a release could pass the same way.
+   1. The images of 0.3.1 have a critical finding with a fix. On your own
+      machine, have the analyzer scan `auth-server:0.3.1` once under the name of
+      each repository above: the name alone selects the policy. Every scan has
+      to exit 1. If one passes, the policy is not in force for that repository,
+      or ENOCSI does not know the finding.
+   2. ENOCSI gives its verdict by the repository's name, not by the scan. In a
+      repository made for this test and under the same policy, have the analyzer
+      scan an image that passes and right after it `auth-server:0.3.1`. The
+      second has to exit 1. If it exits 0, ENOCSI answered with the first
+      verdict, and a release could pass the same way.
+   3. Start `image-scan` by hand on `main`. It scans the images of the latest
+      release, whichever that is by then. Each has to end in a verdict, `Pass`
+      or `Block`: that proves the token, the environment and the names.
 
 ## Release
 
