@@ -440,7 +440,7 @@ delurio's checker must reject each of these edits:
 delurio's generated paths walk `idle → asking → idle`, `idle → asking → pending → revoked` and
 `idle → asking → pending → asking.error → pending → revoked`. The state gallery shows each of the four
 states once, as the shortest way to it leaves the page: idle, asking, pending and revoked. Asking with an
-error is the same state, so the replay checks it and the gallery has no picture of it.
+error is the same state, so the gallery has no picture of it; the walk QAuth keeps in `apps/ui-checks` checks it.
 
 ## Related
 

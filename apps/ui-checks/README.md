@@ -314,7 +314,7 @@ only what this fixture uses, so it is no replay of another flow.
 
 ## The state gallery
 
-A picture of every state of every flow, for a reviewer to look at: the states of a flow as the running
+A picture of each state of the flows, for a reviewer to look at: the states of a flow as the running
 app shows them, not the components of `libs/ui` (that is the component gallery, `libs/ui/gallery`).
 
 ```bash
@@ -339,6 +339,12 @@ through the flow's binding and captured in light and dark, 360 and 1280 px wide 
 The run fails on a state that is not reached, on one the report leaves out, and on a capture that is not its
 baseline to the last pixel, and names the graph and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
 
+**A run of every flow fails today,** and names what it missed. A state is reached only from a scenario its
+binding has, and many of the apps' bindings have none that leads to, say, a refused password: a replay walks
+the main story and the way to each end, and needs none. The states it does reach are captured and scanned all
+the same. A scenario in the flow's binding that leads to the state is what mends it. The fixture page's
+gallery is whole, and passes.
+
 A state is captured once, on the shortest way to it: one that can show an error too has no picture of the error.
 A state that waits for the server is captured only where its binding names the request, which delurio holds
 while it looks. Without that the report leaves the state out:
@@ -357,7 +363,7 @@ gallery:
 ```
 
 A baseline is `baselines/graph-states/<graph id>/<state>/<theme>-<width>.png`. The flows of the apps name
-none, for the reason their pages have no baselines in the `visual` suite: 20 flows are about 600 pictures,
+none, for the reason their pages have no baselines in the `visual` suite: 21 flows are about 600 pictures,
 drawn again with each change to a shared part. A binding that gets the key and its pictures is held to them
 from then on.
 
