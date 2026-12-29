@@ -1,0 +1,176 @@
+# The upstream sign-in pages (apps/ceremony-app/src/screens/upstream, #639, #1081) bound to their graph, for delurio's
+# browser replay (#568). What runs is the ceremony app's check server: the pages are the built app's, and a stub gives the
+# server's answers (apps/ceremony-app/checks/interaction-stub.mts). There is no provider and no auth server here, so
+# each walk presses the provider's button and then opens the address the callback would send the browser to. A walk proves
+# the pages. What the server answers, each exit included, is walked on the real one by
+# apps/auth-server/src/app/upstream-providers.flow.integration.test.ts.
+#
+# Not walked here, as no page of this graph is behind them: a routed start, the auth server's own pages, and the pages of
+# core.sign-in and core.device-grant a sign-in may go on to.
+schema: delurio-graph/0
+kind: binding
+flow: federation.upstream-sign-in
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  client: http://127.0.0.1:4433 # the app the sign-in is for
+
+# The provider the stub's refusals name.
+samples:
+  provider: Partner ID
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+
+scenarios:
+  # The provider signs in someone whose account holds that identity.
+  signsIn:
+    given:
+      provider: true
+      startAnswer: started
+      arrival: sameBrowser
+      completion: identity
+      credential: known
+      issuer: same
+      credentialState: active
+      furtherStep: none
+      presence: notAsked
+      engineAnswer: accepts
+      purpose: authorization
+      errorPage: none
+    vars: { back: 'http://127.0.0.1:4433/callback?code=stub-authorization-code' }
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0'
+  # The person says no at the provider.
+  declined:
+    given:
+      provider: true
+      startAnswer: started
+      arrival: sameBrowser
+      completion: declined
+      credential: known
+      issuer: same
+      credentialState: active
+      furtherStep: none
+      presence: notAsked
+      engineAnswer: accepts
+      purpose: authorization
+      errorPage: none
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tZGVjbGluZWQtLS0tLS0tLS0tLS0tLS0'
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0'
+  # The provider answers an error.
+  providerFails:
+    given:
+      provider: true
+      startAnswer: started
+      arrival: sameBrowser
+      completion: providerError
+      credential: known
+      issuer: same
+      credentialState: active
+      furtherStep: none
+      presence: notAsked
+      engineAnswer: accepts
+      purpose: authorization
+      errorPage: none
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tZXJyb3ItLS0tLS0tLS0tLS0tLS0tLS0'
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0'
+  # The provider cannot be reached for its token.
+  unreachable:
+    given:
+      provider: true
+      startAnswer: started
+      arrival: sameBrowser
+      completion: unreachable
+      credential: known
+      issuer: same
+      credentialState: active
+      furtherStep: none
+      presence: notAsked
+      engineAnswer: accepts
+      purpose: authorization
+      errorPage: none
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tdW5hdmFpbGFibGUtLS0tLS0tLS0tLS0'
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0'
+  # The account is one that may not sign in this way.
+  cannotSignIn:
+    given:
+      provider: true
+      startAnswer: started
+      arrival: sameBrowser
+      completion: identity
+      credential: known
+      issuer: same
+      credentialState: active
+      furtherStep: none
+      presence: notAsked
+      engineAnswer: refuses
+      purpose: authorization
+      errorPage: none
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tdW5rbm93bi1pZGVudGl0eS0tLS0tLS0'
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0'
+  # Too many sign-ins came from this address.
+  throttled:
+    given:
+      provider: true
+      startAnswer: started
+      arrival: sameBrowser
+      completion: identity
+      credential: known
+      issuer: same
+      credentialState: active
+      furtherStep: none
+      presence: notAsked
+      engineAnswer: throttled
+      purpose: authorization
+      errorPage: none
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tdGhyb3R0bGVkLS0tLS0tLS0tLS0tLS0'
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0'
+  # No account holds the identity: federation.upstream-link goes on.
+  newIdentity:
+    given:
+      provider: true
+      startAnswer: started
+      arrival: sameBrowser
+      completion: identity
+      credential: unknown
+      issuer: same
+      credentialState: active
+      furtherStep: none
+      presence: notAsked
+      engineAnswer: accepts
+      purpose: authorization
+      errorPage: none
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0'
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0'
+
+events:
+  # The stub goes on at once from a provider's button, as if the browser were back.
+  PICK:
+    - click: { role: button, name: Sign in with Partner ID }
+  BROWSER_RETURNS:
+    - goto: '{back}'
+  DONE: [] # the server's own steps
+  # No page says that a store failed but the one the callback then leads to.
+  FAIL.unavailable:
+    - goto: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tc2VydmljZS11bmF2YWlsYWJsZS0tLS0'
+
+states:
+  code_issued: { url: '{client}/**' }
+  step_continues.upstream_link:
+    { url: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0' }
+
+nodes:
+  firstPage: { role: main }
+  refusedPage: { role: main }

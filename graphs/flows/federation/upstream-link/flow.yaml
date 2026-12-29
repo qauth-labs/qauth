@@ -136,12 +136,6 @@ context:
     say:
       succeeds: "the account's own factors pass, the second factor too where the MFA policy asks for one"
       refused: 'a factor is wrong, or the account cannot sign in'
-  firstStep:
-    values: [shown, none]
-    initial: any
-    say:
-      shown: "the engine's first round shows the sign-in's first step (the identifier, or the passkey)"
-      none: 'it shows none: a sign-in this flow cannot run'
   errorPage:
     values: [none, named]
     initial: any
@@ -199,7 +193,6 @@ main:
     newAccount: offered
     atCreation: stillAllowed
     answerFrom: sameBrowser
-    firstStep: shown
     signInWay: ownFactors
     signInOutcome: succeeds
     linkCheck: free
@@ -411,23 +404,13 @@ states:
     invoke: { external: signInEngine }
     on:
       DONE:
-        target: checkingFirstStep
-        say: "the engine's first round"
+        target: signingIn
+        say: >-
+          the engine's first round, which on the realm's own pages always shows a step (#1504): the ceremony page shows it
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:438
       FAIL.unavailable:
         target: failingSignInStart
         say: 'the interaction store or the failure ladder cannot answer'
-
-  checkingFirstStep:
-    title: Go on only to a step the ceremony page shows
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:430
-    always:
-      - guard: "firstStep == 'none'"
-        target: interaction_expired.step_not_available
-        say: 'no first step, at the choice: user.sign_in_failed with the reason step_not_available'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:853
-      - target: signingIn
-        say: 'the first step of the sign-in: the ceremony page shows it'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:438
 
   failingSignInStart:
     title: Answer a store that cannot start the sign-in
@@ -541,13 +524,14 @@ states:
     description: >-
       user.signed_in and user.upstream_linked are recorded; the account's next upstream sign-in through the provider
       signs it in. The authorization request goes on as after any sign-in: the code, or first the consent's interaction
-      for a client the person has not consented to.
+      for a client the person has not consented to. The provider's callback names redirect_uri with code, state when the
+      request had one, and iss in Location; a form post gets the leave page (#619), whose refresh and link lead there;
+      a JSON answer gets { result: redirect, location: the same URL }.
     redirect: success
     carries: [code, state, iss]
     response:
-      status: 303
+      status: "303 at a provider's callback, or where the consent's page is next; 200 for any other answer"
       headers:
-        Location: "redirect_uri with code, state when the request had one, and iss; or the consent's ceremony page"
         Set-Cookie: '__Host-qauth_session, and __Host-qauth_flow without the finished interaction'
         Cache-Control: no-store
 
@@ -559,9 +543,12 @@ states:
       ceremony page for a further step such as a code to verify the address.
     redirect: never
     response:
-      status: 303
+      status: "200; for a form post with a further step, 303 with the interaction's ceremony page in Location"
       headers:
-        Location: "the client's redirect_uri with the code, or the interaction's ceremony page"
+        Cache-Control: no-store
+      body: >-
+        for a form post that ends the sign-in, the leave page (#619), whose refresh and link lead to the client's
+        redirect_uri with the code; for a JSON answer, { result: redirect, location: the same URL }, or the next step
 
   link_ignored.authorization_request:
     type: final
@@ -599,7 +586,6 @@ states:
       status: 303
       headers:
         Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
-        Cache-Control: no-store
 
   link_refused.already_linked:
     type: final
@@ -706,9 +692,8 @@ states:
     type: final
     title: Bring another provider's identity that proves no account back to the ceremony page, during the sign-in to link
     description: >-
-      user.sign_in_failed is recorded with the reason unknown_identity and no subject (or step_not_available, for a
-      link's sign-in that shows no first step). Nobody signs in, no account is created and nothing is linked, whatever
-      address the provider vouches for. The interaction still holds the identity to link and stays at the sign-in's
+      user.sign_in_failed is recorded with the reason unknown_identity and no subject. Nobody signs in, no
+      account is created and nothing is linked, whatever address the provider vouches for. The interaction still holds the identity to link and stays at the sign-in's
       first step, its upstream step current and refused with unknown_identity, the provider in its params and the
       callback's trace id (#1106): the person may sign in another way.
     redirect: never
@@ -745,11 +730,12 @@ states:
     code: access_denied
     source: apps/auth-server/src/app/helpers/interaction-redirect.ts:24
     response:
-      status: '303 for a form post; 200 for a JSON cancel'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with error=access_denied, state when the request had one, and iss'
         Set-Cookie: "__Host-qauth_flow without the cancelled interaction's secret"
-      body: 'for a JSON cancel, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=access_denied,
+        state when the request had one, and iss; for a JSON cancel, { result: redirect, location: the same URL }
 
   # Exits: refused answers
 
@@ -789,15 +775,6 @@ states:
     response:
       status: 500
       body: the error handler's problem document, with the trace id
-
-  interaction_expired.step_not_available:
-    type: final
-    title: Refuse the choice when the sign-in shows no first step
-    description: The interaction ends; nothing is linked.
-    redirect: never
-    response:
-      status: 410
-      body: "the Interaction API's interaction_expired answer"
 
   temporarily_unavailable.engine:
     type: final

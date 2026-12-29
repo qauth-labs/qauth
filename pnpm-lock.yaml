@@ -1399,6 +1399,9 @@ importers:
       '@qauth-labs/server-keys':
         specifier: workspace:*
         version: link:../../../server/keys
+      '@qauth-labs/shared-testing':
+        specifier: workspace:*
+        version: link:../../../shared/testing
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)

@@ -125,6 +125,18 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
       return post(at, 'answer', { type: step, csrf, ...fields }, json);
     },
 
+    /** Answers with a step the page offers beside its own, such as a provider's button. */
+    async answerAs(
+      at: AtPage,
+      type: string,
+      fields: Readonly<Record<string, string>>,
+      { meanwhile, json }: AnswerOptions = {}
+    ): Promise<LightMyRequestResponse> {
+      const { csrf } = await stepOf(at);
+      await meanwhile?.();
+      return post(at, 'answer', { type, csrf, ...fields }, json);
+    },
+
     async cancel(at: AtPage, meanwhile?: () => unknown): Promise<LightMyRequestResponse> {
       const { csrf } = await stepOf(at);
       await meanwhile?.();

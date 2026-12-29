@@ -247,7 +247,8 @@ states:
       The realm's generic OpenID Connect providers (realm_upstream_providers, oidc_<alias>) and its enabled AuthMethod
       plugins. A routed request with a type the realm has not, or has off, is not routed: the routing parameter is
       ignored and the first sign-in step shows. A provider switched off since, or upstream sign-in the realm or the client
-      turned off (signIn.methods, #1504, #1511), is refused here: a start with the auth server's error page, a pick with the step again.
+      turned off (signIn.methods, #1504, #1511), is refused here: a start with the auth server's error page, a pick as an
+      answer the step no longer offers.
     source: apps/auth-server/src/app/routes/interaction-upstream.ts:100
     always:
       - guard: providerOff and routedStart
@@ -255,9 +256,11 @@ states:
         say: 'the realm has no such provider on, at the routed start'
         source: apps/auth-server/src/app/routes/interaction-upstream.ts:100
       - guard: providerOff
-        target: step_continues.provider_unavailable
-        say: 'the realm switched the picked provider, or upstream sign-in, off since the step was shown'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:264
+        target: invalid_answer.provider_off
+        say: >-
+          the realm switched the picked provider, or upstream sign-in, off since the step was shown: the round offers it
+          no more
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1910
       - target: starting
         say: 'the interaction starts the provider in its first round, recorded by the engine'
         source: apps/auth-server/src/app/routes/interaction-upstream.ts:129
@@ -653,7 +656,6 @@ states:
       status: 303
       headers:
         Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
-        Cache-Control: no-store
 
   # Exits: a callback with no interaction left, in a realm that names its ceremony app's error page (#1106)
 
@@ -683,6 +685,16 @@ states:
         Cache-Control: no-store
 
   # Exits: a start that failed, or no interaction left and no error page, all with the auth server's one error page
+
+  invalid_answer.provider_off:
+    type: final
+    title: Refuse a pick of a provider the step no longer offers
+    description: >-
+      The page shows the step again on a reload, without the provider. The interaction is as it was, and nothing starts.
+    redirect: never
+    response:
+      status: 400
+      body: "the Interaction API's invalid_answer answer"
 
   bad_request.upstream_unavailable:
     type: final
