@@ -68,31 +68,31 @@ resolution ranks by, so it decides which value wins when two providers assert th
 
 ## The registry
 
-`libs/server/federation/src/providers/provider-registry.ts:14` is a `type → provider` map with
+`libs/server/federation/src/providers/provider-registry.ts:17` is a `type → provider` map with
 three methods and two deliberate throws:
 
 - `register()` throws `ProviderAlreadyRegisteredError` when a `type` is already taken
-  (`libs/server/federation/src/providers/provider-registry.ts:51`). That is a fail-fast against
+  (`libs/server/federation/src/providers/provider-registry.ts:54`). That is a fail-fast against
   provider-confusion shadowing: two providers sharing a `type` must not silently resolve to
   whichever registered last.
 - `resolve()` throws `ProviderNotRegisteredError` for an unknown `type`
-  (`libs/server/federation/src/providers/provider-registry.ts:58`).
+  (`libs/server/federation/src/providers/provider-registry.ts:61`).
 
 Seeding is not a separate code path: `createProviderRegistry` loops the initial providers through
 that same `register()` method
-(`libs/server/federation/src/providers/provider-registry.ts:68`), so a duplicate in the configured
+(`libs/server/federation/src/providers/provider-registry.ts:71`), so a duplicate in the configured
 list fails the boot rather than being silently deduplicated.
 
 `federationPlugin` builds the registry from its `providers` option
-(`libs/fastify/plugins/federation/src/lib/federation-plugin.ts:37`) and decorates the instance with
-it (`libs/fastify/plugins/federation/src/lib/federation-plugin.ts:39`), which is why routes can
+(`libs/fastify/plugins/federation/src/lib/federation-plugin.ts:40`) and decorates the instance with
+it (`libs/fastify/plugins/federation/src/lib/federation-plugin.ts:42`), which is why routes can
 write `fastify.providerRegistry.resolve('password')`.
 
 ## The single registration point
 
 `createConfiguredProviders`
-(`libs/fastify/plugins/federation/src/lib/configured-providers.ts:302`) is where "which upstreams
-exist" is decided, and `apps/auth-server/src/app/app.ts:437` is the only place that calls it.
+(`libs/fastify/plugins/federation/src/lib/configured-providers.ts:319`) is where "which upstreams
+exist" is decided, and `apps/auth-server/src/app/app.ts:473` is the only place that calls it.
 
 Two properties make it worth understanding before you extend it:
 
@@ -100,14 +100,14 @@ Two properties make it worth understanding before you extend it:
   flag-to-registry contract unit-testable without booting the auth-server, which would need
   Postgres and Redis.
 - **Its option fields are required, not optional.**
-  `libs/fastify/plugins/federation/src/lib/configured-providers.ts:78` explains why: a bootstrap
+  `libs/fastify/plugins/federation/src/lib/configured-providers.ts:81` explains why: a bootstrap
   that gains a new upstream must make a deliberate decision about it rather than inheriting a
   default from the library, and **typecheck** — not code review — is what enforces that. The single
   exception is `provisionedVerifierMaterial`, and only because omitting it _is_ the fail-closed
   answer.
 
 `PasswordProvider` is unconditional
-(`libs/fastify/plugins/federation/src/lib/configured-providers.ts:305`) — the authentication method
+(`libs/fastify/plugins/federation/src/lib/configured-providers.ts:325`) — the authentication method
 every deployment depends on, never flag-gated. Everything after it sits behind a flag.
 
 > **How strong is "single registration point"?** It is a convention held up by two things, not by
@@ -126,10 +126,10 @@ every deployment depends on, never flag-gated. Everything after it sits behind a
 A caller resolves a provider by `type` and delegates. The production call sites:
 
 - **An upstream sign-in** — the plugin SDK's engine calls `verify()`
-  (`libs/sdk/plugin-sdk/src/lib/engine.ts:279`) and then `extractAttributes()`
-  (`libs/sdk/plugin-sdk/src/lib/engine.ts:287`), checks what both returned, and hands the identity
+  (`libs/sdk/plugin-sdk/src/lib/engine.ts:320`) and then `extractAttributes()`
+  (`libs/sdk/plugin-sdk/src/lib/engine.ts:332`), checks what both returned, and hands the identity
   and its attributes to the sign-in.
-- **A passkey** — `apps/auth-server/src/app/helpers/passkey-sign-in.ts:297` calls the WebAuthn
+- **A passkey** — `apps/auth-server/src/app/helpers/passkey-sign-in.ts:329` calls the WebAuthn
   provider's `verify()` for an assertion.
 
 A password sign-in calls neither method: the sign-in engine checks the secret itself
@@ -142,7 +142,7 @@ and one line in `createConfiguredProviders`, and the routes are untouched.
 
 ## Worked example — `PasswordProvider`
 
-`libs/server/federation/src/providers/password.provider.ts:94`. Stateless, dependency-free, safe
+`libs/server/federation/src/providers/password.provider.ts:96`. Stateless, dependency-free, safe
 to construct once at bootstrap.
 
 ### The precondition that surprises everyone
@@ -166,7 +166,7 @@ spends the same Argon2id work on an address no account holds.
 ### What it actually does
 
 ```ts
-// libs/server/federation/src/providers/password.provider.ts:108
+// libs/server/federation/src/providers/password.provider.ts:110
 async verify(input: unknown): Promise<VerifiedIdentity> {
   const parsed = passwordVerifyInputSchema.safeParse(input);
   // …
@@ -177,14 +177,14 @@ async verify(input: unknown): Promise<VerifiedIdentity> {
   unknown key is a programming error, not forward-compatible data. A shape violation throws a plain
   `Error`; it is an internal invariant breach and is never mapped to a wire error.
 - **Normalizes `externalSub` itself**
-  (`libs/server/federation/src/providers/password.provider.ts:119`). `normalizeEmail` is
+  (`libs/server/federation/src/providers/password.provider.ts:121`). `normalizeEmail` is
   idempotent, which guarantees `externalSub === user_credentials.external_sub` regardless of caller
   discipline.
 - **Returns `assuranceLevel: 'low'`**
-  (`libs/server/federation/src/providers/password.provider.ts:122`) — self-asserted email and
+  (`libs/server/federation/src/providers/password.provider.ts:124`) — self-asserted email and
   password is the lowest eIDAS LoA, and `'low'` emits no `acr`.
 - **`extractAttributes` throws rather than returning `[]`** when `rawClaims.email` is missing
-  (`libs/server/federation/src/providers/password.provider.ts:133`). An empty array would be
+  (`libs/server/federation/src/providers/password.provider.ts:137`). An empty array would be
   indistinguishable from a credential that legitimately carries no claims.
 
 ### Shape ownership
@@ -225,7 +225,7 @@ the two method bodies against a stable shell. The module deliberately contains n
 
 ### Why throwing is a security property, not laziness
 
-`libs/server/federation/src/providers/wallet.provider.ts:43-78` states both halves:
+`libs/server/federation/src/providers/wallet.provider.ts:46-81` states both halves:
 
 > - A stub that resolved a placeholder `VerifiedIdentity` would be an authentication-bypass
 >   primitive the moment `WALLET_FEDERATION_ENABLED` is flipped or a route wires up
@@ -248,7 +248,7 @@ placeholder returns to make a caller compile or a test go green.
 
 ### The error type is chosen, too
 
-`walletSkeletonError` (`libs/server/federation/src/providers/wallet.provider.ts:494`) builds a
+`walletSkeletonError` (`libs/server/federation/src/providers/wallet.provider.ts:509`) builds a
 plain `Error`, not a `@qauth-labs/shared-errors` domain error. Domain errors carry
 `statusCode`/`code` for the global error handler to map onto the wire — and reaching
 for one here would frame this as a reachable, client-facing outcome with a stable error contract. It
@@ -259,7 +259,7 @@ as a normal authentication outcome.
 
 ### Constants can be load-bearing
 
-`WALLET_SOURCE` (`libs/server/federation/src/providers/wallet.provider.ts:188`) is `'wallet'`, and
+`WALLET_SOURCE` (`libs/server/federation/src/providers/wallet.provider.ts:191`) is `'wallet'`, and
 its comment flags that `claims/attribute-trust.ts` ranks that literal above every other attribute
 source. Changing the constant without changing `rankAttributeSource` would silently demote every
 wallet-issued attribute to the bottom rank. `wallet.provider.test.ts` pins the pair — if you add a
@@ -274,7 +274,7 @@ every capability flag in this workspace defaults off, so a deployment that never
 gets the behaviour it had before the capability existed.
 
 Inside `createConfiguredProviders` the check is a strict `=== true`
-(`libs/fastify/plugins/federation/src/lib/configured-providers.ts:317`), not truthiness — the
+(`libs/fastify/plugins/federation/src/lib/configured-providers.ts:340`), not truthiness — the
 string `'false'`, which an unparsed `process.env` value would supply, is truthy in JavaScript. Copy
 that pattern for any flag you add; the env schema returns a real boolean, so the strict comparison
 only ever fires for a caller that bypassed it, and when one does the flag must read as off.

@@ -45,7 +45,7 @@ Four surfaces, in the order an implementer should build them:
 
 - **Wallet-federation provider configuration UI.** Wallet trust is operator-set environment
   configuration, not developer self-service: `WALLET_FEDERATION_ENABLED`
-  (`libs/server/config/src/lib/schemas/federation.ts:283`), the `VerifierProfile` the deployment
+  (`libs/server/config/src/lib/schemas/federation.ts:301`), the `VerifierProfile` the deployment
   operates under, and the per-realm issuer allowlist all come from the server environment. The
   sign-in flow itself completes end to end once an operator turns them on
   (`apps/docs-site/src/lib/status.ts:147`, the `WALLET_FEDERATION_ENABLED` row), so a portal
@@ -63,7 +63,7 @@ Four surfaces, in the order an implementer should build them:
 **Shipped.** `/dashboard` is a welcome heading and one card for each tool of the portal, under the
 `_authed` layout: clients, API keys, resource servers, the CIMD validator and the token inspector
 (`apps/developer-portal/src/routes/_authed/dashboard.tsx:30`, #1512). The authed layout's header
-carries the portal's navigation (`apps/developer-portal/src/routes/_authed.tsx:30`), the search box,
+carries the portal's navigation (`apps/developer-portal/src/routes/_authed.tsx:35`), the search box,
 the developer's email and a log-out button.
 
 **Proposed.** The dashboard gains numbers above its cards, and two sibling destinations:
@@ -135,12 +135,12 @@ the first page.
 ### A2. API keys promoted to a first-class destination
 
 **Shipped.** Static developer API keys work end to end. The backend registers mint
-(`apps/auth-server/src/app/routes/clients/api-keys.ts:103`), list
-(`apps/auth-server/src/app/routes/clients/api-keys.ts:180`) and revoke
+(`apps/auth-server/src/app/routes/clients/api-keys.ts:108`), list
+(`apps/auth-server/src/app/routes/clients/api-keys.ts:199`) and revoke
 (`apps/auth-server/src/app/routes/clients/api-keys.ts:206`), and the portal has a full
 create/list/revoke UI in
 `apps/developer-portal/src/components/api-keys-section.tsx`, rendered inside the client-detail page
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:250`). The delivery record agrees:
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:286`). The delivery record agrees:
 `apps/docs-site/src/lib/status.ts:162` carries API keys as `shipped`. The dashboard's card leads to
 the client list, since a client's keys are on its own page
 (`apps/developer-portal/src/routes/_authed/dashboard.tsx:38`).
@@ -157,12 +157,12 @@ existing per-client endpoint rather than adding a fourth way to ask about keys.
 **Decision — every client gets a section, including clients that cannot mint keys.** Only a client
 whose effective environment resolves to `development` may mint — the gate is
 `assertStaticApiKeysAllowed`, called before any hashing work
-(`apps/auth-server/src/app/routes/clients/api-keys.ts:139`). It is tempting to list only those
+(`apps/auth-server/src/app/routes/clients/api-keys.ts:144`). It is tempting to list only those
 clients. Do not: a client whose environment was tightened after a key was issued still **holds**
 that key, and hiding the section would strand a live credential with no revocation path in the UI.
 The create form still renders only where `staticApiKeysAllowed` is true — that gate is already
 implemented and documented in the component's own contract
-(`apps/developer-portal/src/components/api-keys-section.tsx:40`) — and clients that cannot mint show
+(`apps/developer-portal/src/components/api-keys-section.tsx:44`) — and clients that cannot mint show
 the existing `client_credentials` guidance instead.
 
 **Decision — the embedded section on the client-detail page stays.** `/api-keys` is an additional
@@ -213,11 +213,11 @@ this specification linked the portal's own consents page from the dashboard; do 
 ## Surface B — effective environment policy
 
 **Shipped.** `apps/auth-server/src/app/helpers/environment-policy.ts` is the single authority.
-`resolveEnvironmentPolicy` (`apps/auth-server/src/app/helpers/environment-policy.ts:248`) takes the
+`resolveEnvironmentPolicy` (`apps/auth-server/src/app/helpers/environment-policy.ts:255`) takes the
 stricter of the client's declared environment and the realm ceiling — strictness ordering lives in
 one map (`apps/auth-server/src/app/helpers/environment-policy.ts:46`) — and returns the frozen
 profile from `ENVIRONMENT_PROFILES`
-(`apps/auth-server/src/app/helpers/environment-policy.ts:170`). Both inputs fail safe to
+(`apps/auth-server/src/app/helpers/environment-policy.ts:178`). Both inputs fail safe to
 `production`. See [Environment-Aware Authorization](/operate/environment-authorization/#the-profiles)
 for the profile table itself.
 
@@ -231,7 +231,7 @@ as `production`, or worse, the reverse.
 The brief for this work stated that Surface B needs no backend change because `GET /api/clients`
 already returns the resolved policy. That is **half true, and the half that is false is
 load-bearing.** The route resolves the full nine-field `EnvironmentPolicy`
-(`apps/auth-server/src/app/helpers/environment-policy.ts:106`), but `toClientResponse` projects
+(`apps/auth-server/src/app/helpers/environment-policy.ts:113`), but `toClientResponse` projects
 exactly two of its fields — `environment` and `staticApiKeysAllowed`
 (`apps/auth-server/src/app/routes/clients/index.ts:123`) — and `clientSchema` carries only those two
 (`apps/auth-server/src/app/schemas/clients.ts:40` and
@@ -267,7 +267,7 @@ and `loopbackRedirectPermitted` (a server-computed answer, see the same section)
 
 **Decision — the widening cascades to two response schemas, deliberately.**
 `createClientResponseSchema` (`apps/auth-server/src/app/schemas/clients.ts:132`) and
-`regenerateSecretResponseSchema` (`apps/auth-server/src/app/schemas/clients.ts:177`) both
+`regenerateSecretResponseSchema` (`apps/auth-server/src/app/schemas/clients.ts:188`) both
 `.extend()` `clientSchema`, so both grow the new fields automatically. That is correct rather than
 accidental: both are served through `toClientResponse`
 (`apps/auth-server/src/app/routes/clients/index.ts:579` and `:817`), so the data is already there
@@ -277,7 +277,7 @@ reviewer should be told about rather than discover.
 
 **Decision — keep the existing top-level `environment` and `staticApiKeysAllowed`, duplicated.**
 The shipped portal reads `client.staticApiKeysAllowed` to gate the API-key create form
-(`apps/developer-portal/src/components/api-keys-section.tsx:40`). Removing the top-level fields
+(`apps/developer-portal/src/components/api-keys-section.tsx:44`). Removing the top-level fields
 would break it for no gain. The duplication is deliberate and should be commented as such at the
 schema.
 
@@ -320,14 +320,14 @@ so.** `authorizeQuerySchema` declares `code_challenge` and
 an S256 challenge, whatever its environment. The token endpoint then enforces the downgrade floor
 unconditionally — a `code_verifier` presented against a code carrying no challenge is
 `invalid_grant` in **every** environment including `development` — the code calls it "a HARD FLOOR
-enforced in EVERY environment" (`apps/auth-server/src/app/routes/oauth/token.ts:412`), implemented
-at `apps/auth-server/src/app/routes/oauth/token.ts:419`. The surrounding comment states plainly
+enforced in EVERY environment" (`apps/auth-server/src/app/routes/oauth/token.ts:451`), implemented
+at `apps/auth-server/src/app/routes/oauth/token.ts:458`. The surrounding comment states plainly
 that the no-challenge branch exists only as defence-in-depth "for any future dev-only flow"
-(`apps/auth-server/src/app/routes/oauth/token.ts:405`).
+(`apps/auth-server/src/app/routes/oauth/token.ts:441`).
 
 `policy.pkceRequired` is therefore not "is PKCE required" — its own contract says it governs only
 whether the environment profile _additionally_ hard-requires it, on top of the project-wide floor
-(`apps/auth-server/src/app/helpers/environment-policy.ts:123`). Rendering it as the PKCE row would
+(`apps/auth-server/src/app/helpers/environment-policy.ts:130`). Rendering it as the PKCE row would
 tell a `development` client's owner that PKCE is optional while `/oauth/authorize` rejects every
 request without it.
 
@@ -337,7 +337,7 @@ is no false-y branch to render.
 
 **Decision — do not render `oauth_clients.require_pkce` either.** It is already in the response
 (`apps/auth-server/src/app/schemas/clients.ts:31`) and already typed in the portal
-(`apps/developer-portal/src/server/auth-server-client.ts:74`), which makes it the obvious thing for
+(`apps/developer-portal/src/server/auth-server-client.ts:79`), which makes it the obvious thing for
 an implementer to reach for — and it would give the card two conflicting PKCE renderings.
 
 The claim that matters is that **`requirePkce` is never read as an enforcement gate anywhere in
@@ -348,9 +348,9 @@ it. A stored, exposed, unenforced flag must not be presented as a security contr
 Do **not** reach instead for the weaker-sounding but tempting "and anyway it is always `true`" — it
 is not. The developer-facing write paths do set it `true`
 (`apps/auth-server/src/app/routes/clients/index.ts:539`, dynamic registration at
-`apps/auth-server/src/app/routes/oauth/register.ts:168`, CIMD at
-`apps/auth-server/src/app/helpers/cimd.ts:461`, and the column default at
-`libs/infra/db/src/lib/schema/core.ts:410`), but a system client an earlier release created holds
+`apps/auth-server/src/app/routes/oauth/register.ts:188`, CIMD at
+`apps/auth-server/src/app/helpers/cimd.ts:478`, and the column default at
+`libs/infra/db/src/lib/schema/core.ts:459`), but a system client an earlier release created holds
 `requirePkce: false`, as `getOrCreateSystemClient` wrote it until #631
 (`apps/auth-server/src/app/helpers/oauth-client.ts`). The column genuinely varies. The
 conclusion is unchanged — it is unenforced either way — but the supporting claim has to be the one
@@ -360,8 +360,8 @@ that is true.
 `localhostRedirectAllowed` says otherwise.** The gate is `isRedirectUriAllowedForPolicy`, which
 permits an `http://localhost` redirect when **either** the environment opts in **or** PKCE is
 enforced: `policy.localhostRedirectAllowed || policy.pkceRequired`
-(`apps/auth-server/src/app/helpers/oauth-redirect.ts:74`). Across the three shipped profiles
-(`apps/auth-server/src/app/helpers/environment-policy.ts:170`) that disjunction is `true` every
+(`apps/auth-server/src/app/helpers/oauth-redirect.ts:81`). Across the three shipped profiles
+(`apps/auth-server/src/app/helpers/environment-policy.ts:178`) that disjunction is `true` every
 time — `development` via the first term, `staging` and `production` via the second. The reasoning is
 in the function's own doc comment: loopback plus S256 is safe on any host, and gating it on PKCE
 rather than https-only is what lets native and MCP clients complete the auth-code flow against a
@@ -392,38 +392,38 @@ record of what the server decided while keeping the card to what a reader can us
 **Decision — render tier names, not seconds.** `accessTokenLifespanTier` is a coarse label by
 design; the concrete seconds come from realm and environment configuration through
 `resolveAccessTokenLifespanSeconds`
-(`apps/auth-server/src/app/helpers/environment-policy.ts:293`), which the client response does not
+(`apps/auth-server/src/app/helpers/environment-policy.ts:300`), which the client response does not
 carry. Displaying a number the portal cannot actually resolve would be an invented capability.
 "Short" with the tier name in the tooltip is honest; "3600 s" would not be.
 
 **Decision — the card states that the environment is the _effective_ one, and why it may differ
 from what the developer set.** A realm pinned to `production` overrides a client asking for
-`development` (`apps/auth-server/src/app/helpers/environment-policy.ts:254`). A developer who set
+`development` (`apps/auth-server/src/app/helpers/environment-policy.ts:261`). A developer who set
 `development` and sees `production` with no explanation will file a bug. One sentence — "Capped by
 your realm's ceiling" — prevents it, shown only when the effective value is stricter than the
 client's declared value. That comparison needs the declared value, which the response does not
 carry; **so the widened `policy` object also carries `declaredEnvironment`**, the raw
-`oauth_clients.environment` column (`libs/infra/db/src/lib/schema/core.ts:523`), read-only.
+`oauth_clients.environment` column (`libs/infra/db/src/lib/schema/core.ts:576`), read-only.
 
 ## Surface C — agent visibility
 
 **Shipped semantics.** Two columns, two very different trust levels:
 
-- `isAgent` (`libs/infra/db/src/lib/schema/core.ts:479`) is **self-asserted, unverified client
+- `isAgent` (`libs/infra/db/src/lib/schema/core.ts:532`) is **self-asserted, unverified client
   input**. It arrives in the client's own dynamic-registration body or its own CIMD metadata
   document. The schema comment says so in as many words
-  (`libs/infra/db/src/lib/schema/core.ts:469`), and the fail-closed accessor `isAgentClient`
+  (`libs/infra/db/src/lib/schema/core.ts:522`), and the fail-closed accessor `isAgentClient`
   (`apps/auth-server/src/app/helpers/client-resolution.ts:94`) exists so nothing reads the column
   directly.
-- `maxAgentMode` (`libs/infra/db/src/lib/schema/core.ts:496`) is **operator-set server state**. It
+- `maxAgentMode` (`libs/infra/db/src/lib/schema/core.ts:549`) is **operator-set server state**. It
   is not part of any registration request; a client cannot raise its own cap
-  (`libs/infra/db/src/lib/schema/core.ts:487`).
+  (`libs/infra/db/src/lib/schema/core.ts:540`).
 
 A reserved `agent:*` scope is granted only when **both** hold: the client is classified as an agent
 **and** its cap covers the requested mode. `findExceedingAgentScopes`
-(`apps/auth-server/src/app/helpers/scope-modes.ts:156`) rejects a reserved scope when either
+(`apps/auth-server/src/app/helpers/scope-modes.ts:165`) rejects a reserved scope when either
 condition fails, and `isModeWithinCap` returns `false` for a `null` cap
-(`apps/auth-server/src/app/helpers/scope-modes.ts:105`). An absent or unrecognised cap grants
+(`apps/auth-server/src/app/helpers/scope-modes.ts:109`). An absent or unrecognised cap grants
 **nothing** — `parseAgentMode` returns `null` for anything it does not recognise rather than
 defaulting to a mode (`apps/auth-server/src/app/helpers/scope-modes.ts:76`). Cap ordering is
 `readonly < admin < exec`, and a cap is a maximum, not an exact match
@@ -479,15 +479,15 @@ operator to change this."
 > table as it stood; it is read-only until a later release drops it.
 
 **Shipped foundation.** The audit-logs repository has four read methods.
-`findByRealmId` (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:112`),
-`findByRealmAndUserId` (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:155`) and
+`findByRealmId` (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:131`),
+`findByRealmAndUserId` (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:180`) and
 `findByRealmAndActorClientId`
-(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:218`) are realm-guarded — each adds a
+(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:252`) are realm-guarded — each adds a
 realm predicate over an `innerJoin`. **`findByUserId` is not.** Its conditions are
 `[eq(auditLogs.userId, userId)]` alone, with no realm predicate and no join
-(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:81`); the guarded sibling
+(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:94`); the guarded sibling
 `findByRealmAndUserId` is the one that adds `eq(users.realmId, realmId)`
-(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:164`).
+(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:189`).
 
 That distinction matters for what follows. It is tempting to describe these four as a ready-made,
 uniformly-safe base and reach for whichever one is closest — and one of them is not tenant-scoped at
@@ -498,7 +498,7 @@ method. Nothing here proposes a new data _layer_, but it does propose a fifth fi
 finder must carry its ownership predicate itself rather than inheriting a guarantee from a sibling.
 
 Pagination in the existing options object is **offset-based**: `limit` and `offset`
-(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:18`, the `FindAuditLogsOptions`
+(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:31`, the `FindAuditLogsOptions`
 interface).
 
 ### Proposed — `GET /api/audit`
@@ -517,11 +517,11 @@ file exports `autoPrefix = '/api/audit'`, mirroring
 #### Authorization
 
 `preHandler: fastify.requireJwt`, exactly as the list-clients route does
-(`apps/auth-server/src/app/routes/clients/index.ts:358`), with `security: [{ bearerAuth: [] }]` in
+(`apps/auth-server/src/app/routes/clients/index.ts:371`), with `security: [{ bearerAuth: [] }]` in
 the schema. `request.jwtPayload.sub` is the developer's `users.id`.
 
 Ownership is the same rule the management API already enforces — scope by
-`oauth_clients.developer_id` (`libs/infra/db/src/lib/schema/core.ts:456`), the rule
+`oauth_clients.developer_id` (`libs/infra/db/src/lib/schema/core.ts:509`), the rule
 `resolveOwnedClient` applies per-client
 (`apps/auth-server/src/app/routes/clients/index.ts:170`). For a collection it becomes a join
 predicate rather than a per-row check:
@@ -630,7 +630,7 @@ All optional, all `AND`-combined.
 | ------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `clientId`   | UUID                                                | `oauth_clients.id`, matching every other per-client path in this API                |
 | `event`      | string, exact match                                 | e.g. `oauth.token.exchange.failure`                                                 |
-| `eventType`  | `auth\|token\|client\|security\|user\|realm\|agent` | The shipped enum (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:13`) |
+| `eventType`  | `auth\|token\|client\|security\|user\|realm\|agent` | The shipped enum (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:19`) |
 | `success`    | boolean                                             |                                                                                     |
 | `from`, `to` | integer, epoch milliseconds                         | Matches the column's own units                                                      |
 
@@ -638,7 +638,7 @@ All optional, all `AND`-combined.
 per-client path in this API takes the UUID — `clientIdParamsSchema` is `z.object({ id: z.uuid() })`
 on the client routes (`apps/auth-server/src/app/routes/clients/index.ts:134`) and
 `z.object({ clientId: z.uuid() })` on the API-key routes
-(`apps/auth-server/src/app/routes/clients/api-keys.ts:47`). The two identifiers are easy to confuse;
+(`apps/auth-server/src/app/routes/clients/api-keys.ts:50`). The two identifiers are easy to confuse;
 consistency with the existing surface is the tiebreaker. The response carries both so the UI never
 has to guess.
 
@@ -708,10 +708,10 @@ public client identifiers and a coarse mode label, and nothing else
 (`libs/infra/db/src/lib/schema/audit.ts:44`, `:51`). The vector is **an open event namespace plus a
 millisecond timestamp.** Client-attributed rows already describe end-user authentication behaviour:
 `oauth.stepup.required` is written with `oauthClientId: client.id` at **six** sites — five in the
-authorize route (`apps/auth-server/src/app/routes/oauth/authorize.ts:354`,
-`apps/auth-server/src/app/routes/oauth/authorize.ts:484`,
-`apps/auth-server/src/app/routes/oauth/authorize.ts:550`,
-`apps/auth-server/src/app/routes/oauth/authorize.ts:587`,
+authorize route (`apps/auth-server/src/app/routes/oauth/authorize.ts:441`,
+`apps/auth-server/src/app/routes/oauth/authorize.ts:590`,
+`apps/auth-server/src/app/routes/oauth/authorize.ts:662`,
+`apps/auth-server/src/app/routes/oauth/authorize.ts:699`,
 `apps/auth-server/src/app/routes/oauth/authorize.ts:616`) and one where the
 consent is decided (`apps/auth-server/src/app/helpers/authorization-interaction.ts`) — and `oauth.consent.revoked` likewise
 (`apps/auth-server/src/app/helpers/consent-management.ts`). A developer holds their own application
@@ -767,10 +767,10 @@ Three verdicts, not two — because a third category turned out to exist and mat
 | `oauth.token.exchange.failure`    | Allow             | ditto — the single most useful event for debugging an integration                                                                                             |
 | `oauth.authorize.success`         | Allow             | The developer's own authorize traffic                                                                                                                         |
 | `oauth.authorize.failure`         | Allow             | ditto; 7 of 8 sites attributed                                                                                                                                |
-| `oauth.introspect.success`        | Allow             | The developer's own resource server introspecting a token (`apps/auth-server/src/app/routes/oauth/introspect.ts:221`)                                         |
+| `oauth.introspect.success`        | Allow             | The developer's own resource server introspecting a token (`apps/auth-server/src/app/routes/oauth/introspect.ts:234`)                                         |
 | `oauth.introspect.failure`        | Allow             | ditto                                                                                                                                                         |
-| `oauth.revoke.success`            | Allow             | The developer's own revocation call (`apps/auth-server/src/app/routes/oauth/revoke.ts:108`)                                                                   |
-| `oauth.revoke.failure`            | Allow (no effect) | Policy says allow, but every write site is `oauthClientId: null` (`apps/auth-server/src/app/routes/oauth/revoke.ts:81`) — written before client auth succeeds |
+| `oauth.revoke.success`            | Allow             | The developer's own revocation call (`apps/auth-server/src/app/routes/oauth/revoke.ts:115`)                                                                   |
+| `oauth.revoke.failure`            | Allow (no effect) | Policy says allow, but every write site is `oauthClientId: null` (`apps/auth-server/src/app/routes/oauth/revoke.ts:88`) — written before client auth succeeds |
 | `oauth.stepup.required`           | Exclude (policy)  | Six attributed sites; describes an identified end user being challenged                                                                                       |
 | `oauth.stepup.elevation`          | Exclude (policy)  | Attributed; an identified end user re-authenticating for a dangerous scope                                                                                    |
 | `oauth.consent.granted`           | Exclude (policy)  | Attributed; an identified end user's consent decision                                                                                                         |
@@ -783,8 +783,8 @@ Three verdicts, not two — because a third category turned out to exist and mat
 | `ui.login.success`                | Exclude (policy)  | Hosted-UI end-user behaviour; `oauthClientId: null`                                                                                                           |
 | `ui.login.failure`                | Exclude (policy)  | ditto                                                                                                                                                         |
 | `ui.login.csrf_failure`           | Exclude (policy)  | ditto                                                                                                                                                         |
-| `oauth.userinfo.success`          | Unreachable       | `oauthClientId: null` (`apps/auth-server/src/app/routes/oauth/userinfo.ts:94`). Policy answer if that ever changes: allow                                     |
-| `oauth.userinfo.failure`          | Unreachable       | `oauthClientId: null` (`apps/auth-server/src/app/routes/oauth/userinfo.ts:115`). Policy answer if that ever changes: allow                                    |
+| `oauth.userinfo.success`          | Unreachable       | `oauthClientId: null` (`apps/auth-server/src/app/routes/oauth/userinfo.ts:109`). Policy answer if that ever changes: allow                                    |
+| `oauth.userinfo.failure`          | Unreachable       | `oauthClientId: null` (`apps/auth-server/src/app/routes/oauth/userinfo.ts:136`). Policy answer if that ever changes: allow                                    |
 | `oauth.client.registered`         | Unreachable       | Attributed, but dynamic registration creates clients with `developerId: null` — see below                                                                     |
 | `oid4vp.response.received`        | Unreachable       | `oauthClientId: null` (`apps/auth-server/src/app/routes/oid4vp/response.ts:240`); also wallet federation behind a default-off flag                            |
 | `oauth.consent.csrf_failure`      | Unreachable       | `oauthClientId: null` (the consent page removed by #709)                                                                                                      |
@@ -802,8 +802,8 @@ behind a flag that is off by default.
 
 **A fourth structural gap, found while enumerating: dynamically registered clients are invisible to
 this feed entirely.** Both `POST /oauth/register`
-(`apps/auth-server/src/app/routes/oauth/register.ts:177`) and CIMD registration
-(`apps/auth-server/src/app/helpers/cimd.ts:468`) create clients with `developerId: null`. The
+(`apps/auth-server/src/app/routes/oauth/register.ts:197`) and CIMD registration
+(`apps/auth-server/src/app/helpers/cimd.ts:485`) create clients with `developerId: null`. The
 ownership predicate is `oauth_clients.developer_id = :sub`, so **no** row belonging to a DCR or CIMD
 client can ever match it — not just `oauth.client.registered`, but every token exchange and
 authorize event those clients generate. A developer whose clients were all registered dynamically
@@ -847,14 +847,14 @@ structural causes and their code anchors.
 1. **Rows whose `event` is not on the allowlist** — see
    [the classification table](#every-event-in-the-tree-classified). A policy choice.
 2. **Rows written before a client was resolved.** Many failure paths record `oauthClientId: null` —
-   for example `apps/auth-server/src/app/routes/oauth/authorize.ts:189` and
-   `apps/auth-server/src/app/routes/oauth/token.ts:195`. They have no client to be scoped to.
+   for example `apps/auth-server/src/app/routes/oauth/authorize.ts:216` and
+   `apps/auth-server/src/app/routes/oauth/token.ts:223`. They have no client to be scoped to.
 3. **Rows belonging to a deleted client.** The FK is `set null` on delete
    (`libs/infra/db/src/lib/schema/audit.ts:30`), so deleting a client detaches its entire audit
    history from the ownership predicate.
 4. **Every row belonging to a dynamically registered or CIMD client**, because those clients carry
-   `developerId: null` (`apps/auth-server/src/app/routes/oauth/register.ts:177`,
-   `apps/auth-server/src/app/helpers/cimd.ts:468`) and the ownership predicate is
+   `developerId: null` (`apps/auth-server/src/app/routes/oauth/register.ts:197`,
+   `apps/auth-server/src/app/helpers/cimd.ts:485`) and the ownership predicate is
    `developer_id = :sub`.
 
 **Decision — gap 4 gets its own empty state, not the generic one.** A developer whose clients were
@@ -915,13 +915,13 @@ keeping so it is not re-invented:
   `event = 'oauth.token.exchange.failure'` — the naming convention is a project convention, not a
   constraint the planner knows about. The fix is in the query, below.
 - **`idx_audit_logs_actor_client_id`** is `(actor_client_id, created_at) WHERE actor_client_id IS
-  NOT NULL` (`libs/infra/db/src/lib/schema/audit.ts:77`). The "agent actions" count constrains the
+  NOT NULL` (`libs/infra/db/src/lib/schema/audit.ts:79`). The "agent actions" count constrains the
   leading column only with `IS NOT NULL`, which is the index's own partial predicate — so there is
   no range to seek to and the scan degenerates to reading the whole partial index. It also carries
   no ownership column, so every row it returns still needs checking. It is the right index for
   "this specific agent's activity, newest first", which is the query
   `findByRealmAndActorClientId` was built for
-  (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:218`) — not for this tile.
+  (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:252`) — not for this tile.
 
 ### Proposed — `GET /api/audit/metrics`
 
@@ -931,7 +931,7 @@ different cache policies. Two paths, two schemas.
 
 **Decision — the tiles aggregate from `audit_logs`, never from the Prometheus registry.** The
 registry is a per-process `Registry` instance created at plugin registration
-(`apps/auth-server/src/app/plugins/metrics.ts:46`) and served by `GET /internal/metrics` on the
+(`apps/auth-server/src/app/plugins/metrics.ts:54`) and served by `GET /internal/metrics` on the
 internal listener (`apps/auth-server/src/app/internal/routes/metrics.ts`). It is process-local, it resets on restart, and
 behind replicas each process holds a different partial count. It is also global — it has no notion
 of which developer owns what — so it could not answer a per-developer question even if it were
@@ -994,7 +994,7 @@ implementer from wiring the allowlist in twice and quietly zeroing a tile.
 **Decision — cache for 60 seconds in Redis, keyed by `developerId` and window.** Redis, not
 in-process memory, for the same reason the Prometheus registry was rejected: a per-process cache
 gives different replicas different answers. `fastify.redis` is already available and the
-set-with-TTL pattern is established (`apps/auth-server/src/app/helpers/cimd.ts:513`). Sixty seconds
+set-with-TTL pattern is established (`apps/auth-server/src/app/helpers/cimd.ts:537`). Sixty seconds
 bounds the worst case to one aggregate query per developer per minute while staying visibly fresh
 for a surface that is a trend indicator, not a monitor.
 
@@ -1052,11 +1052,11 @@ Ordered. Each step assumes every step above it has landed.
 2. **Widen `clientSchema` with `policy`, `declaredEnvironment`, `isAgent` and `maxAgentMode`.** One
    change, covering Surfaces B and C — they touch the same two functions.
    - The portal's own `OAuthClient` interface
-     (`apps/developer-portal/src/server/auth-server-client.ts:63`) must be widened in the same pull
+     (`apps/developer-portal/src/server/auth-server-client.ts:68`) must be widened in the same pull
      request, or the new fields arrive at runtime with no types and get quietly ignored.
    - **`apps/docs-site/public/openapi.json` must be regenerated in the same pull request**
      (`pnpm exec nx run auth-server:openapi-export`, declared at
-     `apps/auth-server/project.json:69`). The response schema is part of the spec.
+     `apps/auth-server/project.json:72`). The response schema is part of the spec.
 3. **Ship Surfaces B and C in the UI.** Depends on 2.
 4. **Land the `idx_audit_logs_client_created_at` migration.** Before the endpoint, not with it — an
    endpoint merged ahead of its index is a sequential scan in production for however long the two
@@ -1069,9 +1069,9 @@ Ordered. Each step assumes every step above it has landed.
      [the API reference](/integrate/api-reference/) must change in the same pull request as the
      route**, regenerating the spec with `pnpm exec nx run auth-server:openapi-export`. This is a
      hard CI constraint, not a courtesy: `findRoutesMissingFromOpenApi`
-     (`apps/docs-site/src/invariants/endpoint-coverage.test.ts:76`) asserts that every route
+     (`apps/docs-site/src/invariants/endpoint-coverage.test.ts:94`) asserts that every route
      statically extracted from `apps/auth-server/src/app/routes` appears in `openapi.json`, and the
-     legs-2-and-3 case (`apps/docs-site/src/invariants/endpoint-coverage.test.ts:115`) asserts exact
+     legs-2-and-3 case (`apps/docs-site/src/invariants/endpoint-coverage.test.ts:142`) asserts exact
      path-set equality between `openapi.json` and the API reference page. Merging the route alone
      red-fails the docs-site suite, and merging the docs alone fails it in the other direction.
 6. **Ship the metrics tiles and the activity feed UI.** Depends on 5.
@@ -1079,7 +1079,7 @@ Ordered. Each step assumes every step above it has landed.
 ### One more dependency, in the opposite direction
 
 The guard that catches documentation claiming a shipped feature is unbuilt scans the site content
-tree and the two READMEs (`apps/docs-site/src/invariants/status-claims.ts:282`, the
+tree and the two READMEs (`apps/docs-site/src/invariants/status-claims.ts:309`, the
 `findStaleStatusClaims` function). It does **not** scan `apps/developer-portal`. That is precisely
 why the dashboard went on calling API keys unbuilt for two shipped issues while the documentation
 stayed correct. A test of the repository's scripts now refuses the words "coming soon" in the

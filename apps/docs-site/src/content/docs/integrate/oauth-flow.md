@@ -545,7 +545,7 @@ Notes:
 ### ID token claims (OIDC)
 
 Beyond the standard `iss` / `sub` / `aud` / `exp` / `iat`, `id_token` carries
-(all via `signIdToken`, `libs/server/jwt/src/lib/jwt-service.ts:176-226`):
+(all via `signIdToken`, `libs/server/jwt/src/lib/jwt-service.ts:180-230`):
 
 | Claim            | Present when                                                                                                                                                                                                            |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

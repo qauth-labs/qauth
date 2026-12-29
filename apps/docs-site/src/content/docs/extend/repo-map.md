@@ -32,13 +32,13 @@ The auth server, the portal and this site are tagged `scope:app` (e.g. `apps/aut
 **nothing** from the workspace — see [the wire suite](#the-wire-suite-imports-nothing) below.
 `apps/upgrade-test` is tagged `scope:upgrade-test` and `type:testing` for the same reason: it drives
 a released server and the new build from outside, over HTTP and `pg`, and imports no workspace
-project (`.oxlintrc.json:298`, and `.oxlintrc.json:302` stops anything importing it).
+project (`.oxlintrc.json:311`, and `.oxlintrc.json:315` stops anything importing it).
 Nothing in `apps/` may be imported by anything — the app layer is the top of the graph.
 
 Some projects live outside both trees. One is `deploy/reference/proxy` (`reference-proxy`), the
 reference reverse-proxy configuration and the two container suites that run it: in front of stub
 upstreams, and in front of the ceremony-app image (`reference-proxy:proxy-headers`). It is tagged `scope:reference-proxy` and `type:testing`, and imports no workspace
-project (`.oxlintrc.json:318`).
+project (`.oxlintrc.json:331`).
 
 Another is `graphs/` (`graphs`), with no tags: it holds the flow graphs of ADR-021 and no code, so
 nothing can import it. Its targets run delurio's pinned command line over the directory:
@@ -105,27 +105,27 @@ Directory nesting under `libs/` is a readability convention. **The `scope:` tag 
 
 ## The layering
 
-Every rule below is a `depConstraints` entry in `.oxlintrc.json:155`, and the comments there are
+Every rule below is a `depConstraints` entry in `.oxlintrc.json:158`, and the comments there are
 the source of record. `onlyDependOnLibsWithTags` lists what a project carrying that source tag may
 import **from inside the workspace**; external npm packages are never restricted.
 
 | Source tag               | May import (workspace)                                                           | In `.oxlintrc.json`  |
 | ------------------------ | -------------------------------------------------------------------------------- | -------------------- |
-| `scope:core`             | nothing — strict leaf                                                            | `.oxlintrc.json:170` |
-| `scope:shared`           | nothing — strict leaf                                                            | `.oxlintrc.json:160` |
-| `scope:ui`               | nothing — strict leaf                                                            | `.oxlintrc.json:177` |
-| `scope:infra`            | `scope:core`, `scope:infra`, `scope:shared`                                      | `.oxlintrc.json:211` |
-| `scope:server`           | `scope:core`, `scope:server`, `scope:shared`                                     | `.oxlintrc.json:219` |
-| `scope:fastify`          | `scope:core`, `scope:fastify`, `scope:server`, `scope:infra`, `scope:shared`     | `.oxlintrc.json:227` |
-| `scope:app`              | `scope:core`, `scope:fastify`, `scope:shared`, `scope:server-config`, `scope:ui` | `.oxlintrc.json:240` |
-| `type:testing`           | see [the dead rule](#the-typetesting-rule-cannot-grant-anything)                 | `.oxlintrc.json:196` |
-| `type:key-custody`       | `scope:core`, `scope:shared`                                                     | `.oxlintrc.json:274` |
-| `scope:migration-runner` | `type:db`, `type:testing`                                                        | `.oxlintrc.json:255` |
-| `scope:wire-suite`       | nothing — and nothing may import it                                              | `.oxlintrc.json:187` |
-| `scope:upgrade-test`     | nothing — and nothing may import it                                              | `.oxlintrc.json:298` |
-| `type:kek-adapter`       | `scope:core`, `scope:shared`, `type:key-custody` — and nothing may import it     | `.oxlintrc.json:284` |
-| `scope:sdk`              | nothing — an SDK is installed outside the workspace                              | `.oxlintrc.json:309` |
-| `scope:reference-proxy`  | nothing — it tests the shipped proxy configuration from outside                  | `.oxlintrc.json:318` |
+| `scope:core`             | nothing — strict leaf                                                            | `.oxlintrc.json:176` |
+| `scope:shared`           | nothing — strict leaf                                                            | `.oxlintrc.json:163` |
+| `scope:ui`               | nothing — strict leaf                                                            | `.oxlintrc.json:183` |
+| `scope:infra`            | `scope:core`, `scope:infra`, `scope:shared`                                      | `.oxlintrc.json:219` |
+| `scope:server`           | `scope:core`, `scope:server`, `scope:shared`                                     | `.oxlintrc.json:227` |
+| `scope:fastify`          | `scope:core`, `scope:fastify`, `scope:server`, `scope:infra`, `scope:shared`     | `.oxlintrc.json:235` |
+| `scope:app`              | `scope:core`, `scope:fastify`, `scope:shared`, `scope:server-config`, `scope:ui` | `.oxlintrc.json:248` |
+| `type:testing`           | see [the dead rule](#the-typetesting-rule-cannot-grant-anything)                 | `.oxlintrc.json:204` |
+| `type:key-custody`       | `scope:core`, `scope:shared`                                                     | `.oxlintrc.json:287` |
+| `scope:migration-runner` | `type:db`, `type:testing`                                                        | `.oxlintrc.json:268` |
+| `scope:wire-suite`       | nothing — and nothing may import it                                              | `.oxlintrc.json:195` |
+| `scope:upgrade-test`     | nothing — and nothing may import it                                              | `.oxlintrc.json:311` |
+| `type:kek-adapter`       | `scope:core`, `scope:shared`, `type:key-custody` — and nothing may import it     | `.oxlintrc.json:297` |
+| `scope:sdk`              | nothing — an SDK is installed outside the workspace                              | `.oxlintrc.json:322` |
+| `scope:reference-proxy`  | nothing — it tests the shipped proxy configuration from outside                  | `.oxlintrc.json:331` |
 
 ### Key custody has a second, path-based rule
 
@@ -157,7 +157,7 @@ adapters under `libs/keys/` are outside it.
 
 ### Why `scope:core` and `scope:shared` are strict leaves
 
-Both are declared `onlyDependOnLibsWithTags: []`, and the comment at `.oxlintrc.json:164`
+Both are declared `onlyDependOnLibsWithTags: []`, and the comment at `.oxlintrc.json:167`
 explains `scope:core`:
 
 > Core libraries provide low-level, framework-agnostic primitives (crypto, encoding). Like the
@@ -182,7 +182,7 @@ would therefore slip past every leaf constraint. Tag every new lib as the first 
 
 ### The consequence you will actually hit: `scope:app` cannot import `scope:server`
 
-`scope:app`'s allowlist (`.oxlintrc.json:240`) contains `scope:fastify` but **not**
+`scope:app`'s allowlist (`.oxlintrc.json:248`) contains `scope:fastify` but **not**
 `scope:server`. So `apps/auth-server` cannot import `@qauth-labs/server-federation`,
 `@qauth-labs/server-jwt`, or any other `libs/server/*` package directly, even though it is
 obviously the consumer of all of them. The only sanctioned route is through the matching
@@ -245,7 +245,7 @@ So do not infer a project's layer from its path. Read its `project.json`.
 
 ### The `type:testing` rule cannot grant anything
 
-`.oxlintrc.json:196` declares that a `type:testing` project may depend on `scope:core`,
+`.oxlintrc.json:204` declares that a `type:testing` project may depend on `scope:core`,
 `scope:shared`, `scope:ui`, `scope:infra`, `scope:server` and `scope:fastify` — a deliberately
 broad allowance, so test helpers can reach whatever they need to build fixtures.
 
@@ -266,8 +266,8 @@ decision about tags, not a cast or a disable comment; raise it rather than worki
 `apps/wire-suite` tests a running server over HTTP (see [Testing](/extend/testing/)). It may use
 `fetch`, `jose` and its own helpers, and no workspace project, because a helper shared with the
 server could carry the same encoding bug on both sides and hide it. Two constraints hold that
-down. `scope:wire-suite` depends on nothing (`.oxlintrc.json:187`). A second entry with
-`sourceTag: '*'` and `notDependOnLibsWithTags: ['scope:wire-suite']` (`.oxlintrc.json:192`)
+down. `scope:wire-suite` depends on nothing (`.oxlintrc.json:195`). A second entry with
+`sourceTag: '*'` and `notDependOnLibsWithTags: ['scope:wire-suite']` (`.oxlintrc.json:200`)
 stops every project from importing the suite. The suite is an application, so Nx's "Imports of apps
 are forbidden" check stops that too; the tag rule still holds if it ever becomes a library.
 
