@@ -28,7 +28,7 @@ This guide says what is QAuth's own. delurio documents the rest:
 | The commands                                 | [README.md][readme], or `pnpm exec delurio --help`  |
 | What a release changed                       | [CHANGELOG.md][changelog]                           |
 
-QAuth pins delurio **0.29.0**, and the links are to that release. Where this file says SPEC.md, it
+QAuth pins delurio **0.31.0**, and the links are to that release. Where this file says SPEC.md, it
 means delurio's.
 
 **The format is outside QAuth's 1.0 stability promise** (ADR-021 Decision 6): it is delurio's, and it
@@ -44,13 +44,13 @@ bumps the pin and changes the graphs with it:
 3. Name the new version above and in the links below. `pnpm nx test docs-checks` fails until both are
    the pinned one.
 
-[spec]: https://github.com/delurio-labs/delurio/blob/v0.29.0/SPEC.md
-[flow]: https://github.com/delurio-labs/delurio/blob/v0.29.0/SPEC.md#2-flow-kind-flow
-[ui]: https://github.com/delurio-labs/delurio/blob/v0.29.0/SPEC.md#4-ui-kind-ui
-[domain]: https://github.com/delurio-labs/delurio/blob/v0.29.0/SPEC.md#5-domain-kind-domain
-[findings]: https://github.com/delurio-labs/delurio/blob/v0.29.0/SPEC.md#10-checks-and-findings
-[readme]: https://github.com/delurio-labs/delurio/blob/v0.29.0/README.md
-[changelog]: https://github.com/delurio-labs/delurio/blob/v0.29.0/CHANGELOG.md
+[spec]: https://github.com/delurio-labs/delurio/blob/v0.31.0/SPEC.md
+[flow]: https://github.com/delurio-labs/delurio/blob/v0.31.0/SPEC.md#2-flow-kind-flow
+[ui]: https://github.com/delurio-labs/delurio/blob/v0.31.0/SPEC.md#4-ui-kind-ui
+[domain]: https://github.com/delurio-labs/delurio/blob/v0.31.0/SPEC.md#5-domain-kind-domain
+[findings]: https://github.com/delurio-labs/delurio/blob/v0.31.0/SPEC.md#10-checks-and-findings
+[readme]: https://github.com/delurio-labs/delurio/blob/v0.31.0/README.md
+[changelog]: https://github.com/delurio-labs/delurio/blob/v0.31.0/CHANGELOG.md
 
 ## Layout
 
