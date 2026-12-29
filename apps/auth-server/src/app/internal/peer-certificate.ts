@@ -17,8 +17,8 @@ import {
  */
 
 /** A JSON string literal, as Node.js writes an escaped SAN value (its own `lib/tls.js` pattern). */
-// eslint-disable-next-line no-control-regex -- a JSON string literal excludes the control characters
 const JSON_STRING =
+  // eslint-disable-next-line no-control-regex -- a JSON string literal excludes the control characters
   /^"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/;
 
 /**

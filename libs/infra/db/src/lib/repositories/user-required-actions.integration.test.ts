@@ -317,15 +317,13 @@ describe('user required actions repository integration (real Postgres, #635)', (
     const { realmId, userId } = await seedUser('realm-closed');
 
     await expect(
-      db()
-        .insert(userRequiredActions)
-        // @ts-expect-error not one of USER_REQUIRED_ACTIONS
-        .values({
-          realmId,
-          userId,
-          action: 'reset_everything',
-          source: 'admin',
-        })
+      db().insert(userRequiredActions).values({
+        // @ts-expect-error the action is not one of USER_REQUIRED_ACTIONS
+        realmId,
+        userId,
+        action: 'reset_everything',
+        source: 'admin',
+      })
     ).rejects.toMatchObject({
       cause: {
         code: '23514',

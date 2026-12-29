@@ -22,8 +22,8 @@ const JWS_START = 'eyJ';
 const DOTTED_RUN = /[A-Za-z0-9_.-]+/g;
 
 /** Controls, line and paragraph separators, and bidirectional overrides and isolates. */
-// eslint-disable-next-line no-control-regex
 const UNPRINTABLE =
+  // eslint-disable-next-line no-control-regex
   /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
 
 const REDACTED = '[redacted]';

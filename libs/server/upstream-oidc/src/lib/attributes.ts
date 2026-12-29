@@ -33,8 +33,8 @@ export {
 const MAX_VALUE_LENGTH = 8192;
 
 /** A control character an attribute value may not hold: C0 but tab and line breaks, and DEL. */
-// eslint-disable-next-line no-control-regex -- matching control characters is the point
 const VALUE_CONTROL_CHARACTER =
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 /** The attributes of a verified identity, each under `source`, by the standard rules. */

@@ -50,8 +50,8 @@ const ASSURANCE_LEVELS: readonly [AssuranceLevel, ...AssuranceLevel[]] = [
  * `text` refuses) and the other C0 controls and DEL, but tab, line feed and
  * carriage return, which a postal address may hold.
  */
-// eslint-disable-next-line no-control-regex -- matching control characters is the point
 const VALUE_CONTROL_CHARACTER =
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 /** A C0 or C1 control character, or DEL. */

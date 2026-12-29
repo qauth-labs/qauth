@@ -21,8 +21,8 @@ import {
  */
 
 /** What no shown string holds: controls, bidirectional and zero-width characters. */
-// eslint-disable-next-line no-control-regex -- matching control characters is the entire purpose of this pattern
 const UNSAFE_SHOWN =
+  // eslint-disable-next-line no-control-regex -- matching control characters is the entire purpose of this pattern
   /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/;
 
 const RLO = '\u202e';

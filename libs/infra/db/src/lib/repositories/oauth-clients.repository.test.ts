@@ -364,8 +364,8 @@ describe('UpdateOAuthClient', () => {
     const flag: UpdateOAuthClient = { firstPartyProfile: 'web_redirect' };
     // @ts-expect-error -- nor can an update remove it.
     const unflag: UpdateOAuthClient = { firstPartyProfile: null };
-    // @ts-expect-error -- nor write its policy.
     const policy: UpdateOAuthClient = {
+      // @ts-expect-error -- nor write its policy.
       firstPartyPolicy: { flows: ['register'] },
     };
     // @ts-expect-error -- nor its reason.

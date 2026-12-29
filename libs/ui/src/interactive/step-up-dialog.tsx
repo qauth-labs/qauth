@@ -124,12 +124,12 @@ export function StepUpDialog({
         ) : (
           // The Continue button the admin pressed is gone once the approval is filed: the focus goes
           // to Close, which its own key mounts afresh, so it does not fall to the page's body.
-          // oxlint-disable-next-line jsx-a11y/no-autofocus -- moves the focus off a removed button
           <Button
             key="close"
             type="button"
             variant="outline"
             onClick={onClose}
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- moves the focus off a removed button
             autoFocus
           >
             {t('ui.step-up-dialog.close')}

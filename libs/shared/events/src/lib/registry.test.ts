@@ -108,10 +108,9 @@ describe('the event type registry', () => {
       sid?: string | undefined;
       authenticatedAt?: string | undefined;
     }>();
+    type NotHeld = 'urn:qauth:event:user.teleported:v1';
     // @ts-expect-error an identifier the registry does not hold
-    expectTypeOf<
-      EventDataOf<'urn:qauth:event:user.teleported:v1'>
-    >().toBeObject();
+    expectTypeOf<EventDataOf<NotHeld>>().toBeObject();
   });
 
   it('looks types up by identifier', () => {

@@ -1307,8 +1307,8 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
       ...approvalOf({ realmId: REALM, purpose: 'token_signing' }),
       operation: 'keys.retire',
     };
-    // @ts-expect-error -- nor with the approval of another operation
     await expect(
+      // @ts-expect-error -- nor with the approval of another operation
       w.rotation.rotateNow({ ...base, approval: retire })
     ).rejects.toMatchObject({
       reason: 'other_operation',
@@ -1317,9 +1317,9 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
       realmId: REALM,
       purpose: 'token_signing',
     });
-    // @ts-expect-error -- nor with one whose operation is any string, though it is this one
     const typedLoosely = w.rotation.rotateNow({
       ...base,
+      // @ts-expect-error -- nor with one whose operation is any string, though it is this one
       approval: anyOperation,
     });
     await expect(
@@ -1818,8 +1818,8 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
       ...approvalOf({ realmId: REALM, kid }),
       operation: KEY_ROTATE_OPERATION,
     };
-    // @ts-expect-error -- nor with the approval of a manual rotation
     await expect(
+      // @ts-expect-error -- nor with the approval of a manual rotation
       w.rotation.retireNow({ ...base, approval: rotation })
     ).rejects.toMatchObject({
       reason: 'other_operation',

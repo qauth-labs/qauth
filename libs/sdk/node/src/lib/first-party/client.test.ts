@@ -455,9 +455,9 @@ describe('endUser', () => {
     // @ts-expect-error -- endUser is required.
     const start: SignInStartOptions = { sessionKey, identifier };
     expect(await faultOf(client.signIn.start(start))).toBe('invalid_end_user');
-    // @ts-expect-error -- endUser is required.
     expect(
       await faultOf(
+        // @ts-expect-error -- endUser is required.
         client.signInWithPassword({ sessionKey, identifier, password })
       )
     ).toBe('invalid_end_user');
@@ -466,20 +466,20 @@ describe('endUser', () => {
     expect(await faultOf(client.signIn.continue({ sessionKey, answer }))).toBe(
       'invalid_end_user'
     );
-    // @ts-expect-error -- endUser is required.
     expect(
+      // @ts-expect-error -- endUser is required.
       await faultOf(client.register.start({ sessionKey, identifier }))
     ).toBe('invalid_end_user');
     // @ts-expect-error -- endUser is required.
     expect(await faultOf(client.reset.start({ sessionKey, identifier }))).toBe(
       'invalid_end_user'
     );
-    // @ts-expect-error -- its peerAddress is required too.
     expect(
+      // @ts-expect-error -- its peerAddress is required too.
       await faultOf(client.signIn.start({ sessionKey, endUser: {} }))
     ).toBe('invalid_end_user');
-    // @ts-expect-error -- a free-form string is not accepted.
     expect(
+      // @ts-expect-error -- a free-form string is not accepted.
       await faultOf(client.signIn.start({ sessionKey, endUser: '203.0.113.7' }))
     ).toBe('invalid_end_user');
     expect(server.rounds).toHaveLength(0);
