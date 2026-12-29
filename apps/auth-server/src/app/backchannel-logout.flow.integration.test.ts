@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type * as EventDelivery from '@qauth-labs/fastify-plugin-event-delivery';
 import {
   createFixtureNetwork,
   type EgressTransport,
@@ -51,6 +52,29 @@ vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOrigina
     },
   };
 });
+
+/** What the delivery role's next signature fails with; the signer and its handle are frozen objects. */
+const signer = vi.hoisted(() => ({ fails: undefined as Error | undefined }));
+
+vi.mock(
+  '../../../../libs/fastify/plugins/event-delivery/src/lib/signer-handle',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof EventDelivery>();
+    return {
+      ...actual,
+      deliverySignerHandle: (...args: Parameters<typeof actual.deliverySignerHandle>) => {
+        const handle = actual.deliverySignerHandle(...args);
+        const signEventToken: typeof handle.signEventToken = async (request) => {
+          const { fails } = signer;
+          signer.fails = undefined;
+          if (fails !== undefined) throw fails;
+          return handle.signEventToken(request);
+        };
+        return { ...handle, signEventToken };
+      },
+    };
+  }
+);
 
 const { id, walk } = flowWalks('core/backchannel-logout');
 const APP_ADDRESS = '93.184.215.14';
@@ -353,12 +377,10 @@ describe(`${id}, an app is told that a session it served ended`, () => {
     const who = await sessionServing(client);
     appAnswers(200);
     // What a remote signer throws while the signer role is away.
-    const signing = vi.spyOn(app.signer, 'signJws').mockRejectedValueOnce(
-      Object.assign(new Error('the flow test took the signer away'), {
-        statusCode: 503,
-        code: 'TEMPORARILY_UNAVAILABLE',
-      })
-    );
+    signer.fails = Object.assign(new Error('the flow test took the signer away'), {
+      statusCode: 503,
+      code: 'TEMPORARILY_UNAVAILABLE',
+    });
 
     try {
       await walk(
@@ -373,7 +395,7 @@ describe(`${id}, an app is told that a session it served ended`, () => {
             );
             expect(held).toEqual({ attempts: 0, error: null });
           }, POLL);
-          expect(signing).toHaveBeenCalledTimes(1);
+          expect(signer.fails).toBeUndefined();
           expect(relyingParty.requests).toHaveLength(0);
           // A held delivery comes due after thirty seconds: here at once.
           await rows('UPDATE event_deliveries SET next_attempt_at = 0 WHERE destination_id = $1', [
@@ -385,7 +407,7 @@ describe(`${id}, an app is told that a session it served ended`, () => {
         }
       );
     } finally {
-      signing.mockRestore();
+      signer.fails = undefined;
     }
   });
 
