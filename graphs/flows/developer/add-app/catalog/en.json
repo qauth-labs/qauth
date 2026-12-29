@@ -39,6 +39,7 @@
   "AddApp.details.redirectHelpWeb": "One per line. Use https URLs: QAuth sends people back to exactly these after they sign in.",
   "AddApp.details.redirectHelpNative": "One per line. Use a scheme named after a domain you own, such as com.example.app:/callback, a loopback URL such as http://127.0.0.1/callback, or an https URL your app claims.",
   "AddApp.details.scopes": "Scopes",
+  "AddApp.details.scopesValue": "{scopes}",
   "AddApp.details.scopesHelp": "Separated by spaces. openid signs people in; your realm allows only the scopes on its list.",
   "AddApp.details.scopesHelpMachine": "Separated by spaces: the scopes of the APIs the client calls. Your realm allows only the scopes on its list.",
   "AddApp.details.method": "Authentication",

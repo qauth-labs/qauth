@@ -10,7 +10,8 @@
  *   portal's own pages, headers and server functions are what they read. It
  *   answers `502` until the sign-in is done, and Playwright waits for it.
  *   Every answer is inspected on its way: one that carries a token the realm
- *   issued the portal, in a header or its body, stops the run, and so does
+ *   issued the portal, in a header or its body, stops the run (but the ID
+ *   token a sign-out hands the realm in its redirect), and so does
  *   a test client's token anywhere but in the answer to a POST (the flow test
  *   console's exchange, #715). A request with the cookie
  *   `ui_checks_session=flow-test` goes with a second developer session, so
@@ -19,9 +20,12 @@
  *   cookies, so it reads the sign-in page and signs up as a new browser does
  *   (#711); with `ui_checks_session=sign-up-off` it goes so to the second
  *   portal below.
+ *   A replay of the UI graphs, which can only open an address, gets a
+ *   session of its own at `/checks/person` ({@link openAsNewPerson}).
  * - `127.0.0.1:4463`, the fake realm (`src/testing/fake-realm.ts`): its
  *   OpenID endpoints, which check the system client's key, PKCE and the code
- *   as QAuth does. It offers sign-up.
+ *   as QAuth does. It offers sign-up. It sends a browser straight back, but
+ *   asks one of `/checks/person` on a page of its own.
  * - `127.0.0.1:4465`, a second fake realm, which offers no sign-up, and
  *   `127.0.0.1:4464`, a second process of the same portal build that signs in
  *   there: the portal keeps a realm's discovery document for minutes, so one
@@ -114,6 +118,19 @@ const FLOW_SESSION_MARKER = 'ui_checks_session=flow-test';
 const SIGNED_OUT_MARKER = 'ui_checks_session=signed-out';
 /** The same, on the portal whose realm offers no sign-up (#711). */
 const SIGN_UP_OFF_MARKER = 'ui_checks_session=sign-up-off';
+/**
+ * The cookie that makes the fake realm ask on a page of its own, where a walk
+ * stops: `all` for every sign-in, `apps` for a client the flow test console
+ * runs alone. Without it the realm sends the browser straight back.
+ */
+const REALM_ASKS_COOKIE = 'ui_checks_realm';
+/** The cookie that names what a person of `/checks/person` has ({@link PERSONS}). */
+const PERSON_COOKIE = 'ui_checks_person';
+/** What the stub developer API answers a person who is not the shared one. */
+const PERSONS = new Set([
+  'noClients', // a developer with no client yet
+  'clients', // the shared developer's clients
+]);
 const DIST = join(import.meta.dirname, '../../../dist/apps/developer-portal');
 
 /**
@@ -312,6 +329,9 @@ const closedRealm = await createFakeRealm({
   issuer: CLOSED_REALM,
   clientKey: publicJwk,
 });
+
+/** What the person has whom a code, a refresh token or an access token of the realm is for. */
+const personOf = new Map<string, string>();
 
 type StubClient = (typeof CLIENTS)[keyof typeof CLIENTS];
 
@@ -709,6 +729,7 @@ const api = createServer((request, response) => {
     problem(response, 401, 'invalid_token', 'Unauthorized');
     return;
   }
+  const person = personOf.get(token ?? '');
   if (path === '/oauth/userinfo' && request.method === 'GET') {
     json(response, 200, {
       sub: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a01',
@@ -718,7 +739,10 @@ const api = createServer((request, response) => {
     return;
   }
   if (path === `${DEVELOPER}/realm` && request.method === 'GET') {
-    json(response, 200, REALM_INFO, { 'cache-control': 'no-store' });
+    // A person of a replay works in a realm with no sandbox, as the flow's main story does.
+    const info =
+      person === undefined ? REALM_INFO : { ...REALM_INFO, pairedRealm: null };
+    json(response, 200, info, { 'cache-control': 'no-store' });
     return;
   }
   if (path === `${DEVELOPER}/cimd/validate` && request.method === 'POST') {
@@ -812,7 +836,11 @@ const api = createServer((request, response) => {
     json(
       response,
       200,
-      page(Object.values(CLIENTS).map((stub) => stub.client))
+      page(
+        person === 'noClients'
+          ? []
+          : Object.values(CLIENTS).map((stub) => stub.client)
+      )
     );
     return;
   }
@@ -855,10 +883,70 @@ async function requestOf(
   });
 }
 
+/** The value of a request's cookie. */
+const cookieOf = (header: string | null | undefined, name: string) =>
+  (header ?? '')
+    .split(/;\s*/)
+    .find((pair) => pair.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
+
+/** The fake realm's own page, for a browser whose cookie asks for one: the person goes on, or gives the sign-in up. */
+function askPage(served: typeof realm, request: Request): Response {
+  const goOn = new URL(served.authorize(request.url));
+  const giveUp = new URL(goOn);
+  giveUp.searchParams.delete('code');
+  giveUp.searchParams.set('error', 'access_denied');
+  const href = (url: URL) => url.href.replaceAll('&', '&amp;');
+  return new Response(
+    '<!doctype html><html lang="en"><title>Fake realm</title><main>' +
+      '<h1>Sign in to the fake realm</h1>' +
+      `<p><a href="${href(goOn)}">Continue</a></p>` +
+      `<p><a href="${href(giveUp)}">Cancel</a></p></main></html>`,
+    { headers: { 'content-type': 'text/html; charset=utf-8' } }
+  );
+}
+
+/** The realm's answer; what a person has goes with the code they sign in with to the tokens it gets. */
+async function realmAnswer(
+  served: typeof realm,
+  request: Request
+): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname === '/oauth/authorize') {
+    const cookies = request.headers.get('cookie');
+    const asks = cookieOf(cookies, REALM_ASKS_COOKIE);
+    const runsApp =
+      url.searchParams.get('client_id') === CLIENTS.flowtest.client.client_id;
+    if (asks === 'all' || (asks === 'apps' && runsApp))
+      return askPage(served, request);
+    const answer = await served.handle(request);
+    const code = new URL(
+      answer.headers.get('location') ?? request.url
+    ).searchParams.get('code');
+    const person = cookieOf(cookies, PERSON_COOKIE);
+    if (code !== null && person !== undefined) personOf.set(code, person);
+    return answer;
+  }
+  if (url.pathname !== '/oauth/token') return served.handle(request);
+  const sent = new URLSearchParams(await request.clone().text());
+  const person = personOf.get(
+    sent.get('code') ?? sent.get('refresh_token') ?? ''
+  );
+  const answer = await served.handle(request);
+  if (person !== undefined && answer.ok) {
+    const tokens = (await answer.clone().json()) as Record<string, unknown>;
+    for (const name of ['access_token', 'refresh_token']) {
+      const token = tokens[name];
+      if (typeof token === 'string') personOf.set(token, person);
+    }
+  }
+  return answer;
+}
+
 const realmServerOf = (served: typeof realm, origin: string) =>
   createServer((incoming, response) => {
     requestOf(incoming, origin)
-      .then((request) => served.handle(request))
+      .then((request) => realmAnswer(served, request))
       .then(async (answer) => {
         response.writeHead(answer.status, Object.fromEntries(answer.headers));
         response.end(Buffer.from(await answer.arrayBuffer()));
@@ -936,14 +1024,93 @@ function tokensIn(
   return issued.filter((token) => text.includes(token));
 }
 
+/**
+ * The headers of a sign-out's answer without the ID token its redirect hands
+ * the realm as `id_token_hint`: the one token of the portal's own a browser
+ * carries, to the realm that made it.
+ */
+function withoutHint(
+  request: IncomingMessage,
+  headers: IncomingMessage['headers']
+): IncomingMessage['headers'] {
+  const { location } = headers;
+  if (
+    request.method !== 'POST' ||
+    request.url !== '/auth/logout' ||
+    location === undefined ||
+    !URL.canParse(location) ||
+    ![REALM, CLOSED_REALM].includes(new URL(location).origin)
+  )
+    return headers;
+  const to = new URL(location);
+  to.searchParams.delete('id_token_hint');
+  return { ...headers, location: to.href };
+}
+
 /** The test client's tokens the browser was given, each once (#715). */
 const shownTestTokens = new Set<string>();
+
+/**
+ * `GET /checks/person?to=<path>[&with=<one of PERSONS>][&signIn=false][&signUp=false]`:
+ * gives this browser a session of its own, signed in through the portal and
+ * the fake realm, and opens the path: a replay of the UI graphs can only open
+ * an address. With `signIn=false` nobody is signed in, and the realm asks on
+ * a page of its own once they do; with `signUp=false` the portal is the one
+ * whose realm offers no sign-up.
+ */
+function openAsNewPerson(url: URL, response: ServerResponse): void {
+  const person = url.searchParams.get('with') ?? 'clients';
+  if (!PERSONS.has(person)) {
+    response.writeHead(400).end();
+    return;
+  }
+  const to = url.searchParams.get('to') ?? '/';
+  const signsIn = url.searchParams.get('signIn') !== 'false';
+  const marker =
+    url.searchParams.get('signUp') === 'false'
+      ? SIGN_UP_OFF_MARKER
+      : SIGNED_OUT_MARKER;
+  response.writeHead(302, {
+    location: signsIn
+      ? `/auth/login?returnTo=${encodeURIComponent(to)}`
+      : `${FRONT}${to}`,
+    'set-cookie': [
+      `${marker}; Path=/`,
+      `${REALM_ASKS_COOKIE}=${signsIn ? 'apps' : 'all'}; Path=/`,
+      `${PERSON_COOKIE}=${person}; Path=/`,
+    ],
+  });
+  response.end();
+}
+
+/**
+ * `GET /checks/stale-page`: what is left on a browser's screen of a page of
+ * the portal once its session ended: the button that signs out, which posts
+ * as the portal's own does.
+ */
+function sendStalePage(response: ServerResponse): void {
+  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  response.end(
+    '<!doctype html><html lang="en"><title>Developer portal</title><main>' +
+      '<form method="post" action="/auth/logout">' +
+      '<button>Log out</button></form></main></html>'
+  );
+}
 
 const front = createServer((request, response) => {
   if (sessionCookie === undefined) {
     response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
     response.end('The developer portal is not signed in yet.\n');
     request.resume();
+    return;
+  }
+  const asked = new URL(request.url ?? '/', FRONT);
+  if (request.method === 'GET' && asked.pathname === '/checks/person') {
+    openAsNewPerson(asked, response);
+    return;
+  }
+  if (request.method === 'GET' && asked.pathname === '/checks/stale-page') {
+    sendStalePage(response);
     return;
   }
   const markers = (request.headers.cookie ?? '').split(/;\s*/);
@@ -988,7 +1155,8 @@ const front = createServer((request, response) => {
         for (const token of testTokens) shownTestTokens.add(token);
         const issued = [...realm.issuedTokens(), ...closedRealm.issuedTokens()];
         if (
-          tokensIn(issued, answer.headers, body).length > 0 ||
+          tokensIn(issued, withoutHint(request, answer.headers), body).length >
+            0 ||
           testTokensRefused
         ) {
           process.stderr.write(
@@ -1010,6 +1178,13 @@ const front = createServer((request, response) => {
   });
   request.pipe(upstream);
 });
+
+// A replay's engine is far away and keeps its connections between walks. Node
+// closes an idle one after some seconds, and a request sent before the engine
+// hears of it is lost, so these stay open for longer than a walk takes.
+const IDLE_LIMIT = 10 * 60_000;
+for (const server of [realmServer, closedRealmServer, front])
+  server.keepAliveTimeout = IDLE_LIMIT;
 
 realmServer.listen(REALM_PORT, HOST);
 closedRealmServer.listen(CLOSED_REALM_PORT, HOST);

@@ -127,13 +127,35 @@ nodes:
         console_page.unavailable,
       ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:81
+  # An alert's title is a line in it, not its accessible name: libs/ui's Alert gives none.
   # A warning alert: a callback or an exchange found no run waiting and sent the browser here with ?returned=no_run.
   noRunAlert:
     type: alert
     component: Alert
     role: alert
     tone: warning
-    name: { key: FlowTest.console.no_run.title }
+    text: { key: FlowTest.console.no_run.title }
+    when: returnedNoRun
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+        console_page.unavailable,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:90
+  noRunHint:
+    type: text
+    component: Text
     text: { key: FlowTest.console.no_run.hint }
     when: returnedNoRun
     in:
@@ -158,7 +180,12 @@ nodes:
     component: Alert
     role: alert
     tone: danger
-    name: { key: FlowTest.unavailable }
+    text: { key: FlowTest.unavailable }
+    in: [console_page.unavailable]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:104
+  unavailableHint:
+    type: text
+    component: Text
     text: { key: FlowTest.console.realm_unavailable.hint }
     in: [console_page.unavailable]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:104
@@ -654,7 +681,7 @@ nodes:
     component: Alert
     role: alert
     tone: danger
-    name:
+    text:
       {
         oneOf:
           [
@@ -669,6 +696,11 @@ nodes:
             FlowTest.console.realm_unavailable.title,
           ],
       }
+    in: [clientNotFound, clientRefused, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:225
+  refusalError:
+    type: text
+    component: Text
     text: { key: FlowTest.failure.error, params: { error: error } }
     in: [clientNotFound, clientRefused, startRefused]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:225
@@ -779,7 +811,7 @@ nodes:
     component: Alert
     role: alert
     tone: danger
-    name:
+    text:
       {
         oneOf:
           [
@@ -824,6 +856,11 @@ nodes:
           ],
         params: { error: error },
       }
+    in: [runStopped]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:584
+  stopError:
+    type: text
+    component: Text
     text:
       {
         oneOf: [FlowTest.failure.error, FlowTest.failure.errorDescribed],
@@ -1137,7 +1174,12 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    name: { key: FlowTest.tokens.warningTitle }
+    text: { key: FlowTest.tokens.warningTitle }
+    in: [tokensShown]
+    source: apps/developer-portal/src/components/flow-test-token.tsx:102
+  testTokensWarning:
+    type: text
+    component: Text
     text: { key: FlowTest.tokens.warning }
     in: [tokensShown]
     source: apps/developer-portal/src/components/flow-test-token.tsx:102
