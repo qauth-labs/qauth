@@ -110,7 +110,7 @@ export interface BoundFlow {
 /**
  * The flows of a folder of graphs that a browser replay walks: those with a `ui.yaml` and a
  * `binding.yaml` that extends the apps' one. A binding that extends the server's is replayed over
- * HTTP, even where its flow has screens (core.authorization), and is not this project's.
+ * HTTP, and is not this project's.
  */
 export function boundFlows(graphs: string): BoundFlow[] {
   return readdirSync(graphs, { recursive: true, withFileTypes: true })

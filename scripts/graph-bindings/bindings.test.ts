@@ -131,10 +131,11 @@ describe('flowsOf', () => {
   });
 
   it('gives a flow with screens no HTTP replay, which delurio refuses', () => {
-    const { screens, replay } = flows.find(({ id }) => id === 'core.authorization') ?? {};
+    const drawn = flows.filter(({ screens }) => screens);
 
-    expect(screens).toBe(true);
-    expect(replay).toBeUndefined();
+    expect(drawn.map(({ id }) => id)).toContain('core.authorization');
+    expect(drawn.filter(({ replay }) => replay === 'http')).toEqual([]);
+    expect(replayOf('core.authorization')).toBe('browser');
   });
 });
 

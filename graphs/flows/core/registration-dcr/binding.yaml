@@ -18,6 +18,7 @@
 #
 # No scenario reaches the failures of the stores (server_error.*), which a replay cannot make fail, nor the two exits
 # whose scenario says `skip`: misdirected_request.realm_deleted and invalid_token.delegated.
+# A flow test on the real server reaches them (apps/auth-server/src/app/client-registration.flow.integration.test.ts).
 schema: delurio-graph/0
 kind: binding
 flow: core.registration-dcr

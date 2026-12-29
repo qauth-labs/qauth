@@ -35,7 +35,7 @@ function replayOf(file) {
  * Every flow under the folders, by id.
  *
  * `replay` is the one that walks it, `http` or `browser`. A flow with screens whose binding is for
- * HTTP has none: delurio refuses that replay (graphs/flows/core/authorization/binding.yaml).
+ * HTTP has none: delurio refuses that replay.
  *
  * @param {readonly string[]} [folders]
  * @returns {{ id: string, folder: string, screens: boolean, replay: 'http' | 'browser' | undefined }[]}

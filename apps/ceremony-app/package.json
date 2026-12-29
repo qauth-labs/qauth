@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@qauth-labs/shared-interaction-contract": "workspace:*",
+    "@qauth-labs/shared-testing": "workspace:*",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

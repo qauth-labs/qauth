@@ -804,6 +804,9 @@ importers:
       '@qauth-labs/shared-interaction-contract':
         specifier: workspace:*
         version: link:../../libs/shared/interaction-contract
+      '@qauth-labs/shared-testing':
+        specifier: workspace:*
+        version: link:../../libs/shared/testing
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))

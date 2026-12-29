@@ -22,7 +22,8 @@
 # client was cut off, for good; one that suspends the client token-exchange-suspended first waits until its last
 # suspension is past.
 #
-# No scenario reaches these exits:
+# No scenario reaches these exits, and a flow test on the real server does
+# (apps/auth-server/src/app/token-exchange.flow.integration.test.ts):
 # - what fails in the server: the store of the signatures (temporarily_unavailable.signature_store), the denylist
 #   (server_error.denylist), the signer (FAIL.busy, FAIL.unreachable, FAIL.server of delegatingToken) and the database
 #   (server_error.store);
