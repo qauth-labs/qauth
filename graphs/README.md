@@ -1056,5 +1056,10 @@ asserts what was written. So a test never lists what it reached, and cannot clai
 to. Break the real thing, not the code under test: a row another request changes, a write the database
 refuses, a signer that is down.
 
-`pnpm nx run graphs:flow-tests` runs every test that imports it (the integration suites among them need
-Docker) and leaves the `delurio-coverage/0` reports in `dist/flow-reports`.
+What a person does on a page alone, such as going back in a wizard or cancelling a dialog, is walked in a
+`*.browser.test.tsx` with `flowWalks` of `@qauth-labs/shared-testing/flow-walk-browser`: the same `walk`, on
+the real page in Chromium. The server functions the page calls are stubs there; what the real server answers
+is walked by a test of its own.
+
+`pnpm nx run graphs:flow-tests` runs every test that imports either (the integration suites among them need
+Docker, and the browser tests the pinned Playwright's Chromium) and leaves the `delurio-coverage/0` reports in `dist/flow-reports`.

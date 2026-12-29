@@ -1854,6 +1854,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The walks on a page (`*.browser.test.tsx`) run in the Chromium of the `coverage` job.
+      - name: Install Chromium for the walks on a page
+        run: pnpm exec playwright install --with-deps chromium-headless-shell
+
       - name: Walk the flows no replay can
         run: pnpm exec nx run graphs:flow-tests
 

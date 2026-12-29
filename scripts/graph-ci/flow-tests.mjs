@@ -5,7 +5,8 @@
  * dist/flow-reports, for `coverage.mjs --tests`.
  *
  * Which tests: every one that imports `@qauth-labs/shared-testing/flow-walk`, so a new one needs no
- * list. The `*.integration.test.ts` among them start Postgres and Redis in Docker.
+ * list; `flow-walk-browser` is the same for a test on a page. The `*.integration.test.ts` among them start
+ * Postgres and Redis in Docker, and the `*.browser.test.tsx` run in the pinned Playwright's Chromium.
  *
  * Exit: 0 every test passed, 1 one did not, or there is none.
  */
@@ -19,7 +20,7 @@ import { ROOT } from '../graph-bindings/flows.mjs';
 /** Vitest's command, which the package does not export. */
 const VITEST = join(ROOT, 'node_modules/vitest/vitest.mjs');
 const REPORTS = join(ROOT, 'dist/flow-reports');
-const FLOW_WALK = "from '@qauth-labs/shared-testing/flow-walk'";
+const FLOW_WALK = /from '@qauth-labs\/shared-testing\/flow-walk(-browser)?'/;
 const NOT_SOURCE = new Set([
   'node_modules',
   'dist',
@@ -34,7 +35,7 @@ function testsUnder(folder) {
     const path = join(folder, entry.name);
     if (entry.isDirectory())
       return NOT_SOURCE.has(entry.name) ? [] : testsUnder(path);
-    return entry.isFile() && entry.name.endsWith('.test.ts') ? [path] : [];
+    return entry.isFile() && /\.test\.tsx?$/.test(entry.name) ? [path] : [];
   });
 }
 
@@ -42,14 +43,27 @@ function testsUnder(folder) {
 export function flowTests() {
   const files = ['apps', 'libs']
     .flatMap((folder) => testsUnder(join(ROOT, folder)))
-    .filter((file) => readFileSync(file, 'utf8').includes(FLOW_WALK))
+    .filter((file) => FLOW_WALK.test(readFileSync(file, 'utf8')))
     .map((file) => relative(ROOT, file))
     .sort((a, b) => (a < b ? -1 : 1));
-  const inDocker = (file) => file.endsWith('.integration.test.ts');
-  return {
-    'vitest.config.mts': files.filter((file) => !inDocker(file)),
-    'vitest.integration.config.mts': files.filter(inDocker),
+  const configOf = (file) => {
+    if (file.endsWith('.integration.test.ts'))
+      return 'vitest.integration.config.mts';
+    // The UI projects' own configs, which run a page's tests in Chromium.
+    return /\.browser\.test\.tsx?$/.test(file)
+      ? 'vitest.unit.config.mts'
+      : 'vitest.config.mts';
   };
+  return Object.fromEntries(
+    [
+      'vitest.config.mts',
+      'vitest.unit.config.mts',
+      'vitest.integration.config.mts',
+    ].map((config) => [
+      config,
+      files.filter((file) => configOf(file) === config),
+    ])
+  );
 }
 
 function main() {
