@@ -167,8 +167,8 @@ nodes:
   linkedPage: { role: main }
   heading: { role: heading, name: Linked sign-ins, within: { role: main } }
   linkedList: { css: '[data-linked-list] > ul' } # each entry of the list holds a list of its own
-  # The list holds several accounts and a wallet. A walk links Example Work and removes the first, Example School; what
-  # an entry says is read of the last account, which stays.
+  # The list holds several accounts and a wallet. Some walks link Example Work and others remove the first account,
+  # Example School; what an entry says is read of the last account, which stays in all of them.
   providerName:
     { role: heading, within: { role: listitem, hasText: ada@former.example } }
   accountLabel:

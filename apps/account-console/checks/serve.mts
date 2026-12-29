@@ -291,6 +291,8 @@ const HAVING: Readonly<Record<string, (subject: string) => void>> = {
     });
   },
 };
+/** {@link HAVING} by the name an address gives, so a name every object has, such as `__proto__`, finds nothing. */
+const GIVEN = new Map(Object.entries(HAVING));
 
 /** The person `/checks/person` made last for each page: a replay walks a page with one at a time. */
 const newest = new Map<string, string>();
@@ -302,7 +304,7 @@ const newest = new Map<string, string>();
  */
 function openAsNewPerson(url: URL, response: ServerResponse): void {
   const having = url.searchParams.get('with');
-  const give = having === null ? undefined : HAVING[having];
+  const give = having === null ? undefined : GIVEN.get(having);
   if (having !== null && give === undefined) {
     response.writeHead(400).end();
     return;
