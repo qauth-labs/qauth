@@ -659,7 +659,7 @@ states:
           { password?: { min_length, max_length, reasons? after a refused password }, options?: { challenge, rp,
           pubKeyCredParams, timeout, authenticatorSelection: { residentKey: required, userVerification: required },
           attestation: none } }
-        alternatives: '[]'
+        alternatives: []
         error: 'password_rejected after a refused password, invalid_credentials after a refused registration, else absent'
         csrf: 'the CSRF value of this step view, for one answer'
         expiresAt: 'when the interaction expires'
@@ -1466,7 +1466,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1480,7 +1479,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1494,7 +1492,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1508,7 +1505,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1522,7 +1518,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1536,7 +1531,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1565,7 +1559,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1579,7 +1572,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
