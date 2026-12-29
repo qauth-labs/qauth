@@ -227,12 +227,12 @@ initial: idle
 states:
   idle:
     title: Wait for a person who chooses an upstream provider
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:117
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:119
     on:
       PICK:
         target: resolvingProvider
         say: "the person picks a provider: the upstream step of the sign-in's first round (Interaction API)"
-        source: apps/auth-server/src/app/routes/interaction-api.ts:958
+        source: apps/auth-server/src/app/routes/interaction-api.ts:962
       ROUTE:
         target: resolvingProvider
         effect: [route]

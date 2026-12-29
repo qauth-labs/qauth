@@ -521,13 +521,13 @@ states:
           say: >-
             a read after the codes were taken, such as a reload: refused with already_shown, and the step read says
             shown; the step and its CSRF value stay
-          source: apps/auth-server/src/app/helpers/interaction.ts:1633
+          source: apps/auth-server/src/app/helpers/interaction.ts:1643
         - target: offeringSet
           effect: [showCodes]
           say: >-
             the page's script reads the codes, or the person downloads them as a file: the first read takes them, and
             the interaction keeps them no longer
-          source: apps/auth-server/src/app/helpers/interaction.ts:1658
+          source: apps/auth-server/src/app/helpers/interaction.ts:1668
       CONFIRM:
         target: completed
         effect: [newRound, confirmSet, audit, waitFloor]
