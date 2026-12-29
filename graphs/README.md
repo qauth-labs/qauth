@@ -1057,7 +1057,7 @@ to. Break the real thing, not the code under test: a row another request changes
 refuses, a signer that is down.
 
 What a person does on a page alone, such as going back in a wizard or cancelling a dialog, is walked in a
-`*.browser.test.tsx` with `flowWalks` of `@qauth-labs/shared-testing/flow-walk-browser`: the same `walk`, on
+`*.browser.test.tsx` with `flowWalks` of `@qauth-labs/shared-testing/flow-walk-browser`, given `commands` of `vitest/browser`: the same `walk`, on
 the real page in Chromium. The server functions the page calls are stubs there; what the real server answers
 is walked by a test of its own.
 

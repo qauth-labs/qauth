@@ -1,7 +1,7 @@
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk-browser';
 import type { ComponentType, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 import { ClientSessionsSection } from '../../components/client-sessions-section';
@@ -118,7 +118,7 @@ const text = () => document.body.textContent ?? '';
 
 // outside replay: the flow has no screens in its graph, so a replay calls the API and opens no page
 describe('developer.cimd-validation, on the page', () => {
-  const { walk } = flowWalks('developer/cimd-validation');
+  const { walk } = flowWalks('developer/cimd-validation', commands);
 
   it('validates the URL of the form, and the same one again', () =>
     walk(
@@ -151,7 +151,7 @@ describe('developer.cimd-validation, on the page', () => {
 
 // outside replay: the flow has no screens in its graph, so a replay calls the API and opens no page
 describe('developer.portal-search, on the page and in the header', () => {
-  const { walk } = flowWalks('developer/portal-search');
+  const { walk } = flowWalks('developer/portal-search', commands);
   const QUERY = { plain: 'orbit', token: TOKEN, unusable: '   ' };
 
   /** What the portal's search answers: the developer's own client, when one matches. */
@@ -228,7 +228,7 @@ describe('developer.portal-search, on the page and in the header', () => {
 
 // outside replay: the flow has no screens in its graph, so a replay calls the API and opens no page
 describe('developer.token-inspection, on the page', () => {
-  const { walk } = flowWalks('developer/token-inspection');
+  const { walk } = flowWalks('developer/token-inspection', commands);
   const INSPECTED = {
     kind: 'inspected',
     inspection: {
@@ -281,7 +281,10 @@ describe('developer.token-inspection, on the page', () => {
 
 // outside replay: the flow has no screens in its graph, so a replay calls the API and opens no page
 describe('developer.resource-server-registration, on the page', () => {
-  const { walk } = flowWalks('developer/resource-server-registration');
+  const { walk } = flowWalks(
+    'developer/resource-server-registration',
+    commands
+  );
   /** What the API answers a registration, which the portal's server function reads. */
   const CREATED = {
     status: 201,
@@ -344,7 +347,7 @@ describe('developer.resource-server-registration, on the page', () => {
 
 // outside replay: the flow has no screens in its graph, so a replay calls the API and opens no page
 describe('developer.client-sessions, on the page', () => {
-  const { walk } = flowWalks('developer/client-sessions');
+  const { walk } = flowWalks('developer/client-sessions', commands);
   const ADA = { id: 'user-1', displayName: 'Ada Lovelace' };
 
   it.each([

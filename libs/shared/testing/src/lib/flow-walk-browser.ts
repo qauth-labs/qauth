@@ -1,5 +1,3 @@
-import { commands } from 'vitest/browser';
-
 import type { WalkPath, WalkPlan } from './flow-walk';
 
 /**
@@ -10,15 +8,14 @@ import type { WalkPath, WalkPlan } from './flow-walk';
 
 export type { WalkEvent, WalkPath, WalkPlan } from './flow-walk';
 
-declare module 'vitest/browser' {
-  interface BrowserCommands {
-    flowWalkPath: (folder: string, plan: WalkPlan) => Promise<WalkPath>;
-    flowWalkAnswered: (
-      folder: string,
-      plan: WalkPlan,
-      answered: unknown
-    ) => Promise<void>;
-  }
+/** What the page asks of Vitest's server (vitest.browser.mts): the page cannot read a graph or write a report. */
+interface FlowWalkCommands {
+  flowWalkPath: (folder: string, plan: WalkPlan) => Promise<WalkPath>;
+  flowWalkAnswered: (
+    folder: string,
+    plan: WalkPlan,
+    answered: unknown
+  ) => Promise<void>;
 }
 
 export interface PageFlowWalks {
@@ -26,12 +23,17 @@ export interface PageFlowWalks {
   walk(plan: WalkPlan, run: (path: WalkPath) => unknown): Promise<void>;
 }
 
-/** @param folder the flow's folder under graphs/flows, such as `developer/add-app` */
-export function flowWalks(folder: string): PageFlowWalks {
+/**
+ * @param folder the flow's folder under graphs/flows, such as `developer/add-app`
+ * @param commands `commands` of `vitest/browser`, handed in by the test: this library does not depend on Vitest.
+ *   They hold the two of vitest.browser.mts, which Vitest's own type does not know
+ */
+export function flowWalks(folder: string, commands: object): PageFlowWalks {
+  const { flowWalkPath, flowWalkAnswered } = commands as FlowWalkCommands;
   return {
     async walk(plan, run) {
-      const answered = await run(await commands.flowWalkPath(folder, plan));
-      await commands.flowWalkAnswered(folder, plan, answered);
+      const answered = await run(await flowWalkPath(folder, plan));
+      await flowWalkAnswered(folder, plan, answered);
     },
   };
 }

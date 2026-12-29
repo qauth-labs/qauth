@@ -4,7 +4,7 @@ import {
   type WalkPath,
 } from '@qauth-labs/shared-testing/flow-walk-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 /**
@@ -186,7 +186,7 @@ const STATES: Readonly<Record<string, () => Promise<void>>> = {
   resourceServerRegistrationOpened: () => leftFor('/resource-servers/new'),
 };
 
-const { walk } = flowWalks('developer/add-app');
+const { walk } = flowWalks('developer/add-app', commands);
 
 interface Way {
   readonly what: string;
