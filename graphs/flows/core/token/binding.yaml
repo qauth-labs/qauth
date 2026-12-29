@@ -19,7 +19,8 @@
 # A secret is written the same way, since the seed gives each client a random one. A change of a client is undone in
 # the teardown.
 #
-# No scenario reaches these exits:
+# No scenario reaches these exits, and a flow test on the real server does
+# (apps/auth-server/src/app/token.flow.integration.test.ts):
 # - what fails once the checks have passed: the signer (FAIL.busy, FAIL.unreachable, FAIL.server of signingTokens), the
 #   stores (server_error.store), and the two lost races (FAIL.lostRace), which end as the scenarios usedCode and
 #   rotatedToken do;

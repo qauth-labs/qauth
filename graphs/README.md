@@ -29,6 +29,7 @@ graphs/
   nav/<app>/nav.yaml     an app's navigation graph (kind: nav)
   bindings/              shared bindings that per-flow binding.yaml files extend, and how a replay signs
                          in: apps.binding.yaml, where the apps run, for a flow replayed in a browser,
+                         effects.binding.yaml, the same on the effect stub, for one whose steps it answers,
                          and server.binding.yaml, where the server runs and its clients, for one
                          replayed over HTTP
   fixtures/              the seed data a replay starts from: seed-manifest.json (the clients) and
@@ -120,11 +121,14 @@ A pull request that changes neither a graph, nor the server, nor a library it is
 replay's scripts replays no flow, and `graphs-coverage` is skipped. The `inputs` of `graphs:replay` say
 which files count. A push to `main` always replays the protocol flows.
 
-`graphs-coverage` then joins their reports and fails on every state and transition no replay reached
-(ADR-021 §3). It has no list of exceptions. Its summary has one row per flow, and what the change
+Some ends no replay reaches: a background job, a store or a signer that fails, an engine another flow
+asks. QAuth's own tests walk those (`flow-tests`, "Walking a flow in a test", below).
+
+`graphs-coverage` then joins the reports of all three and fails on every state and transition none
+reached (ADR-021 §3). It has no list of exceptions. Its summary has one row per flow, and what the change
 does to each graph it touches (`delurio diff`). When a change affects no browser replay, it checks the
-flows without screens alone and says so. A flow with no binding has every state unreached, so the
-check is red until each flow has one. Until then its failure does not fail `ci-ok`
+flows without screens alone and says so. A flow with neither a binding nor a flow test has every state
+unreached, so the check is red until each flow is walked whole. Until then its failure does not fail `ci-ok`
 (`REPORTED_ONLY` in `scripts/ci-gate/lib.mjs`).
 
 Moving to a new delurio version, or a new format version, is one pull request that moves the pin
@@ -603,10 +607,14 @@ It checks the kit against the graphs, not the app: the replay of the graphs on t
 A replay opens the app in a browser, walks the flow, and holds each screen to `ui.yaml`. The flow's
 `binding.yaml` says how: it extends `bindings/apps.binding.yaml`, which has the apps' addresses, the
 browser's settings, the accounts and the events that end a step, and adds the flow's own scenarios.
-The one there is so far binds the worked example to a page of its own
-(`apps/ui-checks/fixtures/replay`); no flow of the apps has one yet. `core.authorization` has screens
-too, but its binding is for a replay over HTTP and extends the server's; its header says why delurio
-refuses that replay so far.
+`core.select-account` and `core.recovery-code` are bound to the pages of the ceremony app on its check
+server, and the worked example to a page of its own (`apps/ui-checks/fixtures/replay`), which extends
+`bindings/effects.binding.yaml`. `core.authorization` has screens too, but its binding is for a replay
+over HTTP, which delurio refuses for a flow with screens; its header says what to do about it.
+
+A replay walks the main story and the way to each exit, and nothing else. An exit no scenario leads to
+is reported and does not fail the replay; `graphs-coverage` counts it as not reached. What the server
+does in such a flow is walked by a flow test, on the real server; the replay proves the pages.
 
 - **Locators.** A node is found by the role and the accessible name `ui.yaml` gives it. Where those do
   not find it, mend the page or the graph first. A locator by test id, CSS or `frame`, an element id
@@ -620,6 +628,34 @@ refuses that replay so far.
 - **Running it.** `pnpm nx run ui-checks:replay` runs delurio's engine, which works at delur.io and
   needs a project and a sign-in there. `apps/ui-checks/README.md` ("Replaying the UI graphs") has the
   commands, what is sent, and the walk every pull request gets without an account.
+
+### Walking a flow in a test
+
+A test walks a flow with `@qauth-labs/shared-testing/flow-walk` where no replay can: a background job,
+an engine that answers its caller with data, a failure or a race nobody can cause from outside, and the
+server's side of a flow with screens.
+
+```ts
+// outside replay: a background delivery, which answers no request
+const { id, walk } = flowWalks('core/backchannel-logout');
+
+await walk(
+  { given: { answer: 'refused' }, events: ['DONE', 'FAN_OUT', 'ATTEMPT'], ends: 'refusedByApp' },
+  async () => {
+    // make it happen in the real code, and return what that code answered
+  }
+);
+```
+
+The test names what differs from the main story's `given`, the events and the end. The graph says which
+states and transitions that is, and a plan it does not agree with fails. The walk counts as reached only
+when the returned answer is the `response` of the last state, and where a flow answers nothing the test
+asserts what was written. So a test never lists what it reached, and cannot claim an end it did not get
+to. Break the real thing, not the code under test: a row another request changes, a write the database
+refuses, a signer that is down.
+
+`pnpm nx run graphs:flow-tests` runs every test that imports it (the integration suites among them need
+Docker) and leaves the `delurio-coverage/0` reports in `dist/flow-reports`.
 
 ## Writing a graph
 

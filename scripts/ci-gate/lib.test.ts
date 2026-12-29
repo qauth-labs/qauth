@@ -75,6 +75,9 @@ describe('ci.yml', () => {
     expect(jobText(CI, 'wire-suite')).toContain(
       `    needs: [${CHANGES_JOB}, ${REPLAY_PLAN_JOB}]\n    if: needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true'\n`
     );
+    expect(jobText(CI, 'flow-tests')).toContain(
+      `    needs: [${CHANGES_JOB}, ${REPLAY_PLAN_JOB}]\n    if: needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true' && needs.${REPLAY_PLAN_JOB}.outputs.${PROTOCOL_REPLAY_OUTPUT} != 'false'\n`
+    );
     // This one runs whatever the replays ended as, unless none is due.
     expect(jobText(CI, 'graphs-coverage')).toContain(
       `    if: \${{ !cancelled() && needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true' && needs.${REPLAY_PLAN_JOB}.outputs.${PROTOCOL_REPLAY_OUTPUT} != 'false' }}\n`

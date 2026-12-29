@@ -1,38 +1,40 @@
 import {
   createFipaMapper,
   FIPA_SERVES_ALL,
-  FIPA_STEP_NAMES,
   STEP_NAMES,
   STEP_URNS,
-  type StepName,
   type StepOffer,
 } from '@qauth-labs/server-step-grammar';
 import { describe, expect, it, vi } from 'vitest';
 
+import { fakeIdentifierDigest, signInPolicy } from '../testing/fakes';
 import {
-  type FakeAccount,
-  FakeDirectory,
-  fakeIdentifierDigest,
-  FakePasswords,
-  FakePolicy,
-  passwordAccount,
-  recordingAudit,
-  signInPolicy,
-} from '../testing/fakes';
-import { createMemoryLadder, memoryLadderSubject } from '../testing/memory-ladder';
-import {
-  createMemoryRecoveryCodes,
-  type MemoryRecoveryCodes,
-} from '../testing/memory-recovery-codes';
+  answer,
+  build,
+  CLIENT,
+  codeAnswer,
+  context,
+  enrolled,
+  fakeTotp,
+  FIPA_SERVES,
+  IDENTIFIER,
+  issued,
+  kept,
+  MINUTE,
+  NO_CHALLENGE,
+  passkeyAccount,
+  provedTotp,
+  REALM,
+  recoveryCounter,
+  signIn,
+  totpAccount,
+  USER,
+} from '../testing/recovery-code-account';
 import { createProofOfWorkProvider, PROOF_OF_WORK_MIN_DIFFICULTY } from './bot-challenge';
-import { createSignInEngine, type SignInEngineDependencies } from './engine';
 import type { LimitsHook } from './hooks';
-import type { Clock } from './ports';
 import { generateRecoveryCode, RECOVERY_CODE_PATTERN } from './recovery-codes';
-import type { RoundAnswer, RoundContext, RoundResult } from './round';
 import { createCaptchaStep } from './steps/captcha';
-import type { AnyStepHandler } from './steps/handler';
-import { readSignInTransaction, type SignInTransaction } from './transaction';
+import { readSignInTransaction } from './transaction';
 
 /**
  * Recovery codes at sign-in (#649; ADR-017 Decisions 4, 7 and 8;
@@ -40,136 +42,6 @@ import { readSignInTransaction, type SignInTransaction } from './transaction';
  * factor rule 8 asks for on the hosted pages, with no `amr` value, counted
  * on the account's own ladder; and a new set is shown once.
  */
-
-const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
-const CLIENT = 'web-client';
-const USER = '0199fa20-5e1a-7000-8000-000000000001';
-const PASSWORD = 'a quiet violet tram crosses nine rivers';
-const IDENTIFIER = 'alice@example.com';
-const T0 = 1_800_000_000_000;
-const MINUTE = 60_000;
-
-/** The FiPA endpoint's steps: every step it may serve, so never a recovery step. */
-const FIPA_SERVES: readonly StepName[] = FIPA_STEP_NAMES;
-
-/**
- * The hosted pages' steps but the bot challenge: past the free failures the
- * ladder's soft threshold asks for one, and a transport that does not serve
- * it meets the ladder's waits alone (ADR-017 Decision 7).
- */
-const NO_CHALLENGE: readonly StepName[] = STEP_NAMES.filter((step) => step !== 'captcha');
-
-function manualClock(start = T0): Clock & { advance(ms: number): void } {
-  let now = start;
-  return {
-    now: () => now,
-    sleep: async (ms) => {
-      now += ms;
-    },
-    advance: (ms) => {
-      now += ms;
-    },
-  };
-}
-
-/** A passkey-bound account with a password: no passkey step is registered, so only a code goes on. */
-const passkeyAccount = (overrides: Partial<FakeAccount> = {}) =>
-  passwordAccount(USER, PASSWORD, { others: [{ type: 'passkey', disabled: false }], ...overrides });
-
-/** An account with a password and TOTP. */
-const totpAccount = (disabled = false) =>
-  passwordAccount(USER, PASSWORD, { others: [{ type: 'totp', disabled }] });
-
-/** A TOTP second factor that proves `USER` for any six digits, while the account's TOTP is usable. */
-function fakeTotp() {
-  const verify = vi.fn(async () => ({
-    kind: 'proved' as const,
-    account: { userId: USER, enabled: true, verified: true },
-  }));
-  const handler = {
-    step: 'totp',
-    role: 'second_factor',
-    factor: 'totp',
-    usableBy: (account: { factors: readonly { type: string; disabled: boolean }[] }) =>
-      account.factors.some((factor) => factor.type === 'totp' && !factor.disabled),
-    params: () => ({ digits: 6 }),
-    verify,
-  } as unknown as AnyStepHandler;
-  return { handler, verify };
-}
-
-interface Built {
-  readonly engine: ReturnType<typeof createSignInEngine>;
-  readonly directory: FakeDirectory;
-  readonly policy: FakePolicy;
-  readonly ladder: ReturnType<typeof createMemoryLadder>;
-  readonly codes: MemoryRecoveryCodes;
-  readonly clock: ReturnType<typeof manualClock>;
-}
-
-function build(
-  account: FakeAccount = passkeyAccount(),
-  options: Partial<SignInEngineDependencies> = {}
-): Built {
-  const clock = manualClock();
-  const directory = new FakeDirectory(new Map([[IDENTIFIER, account]]));
-  const policy = new FakePolicy();
-  const ladder = createMemoryLadder(clock.now);
-  const codes = createMemoryRecoveryCodes(clock.now);
-  const engine = createSignInEngine({
-    accounts: directory,
-    passwords: new FakePasswords(),
-    policy,
-    identifierDigest: fakeIdentifierDigest,
-    requireVerifiedAccount: true,
-    recoveryCodes: codes,
-    hooks: { ladder },
-    clock,
-    ...options,
-  });
-  return { engine, directory, policy, ladder, codes, clock };
-}
-
-type Ctx = RoundContext & { readonly records: ReturnType<typeof recordingAudit>['records'] };
-
-function context(overrides: Partial<RoundContext> = {}): Ctx {
-  const audit = recordingAudit();
-  return {
-    realm: { id: REALM },
-    client: { id: CLIENT },
-    audit: audit.sink,
-    records: audit.records,
-    ...overrides,
-  };
-}
-
-function answer(step: StepName, fields: Record<string, unknown>): RoundAnswer {
-  return { step: STEP_URNS[step], fields };
-}
-
-const codeAnswer = (code: string) => answer('recovery_code', { recovery_code: code });
-
-/** The transaction a result keeps; fails the test when it keeps none. */
-function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
-  return result.transaction;
-}
-
-/** Round 0 with the login_hint, then the password. */
-async function signIn(built: Built, ctx: RoundContext = context()): Promise<RoundResult> {
-  const first = await built.engine.advance(null, null, { ...ctx, loginHint: IDENTIFIER });
-  return built.engine.advance(kept(first), answer('password', { password: PASSWORD }), ctx);
-}
-
-/** A set the person saved: issued and confirmed. */
-async function issued(built: Built): Promise<readonly string[]> {
-  const { codes, setId } = await built.codes.replace({ realmId: REALM, userId: USER });
-  await built.codes.confirm({ realmId: REALM, userId: USER, setId });
-  return codes;
-}
-
-const recoveryCounter = (built: Built) =>
-  built.ladder.counter(REALM, memoryLadderSubject({ userId: USER }), 'recovery_code');
 
 describe('a recovery code in place of a lost factor', () => {
   it('is offered after the password, alone when no step of the factor can be served', async () => {
@@ -437,25 +309,6 @@ describe('the recovery-code ladder', () => {
 });
 
 describe('a new set of recovery codes, shown once', () => {
-  /** An account with TOTP whose policy asks for it, and no set yet. */
-  function enrolled(serves: readonly StepName[] = STEP_NAMES, limits?: LimitsHook) {
-    const totp = fakeTotp();
-    const built = build(totpAccount(), {
-      steps: [totp.handler],
-      ...(limits === undefined
-        ? {}
-        : { hooks: { ladder: createMemoryLadder(manualClock().now), limits } }),
-    });
-    built.policy.policy = signInPolicy({ mfa: 'required' });
-    const ctx = context({ serves });
-    return { built, ctx };
-  }
-
-  async function provedTotp(built: Built, ctx: RoundContext): Promise<RoundResult> {
-    const offered = await signIn(built, ctx);
-    return built.engine.advance(kept(offered), answer('totp', { otp: '123456' }), ctx);
-  }
-
   it('is shown after the factor beyond the password, as the round’s personal data alone', async () => {
     const { built, ctx } = enrolled();
     const shown = await provedTotp(built, ctx);

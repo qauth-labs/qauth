@@ -6,7 +6,7 @@
  *
  * `--domain` is the folder of a domain graph, whose actions it answers. `--upstream` answers every
  * other request. `--data` is where it writes the entities' examples, which a binding reads as
- * `{stub.examples.<entity>.<field>}` (graphs/bindings/apps.binding.yaml).
+ * `{stub.examples.<entity>.<field>}` (graphs/bindings/effects.binding.yaml).
  */
 import { parseArgs } from 'node:util';
 

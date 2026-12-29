@@ -76,15 +76,19 @@ export function readCoverage(text) {
 }
 
 const REPLAYS = { http: 'HTTP', browser: 'browser' };
+/** What reaches a flow: its replay, QAuth's own tests, both or neither. */
+const reachedBy = ({ replay, tested }) =>
+  [REPLAYS[replay], tested ? 'tests' : undefined].filter(Boolean).join(', ') || 'none yet';
+const isWalked = ({ replay, tested }) => replay !== undefined || tested === true;
 const over = ([reached, all]) => `${reached} / ${all}`;
 const sum = (list, of) => list.reduce((total, item) => total + of(item), 0);
 
 /**
- * The job summary: what is wrong with the reports, one row per flow, and what the replayed flows left
+ * The job summary: what is wrong with the reports, one row per flow, and what the walked flows left
  * out. What the others left out is every state they have, so the log and the artifact name it.
  *
  * @param {object} found
- * @param {readonly { id: string, replay?: string, states: [number, number], transitions: [number, number], notReached: string[] }[]} found.flows
+ * @param {readonly { id: string, replay?: string, tested?: boolean, states: [number, number], transitions: [number, number], notReached: string[] }[]} found.flows
  * @param {readonly string[]} found.problems
  * @param {number} found.skipped how many flows with screens were not checked, as no browser replay ran
  * @returns {string} Markdown
@@ -94,10 +98,10 @@ export function summaryOf({ flows, problems, skipped }) {
   const covered = flows.filter(({ notReached }) => notReached.length === 0).length;
   const total = (key, at) => sum(flows, (flow) => flow[key][at]);
   lines.push(
-    `The replays reached ${total('states', 0)} of ${total('states', 1)} states and ` +
+    `The replays and the flow tests reached ${total('states', 0)} of ${total('states', 1)} states and ` +
       `${total('transitions', 0)} of ${total('transitions', 1)} transitions. ` +
       `${covered} of ${flows.length} flows are reached whole. ` +
-      'A state or a transition no replay reaches fails this job (ADR-021 §3).',
+      'A state or a transition neither reaches fails this job (ADR-021 §3).',
     ''
   );
   if (skipped > 0) {
@@ -111,18 +115,17 @@ export function summaryOf({ flows, problems, skipped }) {
     lines.push('### The reports are not complete', '', ...problems.map((p) => `- ${p}`), '');
   }
   if (flows.length > 0) {
-    const rank = ({ replay }) => (replay === undefined ? 1 : 0);
-    lines.push('| Flow | Replay | States | Transitions |', '| --- | --- | ---: | ---: |');
+    const rank = (flow) => (isWalked(flow) ? 0 : 1);
+    lines.push('| Flow | Reached by | States | Transitions |', '| --- | --- | ---: | ---: |');
     for (const flow of flows.toSorted((a, b) => rank(a) - rank(b))) {
-      const replay = REPLAYS[flow.replay] ?? 'none yet';
       lines.push(
-        `| \`${flow.id}\` | ${replay} | ${over(flow.states)} | ${over(flow.transitions)} |`
+        `| \`${flow.id}\` | ${reachedBy(flow)} | ${over(flow.states)} | ${over(flow.transitions)} |`
       );
     }
     lines.push('');
   }
   for (const { id, notReached } of flows.filter(
-    ({ replay, notReached }) => replay !== undefined && notReached.length > 0
+    (flow) => isWalked(flow) && flow.notReached.length > 0
   )) {
     lines.push(
       `<details><summary>${id}: ${notReached.length} not reached</summary>`,
