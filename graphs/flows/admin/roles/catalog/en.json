@@ -31,7 +31,7 @@
   "Roles.moved": "The role changed since this page loaded, so the change was not made. Load the page again to see the role as it is now, then make the change again.",
   "Roles.reload": "Load the page again",
   "Roles.details": "Details",
-  "Roles.holders": "Accounts that hold this role directly",
+  "Roles.holders": "Users that hold this role directly",
   "Roles.updateHeading": "Change the role",
   "Roles.deleteHeading": "Delete the role",
   "Roles.deleteBody": "Deleting the role takes it from every account that holds it and every group that carries it. It cannot be undone.",

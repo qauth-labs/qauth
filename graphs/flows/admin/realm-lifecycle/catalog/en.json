@@ -18,7 +18,7 @@
   "Realm.moved": "The realm changed since this page loaded, so it was not deleted. Load the page again to see it as it is now.",
   "Realm.reload": "Load the page again",
   "Realm.notDeleted": "The realm was not deleted. A live realm is not deleted while its sandbox exists, and the last realm beside the operator realm is never deleted.",
-  "Realm.openConsole": "Open its users, clients and settings",
+  "Realm.openConsole": "Open its overview to manage it",
   "Realm.details": "Details",
   "Realm.hostName": "{host}",
   "Realm.issuerHostNote": "The issuer host is permanent: it goes only with the realm. You point its DNS at this deployment and serve TLS for it.",

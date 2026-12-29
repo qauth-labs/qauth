@@ -487,7 +487,7 @@ export function LinkedAccountsTab({
   /** The account's Credentials tab, where a linked account is unlinked. */
   readonly credentialsHref: string;
 }) {
-  const { t } = useTranslator();
+  const { t, rich } = useTranslator();
   const time = useUtcTime();
   return (
     <section
@@ -498,13 +498,16 @@ export function LinkedAccountsTab({
         {t('admin.users.linked.heading')}
       </Heading>
       <Text>
-        {t('admin.users.linked.body')}{' '}
-        <a
-          href={credentialsHref}
-          className="text-primary-text underline underline-offset-4"
-        >
-          {t('admin.users.linked.credentials')}
-        </a>
+        {rich('admin.users.linked.body', {
+          link: (chunks) => (
+            <a
+              href={credentialsHref}
+              className="text-primary-text underline underline-offset-4"
+            >
+              {chunks}
+            </a>
+          ),
+        })}
       </Text>
       {list.kind !== 'shown' ? (
         <ListFailureNotice

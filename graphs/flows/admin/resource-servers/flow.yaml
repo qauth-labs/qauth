@@ -251,7 +251,7 @@ states:
     title: Show the queue and the realm's resource servers
     description: >-
       Whether the realm asks an admin to approve a developer's new resource server, or that the console could not read
-      it, with Change the approval setting. Then Waiting for approval: how many wait and the ones that do, newest first,
+      it, with Change resource server approval. Then Waiting for approval: how many wait and the ones that do, newest first,
       or that none waits. Then Every resource server: the filter by status, a GET form to this page; the resource
       servers of the status it names, or of every status, newest first, a page at a time, each its name or its
       indicator, which links to its page, its indicator under a name, its status, who registered it (a developer's
@@ -276,7 +276,7 @@ states:
       NAVIGATE:
         target: left
         say: >-
-          the admin leaves the list: by Change the approval setting, a developer's account, or the navigation
+          the admin leaves the list: by Change resource server approval, a developer's account, or the navigation
         source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:126
 
   # A resource server's page.
