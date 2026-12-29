@@ -6,6 +6,7 @@
 #   them by `?state=`.
 # - What the console's server refuses, and what it does when the realm or its session store fails, no browser can cause:
 #   apps/account-console/src/sign-in.flow.test.ts walks it.
+# - Someone with no session signs out from a page they opened while they had one: `/checks/stale-page` is such a page.
 schema: delurio-graph/0
 kind: binding
 flow: account.console-sign-in
@@ -29,7 +30,8 @@ scenarios:
         deletedQuery: false,
         section: shown,
       }
-    vars: { answer: Continue, address: /signed-out }
+    vars:
+      { answer: Continue, address: /signed-out, signOutAt: /checks/stale-page }
     signIn: false
     open: '{accountConsole}/checks/person?signIn=false&to=/signed-out'
   cancels:
@@ -48,7 +50,12 @@ scenarios:
         deletedQuery: false,
         section: shown,
       }
-    vars: { answer: Cancel, address: /signed-out?failed=true }
+    vars:
+      {
+        answer: Cancel,
+        address: /signed-out?failed=true,
+        signOutAt: /checks/stale-page,
+      }
     signIn: false
     open: '{accountConsole}/checks/person?signIn=false&to=/signed-out'
   deleted:
@@ -67,7 +74,12 @@ scenarios:
         deletedQuery: true,
         section: shown,
       }
-    vars: { answer: Continue, address: /signed-out?deleted=true }
+    vars:
+      {
+        answer: Continue,
+        address: /signed-out?deleted=true,
+        signOutAt: /checks/stale-page,
+      }
     signIn: false
     open: '{accountConsole}/checks/person?signIn=false&to=/signed-out'
   signedIn:
@@ -86,7 +98,7 @@ scenarios:
         deletedQuery: false,
         section: shown,
       }
-    vars: { address: / }
+    vars: { address: /, signOutAt: / }
     signIn: false
     open: '{accountConsole}/checks/person?to=/'
   sectionLoads:
@@ -105,7 +117,7 @@ scenarios:
         deletedQuery: false,
         section: loading,
       }
-    vars: { address: /sessions?state=loading }
+    vars: { address: /sessions?state=loading, signOutAt: / }
     signIn: false
     open: '{accountConsole}/checks/person?to=/'
   sectionFails:
@@ -124,7 +136,7 @@ scenarios:
         deletedQuery: false,
         section: failed,
       }
-    vars: { address: /sessions?state=error }
+    vars: { address: /sessions?state=error, signOutAt: / }
     signIn: false
     open: '{accountConsole}/checks/person?to=/'
 
@@ -135,9 +147,13 @@ events:
     - goto: '{accountConsole}{address}'
   SIGN_IN:
     - click: { role: button, name: Sign in }
+  # The answer comes to a sign-in that was started: where the walk did not start one, it does here.
   CALLBACK:
+    - click: { role: button, name: Sign in }
+      optional: true
     - click: { role: button, name: '{answer}' }
   SIGN_OUT:
+    - goto: '{accountConsole}{signOutAt}'
     - click: { role: button, name: Sign out }
 
 states:
@@ -148,6 +164,8 @@ states:
   sign_in_failed.realm_error:
     url: '{accountConsole}/signed-out?failed=true'
   sign_in_required.no_session:
+    url: '{accountConsole}/signed-out'
+  signed_out.no_session:
     url: '{accountConsole}/signed-out'
   signed_out.end_session:
     url: '{accountConsole}/signed-out'

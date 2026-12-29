@@ -364,6 +364,21 @@ function openAsNewPerson(url: URL, response: ServerResponse): void {
 }
 
 /**
+ * `GET /checks/stale-page`: what is left on a browser's screen of a page of
+ * the console once its session ended: the button that signs out, which posts
+ * as the console's own does, with the check value of a session that is gone.
+ */
+function sendStalePage(response: ServerResponse): void {
+  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  response.end(
+    '<!doctype html><html lang="en"><title>Account</title><main>' +
+      '<form method="post" action="/auth/logout">' +
+      '<input type="hidden" name="csrf" value="of-a-session-that-ended">' +
+      '<button>Sign out</button></form></main></html>'
+  );
+}
+
+/**
  * `GET /checks/codes`: the code mailed to the new address of the person who
  * changes theirs, and the one the authenticator app shows for the set-up that
  * waits.
@@ -406,6 +421,10 @@ const front = createServer((request, response) => {
   const url = new URL(request.url ?? '/', FRONT);
   if (url.pathname === '/checks/person') {
     openAsNewPerson(url, response);
+    return;
+  }
+  if (url.pathname === '/checks/stale-page') {
+    sendStalePage(response);
     return;
   }
   if (url.pathname === '/checks/codes') {

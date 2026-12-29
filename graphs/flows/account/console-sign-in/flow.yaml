@@ -240,6 +240,7 @@ main:
     maxAge: ignored
     callback: answered
     session: none
+    leftForSetUp: false
   events: [SIGN_IN, DONE, CALLBACK, DONE, DONE, DONE, DONE]
 
 initial: browser
