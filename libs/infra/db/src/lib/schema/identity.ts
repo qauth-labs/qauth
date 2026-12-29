@@ -99,6 +99,14 @@ export const userCredentials = pgTable(
      */
     disabledAt: bigint('disabled_at', { mode: 'number' }),
     /**
+     * When the owner was told of the password's current mark, in epoch ms:
+     * the notice of the hard action went out. NULL while it did not, so the
+     * next failure at the ladder's ceiling sends it. A new mark starts at
+     * NULL; the column says nothing while `disabled_at` is NULL. Only the
+     * password's hard action writes it.
+     */
+    disabledNoticeAt: bigint('disabled_notice_at', { mode: 'number' }),
+    /**
      * Whether this credential is the account's primary identity: the one that
      * created the account (ADR-015 Decision 8 and question 13, #846). An
      * account is a verified owner of an agent only when this credential is

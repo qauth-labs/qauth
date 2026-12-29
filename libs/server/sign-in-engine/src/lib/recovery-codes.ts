@@ -136,8 +136,25 @@ export interface StoredRecoveryCode {
   readonly hash: string;
 }
 
+/**
+ * A replacement its `admit` refused: what the set was drawn for no longer
+ * stands. Nothing was written.
+ */
+export class RecoveryCodesNotAdmittedError extends Error {
+  override readonly name = 'RecoveryCodesNotAdmittedError';
+  constructor() {
+    super('recovery codes: the replacement was not admitted');
+  }
+}
+
+/**
+ * Whether a set may still be written, asked in the write's transaction once
+ * the account's row is locked. `Tx` is the store's transaction.
+ */
+export type RecoveryCodeAdmission<Tx> = (tx: Tx) => Promise<boolean>;
+
 /** Where the sets live: the auth server's is `user_recovery_codes`. */
-export interface RecoveryCodeStore {
+export interface RecoveryCodeStore<Tx = unknown> {
   /** Whether the account holds a set, how many of its codes are unused, and whether it is confirmed. */
   status(account: RecoveryCodeAccount): Promise<RecoveryCodeStatus>;
   /** The unused codes of the account's set: none when it holds none. */
@@ -156,6 +173,9 @@ export interface RecoveryCodeStore {
    * `keepConfirmed`, a set the person confirmed stays, nothing is written,
    * and the answer is `null`. `lookupDigests`, when given, are the codes'
    * lookup digests (#655), one for each hash, in the same order.
+   *
+   * @throws RecoveryCodesNotAdmittedError when `admit` answers `false`, or
+   *   the store's own check of a sign-in's set (`keepConfirmed`) does
    */
   replace(
     account: RecoveryCodeAccount & {
@@ -163,6 +183,7 @@ export interface RecoveryCodeStore {
       readonly lookupDigests?: readonly string[];
       readonly at: number;
       readonly keepConfirmed: boolean;
+      readonly admit?: RecoveryCodeAdmission<Tx>;
     }
   ): Promise<string | null>;
   /**
@@ -190,8 +211,8 @@ export interface RecoveryCodeStore {
 }
 
 /** What {@link createRecoveryCodeService} is built from. */
-export interface RecoveryCodeServiceDependencies {
-  readonly store: RecoveryCodeStore;
+export interface RecoveryCodeServiceDependencies<Tx = unknown> {
+  readonly store: RecoveryCodeStore<Tx>;
   readonly hasher: RecoveryCodeHasher;
   readonly clock?: Clock;
   /** The source of random bytes; a CSPRNG. Tests only. */
@@ -204,12 +225,19 @@ export interface RecoveryCodeServiceDependencies {
 }
 
 /** The recovery codes' rules over a store: what the engine's port needs but the notices. */
-export type RecoveryCodeService = Pick<
+export type RecoveryCodeService<Tx = unknown> = Pick<
   RecoveryCodes,
   'status' | 'issue' | 'redeem' | 'confirm' | 'findAccount'
 > & {
-  /** A new set in place of the account's, confirmed or not: a regeneration. */
-  replace(account: RecoveryCodeAccount): Promise<RecoveryCodeSet>;
+  /**
+   * A new set in place of the account's, confirmed or not: a regeneration.
+   *
+   * @throws RecoveryCodesNotAdmittedError when `admit` answers `false`
+   */
+  replace(
+    account: RecoveryCodeAccount,
+    admit?: RecoveryCodeAdmission<Tx>
+  ): Promise<RecoveryCodeSet>;
 };
 
 /**
@@ -233,9 +261,9 @@ export type RecoveryCodeService = Pick<
  *   answer, one that cannot be a code included. It takes nothing; `redeem`
  *   checks and takes the code against the account's salted hashes after.
  */
-export function createRecoveryCodeService(
-  deps: RecoveryCodeServiceDependencies
-): RecoveryCodeService {
+export function createRecoveryCodeService<Tx = unknown>(
+  deps: RecoveryCodeServiceDependencies<Tx>
+): RecoveryCodeService<Tx> {
   const { store, hasher } = deps;
   const clock = deps.clock ?? SYSTEM_CLOCK;
   const random = deps.random ?? randomBytes;
@@ -264,7 +292,8 @@ export function createRecoveryCodeService(
 
   const newSet = async (
     { realmId, userId }: RecoveryCodeAccount,
-    keepConfirmed: boolean
+    keepConfirmed: boolean,
+    admit?: RecoveryCodeAdmission<Tx>
   ): Promise<RecoveryCodeSet | null> => {
     const codes = generateRecoveryCodeSet(random);
     const normalized = codes.map((code) => {
@@ -287,6 +316,7 @@ export function createRecoveryCodeService(
       ...(lookupDigests === undefined ? {} : { lookupDigests }),
       at: clock.now(),
       keepConfirmed,
+      ...(admit === undefined ? {} : { admit }),
     });
     if (setId === null) return null;
     return Object.freeze({ codes: Object.freeze(codes), setId });
@@ -314,10 +344,17 @@ export function createRecoveryCodeService(
     confirm: ({ realmId, userId, setId }: RecoveryCodeAccount & { readonly setId: string }) =>
       store.confirm({ realmId, userId, setId, at: clock.now() }),
 
-    issue: (account: RecoveryCodeAccount) => newSet(account, true),
+    async issue(account: RecoveryCodeAccount) {
+      try {
+        return await newSet(account, true);
+      } catch (error) {
+        if (error instanceof RecoveryCodesNotAdmittedError) return 'reset_since' as const;
+        throw error;
+      }
+    },
 
-    async replace(account: RecoveryCodeAccount) {
-      const set = await newSet(account, false);
+    async replace(account: RecoveryCodeAccount, admit?: RecoveryCodeAdmission<Tx>) {
+      const set = await newSet(account, false, admit);
       if (set === null) throw new Error('recovery codes: a regeneration wrote no set');
       return set;
     },

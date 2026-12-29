@@ -289,7 +289,7 @@ describe('after a new credential was removed (#1064)', () => {
   it('cuts the sign-ins in progress, ends the live sessions it opened, and sweeps again', async () => {
     const fastify = {
       ...serverOf(),
-      redis: { set: vi.fn(async () => 'OK') },
+      redis: { set: vi.fn(async () => null), time: async () => ['1800000000', '0'] },
       log: { error: vi.fn() },
     };
     const ended: string[] = [];
@@ -313,7 +313,7 @@ describe('after a new credential was removed (#1064)', () => {
   it('ends a session that names the credential and was stored since the removal read them', async () => {
     const fastify = {
       ...serverOf(),
-      redis: { set: vi.fn(async () => 'OK') },
+      redis: { set: vi.fn(async () => null), time: async () => ['1800000000', '0'] },
       log: { error: vi.fn() },
     };
     fastify.repositories.sessions.listNamingCredential.mockResolvedValue([
@@ -342,7 +342,10 @@ describe('after a new credential was removed (#1064)', () => {
   it('logs what fails and never throws: the removal stands', async () => {
     const fastify = {
       ...serverOf(),
-      redis: { set: vi.fn(async () => Promise.reject(new Error('down'))) },
+      redis: {
+        set: vi.fn(async () => Promise.reject(new Error('down'))),
+        time: async () => ['1800000000', '0'],
+      },
       log: { error: vi.fn() },
     };
     fastify.repositories.refreshTokens.revokeFamiliesOfSignIns.mockRejectedValue(new Error('down'));

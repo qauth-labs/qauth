@@ -55,7 +55,11 @@ import {
 } from './failure-ladder';
 import { createCookieSecretIdentifierDigest, END_USER_IP_HMAC_LABEL } from './identifier-digest';
 import { createPasswordAttempts } from './password-attempts';
-import { createHardActionArming, createPasswordHardAction } from './password-hard-action';
+import {
+  createHardActionArming,
+  createPasswordHardAction,
+  type HardActionCredentials,
+} from './password-hard-action';
 import { createArgon2PasswordVerifier } from './password-verifier';
 
 const PASSWORD = 'a long passphrase nobody guesses 2026';
@@ -99,7 +103,17 @@ describe('the failure ladder over real Redis and Postgres', () => {
   let now = Date.UTC(2026, 10, 1);
   /** Whether the hosted reset is on: with the notice below, it arms the hard action. */
   let hostedReset = false;
-  const notices = { canSend: async () => true, passwordDisabled: vi.fn(async () => undefined) };
+  /** The hard action's view of the repository, as the auth server builds it. */
+  const hardActionCredentials = (): HardActionCredentials => ({
+    findByRealmProviderSub: (...args) => userCredentials.findByRealmProviderSub(...args),
+    setDisabledAt: (realm, providerType, externalSub, disabledAt, expectedPasswordHash) =>
+      userCredentials.setDisabledAt(realm, providerType, externalSub, disabledAt, undefined, {
+        expectedPasswordHash,
+      }),
+    recordDisabledNotice: (...args) => userCredentials.recordDisabledNotice(...args),
+    clearDisabledAt: (...args) => userCredentials.clearDisabledAt(...args),
+  });
+  const notices = { canSend: async () => true, passwordDisabled: vi.fn(async () => true) };
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -168,7 +182,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
           }),
         },
         passwordHardAction: createPasswordHardAction({
-          credentials: userCredentials,
+          credentials: hardActionCredentials(),
           arming,
           log: silent,
         }),
@@ -484,7 +498,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
       identifierDigest,
       ladder: createRedisFailureLadder(redis, { ipDigest, now: () => now }),
       hardAction: createPasswordHardAction({
-        credentials: userCredentials,
+        credentials: hardActionCredentials(),
         arming: { hostedReset: () => false },
         log: silent,
       }),
@@ -750,7 +764,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
         identifierDigest,
         ladder: createRedisFailureLadder(client, { ipDigest, timeoutMs: 1_000 }),
         hardAction: createPasswordHardAction({
-          credentials: userCredentials,
+          credentials: hardActionCredentials(),
           arming: { hostedReset: () => false },
           log: silent,
         }),

@@ -303,7 +303,7 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     expect(bound).toBeDefined();
     if (options.recovery) {
       const issued = await recoveryCodes().issue({ realmId, userId });
-      if (issued === null) throw new Error('no set issued');
+      if (issued === null || issued === 'reset_since') throw new Error('no set issued');
       expect(await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })).toBe(true);
     }
     mails.clear();
@@ -793,7 +793,7 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const userId = await passwordAccount();
     await bindTotp(userId, { recovery: false });
     const issued = await recoveryCodes().issue({ realmId, userId });
-    if (issued === null) throw new Error('no set issued');
+    if (issued === null || issued === 'reset_since') throw new Error('no set issued');
     expect(await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })).toBe(true);
     policy = POLICY_REQUIRED;
 
@@ -818,7 +818,7 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const userId = await registerPasswordAccount(server(), EMAIL);
     await bindTotp(userId, { recovery: false });
     const issued = await recoveryCodes().issue({ realmId, userId });
-    if (issued === null) throw new Error('no set issued');
+    if (issued === null || issued === 'reset_since') throw new Error('no set issued');
     expect(await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })).toBe(true);
 
     const signIn = await atTotpStep(IP_A);

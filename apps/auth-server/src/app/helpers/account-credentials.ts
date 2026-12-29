@@ -14,6 +14,7 @@ import {
 } from './credential-removal';
 import type { EngineMailer } from './engine-mail';
 import { ACCOUNT_PAGES_ENGINE_CLIENT_ID } from './interaction-record';
+import { endSignInsInProgress } from './password-change-cutoff';
 import { requestRealm } from './request-realm';
 import { tellAccount } from './security-notice';
 import { secondFactorRequiredOf } from './sign-in-policy';
@@ -98,8 +99,8 @@ export async function removeCredential(
     userId,
     clientId: ACCOUNT_PAGES_ENGINE_CLIENT_ID,
   });
-  const outcome = await fastify.db.transaction((tx) =>
-    removeAccountCredential(
+  const outcome = await fastify.db.transaction(async (tx) => {
+    const removed = await removeAccountCredential(
       fastify,
       request,
       tx,
@@ -112,8 +113,14 @@ export async function removeCredential(
         event: { clientId: owner.clientId ?? null, actor: 'user' },
       },
       now
-    )
-  );
+    );
+    // Under the account's lock: a sign-in that waits for it to bind a factor
+    // finds the cutoff.
+    if (removed.kind === 'removed' && removed.whileNew) {
+      await endSignInsInProgress(fastify, realmId, userId);
+    }
+    return removed;
+  });
   if (outcome.kind !== 'removed') return outcome;
   if (outcome.whileNew) {
     // Each live session's clients are queued a back-channel logout by its

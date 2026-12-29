@@ -1236,6 +1236,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A public client revokes its own tokens.** `/oauth/revoke` takes a client
+  registered with `token_endpoint_auth_method` `none` by its `client_id` alone,
+  and `revocation_endpoint_auth_methods_supported` lists `none`. Other clients
+  authenticate as before, and introspection takes no public client.
+- **Signing out of a native app by `/oauth/revoke` ends its session too.** When
+  the last live refresh token of the sign-in is revoked, its logout-only session
+  ends as a sign-out: it leaves the account's list of sessions, and the other
+  clients on it get a back-channel logout. A browser's session stays.
 - **The consent screen for native apps.** A public client that signs in with a
   loopback or private-use redirect URI shows the consent screen at every
   authorization request, also when a stored consent covers it, and
@@ -1686,6 +1694,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   most 5,000 entries and makes at most 5,000 changes, and a refused file is
   answered with its first 100 problems. A file that nests deeper than 32 levels
   is refused. **Upgrading:** split a larger import into several files.
+- **The admin API checks more of a request as it runs.** A change of a client that
+  holds a `qauth:admin:*` scope, or gets one, needs a second admin where the realm
+  makes any operation a two-admin one, and `clients.preview` says so. An approval
+  counts only while the passkey it was given with is registered. A token that
+  expires or is revoked, or whose signing key is retired in an emergency, while the
+  body of its request arrives is refused. The
+  deletion of a service account waits for a change of the realm's policies in
+  progress, so an `admin.workloadIssuers` entry saved at the same moment is seen.
 - **The public endpoints bound and count a request before they read it.** A body
   is at most 128 KiB unless its route says otherwise, and 64 KiB at the token,
   introspection, revocation, device authorization and userinfo endpoints; it was
@@ -1920,6 +1936,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The device confirmation page holds "Continue" for a second**, from when the
   details of the request are on the page, and again each time the page loses the
   focus, as the consent page holds "Allow". "Deny" always works.
+- **The notice of a disabled password is sent again.** When the mail that tells
+  the owner that too many attempts disabled their password could not go out, the
+  next failed attempt sends it. The attempts disable only the password they were
+  made against, so one that replaced it meanwhile stays usable. Migration 0141
+  adds `user_credentials.disabled_notice_at`.
+- **Sessions, factors and recovery codes, small corrections.** A sign-in begun
+  less than a second after a password change, a reset or another change that ends
+  the sign-ins in progress starts over. Such a change is refused while Redis is
+  unavailable. A sign-in that makes the owner choose a new password goes on
+  when the realm also asks for profile details. Ending a client's part of a session also
+  spends a code of the client that nobody redeemed yet.
 - **Known IP addresses, one rule for every address.** An IP address somebody
   signed in from in the last 30 days is now known in the realm, not to one
   account. It skips the wait after wrong passwords and wrong reset codes for

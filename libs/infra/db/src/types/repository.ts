@@ -608,18 +608,39 @@ export interface UserCredentialsRepository {
   /**
    * Set the hard action's disabled mark on the credential `(realm,
    * provider type, external_sub)` names (ADR-017 Decision 7, #615), only
-   * when it has none.
+   * when it has none. The mark starts with its owner not told
+   * ({@link recordDisabledNotice}).
+   *
+   * With `expectedPasswordHash`, only while the credential's
+   * `credential_data.password_hash` still is that hash: a password that
+   * replaced the one the caller judged stays usable.
    *
    * @returns the credential when this call set the mark; `undefined` when no
-   *   such credential exists or it was marked already
+   *   such credential exists, it was marked already, or its hash is not
+   *   `expectedPasswordHash`
    */
   setDisabledAt(
     realmId: string,
     providerType: string,
     externalSub: string,
     disabledAt: number,
-    tx?: DbClient
+    tx?: DbClient,
+    options?: { readonly expectedPasswordHash?: string }
   ): Promise<UserCredential | undefined>;
+  /**
+   * Record that the owner was told at `at` of the mark set at `disabledAt` on
+   * the credential `id`. A mark cleared or set again meanwhile is another one,
+   * whose owner was not told.
+   *
+   * @returns whether that mark still stood
+   */
+  recordDisabledNotice(
+    realmId: string,
+    id: string,
+    disabledAt: number,
+    at: number,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * Take the TOTP time step `step` for the account (#653): `true` when this
    * call moved the last accepted step of the account's enabled TOTP up to
@@ -1348,6 +1369,18 @@ export interface RefreshTokensRepository {
     familyId: string,
     tx?: DbClient
   ): Promise<FamilySession | undefined>;
+  /**
+   * The logout-only session (#1144) of `realmId` that the refresh family is
+   * linked to, when the family's end leaves it nothing: it is not ended, and
+   * no family linked to it holds an unrevoked token that has not expired.
+   * `undefined` otherwise, for a browser's session too, which its cookie
+   * still holds.
+   */
+  findLogoutOnlySessionLeftBy(
+    realmId: string,
+    familyId: string,
+    tx?: DbClient
+  ): Promise<{ readonly id: string; readonly userId: string } | undefined>;
   /**
    * Find all active tokens for a user
    * Returns tokens that are not revoked and not expired
@@ -2480,7 +2513,8 @@ export type ClientSessionEndReason = 'admin' | 'client_owner';
  */
 export interface EndedClientSession {
   session: Session;
-  client: SessionClientDetail;
+  /** The client as the registry held it; `null` when only its unredeemed codes were spent. */
+  client: SessionClientDetail | null;
 }
 
 /** What one batch of {@link SessionsRepository.endClientSessions} did. */
@@ -2970,10 +3004,13 @@ export interface SessionsRepository {
    * (`user.client_session_ended`) when it has a `backchannel_logout_uri`. A
    * sign-in in flight that holds the row for a new code of the client commits
    * first, and its code is spent here; one that starts afterwards is a new
-   * grant.
+   * grant. A session that never served the client but is behind an unredeemed
+   * code of it, such as a device's approved request not collected yet, has
+   * that code spent, with no notice; the part returned names no `client`.
    *
    * @returns the part it ended, or `undefined` when the realm holds no
-   *   unrevoked session with that id that served the client
+   *   unrevoked session with that id that served the client or is behind an
+   *   unredeemed code of it
    */
   endClientSession(
     realmId: string,

@@ -1191,7 +1191,8 @@ The revocation and introspection endpoints take the same assertion, under the
 same rules, and list `private_key_jwt` in their own
 `revocation_endpoint_auth_methods_supported` and
 `introspection_endpoint_auth_methods_supported`, each with its
-`…_auth_signing_alg_values_supported` member.
+`…_auth_signing_alg_values_supported` member. The revocation endpoint lists
+`none` too, for [public clients](#token-revocation-rfc-7009).
 
 The practical motivation is CIMD: a client identified by an HTTPS URL was never
 issued a secret, so assertion-based authentication is the only confidential
@@ -1530,11 +1531,14 @@ resolves.
 
 ## Token Revocation (RFC 7009)
 
-`POST /oauth/revoke` invalidates an access or refresh token. Requires
-**confidential** client authentication, by the method the client registered:
+`POST /oauth/revoke` invalidates an access or refresh token. A client revokes
+only its own tokens. A confidential client authenticates by the method it
+registered:
 `client_secret_basic` (header), `client_secret_post` (body) or `private_key_jwt`
 (a [client assertion](#client-authentication-with-private_key_jwt-rfc-7523-22)
-in the body). The route rejects a request using none of them, or more than one.
+in the body). The route rejects its request if it uses none of them, or more
+than one. A public client, registered with `token_endpoint_auth_method` `none`,
+sends its `client_id` alone.
 
 ```bash
 curl -s -X POST http://localhost:3000/oauth/revoke \
@@ -1545,11 +1549,20 @@ curl -s -X POST http://localhost:3000/oauth/revoke \
 # → HTTP/1.1 200 OK  (empty body)
 ```
 
+A public client:
+
+```bash
+curl -s -X POST http://localhost:3000/oauth/revoke \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d client_id=CLIENT_ID \
+  -d token=REFRESH_TOKEN -i
+```
+
 | Field                                       | Required | Notes                                                                                                         |
 | ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
 | `token`                                     | Yes      | The access or refresh token to revoke.                                                                        |
 | `token_type_hint`                           | No       | `access_token` or `refresh_token`. **Advisory only** (§2.1) — the server determines the real type regardless. |
-| `client_id`                                 | No       | Only when authenticating via `client_secret_post`; optional beside an assertion.                              |
+| `client_id`                                 | No       | A public client's own, or with `client_secret_post`; optional beside an assertion.                            |
 | `client_secret`                             | No       | Only when authenticating via `client_secret_post`.                                                            |
 | `client_assertion_type`, `client_assertion` | No       | Only when authenticating via `private_key_jwt`.                                                               |
 
@@ -1562,7 +1575,10 @@ when client authentication fails, and `503` `temporarily_unavailable` with
 so send the request again.
 
 Revoking a refresh token also revokes its whole rotation family, so a stolen
-descendant cannot be replayed.
+descendant cannot be replayed. When it was the last live refresh token of a
+[native app's sign-in](/integrate/first-party-login/#signing-out), the
+logout-only session that sign-in left ends with it, and the other clients on
+that session are told by back-channel logout. A browser's session stays.
 
 ### What revocation reaches
 

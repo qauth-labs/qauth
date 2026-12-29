@@ -779,10 +779,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       for (let n = 1; n <= ROUTE_CAP; n += 1) {
         const response = await fromOther(100 + n);
         expect(response.statusCode, `${route.url} from another address #${n}`).not.toBe(429);
-        // The token and revocation endpoints show their wide limit; what proves
-        // no client counts under the route's cap all the same.
+        // The token endpoint shows its wide limit for a request it refuses
+        // unread; what proves no client counts under the route's cap all the same.
         expect(response.headers['x-ratelimit-limit']).toBe(
-          route.url === ROUTE ? String(ROUTE_CAP) : '600'
+          route.url === '/oauth/token' ? '600' : String(ROUTE_CAP)
         );
       }
       const over = await fromOther(200);

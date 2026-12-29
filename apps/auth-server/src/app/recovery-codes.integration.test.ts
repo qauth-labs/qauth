@@ -255,7 +255,7 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     });
     await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
     const issued = await recoveryCodes().issue({ realmId, userId });
-    if (issued === null) throw new Error('no set issued');
+    if (issued === null || issued === 'reset_since') throw new Error('no set issued');
     const { codes } = issued;
     mails.clear();
     return { userId, codes };

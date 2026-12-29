@@ -38,6 +38,7 @@ import {
   storePasskeyEnrolment,
 } from './passkey-enrolment';
 import { tellAccount } from './security-notice';
+import { roundOvertaken } from './sign-in-round-start';
 import { emitUserEvent } from './user-events';
 import { passkeyCeremonyOrigins } from './webauthn-relying-party';
 
@@ -192,6 +193,11 @@ function parseJson(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** A change ended the sign-in while the round that binds its passkey ran. */
+class SignInOvertakenError extends Error {
+  override readonly name = 'SignInOvertakenError';
 }
 
 /** What {@link createServerPasskeys} needs besides the server. */
@@ -435,6 +441,14 @@ export function createServerPasskeys(
             enrolment: held.data,
             ...(replacing === true ? { replacing } : {}),
             ...(newUntil === undefined ? {} : { newUntil }),
+            // A removal of the account's credentials holds the same lock.
+            before: async (tx) => {
+              const request = options.requestOf();
+              await credentials.lockUser(realmId, userId, tx);
+              if (request !== undefined && (await roundOvertaken(request, realmId, userId))) {
+                throw new SignInOvertakenError();
+              }
+            },
             // The binding's record commits with it (ADR-019 Decision 8).
             recorded: async (credential, tx) => {
               const request = options.requestOf();
@@ -458,6 +472,9 @@ export function createServerPasskeys(
           }
         );
       } catch (error) {
+        if (error instanceof SignInOvertakenError) {
+          return { kind: 'refused', reason: 'reset_since' };
+        }
         // The realm already holds the credential id, for this account or
         // another; or the realm's RP ID changed under the ceremony. Either
         // way nothing was written, and a new ceremony may bind another.
