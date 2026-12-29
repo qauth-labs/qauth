@@ -117,3 +117,12 @@ test-vectors/first-party/challenge-response.json:generic-api-key:1009
 # The made-up token of the token inspector's tests (#607). No server issued it:
 # its signature is 12 characters, and an ES384 one is 128.
 libs/ui/src/interactive/token-inspector.browser.test.tsx:generic-api-key:12
+
+# The tokens in the links of the admin enrolment's browser replay (#568). Both
+# are made up, and no server ever issued them: the ceremony app's stub knows the
+# first, the base64url form of "admin-enrolment-token-of-32-rand", and the
+# second is that of "no-enrolment-is-behind-this-token". The comment
+# `gitleaks:allow` would have to be in the commit that added them.
+graphs/flows/core/admin-enrolment/binding.yaml:generic-api-key:44
+graphs/flows/core/admin-enrolment/binding.yaml:generic-api-key:63
+graphs/flows/core/admin-enrolment/binding.yaml:generic-api-key:80
