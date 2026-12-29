@@ -1006,6 +1006,8 @@ The sign-in and sign-up flows under `flows/core/`, `core.select-account`, `core.
 `core.account-end` among them, are bound to the pages of the ceremony app on its check server. The
 flows under `flows/account/` that change something on a page of the account console are bound to the
 console on its own check server, signed in to a fake realm (`bindings/account-console.binding.yaml`),
+the flows under `flows/developer/` with screens to the developer portal in the same way
+(`bindings/developer-portal.binding.yaml`),
 and the worked example to a page of its own (`apps/ui-checks/fixtures/replay`), which extends
 `bindings/effects.binding.yaml`. A flow with screens is bound to a browser alone: delurio refuses to
 replay it over HTTP.
