@@ -8,7 +8,7 @@ import type { LightMyRequestResponse } from 'fastify';
 export function httpAnswer(response: LightMyRequestResponse) {
   const headers = Object.fromEntries(
     Object.entries(response.headers).map(([name, value]) => [
-      name.replace(/(^|-)[a-z]/g, (start) => start.toUpperCase()),
+      name.replace(/(^|-)[a-z]/g, (start) => start.toUpperCase()).replace(/^Dpop-/, 'DPoP-'),
       value,
     ])
   );

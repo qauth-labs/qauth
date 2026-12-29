@@ -62,17 +62,16 @@ context:
       unreadable: 'the form parser cannot read it'
       refused: 'a parameter is outside its schema bounds'
   client:
-    values: [native, cimd, unauthenticated, shed, disabled, notFirstParty, webRedirect, noCodeGrant]
+    values: [native, cimd, unauthenticated, shed, notFirstParty, webRedirect, noCodeResponse]
     initial: any
     say:
       native: 'an operator-flagged native_backend client with the authorization_code grant authenticated'
       cimd: 'the client_id is a Client ID Metadata Document URL no stored client holds'
-      unauthenticated: 'client authentication failed'
+      unauthenticated: 'client authentication failed, as it does for a disabled or suspended client'
       shed: 'a client secret check was shed under load'
-      disabled: 'the client is disabled or suspended'
       notFirstParty: 'no operator flagged the client, or its row breaks the profile'
       webRedirect: 'the client is flagged web_redirect'
-      noCodeGrant: 'the native_backend client lacks the authorization_code grant'
+      noCodeResponse: 'the native_backend client lacks the code response type; the database stores none without the authorization_code grant'
   flowListed:
     values: [yes, no]
     initial: any
@@ -145,12 +144,13 @@ context:
       roundsSpent: 'the transaction took all its rounds'
       failuresSpent: 'a step of it took more failed answers than its budget'
   answer:
-    values: [listed, unlisted, unnamed]
+    values: [listed, unlisted, unnamed, malformed]
     initial: any
     say:
       listed: 'the step a later round answers is one the last answer offered; round 0 answers any step, or none'
       unlisted: "a later round's qauth_interaction_type names a step the last answer did not offer"
       unnamed: 'a later round names no step while the last answer offered several'
+      malformed: "a later round's answer lacks a field of its step, or a field is outside its bounds"
   limits:
     values: [pass, throttled, down]
     initial: any
@@ -277,6 +277,8 @@ main:
     subject: same
     rejected: no
     budget: within
+    signInListed: yes
+    clientMfa: met
   events: [CHALLENGE, DONE, DONE, DONE]
 
 initial: idle
@@ -324,7 +326,7 @@ states:
     description: >-
       A CIMD client is refused before it authenticates, so its document is never fetched. Then client authentication
       on every round, of a stored client, with the stricter assertion rules of ADR-017 Decision 2, and the gate: a
-      usable, operator-flagged native_backend client with the authorization_code grant. At round 0 the flow the
+      usable, operator-flagged native_backend client with the authorization_code grant and the code response type. At round 0 the flow the
       request starts (login, register for prompt=create, reset for the password_reset marker) must be in the
       client's flows; a later round's flow is checked once its transaction is read.
     always:
@@ -337,18 +339,15 @@ states:
       - guard: "client == 'shed'"
         target: temporarily_unavailable.authentication_shed
         say: 'a client secret check is shed'
-      - guard: "client == 'disabled'"
-        target: unauthorized_client.client_disabled
-        say: 'the client is disabled or suspended'
       - guard: "client == 'notFirstParty'"
         target: unauthorized_client.not_first_party
         say: 'no operator flagged the client'
       - guard: "client == 'webRedirect'"
         target: unauthorized_client.profile_not_native_backend
         say: 'the client signs in on the redirect flow only'
-      - guard: "client == 'noCodeGrant'"
-        target: unauthorized_client.authorization_code_grant_missing
-        say: 'the client lacks the authorization_code grant'
+      - guard: "client == 'noCodeResponse'"
+        target: unauthorized_client.code_response_type_missing
+        say: 'the client lacks the code response type'
       - guard: "initialRound and flowListed == 'no'"
         target: unauthorized_client.flow_not_allowed
         say: "the flow the request starts is not in the client's flows"
@@ -494,7 +493,7 @@ states:
         say: 'a step is over its failure budget'
       - guard: "flowListed == 'no'"
         target: unauthorized_client.transaction_flow_not_allowed
-        say: "the transaction's flow, or the reset its answer selects, is no longer in the client's flows: it ends"
+        say: "the transaction's flow is no longer in the client's flows: it ends"
       - target: readingAnswer
         say: 'the handle is live'
 
@@ -511,6 +510,9 @@ states:
       - guard: "answer == 'unnamed'"
         target: invalid_request.interaction_type_missing
         say: 'no qauth_interaction_type while several steps were offered'
+      - guard: "answer == 'malformed'"
+        target: invalid_request.invalid_answer
+        say: "the answer is not one of the step's"
       - target: limiting
         say: 'an answer to an offered step'
 
@@ -618,13 +620,13 @@ states:
         say: 'a store the round needs is down'
       FAIL.invalid:
         target: invalid_request.invalid_answer
-        say: 'the answer is malformed'
+        say: 'the answer round 0 brings is malformed'
       FAIL.registrationClosed:
         target: unauthorized_client.registration_not_allowed
         say: "the realm's sign-up is off, the client no longer lists register, or it cannot answer the challenge sign-up needs"
       FAIL.resetClosed:
         target: unauthorized_client.reset_not_allowed
-        say: 'the client no longer lists reset'
+        say: 'the realm turned passwords off, or the client may not reset any more'
 
   offering:
     title: Present the next step to the client
@@ -1170,13 +1172,6 @@ states:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
-  unauthorized_client.client_disabled:
-    type: final
-    title: Refuse a disabled or suspended client
-    response:
-      status: 400
-      body: { error: unauthorized_client, iss: "the realm's issuer" }
-
   unauthorized_client.not_first_party:
     type: final
     title: Refuse a client no operator flagged
@@ -1191,9 +1186,9 @@ states:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
-  unauthorized_client.authorization_code_grant_missing:
+  unauthorized_client.code_response_type_missing:
     type: final
-    title: Refuse a native_backend client without the authorization_code grant
+    title: Refuse a native_backend client without the code response type
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
