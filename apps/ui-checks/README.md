@@ -56,7 +56,8 @@ or an error's raw message.
 
 The `visual` suite compares libs/ui's component gallery only: ADR-020 §5 criterion 8 asks for visual
 regression tests of the components. The apps' pages have no baselines, since one change to a shared
-part redrew hundreds of full-page images and grew the repository by about 50 MB a day. The suite
+part redrew hundreds of full-page images and grew the repository by about 50 MB a day. The state
+gallery ([below](#the-state-gallery)) captures those pages and keeps no picture of them. The suite
 passes only in CI's container, where the baselines were made: another machine's
 fonts and graphics stack move pixels. Run the other suites locally, and read a visual failure in
 the CI artifact.
@@ -101,8 +102,7 @@ the checks expect that status of it, and 2xx of every other page. (A header set 
 the page alone loses to the browser's own locale.) The ceremony
 app's pages are registered in its test locale `en-XA` too (accented and 30% longer, #574), so
 the phone, keyboard, accessibility and link checks show that their text comes from the catalog
-and still fits 320 and 360 px. delurio's state
-gallery (UIP-06, #572) reads the same file.
+and still fits 320 and 360 px.
 
 ## Ceremony pages
 
@@ -312,6 +312,48 @@ fixture page and its copies in the pinned Chromium: delurio's published module s
 and what each state shows, and the test presses, runs the binding's commands and compares. It reads
 only what this fixture uses, so it is no replay of another flow.
 
+## The state gallery
+
+A picture of every state of every flow, for a reviewer to look at: the states of a flow as the running
+app shows them, not the components of `libs/ui` (that is the component gallery, `libs/ui/gallery`).
+
+```bash
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery                              # every UI graph with a binding
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery -- fixture.revoke-consent    # the fixture page alone
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery -- fixture.revoke-consent --copy other-danger
+```
+
+delurio's engine takes it (`delurio replay --gallery`), so it needs what a
+[replay](#running-a-replay) needs, and the same is sent; a capture stays on this machine, and a baseline
+is sent only to be compared with a capture that differs from it. Each state with a screen is reached
+through the flow's binding and captured in light and dark, 360 and 1280 px wide (`gallery` in
+[`apps.binding.yaml`](../../graphs/bindings/apps.binding.yaml)), and scanned with the WCAG 2.2 AA rules.
+`dist/ui-checks/gallery/` gets:
+
+- `<graph id>/index.html`, delurio's page of the flow's captures, with its reports and the pictures in
+  `captures/<state>/<theme>-<width>.png`;
+- `a11y.json`, the accessibility findings by graph id and state;
+- `summary.md`, the job's summary in CI: how many states, how many changed, how many findings.
+
+The run fails on a state that is not reached and on a capture that is not its baseline, and names the graph
+and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
+
+**Which flows have baselines.** Those whose own binding names the folder, as the fixture page's does:
+
+```yaml
+gallery:
+  baseline: ../../../../baselines/graph-states/fixture.revoke-consent # from the binding's folder
+```
+
+A baseline is `baselines/graph-states/<graph id>/<state>/<theme>-<width>.png`. The flows of the apps name
+none, for the reason their pages have no baselines in the `visual` suite: 20 flows are about 600 pictures,
+drawn again with each change to a shared part. A binding that gets the key and its pictures is held to them
+from then on.
+
+The fixture page has three more copies for the gallery: one with another danger colour, one whose last state
+is too faint to read, and one without that state's markup. `e2e/self-test-replay.e2e.ts` holds each to the
+states it is meant for, on every pull request and with no account.
+
 ## Known exceptions
 
 [`a11y-allowlist.json`](./a11y-allowlist.json) lists the axe findings a page may keep, each with
@@ -342,12 +384,18 @@ list only holds what still fails.
 pnpm nx run ui-checks:update-snapshots
 ```
 
-It needs Docker. The working tree (tracked files and new ones git does not ignore, but no key or
+This rewrites both kinds. `-- --only components` and `-- --only graph-states` rewrite one.
+
+**The state gallery's**, `baselines/graph-states/`, are what delurio's engine captured, so they need
+`DELURIO_PROJECT` and a sign-in, and no Docker. Without the variable they stay as they are, and the run says so.
+delurio writes them once every flow is walked, and takes away those of a state that is gone.
+
+**The component gallery's**, `snapshots/ui/`, need Docker. The working tree (tracked files and new ones git does not ignore, but no key or
 `.env` file) goes into a fresh container of the image CI's UI checks run in, as x86-64 like
 CI's runners (emulated on another CPU, since another CPU's Chromium draws other pixels). It
 installs the workspace, runs the `visual` suite with `--update-snapshots=all` and sends the new
 PNGs back; then `snapshots/ui/` is replaced with them. Read
-`git diff --stat apps/ui-checks/snapshots` and look at every image that changed before you commit
+`git diff --stat apps/ui-checks` and look at every image that changed before you commit
 it.
 
 Without Docker, take CI's: when the gallery's checks fail, the job `ui-checks (ui)` runs the `visual` suite again

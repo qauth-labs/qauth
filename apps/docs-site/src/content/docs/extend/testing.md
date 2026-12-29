@@ -64,7 +64,8 @@ pnpm exec nx test account-console -- --project browser # the browser tests alone
 
 These tests load one component at a time. Whole pages, with their accessibility and phone
 layout, are `apps/ui-checks`' subject, against the built apps. Screenshots are compared for `libs/ui`'s
-components only, on the component gallery's pages.
+components only, on the component gallery's pages. The state gallery (`nx run ui-checks:gallery`) captures
+every state of the flows that have a binding, and compares only the fixture page it is proven on.
 
 ### The honest limitation
 

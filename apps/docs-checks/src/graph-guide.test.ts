@@ -237,7 +237,10 @@ describe('the commands of the graph guide', () => {
       'replay',
       'verify',
     ]);
-    expect([...(named.get('ui-checks') ?? [])]).toEqual(['replay']);
+    expect([...(named.get('ui-checks') ?? [])].sort()).toEqual([
+      'gallery',
+      'replay',
+    ]);
   });
 
   it('are targets of the workspace', () => {

@@ -1391,6 +1391,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`scripts/graph-bindings/`), since a replay through delur.io cannot hand a
   command a value it kept from an answer. Both replays wait up to ten minutes
   for a place at delur.io.
+- **A gallery of every state of the UI flows** ([#567], ADR-021 §3).
+  `nx run ui-checks:gallery` has delurio 0.31.0, which `@delurio/cli` moves to,
+  capture each state of every bound UI graph on the running app, in light and dark
+  at 360 and 1280 pixels, and scan it for WCAG 2.2 AA. It fails on a state that is
+  not reached, and names the graph and the state; the findings go to `a11y.json`
+  by graph and state. A flow whose binding names `gallery.baseline` is held to the
+  pictures there. Only the fixture page's does, so the apps' pages add no
+  screenshots to the repository.
 - **The graphs mark every action that opens a destructive question** ([#561],
   ADR-020 §5, ADR-021 §2). The buttons that open the question or the review of
   such an action are `intent: destructive` in 36 graphs, so `graphs:check` fails

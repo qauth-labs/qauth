@@ -1023,6 +1023,9 @@ does in such a flow is walked by a flow test, on the real server; the replay pro
 - **Running it.** `pnpm nx run ui-checks:replay` runs delurio's engine, which works at delur.io and
   needs a project and a sign-in there. `apps/ui-checks/README.md` ("Replaying the UI graphs") has the
   commands, what is sent, and the walk every pull request gets without an account.
+- **Its pictures.** `pnpm nx run ui-checks:gallery` captures each state the binding reaches, in light and
+  dark, on a phone and on a desktop, and scans it for WCAG 2.2 AA (`apps/ui-checks/README.md`, "The state
+  gallery"). A binding that names `gallery.baseline` is held to the pictures there.
 
 ### Walking a flow in a test
 
