@@ -121,6 +121,8 @@ const approvalSchema = z.object({
   authTime: z.int().min(1).nullable(),
   amr: z.array(z.string()).nullable(),
   upstream: z.string().nullable(),
+  /** As `AuthorizationCodeGrant`; an approval of an older release has none. */
+  silentSignIn: z.boolean().optional(),
   assuranceLevel: z.string().nullable(),
   sessionExpiresAt: z.int().min(0).nullable(),
   remembered: z.boolean(),

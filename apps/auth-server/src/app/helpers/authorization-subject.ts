@@ -94,7 +94,13 @@ export function subjectEnforcesDangerousStepUp(
 /** What a code binds of its subject's authentication. */
 type SubjectGrant = Pick<
   AuthorizationCodeGrant,
-  'authTime' | 'amr' | 'upstream' | 'assuranceLevel' | 'sessionExpiresAt' | 'session'
+  | 'authTime'
+  | 'amr'
+  | 'upstream'
+  | 'silentSignIn'
+  | 'assuranceLevel'
+  | 'sessionExpiresAt'
+  | 'session'
 >;
 
 /**
@@ -160,6 +166,11 @@ export function subjectGrant(
     // every other sign-in: a second client served by the session gets the
     // session's, and a new sign-in starts a new session with its own.
     upstream: subject.upstream ?? null,
+    // Whether that provider's answer alone stands behind the session, with no
+    // sign-in shown: the tokens then say nothing of when the person signed in.
+    ...(typeof subject.upstream === 'string'
+      ? { silentSignIn: subject.silentSignIn === true }
+      : {}),
     // #237 (ADR-004/ADR-010): the authentication's eIDAS LoA, for the ID
     // token's `acr`. NULL on the password path (`'low'`, no claim).
     assuranceLevel: toStoredAssuranceLevel(subject.assuranceLevel),

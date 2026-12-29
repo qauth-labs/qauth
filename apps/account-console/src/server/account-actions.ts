@@ -659,8 +659,9 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       }
       // A kept action asks when a challenge kept it, and when the person signed
       // in after it was kept: only the realm's session of before goes on unasked.
+      // A sign-in that does not say when it was may be a new one.
       const signedInSince =
-        signIn.authTime !== undefined && signIn.authTime * 1000 > entry.until - PENDING_LIFETIME_MS;
+        signIn.authTime === undefined || signIn.authTime * 1000 > entry.until - PENDING_LIFETIME_MS;
       if (
         entry.kind === 'action' &&
         (entry.asks === true || signedInSince) &&

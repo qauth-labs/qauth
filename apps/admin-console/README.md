@@ -643,7 +643,7 @@ pnpm nx build admin-console        # dist/apps/admin-console: server/index.mjs a
 ADMIN_CONSOLE_SESSION_SECRET="$(openssl rand -base64 48)" pnpm nx start admin-console
 pnpm nx test admin-console           # the routes, sign-in, sessions and step-up, against a fake realm
 pnpm nx lint admin-console
-pnpm nx ui-checks admin-console    # axe, keyboard, phone, links and visual (apps/ui-checks)
+pnpm nx ui-checks admin-console    # axe, keyboard, phone and links (apps/ui-checks)
 ```
 
 The unit tests render the app's own routes through the router's server renderer, behind the same

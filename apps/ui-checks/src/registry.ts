@@ -47,8 +47,8 @@ const stateSchema = z
      * The language the checks ask for, as the browser's locale (its `Accept-Language`): the app
      * shows the page in it when it has the locale installed. The ceremony app's test locale `en-XA`
      * (accented and 30% longer, #574) shows that a page's text comes from the catalog and still
-     * fits a phone. Such a state has no visual baseline: its text is machine-made, and the phone
-     * check is what it is for.
+     * fits a phone. Such a state has no visual baseline, in the gallery either: its text is
+     * machine-made, and the phone check is what it is for.
      */
     locale: languageTag.optional(),
     /**
@@ -309,12 +309,19 @@ function target(
 }
 
 /**
- * Whether the visual check compares the target with a baseline: every page and state but one
- * shown in another language, whose text is machine-made (the test locale's) and is checked by
- * the phone, keyboard and accessibility checks instead.
+ * The one app the visual check keeps baselines of: libs/ui's component gallery. ADR-020 §5
+ * criterion 8 asks for visual regression tests of the components. The apps' pages are built from
+ * them and have none: one change to a shared part redrew hundreds of full-page images.
+ */
+export const BASELINE_APP = 'ui';
+
+/**
+ * Whether the visual check compares the target with a baseline: every page and state of
+ * `BASELINE_APP` but one shown in another language, whose text is machine-made (the test
+ * locale's) and is checked by the phone, keyboard and accessibility checks instead.
  */
 export function hasBaseline(target: PageTarget): boolean {
-  return target.locale === undefined;
+  return target.app === BASELINE_APP && target.locale === undefined;
 }
 
 /**

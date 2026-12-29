@@ -812,6 +812,7 @@ async function mintChallengeCode(
         authTime: signedIn?.authTime ?? null,
         amr: signedIn !== null && signedIn.amr.length > 0 ? [...signedIn.amr] : null,
         upstream: signedIn?.upstream ?? null,
+        ...(signedIn?.upstream === undefined ? {} : { silentSignIn: signedIn.silent === true }),
         // No new `acr` (ADR-017 Decision 10).
         assuranceLevel: null,
         sessionExpiresAt: expiresAt,

@@ -1760,6 +1760,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its `auth_time` shows it. A plugin's `start()` gets `freshSignIn`, and its
   identity may carry `authenticatedAt`. **Upgrading:** check that your providers
   send `auth_time`. See the upgrade guide.
+- **Tokens carry `auth_time` only when QAuth knows when the person signed in.**
+  After a sign-in with only an upstream provider whose answer did not show it, the
+  ID token and the access token leave it out, and so do refreshed ones, in
+  families from before the upgrade too (migration 0142). **Upgrading:** an app
+  that requires a recent sign-in asks such a person for one. See the upgrade
+  guide.
+- **The page that links an upstream account shows the domain of an address only
+  when the provider verified it** (`a…@example.com`); any other account shows as
+  its first character (`a…`), in the notice mail too.
+- **Callbacks of an upstream provider that belong to no sign-in of the browser
+  are counted apart** from those of the sign-ins it started, each against
+  `LOGIN_RATE_LIMIT`. A `form_post` answer has the general request limit, one
+  count for each sign-in, under a ceiling of ten times that limit for an address.
 - **An SSF stream hears nothing new about a user once the hourly sweep has seen
   the relation end**, also while it is paused or its deliveries are failing.
   Events already queued are still sent, the one that tells of the end among

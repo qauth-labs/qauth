@@ -269,6 +269,10 @@ describe('request bodies of the assembled app', () => {
       // The account API's plugin counts all of its routes, in one `onRequest`
       // hook (`account-request-counts.ts`).
       if (route.config?.rateLimit === false && route.url.startsWith('/account/v1-rc.1/')) continue;
+      // A provider's form is counted by the sign-in it names, once it is read. The
+      // ceiling before that is an `onRequest` hook of the plugin
+      // (`upstreamPostCeiling`, tested in `routes/upstream.test.ts`).
+      if (route.url.startsWith('/upstream/')) continue;
       const limit = route.config?.rateLimit as false | { hook?: string } | undefined;
       expect(limit, label).not.toBe(false);
       expect((limit || {}).hook ?? 'onRequest', label).toBe('onRequest');
