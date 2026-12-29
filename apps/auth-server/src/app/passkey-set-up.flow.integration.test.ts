@@ -267,6 +267,17 @@ describe(`${flowId}, on the real server`, () => {
   const locationOf = (response: LightMyRequestResponse) =>
     response.json<{ location: string }>().location;
 
+  /** Whether the realm asks an account to prove its address before it signs in. */
+  async function askForVerified(requireVerifiedAccount: boolean) {
+    const { version } = defined(await app.policyStore.get(realmId));
+    await app.policyStore.update(
+      realmId,
+      { accounts: { requireVerifiedAccount } },
+      { expectedVersion: version }
+    );
+    app.realmHostCache.clear();
+  }
+
   it('binds a passkey after a fresh sign-in, unless the person declines or may hold none', async () => {
     for (const { given, ends, claimed, decline, bound } of [
       { given: {}, ends: 'passkey_bound', bound: 1 },
@@ -277,9 +288,11 @@ describe(`${flowId}, on the real server`, () => {
         { given, events: ['AUTHORIZE'], ends: `code_issued.${ends}` },
         async () => {
           const somebody = await person({ claimed: claimed ?? true });
+          // Where the realm asks for a proved address, the sign-in proves it, and the account is claimed.
+          await askForVerified(claimed ?? true);
           const { response, steps } = await setUp(somebody, {
             decline: decline ?? false,
-          });
+          }).finally(() => askForVerified(true));
           expect(response.statusCode, response.body).toBe(200);
           expect(steps).toContain(PASSWORD);
           expect(steps.includes(WEBAUTHN_CREATE)).toBe(claimed ?? true);
