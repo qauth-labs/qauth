@@ -91,7 +91,7 @@ actions:
     # /oauth/authorize, and the finish of its interaction), with no route and no actor policy; mintAuthorizationCode is
     # the one place every code is minted (ADR-017 Decision 10). The authorization challenge endpoint mints there too, a
     # code of another shape (issuedVia authorization_challenge, no redirectUri), which no flow invokes yet
-    source: apps/auth-server/src/app/helpers/authorization-code.ts:323
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:328
     body:
       type: object
       # every binding is required, null where the request has none, so no mint site can drop one
@@ -155,7 +155,7 @@ actions:
           The browser session the code would be issued under ended first: a sign-out committed before the mint took
           the session's row FOR SHARE, so no live session records the client and no code is written. Its callers
           answer login_required, or the sign-in.
-        source: apps/auth-server/src/app/helpers/authorization-code.ts:396
+        source: apps/auth-server/src/app/helpers/authorization-code.ts:408
       consent_withdrawn:
         note: >-
           Only the consent skip of /oauth/authorize refuses so. It reads the consent again FOR SHARE in the mint's
@@ -178,7 +178,7 @@ actions:
   AuthorizationCode.consume:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the code is spent, and the refresh token it starts is stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1818
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1828
     body:
       type: object
       required: [id]

@@ -128,7 +128,7 @@ states:
       ROUTE_REQUEST:
         target: not_found.plugin_off
         say: "a browser requests one of the plugin's routes under /upstream/<type> on the realm host"
-        source: apps/auth-server/src/app/routes/upstream.ts:66
+        source: apps/auth-server/src/app/routes/upstream.ts:67
 
   authorizingEnable:
     title: Check the permission and the approval of the enable
@@ -185,7 +185,7 @@ states:
       ROUTE_REQUEST:
         target: bad_request.no_pending_sign_in
         say: "a browser requests one of the plugin's routes on the realm host"
-        source: apps/auth-server/src/app/routes/upstream.ts:71
+        source: apps/auth-server/src/app/routes/upstream.ts:72
       DISABLE:
         target: authorizingDisable
         effect: [disableRequest]
@@ -237,7 +237,7 @@ states:
       ROUTE_REQUEST:
         target: not_found.plugin_off
         say: "a browser requests one of the plugin's routes on the realm host"
-        source: apps/auth-server/src/app/routes/upstream.ts:66
+        source: apps/auth-server/src/app/routes/upstream.ts:67
 
   # Exits of the plugin's routes.
 
@@ -250,7 +250,7 @@ states:
       neither its status, its body nor a validation error tells whether the realm has the plugin on. Past the rate
       limit it answers 429 where an unknown path answers 404, which tells a plugin of that type is installed, never
       which realms have it on.
-    source: apps/auth-server/src/app/routes/upstream.ts:79
+    source: apps/auth-server/src/app/routes/upstream.ts:80
     response:
       status: 404
       body:
@@ -265,7 +265,7 @@ states:
       The route mount runs: the host checks the callback's binding against the pending transaction before the
       plugin runs (#599). Until the sign-in flow offers the upstream step (#639) no transaction is pending, and the
       callback is answered 400.
-    source: apps/auth-server/src/app/routes/upstream.ts:100
+    source: apps/auth-server/src/app/routes/upstream.ts:105
     response:
       status: 400
       body:
@@ -381,7 +381,7 @@ assertions:
   - id: an-off-plugin-runs-nothing
     never: "state == 'bad_request.no_pending_sign_in' and not enabled"
     say: "A plugin's route reaches the plugin only while the realm has it on"
-    source: apps/auth-server/src/app/routes/upstream.ts:71
+    source: apps/auth-server/src/app/routes/upstream.ts:72
   - id: a-refused-disable-leaves-it-on
     never: "state == 'pluginOffAgain' and (roleLacksPermission or scopeLacksSecurity or noApproval)"
     say: 'Only an authorized, approved request turns a plugin off'

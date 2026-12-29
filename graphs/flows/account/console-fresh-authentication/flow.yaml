@@ -455,18 +455,18 @@ states:
       - guard: needsWord
         target: askingPerson
         say: 'it asks (a challenge kept it, or the person signed in since), and the person has not said yes: it stays kept'
-        source: apps/account-console/src/server/account-actions.ts:664
+        source: apps/account-console/src/server/account-actions.ts:665
       - guard: keptResult
         target: done.after_renewal
         say: "a result kept for the console's new sign-in: answered once, and the action is not run again"
-        source: apps/account-console/src/server/account-actions.ts:679
+        source: apps/account-console/src/server/account-actions.ts:680
       - guard: unknownAction
         target: refused.unknown_action
         say: 'the kept action is no longer registered: a defence, as the registry does not change while the console runs'
         source: apps/account-console/src/server/account-actions.ts:519
       - target: callingAccountApi
         say: 'the kept action is taken, once'
-        source: apps/account-console/src/server/account-actions.ts:680
+        source: apps/account-console/src/server/account-actions.ts:681
 
   askingPerson:
     title: Ask the person whether to make the kept change
@@ -623,7 +623,7 @@ states:
       The result of an action that ended the console's sign-in, read back once on the page the renewed sign-in came
       back to, by the session the renewed sign-in started in the browser that kept it: the page says the change was
       made.
-    source: apps/account-console/src/server/account-actions.ts:679
+    source: apps/account-console/src/server/account-actions.ts:680
     response:
       status: 200
       headers:

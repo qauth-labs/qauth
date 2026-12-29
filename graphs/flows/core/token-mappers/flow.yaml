@@ -133,10 +133,10 @@ states:
         - guard: asItself
           target: readingClientRoles
           say: 'the client credentials grant decided its own claims'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2529
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2541
         - target: listingMappers
           say: 'a grant decided its own claims, or userinfo verified its token'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:1723
+          source: apps/auth-server/src/app/routes/oauth/token.ts:1733
 
   readingClientRoles:
     title: Read the roles the client holds as itself
@@ -261,7 +261,7 @@ states:
       - guard: "grant in ['exchange', 'jwtBearer', 'userinfo']"
         target: nothing_added
         say: 'this grant adds no audience'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3673
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3686
       - guard: "resourceFit == 'resourceNamed'"
         target: nothing_added
         say: 'the token is for the resources its request named, which the consent named too'
@@ -283,7 +283,7 @@ states:
   claims_added:
     type: final
     title: Issue the token with the mapped claim
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1758
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1768
 
   server_error.store:
     type: final
@@ -296,7 +296,7 @@ states:
   audience_added:
     type: final
     title: Issue the access token with the resource in its audience
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1730
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1740
 
 assertions:
   - id: a-failing-mapper-adds-nothing
