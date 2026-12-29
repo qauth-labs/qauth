@@ -64,8 +64,6 @@ scenarios:
       after: 'http://127.0.0.1:4433/callback?code=stub-authorization-code'
     signIn: false
     open: '{ceremonyApp}/'
-    walks:
-      - [LINK_REQUEST, DONE, BROWSER_RETURNS, DONE, LINK, DONE, SIGNED_IN, DONE]
   # They ask for an identity another account holds.
   heldAlready:
     given:

@@ -4,7 +4,9 @@
 # address the person would be at once the wallet answered. A walk proves the pages. What the server answers, each exit
 # included, is walked on the real one by apps/auth-server/src/app/wallet.flow.integration.test.ts.
 #
-# Not walked here: the return leg's own pages, which the auth server draws in the tab the wallet opened.
+# Not checked here: the return leg's own pages, which the auth server draws in the tab the wallet opened. A walk passes
+# their states, an exit with no answer of the wallet included, with no page to hold them to.
+# Nor is a link too long for a page, which the stub shows for a sign-in alone.
 schema: delurio-graph/0
 kind: binding
 flow: federation.wallet-link
@@ -28,27 +30,8 @@ scenarios:
       interaction: showing
       holder: nobody
       formOrigin: page
-    vars:
-      page: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0'
-      wait: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0'
-      after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmtlZC1pbnRlcmFjdGlvbi1vZi0zMi0'
     signIn: false
     open: '{ceremonyApp}/'
-    walks:
-      - [
-          OPEN,
-          OPEN_HERE,
-          DONE,
-          WALLET_RETURNS,
-          DONE,
-          DONE,
-          LINK_IT,
-          DONE,
-          DONE,
-          DONE,
-          TAB_GOES_ON,
-          CONTINUE,
-        ]
   # Another account holds the credential.
   heldAlready:
     given:
@@ -65,29 +48,10 @@ scenarios:
       interaction: showing
       holder: otherAccount
       formOrigin: page
-    vars:
-      page: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0'
-      wait: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0'
-      after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWNvbmZsaWN0LWludGVyYWN0aW9uLW9mLTM'
     signIn: false
     open: '{ceremonyApp}/'
-    walks:
-      - [
-          OPEN,
-          OPEN_HERE,
-          DONE,
-          WALLET_RETURNS,
-          DONE,
-          DONE,
-          LINK_IT,
-          DONE,
-          DONE,
-          DONE,
-          TAB_GOES_ON,
-          CONTINUE,
-        ]
-  # The person cancels, or starts again.
-  changesTheirMind:
+  # The wallet has not responded: the person cancels, starts again, or waits too long.
+  waits:
     given:
       offer: on
       offerAtStart: still
@@ -102,16 +66,8 @@ scenarios:
       interaction: showing
       holder: nobody
       formOrigin: page
-    vars:
-      page: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0'
-      wait: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0'
-      after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0'
     signIn: false
     open: '{ceremonyApp}/'
-    walks:
-      - [OPEN, CANCEL]
-      - [OPEN, OPEN_HERE, DONE, CANCEL]
-      - [OPEN, OPEN_HERE, DONE, START_AGAIN, CANCEL]
   # The person declines in the wallet.
   declined:
     given:
@@ -128,38 +84,8 @@ scenarios:
       interaction: showing
       holder: nobody
       formOrigin: page
-    vars:
-      page: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0'
-      wait: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0'
-      after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstcmVqZWN0ZWQtaW50ZXJhY3Rpb24'
     signIn: false
     open: '{ceremonyApp}/'
-    walks:
-      - [OPEN, OPEN_HERE, DONE, CHECK, TRY_AGAIN, CANCEL]
-  # The request runs out while the page waits.
-  tooLate:
-    given:
-      offer: on
-      offerAtStart: still
-      session: live
-      signInAtConfirm: recent
-      sessionNow: same
-      request: fits
-      walletAnswer: none
-      returnTime: running
-      code: wellFormed
-      landing: sameBrowser
-      interaction: showing
-      holder: nobody
-      formOrigin: page
-    vars:
-      page: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0'
-      wait: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0'
-      after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstZXhwaXJlZC1pbnRlcmFjdGlvbi0'
-    signIn: false
-    open: '{ceremonyApp}/'
-    walks:
-      - [OPEN, OPEN_HERE, DONE, EXPIRE, TRY_AGAIN, CANCEL]
   # The realm takes no wallets.
   notTaken:
     given:
@@ -176,41 +102,52 @@ scenarios:
       interaction: showing
       holder: nobody
       formOrigin: page
-    vars:
-      page: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstdW5hdmFpbGFibGUtaW50ZXJhY3Q'
-      wait: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0'
-      after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0'
     signIn: false
     open: '{ceremonyApp}/'
-    walks:
-      - [OPEN, CONTINUE]
 
 events:
   OPEN:
-    - goto: '{page}'
-  OPEN_HERE:
-    - click: { role: button, name: Use a wallet on this device }
-    - goto: '{wait}'
-  # The page's script answers by itself, and hides the button.
-  CHECK:
-    - goto: '{after}'
-  EXPIRE:
-    - goto: '{after}'
+    - goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0'
+  LINK_IT: [] # pressed on the auth server's own page
   WALLET_RETURNS: [] # the wallet opens the return leg in a tab of its own
-  LINK_IT: [] # pressed there, on the auth server's own page
-  TAB_GOES_ON:
-    - goto: '{after}'
-  START_AGAIN:
-    - click: { role: button, name: Start again }
-  TRY_AGAIN:
-    - click: { role: button, name: Try again }
-  CONTINUE:
-    - click: { role: button, name: Continue }
-  CANCEL:
-    - click: { role: button, name: Cancel }
+  # The page's script answers by itself, and hides the button.
+  CHECK: []
+  EXPIRE: []
+  TAB_GOES_ON: []
   DONE: [] # the server's own steps
 
 states:
+  # The stub has no wallet: each page a wallet's answer, or the lack of one, leads to is opened at its address.
+  waitingForReturn:
+    {
+      before:
+        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0' }],
+    }
+  sayingLinked:
+    {
+      before:
+        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmtlZC1pbnRlcmFjdGlvbi1vZi0zMi0' }],
+    }
+  sayingConflict:
+    {
+      before:
+        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWNvbmZsaWN0LWludGVyYWN0aW9uLW9mLTM' }],
+    }
+  sayingRejected:
+    {
+      before:
+        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstcmVqZWN0ZWQtaW50ZXJhY3Rpb24' }],
+    }
+  sayingExpired:
+    {
+      before:
+        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstZXhwaXJlZC1pbnRlcmFjdGlvbi0' }],
+    }
+  sayingUnavailable:
+    {
+      before:
+        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstdW5hdmFpbGFibGUtaW50ZXJhY3Q' }],
+    }
   account_finished.linked:
     { url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed' }
   account_finished.conflict:

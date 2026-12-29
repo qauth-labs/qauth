@@ -162,9 +162,6 @@ events:
   BROWSER_RETURNS:
     - goto: '{back}'
   DONE: [] # the server's own steps
-  # No page says that a store failed but the one the callback then leads to.
-  FAIL.unavailable:
-    - goto: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tc2VydmljZS11bmF2YWlsYWJsZS0tLS0'
 
 states:
   code_issued: { url: '{client}/**' }
