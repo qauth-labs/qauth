@@ -1,5 +1,5 @@
 /**
- * Starts `delurio replay`, for `graphs:replay` and `ui-checks:replay` (#565, #566, #568).
+ * Starts `delurio replay`, for `graphs:replay`, `ui-checks:replay` and `ui-checks:gallery` (#565, #566, #568, #567).
  *
  * delur.io walks a few replays of a workspace at once, and so many an hour. Two pull requests whose CI
  * runs meet pass that together, and delurio then refuses the second at once: nothing was replayed, and

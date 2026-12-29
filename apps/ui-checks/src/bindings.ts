@@ -35,6 +35,7 @@ const bindingSchema = z.looseObject({
   flow: z.string().optional(),
   extends: z.string().optional(),
   apps: z.record(z.string(), z.string()).default({}),
+  gallery: z.looseObject({ baseline: z.string().optional() }).default({}),
   events: z.record(z.string(), z.array(actionSchema)).default({}),
   states: z
     .record(z.string(), z.looseObject({ text: z.string().optional() }))
@@ -71,6 +72,7 @@ export function readBinding(file: string): ReadBinding {
       ...base,
       ...own,
       apps: { ...base.apps, ...own.apps },
+      gallery: { ...base.gallery, ...own.gallery },
       events: { ...base.events, ...own.events },
       states: { ...base.states, ...own.states },
       scenarios: { ...base.scenarios, ...own.scenarios },
@@ -86,6 +88,16 @@ export function openedApps(file: string): string[] {
   return Object.entries(apps)
     .filter(([name]) => text.includes(`{${name}}`))
     .map(([, url]) => url);
+}
+
+/**
+ * The folder of the pictures a flow's state gallery (#567) is held to. A binding that names none
+ * (`gallery.baseline`) has its states captured and scanned, and compared with nothing.
+ */
+export function baselineOf({ folder }: BoundFlow): string | undefined {
+  const { baseline } = readBinding(join(folder, 'binding.yaml')).binding
+    .gallery;
+  return baseline === undefined ? undefined : resolve(folder, baseline);
 }
 
 const replaySchema = z.looseObject({

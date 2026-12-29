@@ -20,9 +20,13 @@ import { type EffectStub, startEffectStub } from '../effect-stub/server.ts';
 import {
   COPIES,
   type CopyName,
+  GALLERY_COPIES,
+  type GalleryCopyName,
   startFixture,
 } from '../fixtures/replay/server.ts';
+import { runAxe } from '../src/axe.ts';
 import { type Action, readBinding } from '../src/bindings.ts';
+import { COLOR_SCHEMES } from '../src/page.ts';
 import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
 
 /**
@@ -31,7 +35,8 @@ import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
  * `ui-checks-replay` job. This walk needs no account, so every pull request has it.
  *
  * The fixture page (fixtures/replay/page.html) walked through its binding, and three broken copies
- * that must fail. delurio says what to walk (`cover`), what each state shows and where the focus
+ * that must fail; and the three copies the state gallery is for (#567), which hold what the gallery must
+ * find and nothing else. delurio says what to walk (`cover`), what each state shows and where the focus
  * goes, all from its published module; this file presses the buttons, runs the binding's own
  * commands on the effect stub, and compares. It reads of a graph and a binding only what this
  * fixture uses.
@@ -179,11 +184,15 @@ async function checkScreen(
   }
 }
 
+/** Called on each screen of a walk, once it is the graph's. */
+type OnScreen = (at: Situation) => Promise<void>;
+
 async function walk(
   page: Page,
   path: CoverPath,
   stub: EffectStub,
-  origin: string
+  origin: string,
+  onScreen?: OnScreen
 ): Promise<void> {
   const values = {
     ...binding.apps,
@@ -206,6 +215,7 @@ async function walk(
     focusAfter(graph.ui, null, at.state)?.node,
     textOf(at.state)
   );
+  await onScreen?.(at);
 
   for (const event of path.events) {
     const from = at;
@@ -229,18 +239,24 @@ async function walk(
     const gone = Object.keys(graph.ui.nodes).filter((id) => !drawn(id, at));
     const focus = focusAfter(graph.ui, from.state, at.state, pressed, gone);
     await checkScreen(page, at, focus?.node, textOf(at.state));
+    await onScreen?.(at);
   }
 }
 
 /** Walks every path on the page or on a copy of it, each on a page of its own. */
-async function replay(page: Page, copy?: CopyName): Promise<void> {
+async function replay(
+  page: Page,
+  copy?: CopyName | GalleryCopyName,
+  onScreen?: OnScreen
+): Promise<void> {
   const stub = await startEffectStub({
     domains: [readDomain(DOMAIN)],
     port: 0,
   });
   const fixture = await startFixture({ api: stub.origin, port: 0, copy });
   try {
-    for (const path of PATHS) await walk(page, path, stub, fixture.origin);
+    for (const path of PATHS)
+      await walk(page, path, stub, fixture.origin, onScreen);
   } finally {
     await Promise.all([fixture.close(), stub.close()]);
   }
@@ -306,3 +322,79 @@ for (const [copy, failure] of Object.entries(FAILURES) as [
     expect(error.message).toContain(failure);
   });
 }
+
+/** The state gallery's matrix (graphs/bindings/apps.binding.yaml). */
+const WIDTHS = [360, 1280];
+
+/** What the gallery would have of the page: each state's picture and axe findings, by theme and width. */
+async function screens(page: Page, copy?: GalleryCopyName) {
+  const pictures = new Map<string, string>();
+  const findings = new Set<string>();
+  const size = page.viewportSize() ?? { width: 1280, height: 800 };
+  await replay(page, copy, async ({ state }) => {
+    if (pictures.has(`${state} light-360`)) return;
+    for (const colorScheme of COLOR_SCHEMES) {
+      await page.emulateMedia({ colorScheme });
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: size.height });
+        const picture = await page.screenshot({
+          fullPage: true,
+          animations: 'disabled',
+          caret: 'hide',
+        });
+        pictures.set(
+          `${state} ${colorScheme}-${width}`,
+          picture.toString('base64')
+        );
+        const { violations } = await runAxe(page);
+        for (const { id } of violations) findings.add(`${state}: ${id}`);
+      }
+    }
+    await page.emulateMedia({ colorScheme: null });
+    await page.setViewportSize(size);
+  });
+  return { pictures, findings: [...findings] };
+}
+
+const shotsOf = (states: readonly string[]) =>
+  states.flatMap((state) =>
+    COLOR_SCHEMES.flatMap((theme) =>
+      WIDTHS.map((width) => `${state} ${theme}-${width}`)
+    )
+  );
+
+test('fixture.revoke-consent: every state has a picture of its own in each theme and width, and no finding', async ({
+  page,
+}) => {
+  const { pictures, findings } = await screens(page);
+  expect([...pictures.keys()].sort()).toEqual(
+    shotsOf(Object.keys(graph.flow.states)).sort()
+  );
+  expect(new Set(pictures.values()).size).toBe(pictures.size);
+  expect(findings).toEqual([]);
+});
+
+test(`fixture.revoke-consent: a copy where ${GALLERY_COPIES['other-danger'].breaks} looks other there alone`, async ({
+  page,
+}) => {
+  const good = await screens(page);
+  const copy = await screens(page, 'other-danger');
+  const changed = [...good.pictures.keys()].filter(
+    (shot) => copy.pictures.get(shot) !== good.pictures.get(shot)
+  );
+  expect(changed.sort()).toEqual(shotsOf(['idle', 'asking', 'pending']).sort());
+  expect(copy.findings).toEqual([]);
+});
+
+test(`fixture.revoke-consent: a copy where ${GALLERY_COPIES['low-contrast'].breaks} has the finding there alone`, async ({
+  page,
+}) => {
+  const { findings } = await screens(page, 'low-contrast');
+  expect(findings).toEqual(['revoked: color-contrast']);
+});
+
+test(`fixture.revoke-consent: a copy where ${GALLERY_COPIES['no-done'].breaks} does not reach it`, async ({
+  page,
+}) => {
+  await expect(replay(page, 'no-done')).rejects.toThrow('revoked < DONE');
+});

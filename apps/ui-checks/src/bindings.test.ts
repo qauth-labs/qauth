@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   APPS_BINDING,
+  baselineOf,
   boundFlows,
   GRAPHS_FOLDERS,
   MAX_RUN_WALKS,
@@ -21,7 +22,7 @@ import {
   runsOf,
   walksOf,
 } from './bindings.ts';
-import { loadPages, WORKSPACE_ROOT } from './registry.ts';
+import { loadPages, UI_CHECKS_ROOT, WORKSPACE_ROOT } from './registry.ts';
 
 /** The bindings of the UI graphs (#566): what a replay walks, and how it may find an element. */
 
@@ -107,6 +108,26 @@ describe('the flows a browser replay walks', () => {
       const found = unexplainedLocators(readFileSync(file, 'utf8'));
       expect(found, relative(WORKSPACE_ROOT, file)).toEqual([]);
     }
+  });
+
+  it('are captured in light and dark, at 360 and 1280 pixels', () => {
+    for (const { id, folder } of flows) {
+      const { gallery } = readBinding(join(folder, 'binding.yaml')).binding;
+      expect(gallery, id).toMatchObject({
+        themes: ['light', 'dark'],
+        widths: [360, 1280],
+      });
+    }
+  });
+
+  it('are held to baselines of their own, or to none', () => {
+    const held = flows.flatMap((flow) => {
+      const baseline = baselineOf(flow);
+      return baseline === undefined ? [] : [{ id: flow.id, baseline }];
+    });
+    expect(held.map(({ id }) => id)).toContain('fixture.revoke-consent');
+    for (const { id, baseline } of held)
+      expect(baseline).toBe(join(UI_CHECKS_ROOT, 'baselines/graph-states', id));
   });
 
   it.each([
