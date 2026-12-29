@@ -10,7 +10,7 @@
     "@qauth-labs/ui": "workspace:*"
   },
   "devDependencies": {
-    "@astrojs/check": "catalog:",
+    "@astrojs/ts-content-mapper": "catalog:",
     "github-slugger": "catalog:",
     "typescript": "catalog:"
   }

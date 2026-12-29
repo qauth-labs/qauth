@@ -3,8 +3,9 @@ import { join, relative, resolve } from 'node:path';
 
 import { isReservedClaim } from '@qauth-labs/shared-claim-mappers';
 import { SERVER_SET_CLAIMS } from '@qauth-labs/shared-user-profile';
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 /**
  * NO MAPPER OUTPUT IS AN ACCOUNT IDENTIFIER (ADR-020 fork E, issue #703).
@@ -38,6 +39,10 @@ import { describe, expect, it } from 'vitest';
  * hashes only its own inputs; CI's coverage job runs every unit test on each
  * pull request without the Nx cache, so a change elsewhere is still checked.
  */
+
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 
@@ -189,7 +194,7 @@ function isAllowedRead(node: ts.Identifier): boolean {
 }
 
 function scanSource(file: string, text: string, scan: Scan): void {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(file, text).sourceFile;
   const bound = new Set<string>();
 
   const visitImports = (node: ts.Node) => {
@@ -222,7 +227,7 @@ function scanSource(file: string, text: string, scan: Scan): void {
       bound.add(node.name.text);
       scan.bindings.push({ file, name: node.name.text });
     }
-    ts.forEachChild(node, visitImports);
+    node.forEachChild(visitImports);
   };
   visitImports(source);
   if (bound.size === 0) return;
@@ -238,7 +243,7 @@ function scanSource(file: string, text: string, scan: Scan): void {
     ) {
       scan.strayReads.push({ file, text: node.parent.getText(source) });
     }
-    ts.forEachChild(node, visitReads);
+    node.forEachChild(visitReads);
   };
   visitReads(source);
 }

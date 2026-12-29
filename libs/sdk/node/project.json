@@ -7,7 +7,7 @@
   "targets": {
     "typecheck": {
       "options": {
-        "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p tsconfig.spec.json --noEmit"
+        "command": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.spec.json --noEmit"
       }
     },
     "test": {
@@ -47,13 +47,13 @@
         "default",
         "{workspaceRoot}/LICENSE",
         {
-          "externalDependencies": ["@typescript/native-preview"]
+          "externalDependencies": ["typescript"]
         }
       ],
       "outputs": ["{projectRoot}/dist"],
       "options": {
         "cwd": "{projectRoot}",
-        "commands": ["rm -rf dist", "tsgo -p tsconfig.npm.json"],
+        "commands": ["rm -rf dist", "tsc -p tsconfig.npm.json"],
         "parallel": false
       }
     }

@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import type { resolveAcrClaims } from './helpers/acr-claims';
 import type { resolveEmailClaimsForScopes } from './helpers/email-claims';
@@ -45,6 +46,10 @@ import type { resolveProfileClaimsForScopes } from './helpers/profile-claims';
  * hashes only its own inputs; CI's coverage job runs every unit test on each
  * pull request without the Nx cache, so a change elsewhere is still checked.
  */
+
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 
@@ -147,7 +152,7 @@ function enclosingName(node: ts.Node): string {
 
 /** The text of a key written as a name, a string or a computed string. */
 function keyText(name: ts.PropertyName | ts.Expression): string | undefined {
-  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) return name.text;
+  if (ts.isIdentifier(name) || ts.isStringLiteralLikeNode(name)) return name.text;
   if (ts.isComputedPropertyName(name)) return keyText(name.expression);
   return undefined;
 }
@@ -214,7 +219,7 @@ function hasSidMember(node: ts.Node): boolean {
   ) {
     return true;
   }
-  return ts.forEachChild(node, (child) => hasSidMember(child) || undefined) ?? false;
+  return node.forEachChild((child) => hasSidMember(child) || undefined) ?? false;
 }
 
 /** The spreads of an in-place payload, at any depth, that the scan cannot read. */
@@ -222,7 +227,7 @@ function opaqueSpreadsOf(node: ts.Node): ts.SpreadAssignment[] {
   const found: ts.SpreadAssignment[] = [];
   const visit = (at: ts.Node): void => {
     if (ts.isSpreadAssignment(at) && !isReadableSpread(at.expression)) found.push(at);
-    ts.forEachChild(at, visit);
+    at.forEachChild(visit);
   };
   visit(node);
   return found;
@@ -255,8 +260,8 @@ function isDeclarationName(node: ts.Node): boolean {
   return (
     ((ts.isFunctionDeclaration(parent) ||
       ts.isMethodDeclaration(parent) ||
-      ts.isMethodSignature(parent) ||
-      ts.isPropertySignature(parent)) &&
+      ts.isMethodSignatureDeclaration(parent) ||
+      ts.isPropertySignatureDeclaration(parent)) &&
       parent.name === node) ||
     ts.isImportSpecifier(parent) ||
     ts.isExportSpecifier(parent)
@@ -265,7 +270,7 @@ function isDeclarationName(node: ts.Node): boolean {
 
 /** Classify every signer mention and `sid` write in one source text. */
 function scanSource(file: string, text: string, scan: Scan): void {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(file, text).sourceFile;
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const name = calleeName(node);
@@ -284,7 +289,7 @@ function scanSource(file: string, text: string, scan: Scan): void {
       }
     }
     if (
-      (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+      (ts.isIdentifier(node) || ts.isStringLiteralLikeNode(node)) &&
       ID_TOKEN_SIGNERS.has(node.text) &&
       (ts.isIdentifier(node) || ts.isElementAccessExpression(node.parent)) &&
       !isCallee(node) &&
@@ -299,7 +304,7 @@ function scanSource(file: string, text: string, scan: Scan): void {
     ) {
       scan.sidWrites.push({ file, within: enclosingName(node) });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
 }

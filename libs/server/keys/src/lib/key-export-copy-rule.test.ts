@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 /**
  * No copy of a private key's export in `libs/server/keys` (#1112).
@@ -22,6 +23,10 @@ import { describe, expect, it } from 'vitest';
  * is a view of it, not a copy (`key-generation.test.ts` checks that zeroing
  * the view clears the export).
  */
+
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const LIBRARY_SOURCE = resolve(__dirname, '..');
 const WORKSPACE_ROOT = resolve(__dirname, '../../../../..');
@@ -44,7 +49,7 @@ function unwrap(node: ts.Expression): ts.Expression {
     ts.isAwaitExpression(current) ||
     ts.isAsExpression(current) ||
     ts.isSatisfiesExpression(current) ||
-    ts.isTypeAssertionExpression(current) ||
+    ts.isTypeAssertion(current) ||
     ts.isNonNullExpression(current)
   ) {
     current = current.expression;
@@ -75,7 +80,7 @@ function isExportCall(node: ts.Expression): boolean {
         ts.isPropertyAssignment(property) &&
         ts.isIdentifier(property.name) &&
         property.name.text === 'type' &&
-        ts.isStringLiteralLike(property.initializer) &&
+        ts.isStringLiteralLikeNode(property.initializer) &&
         property.initializer.text === 'spki'
     );
   return !publicKey;
@@ -106,7 +111,7 @@ function nodesOf(source: ts.SourceFile): ts.Node[] {
   const nodes: ts.Node[] = [];
   const visit = (node: ts.Node) => {
     nodes.push(node);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return nodes;
@@ -114,7 +119,7 @@ function nodesOf(source: ts.SourceFile): ts.Node[] {
 
 /** The key exports in `text` and the lines that copy one. */
 function scanForExportCopies(fileName: string, text: string): Scan {
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(fileName, text).sourceFile;
   const nodes = nodesOf(source);
   // A variable that holds an export, by name: declared or assigned with one.
   const holders = new Set<string>();

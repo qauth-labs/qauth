@@ -3,8 +3,8 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import Ajv2020 from 'ajv/dist/2020';
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { API, ModuleKind, ModuleResolutionKind, ScriptTarget, SymbolFlags } from 'typescript/sync';
+import { assert, describe, expect, it } from 'vitest';
 
 import * as firstParty from './first-party';
 import { readStepView, stepUrn } from './lib/first-party/steps';
@@ -22,24 +22,31 @@ const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 describe('the subpath is marked experimental', () => {
   it('in the types: every name it declares carries @experimental', { timeout: 60_000 }, () => {
     const entry = join(LIBRARY_ROOT, 'src/first-party.ts');
-    const program = ts.createProgram([entry], {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    using compiler = new API();
+    const program = compiler.createProgram([entry], {
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       strict: true,
       noEmit: true,
       skipLibCheck: true,
       types: ['node'],
     });
-    const checker = program.getTypeChecker();
-    const module = checker.getSymbolAtLocation(program.getSourceFile(entry) as ts.SourceFile);
+    const { checker } = program.getProject();
+    const source = program.getSourceFile(entry);
+    assert.isDefined(source);
+    const module = checker.getSymbolAtLocation(source);
+    assert.isDefined(module);
     const own = checker
-      .getExportsOfModule(module as ts.Symbol)
-      .map((symbol) => checker.getAliasedSymbol(symbol))
+      .getExportsOfModule(module)
+      .map((symbol) =>
+        symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
+      )
       .filter((symbol) =>
-        relative(LIBRARY_ROOT, symbol.declarations?.[0]?.getSourceFile().fileName ?? '').startsWith(
-          'src/lib/first-party/'
-        )
+        relative(
+          LIBRARY_ROOT,
+          symbol.declarations[0]?.resolve()?.getSourceFile().fileName ?? ''
+        ).startsWith('src/lib/first-party/')
       );
     expect(own.length).toBeGreaterThan(40);
     const unmarked = own.filter(

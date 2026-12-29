@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 /**
  * The package imports with only `jose` installed (#669): the entry reaches
@@ -11,7 +12,37 @@ import { describe, expect, it } from 'vitest';
  * client runs wherever `fetch` and WebCrypto do.
  */
 
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const LIBRARY_ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+/** Every module `text` names: imports, re-exports, `import()`, types, `declare module` and `require()`. */
+function importedModules(file: string, text: string): string[] {
+  const { sourceFile } = compiler.createSourceFile(file, text);
+  const named = new Set<string>();
+  const addStrings = (node: ts.Node): void => {
+    if (ts.isStringLiteralLikeNode(node)) named.add(node.text);
+    node.forEachChild(addStrings);
+  };
+  // `imports` leaves out `require()`, and a name behind a cast or parentheses,
+  // as in `import('x' as string)`: every string of the argument counts.
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const { expression } = node;
+      const callee = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+      const loads =
+        callee.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(callee) && callee.text === 'require');
+      if (loads) node.arguments.slice(0, 1).forEach(addStrings);
+    }
+    node.forEachChild(visit);
+  };
+  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(addStrings);
+  visit(sourceFile);
+  return [...named];
+}
 
 /** The modules reachable from `entry`, and every bare import they make. */
 function reachable(entry: string): { files: string[]; bare: string[] } {
@@ -22,8 +53,7 @@ function reachable(entry: string): { files: string[]; bare: string[] } {
     const file = queue.shift() as string;
     if (seen.has(file)) continue;
     seen.add(file);
-    const { importedFiles } = ts.preProcessFile(readFileSync(file, 'utf8'), true, true);
-    for (const { fileName: specifier } of importedFiles) {
+    for (const specifier of importedModules(file, readFileSync(file, 'utf8'))) {
       if (!specifier.startsWith('.')) {
         bare.add(specifier);
         continue;

@@ -25,8 +25,9 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { REPOSITORY_NAMES, type RepositoryName } from '@qauth-labs/fastify-plugin-db';
 import { SESSION_COOKIE_ROLES } from '@qauth-labs/server-config';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import { SERVER_JOBS } from './jobs';
 import { type RolePlugin, ROUTE_MANIFEST } from './route-manifest';
@@ -37,6 +38,10 @@ import {
   SERVICE_ROLE_DEFINITIONS,
   SERVICE_ROLE_NAMES,
 } from './service-roles';
+
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const APP_DIR = __dirname;
 const ROUTES_DIR = join(APP_DIR, 'routes');
@@ -84,7 +89,7 @@ function bringsCode(node: ts.ImportDeclaration | ts.ExportDeclaration): boolean 
   if (ts.isExportDeclaration(node)) return !node.isTypeOnly;
   const clause = node.importClause;
   if (clause === undefined) return true;
-  if (clause.isTypeOnly) return false;
+  if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return false;
   if (clause.name !== undefined) return true;
   const bindings = clause.namedBindings;
   if (bindings === undefined || ts.isNamespaceImport(bindings)) return true;
@@ -105,7 +110,7 @@ function isRepositoriesObject(node: ts.Expression): boolean {
  * destructuring it, or a parameter of the whole type under another name.
  */
 function opaqueRepositoryReads(file: string, text = readFileSync(file, 'utf8')): string[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(file, text).sourceFile;
   const found: string[] = [];
   const where = (node: ts.Node): string =>
     `${relative(APP_DIR, file)}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
@@ -121,14 +126,14 @@ function opaqueRepositoryReads(file: string, text = readFileSync(file, 'utf8')):
       found.push(`${where(node)} holds or destructures repositories`);
     }
     if (
-      ts.isParameter(node) &&
+      ts.isParameterDeclaration(node) &&
       node.type !== undefined &&
       /\['repositories'\]$/.test(node.type.getText(source)) &&
       node.name.getText(source) !== 'repositories'
     ) {
       found.push(`${where(node)} takes the repositories as ${node.name.getText(source)}`);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return found;
@@ -140,12 +145,7 @@ function scan(file: string): {
   plugins: Set<RolePlugin>;
   repositories: Set<RepositoryName>;
 } {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(file, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true
-  );
+  const source = compiler.createSourceFile(file, readFileSync(file, 'utf8')).sourceFile;
   const imports: string[] = [];
   const plugins = new Set<RolePlugin>();
   const repositories = new Set<RepositoryName>();
@@ -185,7 +185,7 @@ function scan(file: string): {
         }
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return { imports, plugins, repositories };

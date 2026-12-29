@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import {
   CLIENT_ID_VARIABLE,
@@ -28,6 +29,10 @@ import {
  * variables of the environment; a `VITE_` variable would be built into the
  * browser's code, and there must be none.
  */
+
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const SOURCE_ROOT = import.meta.dirname;
 
@@ -78,7 +83,7 @@ const isProcess = (node: ts.Node): boolean =>
 /** The name a member access reads, when the code names it. */
 function memberName(node: ts.Node): string | undefined {
   if (ts.isPropertyAccessExpression(node)) return node.name.text;
-  if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
+  if (ts.isElementAccessExpression(node) && ts.isStringLiteralLikeNode(node.argumentExpression)) {
     return node.argumentExpression.text;
   }
   return undefined;
@@ -103,20 +108,21 @@ const isImportMetaEnv = (node: ts.Node): boolean =>
  * (`import { env } from 'node:process'`, `process.loadEnvFile()`).
  */
 export function processUses(file: string, text: string): string[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(file, text).sourceFile;
   const uses: string[] = [];
   const visit = (node: ts.Node): void => {
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier !== undefined &&
-      ts.isStringLiteralLike(node.moduleSpecifier) &&
+      ts.isStringLiteralLikeNode(node.moduleSpecifier) &&
       /^(node:)?process$/.test(node.moduleSpecifier.text)
     ) {
       uses.push(`import ${node.moduleSpecifier.text}`);
     } else if (
       ts.isCallExpression(node) &&
       node.arguments.some(
-        (argument) => ts.isStringLiteralLike(argument) && /^(node:)?process$/.test(argument.text)
+        (argument) =>
+          ts.isStringLiteralLikeNode(argument) && /^(node:)?process$/.test(argument.text)
       )
     ) {
       uses.push('a call with "process"');
@@ -129,7 +135,7 @@ export function processUses(file: string, text: string): string[] {
           : undefined;
       if (read !== 'env') uses.push(read === undefined ? 'process' : `process.${read}`);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return uses;
@@ -137,7 +143,7 @@ export function processUses(file: string, text: string): string[] {
 
 /** Every read of the environment in `text`, a file named `file`. */
 export function envReads(file: string, text: string): EnvRead[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(file, text).sourceFile;
   const reads: EnvRead[] = [];
   const visit = (node: ts.Node): void => {
     const via = isProcessEnv(node)
@@ -153,13 +159,13 @@ export function envReads(file: string, text: string): EnvRead[] {
       } else if (
         ts.isElementAccessExpression(parent) &&
         parent.expression === node &&
-        ts.isStringLiteralLike(parent.argumentExpression)
+        ts.isStringLiteralLikeNode(parent.argumentExpression)
       ) {
         name = parent.argumentExpression.text;
       }
       reads.push({ file, name, via });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return reads;

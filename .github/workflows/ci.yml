@@ -167,7 +167,7 @@ jobs:
       # The docs site's own Astro caches: the content layer's data store and
       # processed assets (cacheDir, node_modules/.astro) and the generated
       # content types (.astro). Both `astro build` (build leg) and `astro
-      # check` (typecheck leg) sync the content collections first, and a cold
+      # sync` (typecheck leg) sync the content collections first, and a cold
       # sync is most of a cold build. Astro checks every entry's digest, so a
       # cache from an older commit is safe: only changed entries are processed
       # again. Restored after the install, which would otherwise own
