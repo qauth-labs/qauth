@@ -27,6 +27,8 @@ scenarios:
       answer: unused
       ceiling: below
       mfaRequired: false
+      totpDisabled: false
+      setUpServed: true
       accountChanged: false
       setOwed: false
     vars: { code: 'J8PW 4MTX K3VB S6HC' }
@@ -43,6 +45,8 @@ scenarios:
       answer: wrong
       ceiling: below
       mfaRequired: false
+      totpDisabled: false
+      setUpServed: true
       accountChanged: false
       setOwed: false
     vars: { code: 'zzzz-zzzz-zzzz-zzzz' }
@@ -59,6 +63,8 @@ scenarios:
       answer: unused
       ceiling: below
       mfaRequired: false
+      totpDisabled: false
+      setUpServed: true
       accountChanged: false
       setOwed: false
     vars: { code: 'tttt-tttt-tttt-tttt' }

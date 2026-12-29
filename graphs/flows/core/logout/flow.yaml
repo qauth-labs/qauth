@@ -8,12 +8,14 @@
 #   The checks an answer or a cancel passes before its turn is taken are the Interaction API's own (#616): see
 #   outOfView.
 # - Each exit is a final state named <outcome>.<cause> or <error>.<cause>, with the response the browser gets. An
-#   exit with `redirect: success` sends the browser to the app's post_logout_redirect_uri with state (§3); every other
-#   exit is a page or an answer of QAuth's own (`redirect: never`). A refused request gets an HTML info page, never a
-#   redirect to the app. A realm that names its ceremony app's error page (ceremonyApp.errorPage, #1106) gets a 303 to
-#   that page, on its own origin, instead of each page the logout ends on with no app to go back to: the refusal, the
-#   signed-out page, the page that offers an unvetted app's return URI, and the status page; the exits that do so are
-#   named <outcome>.error_page. An error the error handler answers is an RFC 9457 problem document.
+#   exit with `redirect: success` sends the browser to the app's post_logout_redirect_uri with state (§3): a form post
+#   of the step whose URI leaves the realm origin gets the leave page (#619), a 200 of the realm origin that leads on
+#   there, since a ceremony page's form-action 'self' would block a 303. Every other exit is a page or an answer of
+#   QAuth's own (`redirect: never`). A refused request gets an HTML info page, never a redirect to the app. A realm
+#   that names its ceremony app's error page (ceremonyApp.errorPage, #1106) gets a 303 to that page, on its own origin,
+#   instead of each page the logout ends on with no app to go back to: the refusal, the signed-out page, the page that
+#   offers an unvetted app's return URI, and the status page; the exits that do so are named <outcome>.error_page. An
+#   error the error handler answers is an RFC 9457 problem document.
 # - The request checks run in a fixed order and each refuses on its own, so one variable (returnTo) says which of the
 #   return checks fails first, if any, as core.consent does with allowGate.
 # - `invoke: { external }` names a store the domain graph holds no entity for: the browser sessions (the session
@@ -31,9 +33,9 @@ summary: >-
   hint of a key set whose post-quantum signatures do not verify names only its client, and the browser's own session
   its sid names once it has expired (ADR-022 §5, amended 2026-12-11). A return URI must be one
   the app registered, matched exactly, for the client the hint or client_id names; otherwise QAuth shows an info page,
-  ends nothing and never redirects. When the hint names the account of the browser's session and, by its sid, that
-  session, the session ends at once: its rows, its cookie and its registry rows go, and the session's end reaches the
-  back-channel logout of its apps. A hint whose sid names the logout-only session a sign-up or a reset left (#1144),
+  ends nothing and never redirects. When the hint names one of the accounts the browser is signed in to and, by its
+  sid, that account's session here, the session ends at once: its rows and its registry rows go, the cookie drops it and
+  keeps the browser's other accounts (#548), and the session's end reaches the back-channel logout of its apps. A hint whose sid names the logout-only session a sign-up or a reset left (#1144),
   which no browser holds, ends that session at once too. In every other case a browser that is signed in gets the
   logout_confirm step, and
   nothing ends until the person answers it. The person signs out of this account or of every account on the browser,
@@ -56,9 +58,8 @@ scope:
     - 'the refusals of the reads: an id that names no live interaction answers 410 interaction_expired; the
       personal-data read answers 410 without the flow cookie that binds the interaction and 403 from another origin;
       both reads have their own rate limits (#616)'
-    - 'several accounts on one browser (ADR-019 Decision 3, #548): the session cookie names one session today, so the
-      step lists one account and logout_all ends the same session as logout; once #548 lists several, logout ends only
-      the account the request is for and logout_all every account the cookie lists'
+    - 'how many other accounts the browser holds (ADR-019 Decision 3, #548), and an account signed in or out while the
+      step is open: otherAccounts says only whether the cookie lists another live one'
     - "the delivery of back-channel logout (core.backchannel-logout, #624): the transaction that ends the session takes
       its registry rows, the clients it served, and queues one user.client_session_ended event per client, which the
       delivery role sends to each client that registered a backchannel_logout_uri as a logout token. The event
@@ -173,12 +174,13 @@ context:
     say:
       none: 'the browser holds no live session of this realm'
       hinted: >-
-        the browser's session is of the account the valid hint's sub names, the hint's sid is that session's, and the
-        client the hint was issued to is known and may be used
+        one of the accounts the browser is signed in to (#548), the active one or not, is the one the valid hint's sub
+        names, the hint's sid is that account's session in this browser, and the client the hint was issued to is known
+        and may be used
       other: >-
-        the browser holds a live session, and no valid hint names its account, or the hint names another session of it
-        by its sid or none (RP-Initiated Logout 1.0 §2 holds that request suspect), or the hint's client may no longer
-        be used
+        the browser holds a live session, and no valid hint names one of its accounts, or the hint names another
+        session of one by its sid or none (RP-Initiated Logout 1.0 §2 holds that request suspect), or the hint's client
+        may no longer be used
   logoutOnly:
     values: [none, named]
     initial: any
@@ -210,13 +212,16 @@ context:
       live: 'the session the step was started for is still live when the step is answered'
       ended: 'it ended meanwhile: a sign-out in another tab, a revoke, or its own end'
   otherAccounts:
-    values: [none, some]
+    values: [none, some, unreadable]
     initial: any
     say:
-      none: >-
-        once the session the step was for ended, the browser's cookie lists no other live account of this realm, or it
-        cannot be read now
-      some: 'once it ended, the cookie still lists another live account of this realm (#548), which becomes active'
+      none: "beside the session the hint names or the step is for, the browser's cookie lists no live account of this realm"
+      unreadable: >-
+        the browser's cookie cannot be read now, so what it lists is not known: a sign-out of one account goes on as if
+        it listed no other, and a sign-out of every account fails
+      some: >-
+        beside it, the cookie lists another live account of this realm (#548), which stays signed in when only the one
+        ends, and becomes active when that one was
   errorPage:
     values: [none, named]
     initial: any
@@ -241,6 +246,7 @@ guards:
   canOfferReturn: "returnTo == 'registeredUnvetted'"
   canReturnAtFinish: "returnTo in ['registered', 'registeredUnvetted'] and recheck == 'kept'"
   declined: "decision == 'stay'"
+  othersLeft: "otherAccounts == 'some'"
   errorPageNamed: "errorPage == 'named'"
 
 effects:
@@ -266,6 +272,7 @@ failures:
     expired: [interaction_expired]
     server: [server_error]
   endingConfirmedSession: { from: browserSessionStore, server: [server_error] }
+  endingEveryAccount: { from: browserSessionStore, server: [server_error] }
   recordingConfirmedSignOut: { from: eventStore, server: [server_error] }
   recordingNoSessionAtFinish: { from: eventStore, server: [server_error] }
   recordingDecline: { from: eventStore, server: [server_error] }
@@ -284,6 +291,7 @@ main:
     decision: logout
     recheck: kept
     sessionAtFinish: live
+    otherAccounts: none
     errorPage: none
   events: [END_SESSION, DONE, DONE]
 
@@ -484,10 +492,10 @@ states:
         source: apps/auth-server/src/app/helpers/end-session.ts:352
 
   findingSession:
-    title: Find the browser's session
+    title: Find the browser's accounts
     description: >-
-      The session cookie, read as every page reads it (resolveBrowserSession): a cookie of this realm that names a live
-      session of a usable account.
+      The session cookie, read as every page reads it: a cookie of this realm, and each live session of a usable
+      account it lists (#548). The hint may name any of them, not only the active one.
     source: apps/auth-server/src/app/helpers/end-session.ts:563
     always:
       - guard: "account == 'none' and logoutOnlyEnded"
@@ -500,10 +508,12 @@ states:
         source: apps/auth-server/src/app/helpers/end-session.ts:564
       - guard: "account == 'hinted' and hintNamesSession"
         target: endingSession
-        say: "the valid hint names the session's account: no confirmation is asked"
+        say: "the valid hint names one of the browser's accounts by its session here: no confirmation is asked"
         source: apps/auth-server/src/app/helpers/end-session.ts:580
       - target: startingConfirm
-        say: 'no valid hint names the account of the session: the person is asked'
+        say: >-
+          no valid hint names a session of this browser: the person is asked, for the account a valid hint names when
+          the browser holds it, else for the active one
         source: apps/auth-server/src/app/helpers/end-session.ts:602
 
   recordingNoSession:
@@ -534,12 +544,13 @@ states:
         source: apps/auth-server/src/app/plugins/error-handler.ts:680
 
   endingSession:
-    title: End the browser's session
+    title: End the session the hint names
     description: >-
       The session service revokes the one session, reason sign_out, by its user: its row is marked revoked in Postgres,
       a tombstone covers its cache entry, its registry rows and unredeemed codes go with it, and its side record is
       dropped. One back-channel logout notice per client it served is queued in the same transaction (#624). Every
-      other session of the user stays, and no refresh token is revoked. The response clears the session cookie.
+      other session of the user stays, and no refresh token is revoked. The session cookie drops the session and keeps
+      the browser's other accounts, and is cleared when none is left (#548).
     source: apps/auth-server/src/app/helpers/end-session.ts:590
     invoke: { external: browserSessionStore }
     on:
@@ -564,14 +575,30 @@ states:
           target: signed_out.returned
           say: 'the request carries a registered return URI of a client the operator set up'
           source: apps/auth-server/src/app/helpers/end-session.ts:306
+        - guard: 'errorPageNamed and othersLeft'
+          target: signed_out.one_error_page
+          say: >-
+            there is no app to send the browser back to, other accounts stay signed in, and the realm names its ceremony
+            app's error page
+          source: apps/auth-server/src/app/helpers/end-session.ts:327
         - guard: errorPageNamed
           target: signed_out.error_page
           say: "there is no app to send the browser back to, and the realm names its ceremony app's error page"
           source: apps/auth-server/src/app/helpers/end-session.ts:343
+        - guard: 'canOfferReturn and othersLeft'
+          target: signed_out.one_offered
+          say: >-
+            the request carries a registered return URI of a client the operator did not set up, and other accounts stay
+            signed in
+          source: apps/auth-server/src/app/helpers/end-session.ts:317
         - guard: canOfferReturn
           target: signed_out.offered
           say: 'the request carries a registered return URI of a client the operator did not set up'
           source: apps/auth-server/src/app/helpers/end-session.ts:317
+        - guard: othersLeft
+          target: signed_out.one_page
+          say: 'there is nowhere to return, and other accounts stay signed in'
+          source: apps/auth-server/src/app/helpers/end-session.ts:352
         - target: signed_out.page
           say: 'there is nowhere to return'
           source: apps/auth-server/src/app/helpers/end-session.ts:352
@@ -586,8 +613,8 @@ states:
     title: Start the logout_confirm interaction
     description: >-
       An interaction record (#592) of purpose logout, holding the checked request (the client, the return URI and
-      state, never the hint), the logout_confirm step, the browser session it is for (carried in, as #964 records one)
-      and, when the request named a client, the client's display data; interaction.created is recorded with purpose
+      state, never the hint), the logout_confirm step, the browser session it is for (carried in, as #964 records one),
+      every account the browser is signed in to, that one first (#548), and, when the request named a client, the client's display data; interaction.created is recorded with purpose
       logout. A new secret in the __Host-qauth_flow cookie binds it to this browser. Nothing has ended.
     source: apps/auth-server/src/app/helpers/end-session.ts:613
     invoke: { external: interactionStore }
@@ -660,8 +687,8 @@ states:
         Content-Type: application/json; charset=utf-8
         Cache-Control: no-store
       body: >-
-        { accounts: [{ identifier, current: true }] }: the account the session is of, by the identifier it signed in
-        with
+        { accounts: [{ identifier, current }] }: every account the browser is signed in to (#548), the one the request
+        is for first and alone with current true, each by the identifier it signed in with
     on:
       READ:
         target: showingStep
@@ -724,20 +751,29 @@ states:
         target: recordingDecline
         say: 'the person stays signed in'
         source: apps/auth-server/src/app/helpers/end-session.ts:728
+      - guard: "decision == 'logoutAll' and sessionAtFinish == 'ended' and otherAccounts == 'none'"
+        target: recordingNoSessionAtFinish
+        say: 'the person signs out of every account, and none is signed in any more'
+        source: apps/auth-server/src/app/helpers/end-session.ts:734
+      - guard: "decision == 'logoutAll'"
+        target: endingEveryAccount
+        effect: [confirm]
+        say: 'the person signs out of every account on the browser'
+        source: apps/auth-server/src/app/helpers/end-session.ts:733
       - guard: "sessionAtFinish == 'ended'"
         target: recordingNoSessionAtFinish
-        say: 'the person signs out, and the session has already ended'
+        say: 'the person signs out of this account, and its session has already ended'
         source: apps/auth-server/src/app/helpers/end-session.ts:745
       - target: endingConfirmedSession
         effect: [confirm]
-        say: 'the person signs out (logout, or logout_all, which ends the same one session today)'
-        source: apps/auth-server/src/app/helpers/end-session.ts:732
+        say: 'the person signs out of this account'
+        source: apps/auth-server/src/app/helpers/end-session.ts:749
 
   endingConfirmedSession:
     title: End the session the step was started for
     description: >-
-      As endingSession, by the session's user. The response clears the session cookie when it still names this
-      session.
+      As endingSession, by the session's user. The session cookie drops this session and keeps the browser's other
+      accounts (#548); when it cannot be read now it stays, and the next page that reads it drops the session (#493).
     source: apps/auth-server/src/app/helpers/end-session.ts:749
     invoke: { external: browserSessionStore }
     on:
@@ -751,9 +787,30 @@ states:
         say: 'the session store fails'
         source: apps/auth-server/src/app/plugins/error-handler.ts:680
 
+  endingEveryAccount:
+    title: End every session the browser holds
+    description: >-
+      logout_all (#548): each live session the cookie lists ends as endingSession, as a sign-out by its own account, and
+      so does the session the step was started for when the cookie no longer lists it. The cookie is cleared. The
+      accounts' sessions on other browsers stay. When one cannot be ended, or the cookie cannot be read, the others
+      still end and user.signed_out is recorded for each before the logout fails; the cookie then stays, so that the
+      browser is never told it is signed out while an account may not be.
+    source: apps/auth-server/src/app/helpers/end-session.ts:733
+    invoke: { external: browserSessionStore }
+    on:
+      DONE:
+        target: recordingConfirmedSignOut
+        effect: [endSession]
+        say: 'every account of the browser is signed out'
+        source: apps/auth-server/src/app/helpers/end-session.ts:737
+      FAIL.server:
+        target: server_error.session_store_at_finish
+        say: 'the session store fails for at least one account, or the cookie cannot be read'
+        source: apps/auth-server/src/app/helpers/end-session.ts:738
+
   recordingConfirmedSignOut:
     title: Record the sign-out
-    description: user.signed_out with the ended session's sid.
+    description: "user.signed_out with the ended session's sid; after logout_all, one for each session that ended."
     source: apps/auth-server/src/app/helpers/end-session.ts:751
     invoke: { external: eventStore }
     on:
@@ -762,7 +819,7 @@ states:
           target: signed_out.confirmed_returned
           say: 'the client still registers the return URI'
           source: apps/auth-server/src/app/helpers/end-session.ts:275
-        - guard: "decision == 'logout' and otherAccounts == 'some' and errorPageNamed"
+        - guard: "decision == 'logout' and othersLeft and errorPageNamed"
           target: signed_out.confirmed_one_error_page
           say: >-
             there is nowhere to return, the person signed out of one account while another stays, and the realm names
@@ -793,6 +850,12 @@ states:
           target: nothing_to_end.finish_returned
           say: 'the client still registers the return URI'
           source: apps/auth-server/src/app/helpers/end-session.ts:275
+        - guard: "decision == 'logoutAll' and errorPageNamed"
+          target: nothing_to_end.finish_all_error_page
+          say: >-
+            there is nowhere to return, the person asked to sign out of every account, and the realm names its error
+            page (#708)
+          source: apps/auth-server/src/app/helpers/end-session.ts:769
         - target: nothing_to_end.finish_page
           say: 'there is nowhere to return, or no longer'
           source: apps/auth-server/src/app/helpers/end-session.ts:273
@@ -881,7 +944,7 @@ states:
         Location: 'post_logout_redirect_uri, with state added to its query when the request had one'
         Set-Cookie: >-
           __Host-qauth_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0, with Secure when SESSION_COOKIE_SECURE is
-          on
+          on; while other accounts stay signed in, the same cookie without the ended session (#548)
         Cache-Control: no-store
 
   nothing_to_end.returned:
@@ -911,7 +974,24 @@ states:
           __Host-qauth_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0, with Secure when SESSION_COOKIE_SECURE is
           on
         Cache-Control: no-store
-      body: '"You are signed out."'
+      body: '"You are signed out", "This browser is no longer signed in. You can close this page."'
+
+  signed_out.one_page:
+    type: final
+    title: Show that this account is signed out, and that others are not
+    redirect: never
+    source: apps/auth-server/src/app/helpers/end-session-pages.ts:61
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Set-Cookie: >-
+          __Host-qauth_session without the ended session, another account active when that one was; Path=/; HttpOnly;
+          SameSite=Lax, with Secure when SESSION_COOKIE_SECURE is on
+        Cache-Control: no-store
+      body: >-
+        "This account is signed out", "Other accounts are still signed in on this browser." and a link "Sign out of them
+        too" to /oauth/end-session
 
   nothing_to_end.page:
     type: final
@@ -923,7 +1003,7 @@ states:
       headers:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
-      body: '"You are signed out."'
+      body: '"You are signed out", "This browser is no longer signed in. You can close this page."'
 
   signed_out.offered:
     type: final
@@ -940,8 +1020,29 @@ states:
           on
         Cache-Control: no-store
       body: >-
-        "You are signed out.", the host of post_logout_redirect_uri, and, for an http(s) URI, a link to it with state
-        added when the request had one
+        "You are signed out", "This browser is no longer signed in.", that the app was not set up by the operator, the
+        host of post_logout_redirect_uri, and, for an http(s) URI, a link "Continue to <host>" to it with state added
+        when the request had one
+
+  signed_out.one_offered:
+    type: final
+    title: Show that this account is signed out and others are not, with a link back to an app the operator did not set up
+    redirect: never
+    carries: [state]
+    source: apps/auth-server/src/app/helpers/end-session-pages.ts:67
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Set-Cookie: >-
+          __Host-qauth_session without the ended session, another account active when that one was; Path=/; HttpOnly;
+          SameSite=Lax, with Secure when SESSION_COOKIE_SECURE is on
+        Cache-Control: no-store
+      body: >-
+        "This account is signed out", "Other accounts are still signed in on this browser." with a link "Sign out of
+        them too" to /oauth/end-session, that the app was not set up by the operator, the host of
+        post_logout_redirect_uri, and, for an http(s) URI, a link "Continue to <host>" to it with state added when the
+        request had one
 
   nothing_to_end.offered:
     type: final
@@ -955,8 +1056,9 @@ states:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
       body: >-
-        "You are signed out.", the host of post_logout_redirect_uri, and, for an http(s) URI, a link to it with state
-        added when the request had one
+        "You are signed out", "This browser is no longer signed in.", that the app was not set up by the operator, the
+        host of post_logout_redirect_uri, and, for an http(s) URI, a link "Continue to <host>" to it with state added
+        when the request had one
 
   # Exits: the realm's ceremony app error page, in place of QAuth's own pages (#1106)
 
@@ -978,6 +1080,25 @@ states:
         Set-Cookie: >-
           __Host-qauth_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0, with Secure when SESSION_COOKIE_SECURE is
           on
+        Cache-Control: no-store
+
+  signed_out.one_error_page:
+    type: final
+    title: Send the browser to the realm's error page, signed out of one of its accounts
+    description: >-
+      As signed_out.error_page, while the browser stays signed in to others (#548): the ceremony app's page says this
+      account is signed out and the other accounts are not.
+    redirect: never
+    source: apps/auth-server/src/app/helpers/end-session.ts:327
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer><the realm's ceremonyApp.errorPage>?code=logout_finished&trace_id=<the request
+          id>&signed_out=false&accounts=one, with &host=<the return URI's host> for an app the operator did not set up
+        Set-Cookie: >-
+          __Host-qauth_session without the ended session, another account active when that one was; Path=/; HttpOnly;
+          SameSite=Lax, with Secure when SESSION_COOKIE_SECURE is on
         Cache-Control: no-store
 
   nothing_to_end.error_page:
@@ -1040,14 +1161,16 @@ states:
     carries: [state]
     source: apps/auth-server/src/app/routes/interaction-api.ts:1699
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose return URI is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, post_logout_redirect_uri with state added when the request had one'
+        Location: 'with the 303, post_logout_redirect_uri with state added when the request had one'
         Set-Cookie: >-
-          __Host-qauth_session cleared when it names the ended session; __Host-qauth_flow without the finished
-          interaction's secret
+          __Host-qauth_session without the ended session, or cleared when it was the only one or every account signed
+          out; __Host-qauth_flow without the finished interaction's secret
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to post_logout_redirect_uri with state added
+        when the request had one; for a JSON answer, { result: redirect, location: the same URL }
 
   signed_out.confirmed_page:
     type: final
@@ -1059,8 +1182,8 @@ states:
       headers:
         Location: 'for a form post, <issuer>/oauth/end-session/status'
         Set-Cookie: >-
-          __Host-qauth_session cleared when it names the ended session; __Host-qauth_flow without the finished
-          interaction's secret
+          __Host-qauth_session without the ended session, or cleared when it was the only one or every account signed
+          out; __Host-qauth_flow without the finished interaction's secret
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
 
@@ -1110,12 +1233,14 @@ states:
     carries: [state]
     source: apps/auth-server/src/app/routes/interaction-api.ts:1699
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose return URI is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, post_logout_redirect_uri with state added when the request had one'
+        Location: 'with the 303, post_logout_redirect_uri with state added when the request had one'
         Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to post_logout_redirect_uri with state added
+        when the request had one; for a JSON answer, { result: redirect, location: the same URL }
 
   nothing_to_end.finish_page:
     type: final
@@ -1130,6 +1255,21 @@ states:
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
 
+  nothing_to_end.finish_all_error_page:
+    type: final
+    title: Send the browser to the realm's error page; no account was signed in any more
+    redirect: never
+    source: apps/auth-server/src/app/helpers/end-session.ts:773
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, <issuer><the realm's ceremonyApp.errorPage>?code=logout_finished&trace_id=<the request
+          id>&signed_out=true&accounts=all
+        Set-Cookie: "__Host-qauth_flow without the finished interaction's secret; __Host-qauth_session cleared when it is there"
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
   stayed.returned:
     type: final
     title: Send the browser back to the app, still signed in to QAuth
@@ -1140,12 +1280,14 @@ states:
     carries: [state]
     source: apps/auth-server/src/app/routes/interaction-api.ts:1699
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose return URI is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, post_logout_redirect_uri with state added when the request had one'
+        Location: 'with the 303, post_logout_redirect_uri with state added when the request had one'
         Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to post_logout_redirect_uri with state added
+        when the request had one; for a JSON answer, { result: redirect, location: the same URL }
 
   stayed.page:
     type: final
@@ -1170,7 +1312,7 @@ states:
       headers:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
-      body: '"You are signed out."'
+      body: '"You are signed out", "This browser is no longer signed in. You can close this page."'
 
   status.signed_in:
     type: final
@@ -1182,7 +1324,7 @@ states:
       headers:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
-      body: '"You are still signed in."'
+      body: '"You are still signed in", "This browser is still signed in. Nothing was signed out."'
 
   resent.as_get:
     type: final
@@ -1211,8 +1353,8 @@ states:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
       body: >-
-        the info page: "This sign-out request is not valid. You are still signed in; nothing was changed.", with the
-        request id
+        the info page: "This sign-out request is not valid", "The app sent a sign-out request that cannot be carried
+        out. Nothing was changed: if you were signed in, you still are.", and "Reference:" with the request id
     code: client_id_mismatch
 
   invalid_request.return_without_client:
@@ -1226,8 +1368,8 @@ states:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
       body: >-
-        the info page: "This sign-out request is not valid. You are still signed in; nothing was changed.", with the
-        request id
+        the info page: "This sign-out request is not valid", "The app sent a sign-out request that cannot be carried
+        out. Nothing was changed: if you were signed in, you still are.", and "Reference:" with the request id
     code: post_logout_redirect_uri_without_client
 
   invalid_request.return_not_registered:
@@ -1241,8 +1383,8 @@ states:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
       body: >-
-        the info page: "This sign-out request is not valid. You are still signed in; nothing was changed.", with the
-        request id
+        the info page: "This sign-out request is not valid", "The app sent a sign-out request that cannot be carried
+        out. Nothing was changed: if you were signed in, you still are.", and "Reference:" with the request id
     code: post_logout_redirect_uri_not_registered
 
   invalid_request.return_client_unusable:
@@ -1256,8 +1398,8 @@ states:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
       body: >-
-        the info page: "This sign-out request is not valid. You are still signed in; nothing was changed.", with the
-        request id
+        the info page: "This sign-out request is not valid", "The app sent a sign-out request that cannot be carried
+        out. Nothing was changed: if you were signed in, you still are.", and "Reference:" with the request id
     code: client_unusable
 
   # Exits: errors the error handler answers
@@ -1412,6 +1554,7 @@ states:
   server_error.session_store_at_finish:
     type: final
     title: Fail on a session store error after the interaction finished
+    description: After logout_all, the sessions that did end stay ended and are recorded; the session cookie stays.
     redirect: never
     source: apps/auth-server/src/app/plugins/error-handler.ts:680
     response:
@@ -1465,11 +1608,11 @@ assertions:
       signed-out page offers its return URI as a link
   - id: the-error-page-replaces-the-own-pages
     never: >-
-      (errorPageNamed and state in ['signed_out.page', 'nothing_to_end.page', 'signed_out.offered',
-      'nothing_to_end.offered', 'status.signed_out', 'status.signed_in', 'invalid_request.client_mismatch',
+      (errorPageNamed and state in ['signed_out.page', 'signed_out.one_page', 'nothing_to_end.page',
+      'signed_out.offered', 'signed_out.one_offered', 'nothing_to_end.offered', 'status.signed_out', 'status.signed_in', 'invalid_request.client_mismatch',
       'invalid_request.return_without_client', 'invalid_request.return_not_registered',
       'invalid_request.return_client_unusable']) or (not errorPageNamed and state in ['signed_out.error_page',
-      'nothing_to_end.error_page', 'invalid_request.error_page', 'status.error_page_signed_out',
+      'signed_out.one_error_page', 'nothing_to_end.error_page', 'nothing_to_end.finish_all_error_page', 'invalid_request.error_page', 'status.error_page_signed_out',
       'status.error_page_signed_in'])
     say: >-
       A realm that names its ceremony app's error page gets a 303 to it in place of each page the logout ends on with
@@ -1479,6 +1622,15 @@ assertions:
       (state == 'status.error_page_signed_out' and account != 'none') or (state == 'status.error_page_signed_in' and
       account == 'none') or (state == 'signed_out.error_page' and not (sessionEnded or logoutOnlyEnded))
     say: "The error page's signed_out says what is true of this browser, as the status page does"
+  - id: other-accounts-are-never-called-signed-out
+    never: >-
+      (sessionEnded and othersLeft and (state in ['signed_out.page', 'signed_out.offered', 'signed_out.error_page'] or
+      (state == 'signed_out.confirmed_all_error_page' and decision != 'logoutAll'))) or (state in
+      ['signed_out.one_page', 'signed_out.one_offered', 'signed_out.one_error_page',
+      'signed_out.confirmed_one_error_page'] and not othersLeft)
+    say: >-
+      A browser that stays signed in to other accounts is told that this account is signed out, never that the browser
+      is, and only such a browser is told so (#548)
   - id: no-step-without-a-session
     never: "interactionOpen and account == 'none'"
     say: 'The confirm step is shown only to a browser that is signed in'

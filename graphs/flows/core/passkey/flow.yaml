@@ -28,6 +28,9 @@
 #   allowed when both allow it, a second factor is required when either requires one, a sign-in starts at the passkey
 #   when either asks for that, and the step-up window is the shorter. Where this flow says the realm allows a method or
 #   turns one off, that policy does.
+# - After a first factor, every round reads the account again before it reads the round's answer: an account disabled or
+#   gone since ends the transaction with nothing verified, and one that is no longer owed the optional passkey offer
+#   goes on without it, the answer unread. The offer is made to a verified account whose only factor is its password.
 schema: delurio-graph/0
 kind: flow
 id: core.passkey
@@ -62,6 +65,9 @@ scope:
       Argon2id verification, the breach list, and a wrong password's answer, which is the same for every account"
     - 'what rule 8 runs between the downgrade rule and the enrolment offer, drawn by flows/core/sign-in: the MFA
       policy, the inline verification of an address and the forced password update'
+    - 'the TOTP the account holds, one bound elsewhere while the passkey was offered included: rule 8 asks for it before
+      the sign-in completes, whatever the MFA policy says, unless it is new or the sign-in made mfa already. This flow
+      ends in completed, and flows/core/sign-in and flows/core/totp draw the code'
     - 'a recovery code in place of the passkey, drawn by flows/core/recovery-code: offered beside webauthn_get on the
       hosted pages, and alone when every passkey of the account is disabled; and the set shown once after the first
       enrolment'
@@ -162,6 +168,11 @@ context:
   passkeyUsable:
     values: [false, true]
     initial: any
+  # The account holds a factor that is neither its password nor a passkey: an authenticator app, a disabled one included.
+  # The optional passkey offer is made to an account whose only factor is its password.
+  otherFactor:
+    values: [false, true]
+    initial: any
   # Every passkey the account holds is new (#1064; ADR-017 Decision 8, amended 2026-11-12): bound after a sign-in that
   # proved only the password, inside the realm's accounts.newFactorWindowDays. A new passkey proves the account as
   # any passkey does, but it is not the account's strongest factor.
@@ -171,7 +182,8 @@ context:
   # The transaction proved a factor beyond the password that is not new: an authenticator app (core.totp), or a
   # recovery code on an account that holds no new factor (the first binding shows the set, so while that factor is new
   # the codes may be its taker's, and a chain of new factors never settles itself). A passkey the transaction proved
-  # that the account no longer holds proves nothing.
+  # that the account no longer holds proves nothing. The optional offer finds it true only where that factor was
+  # removed from the account since, such as in the account console: an account that still holds one gets no offer.
   settledBeyondPassword:
     values: [false, true]
     initial: any
@@ -192,8 +204,9 @@ context:
         user verification, an allowed algorithm and attestation "none"
       refused: 'anything else, the ceremony taken already included'
       bound: 'a valid passkey whose credential id the realm holds already'
-  # The account is verified: its identifier proved, or an operator's word. It alone decides a binding (ADR-017
-  # Decision 8, amended 2026-11-08); an unclaimed account binds nothing.
+  # The account is verified: its identifier proved, by an emailed code of this transaction too, or an operator's word.
+  # It alone decides a binding (ADR-017 Decision 8, amended 2026-11-08); an unclaimed account binds nothing, and is
+  # offered nothing.
   accountVerified:
     values: [false, true]
     initial: any
@@ -252,13 +265,13 @@ guards:
   withoutUv: "assertion == 'unverified'"
   badAssertion: "assertion == 'refused'"
   mismatch: "assertionAccount == 'other' and (loginHint == 'given' or passwordProved)"
-  disabledBeforeFactor: 'not accountEnabled and not passwordProved'
-  disabledAfterFactor: 'not accountEnabled'
-  wrongPassword: "password == 'wrong'"
+  disabled: 'not accountEnabled'
+  wrongPassword: "password == 'wrong' or not accountEnabled"
   passkeyOwed: 'passkeyBound and not passkeyNew and not passkeyProved'
   passkeyAskable: "servesGet and passkeyUsable and realmMethods != 'passwordOnly'"
   enrolmentOffered: >-
-    hostedPages and passwordProved and not passkeyProved and not passkeyBound and not enrolmentDeclined and authAge ==
+    hostedPages and passwordProved and not passkeyProved and not passkeyBound and not otherFactor and not
+    enrolmentDeclined and authAge ==
     'fresh' and accountVerified and realmOffers and realmMethods != 'passwordOnly'
   passwordOffered: "realmMethods == 'both'"
   badRegistration: "registration == 'refused'"
@@ -292,7 +305,24 @@ effects:
   moveOn: { havoc: [limits, assertion, assertionAccount, accountEnabled, password, realmMethods] }
   # The answer's round reads the account again, and the binding decides by the account as it is then, never by what
   # the offer's round read (ADR-017 Decision 8): an unclaimed account binds nothing however it came to be offered one.
-  answerRegistration: { havoc: [registration, authAge, accountVerified] }
+  # So it does with the rest of what the offer hangs on: another sign-in may have bound a factor, an admin may have
+  # disabled the account or turned the offer or the method off, and the limiters count the answer.
+  answerRegistration:
+    {
+      havoc:
+        [
+          registration,
+          authAge,
+          accountVerified,
+          accountEnabled,
+          passkeyBound,
+          otherFactor,
+          realmOffers,
+          realmMethods,
+          limits,
+        ],
+    }
+  # the round itself takes time: the factor may pass its 5 minutes while the response is verified
   timePasses: { havoc: [authAge] }
 
 failures:
@@ -300,14 +330,17 @@ failures:
   reservingAssertion: { from: limiters, store: [unavailable] }
   verifyingAssertion: { from: webauthnProvider, store: [unavailable] }
   readingAccount: { from: accountDirectory, store: [unavailable] }
+  readingSubject: { from: accountDirectory, store: [unavailable] }
   verifyingPassword: { from: passwordVerifier, store: [unavailable] }
   startingDowngrade: { from: webauthnCeremonies, store: [unavailable] }
   startingRegistration: { from: webauthnCeremonies, store: [unavailable] }
+  readingEnrolmentAccount: { from: accountDirectory, store: [unavailable] }
+  reservingRegistration: { from: limiters, store: [unavailable] }
   verifyingRegistration: { from: webauthnProvider, store: [unavailable] }
   storingPasskey:
     from: userCredentials
     bound: [credential_exists]
-    ended: [account_disabled, subject_mismatch]
+    ended: [account_disabled, subject_mismatch, account_unclaimed, reset_since]
     store: [unavailable]
 
 # The main story: a browser ceremony with no login_hint; the person taps the passkey the browser offers.
@@ -323,6 +356,7 @@ main:
     password: right
     passkeyBound: true
     passkeyUsable: true
+    otherFactor: false
     authAge: fresh
     registration: valid
     accountVerified: true
@@ -337,10 +371,11 @@ states:
     description: >-
       Passkey-first: the first response is the same for every account, and no account is read for it. With no
       login_hint it asks for a discoverable passkey, preferred rather than required, and offers the password and the
-      identifier; with one, it asks for the password and offers the passkey. A transport that does not serve
-      webauthn_get, and one of a realm that does not allow passkeys, gets the password-and-identifier shape of
-      flows/core/sign-in, never a redirect. Only a realm that allows no password (#1504) redirects a transport that
-      serves no webauthn_get: it has no step for it.
+      identifier; with one, it asks for the password and offers the passkey. Without the passkey, a login_hint gets
+      the password alone, and no login_hint the identifier alone, unless the realm starts at the passkey and only the
+      transport cannot serve it: that one gets the password with the identifier beside it. None of them is a redirect.
+      Only a realm that allows no password (#1504) redirects a transport that serves no webauthn_get: it has no step
+      for it.
     source: libs/server/sign-in-engine/src/lib/engine.ts:4207
     always:
       - guard: nothingServed
@@ -348,16 +383,28 @@ states:
         effect: [waitFloor]
         say: 'the realm allows no password, and the transport does not serve webauthn_get: no step is left'
         source: libs/server/sign-in-engine/src/lib/engine.ts:4249
-      - guard: passkeyOff
-        target: passwordOnlyOffer
+      - guard: hinted and (passkeyOff or notServed)
+        target: passwordAloneOffer
         effect: [waitFloor]
-        say: 'the realm does not allow passkeys: the password and the identifier, for every account'
+        say: 'a login_hint, and no passkey to offer: the password alone, for every account'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4347
+      - guard: passkeyOff
+        target: identifierAloneOffer
+        effect: [waitFloor]
+        say: 'the realm does not allow passkeys: the identifier alone, for every account'
         source: libs/server/sign-in-engine/src/lib/engine.ts:4247
+      - guard: notServed and startsAtIdentifier
+        target: identifierAloneOffer
+        effect: [waitFloor]
+        say: 'the realm starts at the identifier, and the transport does not serve webauthn_get: the identifier alone'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4231
       - guard: notServed
         target: passwordOnlyOffer
         effect: [waitFloor]
-        say: 'the transport does not serve webauthn_get: the preferred passkey gives way to the password'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4239
+        say: >-
+          the transport does not serve webauthn_get: the preferred passkey gives way to the password, with the
+          identifier beside it
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4243
       - target: startingCeremony
         say: 'the transport serves webauthn_get'
         source: libs/server/sign-in-engine/src/lib/engine.ts:4208
@@ -406,23 +453,61 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:3857
     always:
       - guard: passkeyOff and passwordProved
-        target: afterFirstFactor
+        target: readingSubject
         effect: [audit]
-        say: 'the realm turned passkeys off after the password: the downgrade rule goes on without a passkey step'
+        say: 'the realm turned passkeys off after the password: the answer is dropped, and rule 8 goes on without it'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3860
+      - guard: passkeyOff and hinted
+        target: passwordAloneOffer
+        effect: [audit, waitFloor]
+        say: 'the realm turned passkeys off: the password alone for the login_hint, the same for every account'
         source: libs/server/sign-in-engine/src/lib/engine.ts:3860
       - guard: passkeyOff
-        target: passwordOnlyOffer
+        target: identifierAloneOffer
         effect: [audit, waitFloor]
-        say: 'the realm turned passkeys off: the password and the identifier, the same for every account'
+        say: 'the realm turned passkeys off: the identifier alone, the same for every account'
         source: libs/server/sign-in-engine/src/lib/engine.ts:3860
       - guard: provedMethodOff
         target: ended
         effect: [audit, waitFloor]
         say: 'the realm turned the password off after the transaction proved it: the transaction ends'
         source: libs/server/sign-in-engine/src/lib/engine.ts:3684
+      - guard: passwordProved
+        target: readingSubject
+        say: 'the realm allows passkeys, and the transaction names an account: it is read before the answer'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4374
       - target: reservingAssertion
-        say: 'the realm allows passkeys'
+        say: 'the realm allows passkeys, and nobody is named by a factor yet'
         source: libs/server/sign-in-engine/src/lib/engine.ts:1786
+
+  readingSubject:
+    title: Read the transaction's account again, before the answer (rule 8)
+    description: >-
+      Once a factor named the account, every round reads it again first. One disabled since ends the transaction there:
+      the assertion is neither reserved nor verified, and its ceremony is not taken.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4374
+    invoke: { external: accountDirectory }
+    on:
+      DONE:
+        - guard: disabled
+          target: ended
+          effect: [readAccount, audit, waitFloor]
+          say: 'the account was disabled after its password: the transaction ends, audited as account_disabled'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4377
+        - guard: passkeyOff
+          target: afterFirstFactor
+          effect: [readAccount]
+          say: 'the realm turned passkeys off: the downgrade rule goes on without a passkey step'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5198
+        - target: reservingAssertion
+          effect: [readAccount]
+          say: 'the account is enabled: the assertion is read'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5357
+      FAIL.store:
+        target: unavailable
+        effect: [waitFloor]
+        say: 'the database fails; the assertion is not read'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   checkingPasswordAllowed:
     title: Ask whether the realm still allows the password (#1504)
@@ -508,16 +593,13 @@ states:
     invoke: { external: accountDirectory }
     on:
       DONE:
-        - guard: disabledBeforeFactor
+        - guard: disabled
           target: assertionRefused
           effect: [readAccount, audit, waitFloor]
-          say: 'a disabled account, before any factor: refused like any other assertion, as invalid_credentials'
+          say: >-
+            a disabled account: refused like any other assertion, as invalid_credentials; after a password it was read
+            as enabled earlier in this round, so only an account disabled since gets here
           source: libs/server/sign-in-engine/src/lib/engine.ts:1729
-        - guard: disabledAfterFactor
-          target: ended
-          effect: [readAccount, audit, waitFloor]
-          say: 'the account was disabled after its password: the transaction ends'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4377
         - target: afterFirstFactor
           effect: [readAccount, provePasskey, audit]
           say: >-
@@ -542,7 +624,8 @@ states:
         - guard: wrongPassword
           target: passwordRefused
           effect: [audit, waitFloor]
-          say: 'a wrong password, or none to verify: the password step again, the same for every account'
+          say: >-
+            a wrong password, none to verify, or a disabled account: the password step again, the same for every account
           source: libs/server/sign-in-engine/src/lib/steps/password.ts:224
         - target: readingProvenAccount
           effect: [provePassword]
@@ -577,9 +660,9 @@ states:
       A sign-in completes only after the account's strongest bound factor: a passkey above a password, a disabled one
       still counting, a new one not (#1064), and so is one of a realm that does not allow passkeys (#1504): turning a
       method off never lowers what a sign-in must prove. An emailed code never stands in for it; on the hosted pages a
-      recovery code may (flows/core/recovery-code). After the rest of rule 8, a sign-in that proved a password on an
-      account with no passkey is offered one, on the hosted pages, while the password is at most 5 minutes old and the
-      realm keeps the offer (passkeys.offerAfterSignIn, #1083), read last.
+      recovery code may (flows/core/recovery-code). After the rest of rule 8, a sign-in that proved the password of a
+      verified account that has no other factor is offered a passkey, on the hosted pages, while the password is at most
+      5 minutes old and the realm keeps the offer (passkeys.offerAfterSignIn, #1083), read last.
     source: libs/server/sign-in-engine/src/lib/engine.ts:5131
     always:
       - guard: passkeyOwed and passkeyAskable
@@ -595,13 +678,13 @@ states:
         source: libs/server/sign-in-engine/src/lib/engine.ts:5200
       - guard: enrolmentOffered
         target: startingRegistration
-        say: 'a password-only sign-in on the hosted pages: a passkey is offered'
+        say: 'a password sign-in of a verified account with no other factor, on the hosted pages: a passkey is offered'
         source: libs/server/sign-in-engine/src/lib/engine.ts:4656
       - target: completed
         effect: [waitFloor]
         say: >-
-          the strongest bound factor is proved, and no passkey is offered: none is owed, or the realm turned the offer
-          off
+          the strongest bound factor is proved, and no passkey is offered: the account is unclaimed or has another
+          factor, the password is too old, or the realm turned the offer off
         source: libs/server/sign-in-engine/src/lib/engine.ts:4661
 
   startingDowngrade:
@@ -645,6 +728,83 @@ states:
           made again in this transaction, and the sign-in completes
         source: libs/server/sign-in-engine/src/lib/engine.ts:4677
 
+  readingEnrolmentAccount:
+    title: Read the account again, and ask whether the offer still stands
+    description: >-
+      The round that takes the answer asks everything the offer asked, of the account as it is now, before it reads the
+      answer. The offer is optional: where it no longer stands, the answer is not read, nothing is counted, verified or
+      bound, and the sign-in goes on.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4374
+    invoke: { external: accountDirectory }
+    on:
+      DONE:
+        - guard: provedMethodOff
+          target: ended
+          effect: [readAccount, audit, waitFloor]
+          say: 'the realm turned the password off after the transaction proved it: the transaction ends'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3684
+        - guard: disabled
+          target: ended
+          effect: [readAccount, audit, waitFloor]
+          say: 'the account was disabled since the offer: the transaction ends, audited as account_disabled'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4377
+        - guard: passkeyOwed
+          target: afterFirstFactor
+          effect: [readAccount]
+          say: 'the account holds a passkey that is not new by now: the downgrade rule comes first'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5198
+        - guard: unclaimed
+          target: completed
+          effect: [readAccount, waitFloor]
+          say: 'the account is unclaimed: it binds no passkey, and the sign-in completes'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4611
+        - guard: stale
+          target: completed
+          effect: [readAccount, waitFloor]
+          say: >-
+            the last factor is more than 5 minutes old: the answer binds nothing, and the sign-in completes; the
+            account console binds one after a fresh sign-in
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4661
+        - guard: not enrolmentOffered
+          target: completed
+          effect: [readAccount, waitFloor]
+          say: >-
+            the account has another factor by now, or the realm turned the offer or passkeys off: the answer binds
+            nothing, and the sign-in goes on without the passkey; a TOTP that is not new and not proved is asked for
+            first (flows/core/totp)
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4666
+        - target: reservingRegistration
+          effect: [readAccount]
+          say: 'the offer still stands: the answer is read'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4685
+      FAIL.store:
+        target: unavailable
+        effect: [waitFloor]
+        say: 'the database fails; the answer is not read'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+
+  reservingRegistration:
+    title: Reserve the registration response on the limiters
+    description: The limiters' credential round (#636), as for an assertion, before anything of the response is verified.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4701
+    invoke: { external: limiters }
+    on:
+      DONE:
+        - guard: closed
+          target: throttled
+          effect: [audit, waitFloor]
+          say: 'a delay or a hard limit refuses the round: nothing is verified, and the offer stays'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4702
+        - target: verifyingRegistration
+          effect: [reserveAttempt]
+          say: 'the round is reserved, and counted as a failure until it settles'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4703
+      FAIL.store:
+        target: unavailable
+        effect: [waitFloor]
+        say: 'the limiters fail closed'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+
   verifyingRegistration:
     title: Take the ceremony and verify the new passkey
     description: >-
@@ -661,6 +821,7 @@ states:
           say: 'refused as invalid_credentials, with a new ceremony'
           source: libs/server/sign-in-engine/src/lib/engine.ts:4704
         - target: checkingBinding
+          effect: [timePasses]
           say: 'the new passkey is verified, and the transaction holds it until it is bound'
           source: libs/server/sign-in-engine/src/lib/engine.ts:4710
       FAIL.store:
@@ -670,22 +831,19 @@ states:
         source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   checkingBinding:
-    title: Ask what the binding still needs
+    title: Ask again whether the factor is fresh
     description: >-
-      Binding a first passkey needs a verified account and a factor proved at most 5 minutes ago, never an emailed code
-      (ADR-017 Decision 8, amended 2026-11-08: the account decides, never a channel).
+      Binding a first passkey needs a verified account, asked before the answer was read, and a factor proved at most 5
+      minutes ago, asked again now that the response is verified; never an emailed code (ADR-017 Decision 8, amended
+      2026-11-08: the account decides, never a channel).
     source: libs/server/sign-in-engine/src/lib/engine.ts:4724
     always:
-      - guard: unclaimed
-        target: bindingRefused
-        effect: [waitFloor]
-        say: 'the account was never verified: an unclaimed account binds no passkey'
       - guard: stale
         target: completed
         effect: [declineEnrolment, waitFloor]
         say: >-
-          the last factor is more than 5 minutes old: nothing is bound, and the sign-in completes; the account console
-          binds one after a fresh sign-in
+          the last factor passed its 5 minutes while the response was verified: nothing is bound, the offer is not made
+          again in this transaction, and the sign-in completes
         source: libs/server/sign-in-engine/src/lib/engine.ts:4729
       - guard: bindsNew
         target: storingPasskey
@@ -721,7 +879,9 @@ states:
       FAIL.ended:
         target: ended
         effect: [audit, waitFloor]
-        say: 'the account was disabled or removed since: the transaction ends'
+        say: >-
+          the write finds the account disabled, removed or unclaimed, or its password reset since the transaction
+          began: nothing is bound, and the transaction ends
         source: libs/server/sign-in-engine/src/lib/engine.ts:4773
       FAIL.store:
         target: unavailable
@@ -752,7 +912,9 @@ states:
               timeout: 300000,
               userVerification: required,
             }
-        alternatives: 'password and identifier, while the realm allows the password'
+        alternatives: >-
+          password and identifier, while the realm allows the password; then upstream, where the realm has providers;
+          then, on the hosted pages, recovery_code, and the register marker while sign-up is open
         personal: {}
     on:
       ROUND:
@@ -788,7 +950,10 @@ states:
       kind: step
       body:
         current: { step: identifier, params: {} }
-        alternatives: ["webauthn_get, with the ceremony's params"]
+        alternatives: >-
+          webauthn_get, with the ceremony's params; then upstream, where the realm has providers; then, on the hosted
+          pages, recovery_code, and the register marker while sign-up is open
+        required: false
         personal: {}
     on:
       ROUND:
@@ -822,7 +987,8 @@ states:
       kind: step
       body:
         current: { step: password, params: {} }
-        alternatives: ["webauthn_get, with the ceremony's params"]
+        alternatives: >-
+          webauthn_get, with the ceremony's params; then the password_reset marker, where the request may start a reset
         personal: { identifier: "the transaction's identifier" }
     on:
       ROUND:
@@ -894,20 +1060,20 @@ states:
           { user: '{ id, name, displayName }', excludeCredentials: "the account's passkeys" }
     on:
       ROUND:
-        target: startingRegistration
-        effect: [newRound]
-        say: 'the next round carries no answer: the same offer'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4684
+        target: afterFirstFactor
+        effect: [newRound, timePasses]
+        say: 'the next round carries no answer: the same offer, or the sign-in completes once the factor is too old'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4656
       DECLINE:
         target: completed
         effect: [newRound, declineEnrolment, waitFloor]
         say: 'the answer carries no response: nothing is bound, and the offer is not made again in this transaction'
         source: libs/server/sign-in-engine/src/lib/engine.ts:4690
       REGISTRATION:
-        target: verifyingRegistration
+        target: readingEnrolmentAccount
         effect: [newRound, answerRegistration]
         say: 'the person creates a passkey'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4688
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4374
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
@@ -970,28 +1136,40 @@ states:
       kind: redirect
       body: { reason: step_not_available, transaction: null }
 
-  bindingRefused:
-    type: final
-    title: Bind nothing to an unclaimed account
-    description: >-
-      An account whose identifier was never verified binds no passkey, or someone who registered another person's
-      identifier could keep the account from them (ADR-017's unclaimed-account rule): the engine answers a redirect
-      with step_not_available, which the hosted pages answer with the end of the interaction.
-    response:
-      kind: continue
-      body: { next: 'a redirect with step_not_available' }
-
   passwordOnlyOffer:
     type: final
-    title: Ask for the password and the identifier
+    title: Ask for the password, with the identifier beside it
     description: >-
-      The transport does not serve webauthn_get, or the realm does not allow passkeys (#1504): the first response of
-      flows/core/sign-in, password required and identifier offered. A realm that allows no passkey starts at the
-      identifier step, as one with passkeys off (WEBAUTHN_ENABLED) does.
+      The realm starts at the passkey and the transport does not serve webauthn_get: with no login_hint, the first
+      response of flows/core/sign-in asks for the password, preferred, and offers the identifier (ADR-017 Decision 4,
+      amended 2026-10-31).
     source: libs/server/sign-in-engine/src/lib/engine.ts:4243
     response:
       kind: step
-      body: { current: password, alternatives: [identifier] }
+      body: { current: password, alternatives: [identifier], required: false }
+
+  identifierAloneOffer:
+    type: final
+    title: Ask for the identifier
+    description: >-
+      No login_hint and no passkey to offer: the realm does not allow passkeys (#1504) or the deployment has them off
+      (WEBAUTHN_ENABLED), or the realm starts at the identifier and the transport does not serve webauthn_get. The
+      identifier step of flows/core/sign-in, with no first factor beside it.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4247
+    response:
+      kind: step
+      body: { current: identifier, alternatives: [] }
+
+  passwordAloneOffer:
+    type: final
+    title: Ask for the password of the login_hint
+    description: >-
+      A login_hint names the account, and there is no passkey to offer: the password step of flows/core/sign-in, with
+      no other first factor beside it, the same for every account.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4352
+    response:
+      kind: step
+      body: { current: password, alternatives: [] }
 
   otherStepAnswered:
     type: final
@@ -1047,9 +1225,9 @@ states:
     type: final
     title: End the transaction
     description: >-
-      One subject per transaction: another account's passkey, or an account disabled or removed after its first
-      factor, ends it. So does a realm that turned off the password the transaction proved (#1504), audited as
-      method_not_allowed.
+      One subject per transaction: another account's passkey, or an account disabled, removed or found unclaimed after
+      its first factor, or one whose password was reset since the transaction began, ends it. So does a realm
+      that turned off the password the transaction proved (#1504), audited as method_not_allowed.
     source: libs/server/sign-in-engine/src/lib/engine.ts:1384
     response:
       kind: refused
@@ -1093,7 +1271,7 @@ assertions:
   - id: the-first-response-reads-no-account
     never: >-
       state in ['offeringPasskeyFirst', 'offeringIdentifierFirst', 'offeringPasswordFirst', 'passwordOnlyOffer',
-      'stepNotAvailable'] and accountRead
+      'identifierAloneOffer', 'passwordAloneOffer', 'stepNotAvailable'] and accountRead
     say: 'The first response is built before any account is read: nothing in it says who holds a passkey'
   - id: reserve-before-verify
     never: 'assertionChecked and not attemptReserved'
@@ -1128,6 +1306,15 @@ assertions:
     say: >-
       The optional passkey offer is made only while the realm keeps it (passkeys.offerAfterSignIn, #1083): a realm
       that turned it off never shows the page it decided against
+  - id: the-offer-only-beside-the-password
+    never: "state in ['startingRegistration', 'offeringEnrolment'] and (otherFactor or passkeyBound)"
+    say: 'The optional passkey offer is made only to an account whose only factor is its password'
+  - id: no-offer-to-an-unclaimed-account
+    never: "state in ['startingRegistration', 'offeringEnrolment'] and not accountVerified"
+    say: 'An unclaimed account is never offered a passkey it could not bind'
+  - id: a-registration-is-reserved-first
+    never: "state in ['verifyingRegistration', 'storingPasskey'] and not attemptReserved"
+    say: 'Every registration response is a credential round on the limiters before it is verified'
   - id: a-fresh-factor-before-a-binding
     never: "passkeyStored and authAge == 'stale'"
     say: 'A passkey is bound only within 5 minutes of the factor the transaction proved'
@@ -1144,6 +1331,7 @@ assertions:
     never: >-
       state in ['offeringPasskeyFirst', 'offeringIdentifierFirst', 'offeringPasswordFirst', 'offeringPasskey',
       'offeringEnrolment', 'completed', 'stepNotAvailable', 'passkeyUnavailable', 'passwordOnlyOffer',
+      'identifierAloneOffer', 'passwordAloneOffer',
       'passwordRefused', 'assertionRefused', 'registrationRefused', 'throttled', 'ended', 'answerRefused',
       'unavailable'] and not floorWaited
     say: 'Every round that ends here answers no earlier than 500 ms after it arrived'

@@ -17,6 +17,11 @@
 #   a realm that allows neither of those the transport can register with is closed to sign-up. One that allows the
 #   passkey alone takes no address (flows/core/passkey-sign-up), and a registration that holds an address when the
 #   realm turns the password off ends.
+# - On a transport that serves webauthn_create and recovery_codes (the hosted pages), while the realm allows passkeys, the
+#   first offer is a passkey, preferred, with the address step beside it (#655): flows/core/passkey-sign-up draws the
+#   account it creates, and this flow goes on from the address. Anywhere else the address step stands alone.
+# - A realm whose people must give a profile detail (#1506) registers nobody on a transport that cannot ask for it: asked
+#   after the gate, so a closed registration is refused as closed and never sent elsewhere.
 # - The realm's botChallenge.requiredAtSignUp or the client's operator-set registration_challenge asks for the bot
 #   challenge after the gate (#643; ADR-017 Decision 7), once a transaction: nothing is mailed before it is passed. A
 #   transport that does not serve the captcha step is refused, never sent to a browser in its place.
@@ -57,7 +62,7 @@ domain: qauth
 ui: core.sign-up
 title: Register a password account, the mailbox first
 summary: >-
-  A registration interaction asks for an address. The realm and the client must both allow sign-up, on every round.
+  A registration interaction asks for an address, beside a passkey on the hosted pages. The realm and the client must both allow sign-up, on every round.
   The engine counts the registration start, mails an 8-digit code through the capped sender and asks for it, with the
   same step for a new address and an existing one. A right code proves the mailbox. For an address no account holds,
   the engine then asks for a new password, checks it against the realm's password policy and breach list, and creates
@@ -146,9 +151,26 @@ context:
     initial: any
     say:
       'false': >-
-        the transport cannot serve identifier, email_code or new_password, or the profile step while the realm requires
-        a detail of its people (#1506), or the engine lacks the ports
-      'true': 'the transport serves identifier, email_code and new_password, and profile where the realm requires a detail'
+        the transport cannot serve identifier, email_code or new_password, or the engine lacks the ports
+      'true': 'the transport serves identifier, email_code and new_password'
+  # Whether the transport can ask for the profile detail the realm requires of its people (#1506), if it requires one.
+  profileAskable:
+    values: [false, true]
+    initial: any
+    say:
+      'false': >-
+        the transport does not serve the profile step, and an account of the realm needs a detail only the person can
+        give
+      'true': 'the transport serves the profile step, as the Interaction API does, or the realm requires no detail'
+  # Whether the registration's first offer leads with a passkey (#655), when the round reads the realm's methods.
+  passkeyOffered:
+    values: [false, true]
+    initial: any
+    say:
+      'false': >-
+        the transport does not serve webauthn_create and recovery_codes, the engine has no passkeys, or the realm does
+        not allow them (#1504)
+      'true': 'the hosted pages, in a realm that allows passkeys'
   # The registration start cap of the limiters (ADR-017 Decision 7), when the first code is about to be mailed.
   startCap:
     values: [open, full]
@@ -237,7 +259,7 @@ context:
       'true': 'the transport lets the flows switch and serves the sign_in marker'
   # What the round brings: set by the event that starts it.
   answer:
-    values: [none, address, rightCode, wrongCode, resend, newPassword, signIn]
+    values: [none, address, passkey, rightCode, wrongCode, resend, newPassword, signIn]
     initial: none
   # the transaction holds the address the person gave
   addressTaken: { values: [false, true], initial: false }
@@ -308,6 +330,7 @@ effects:
       audited: false
       floorWaited: false
   answerAddress: { set: { answer: address } }
+  answerPasskey: { set: { answer: passkey } }
   answerRight: { set: { answer: rightCode } }
   answerWrong: { set: { answer: wrongCode } }
   answerResend: { set: { answer: resend } }
@@ -352,6 +375,7 @@ effects:
 
 failures:
   readingGate: { from: accountRegistrations, store: [unavailable] }
+  startingPasskey: { from: webauthnCeremonies, store: [unavailable] }
   reservingStart: { from: roundLimits, store: [unavailable] }
   readingMailHolder: { from: accountDirectory, store: [unavailable] }
   issuingCode: { from: sendCaps, store: [unavailable] }
@@ -364,13 +388,15 @@ failures:
     lookup: [not_configured, list_not_loaded, lookup_blocked, lookup_failed, bad_response]
   creatingAccount: { from: accountRegistrations, store: [unavailable] }
 
-# The main story: a new address, the code typed from the mail, a password the policy accepts, and the account created.
+# The main story: a transport with no passkey to offer, a new address, the code typed from the mail, a password the policy accepts, and the account created.
 main:
   given:
     realmAllows: true
     passwordAllowed: true
     clientAllows: true
     stepsServed: true
+    profileAskable: true
+    passkeyOffered: false
     startCap: open
     sendCaps: accepted
     holder: nobody
@@ -441,7 +467,8 @@ states:
       On every round, before anything is mailed or written (ADR-017 Decision 8): the realm's accounts.allowSignUp,
       served by the Interaction API, a method in its signIn.methods that this transport can register with (#1504), and
       the client's operator-set hosted_flows naming register. The client is read again, so a client disabled meanwhile
-      allows nothing. A store error refuses the round.
+      allows nothing. Once both allow it, a transport that does not serve the profile step asks whether the realm requires
+      a detail of its people (#1506). A store error refuses the round.
     source: libs/server/sign-in-engine/src/lib/engine.ts:1238
     invoke: { external: accountRegistrations }
     on:
@@ -451,23 +478,39 @@ states:
           effect: [audit, waitFloor]
           say: 'the realm or the client does not allow sign-up: refused, audited as registration_closed'
           source: libs/server/sign-in-engine/src/lib/engine.ts:3795
-        - guard: passwordOff and addressTaken
-          target: methodTurnedOff
-          effect: [audit, waitFloor]
-          say: 'the realm turned the password off since the address was given: the transaction ends'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3818
-        - guard: passwordOff
-          target: passkeyAlone
-          say: 'the realm allows the passkey alone: no address is asked for or taken'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4099
-        - target: checkingChallenge
+        - guard: not profileAskable
+          target: redirected
+          effect: [waitFloor]
+          say: >-
+            both allow it, but the realm requires a detail this transport cannot ask for (#1506): the engine answers a
+            redirect, the same for every address, and the registration goes on where it can be asked
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3813
+        - target: checkingMethod
           say: 'both allow it'
           source: apps/auth-server/src/app/helpers/interaction-engines.ts:423
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
-        say: 'the realm or the client cannot be read'
+        say: 'the realm, the client or the profile requirement cannot be read'
         source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+
+  checkingMethod:
+    title: Ask whether the realm still allows the password (#1504)
+    description: An address registers with a password alone, so a realm that allows none takes no address.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3818
+    always:
+      - guard: passwordOff and addressTaken
+        target: methodTurnedOff
+        effect: [audit, waitFloor]
+        say: 'the realm turned the password off since the address was given: the transaction ends'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3818
+      - guard: passwordOff
+        target: passkeyAlone
+        say: 'the realm allows the passkey alone: no address is asked for or taken'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4099
+      - target: checkingChallenge
+        say: 'the realm allows the password'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3818
 
   checkingChallenge:
     title: Ask whether the registration owes the bot challenge (rule 5)
@@ -548,10 +591,37 @@ states:
         effect: [takeAddress]
         say: 'the round gives the address: it is checked, normalised and kept, and never changes'
         source: libs/server/sign-in-engine/src/lib/engine.ts:4141
+      - guard: "answer == 'passkey'"
+        target: passkeyAnswered
+        say: 'the round brings a new passkey: the account is created with it, and no address'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4199
+      - guard: passkeyOffered
+        target: startingPasskey
+        say: 'nothing is named yet, on the hosted pages: a passkey comes first, with the address beside it'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4186
       - target: offeringAddress
         effect: [waitFloor]
-        say: 'nothing is named yet: the identifier step, alone'
+        say: 'nothing is named yet, and no passkey can be offered: the identifier step, alone'
         source: libs/server/sign-in-engine/src/lib/engine.ts:4197
+
+  startingPasskey:
+    title: Start, or keep, the registration's passkey ceremony
+    description: >-
+      As in flows/core/passkey-sign-up. The passkey is preferred, not required, so a ceremony that cannot start is
+      reported and leaves the address step alone.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4186
+    invoke: { external: webauthnCeremonies }
+    on:
+      DONE:
+        target: offeringPasskeyFirst
+        effect: [waitFloor]
+        say: 'the ceremony is held: the passkey, with the address beside it'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4198
+      FAIL.store:
+        target: offeringAddress
+        effect: [waitFloor]
+        say: 'the challenge store fails: reported, and the address step is asked for alone'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4193
 
   reservingStart:
     title: Count a registration start on the limiters
@@ -872,7 +942,7 @@ states:
   offeringAddress:
     title: Ask for the address
     description: >-
-      The identifier step, with no first factor and no upstream provider: only the sign_in marker beside it, the way
+      Where no passkey can be offered: the identifier step, with no first factor and no upstream provider: only the sign_in marker beside it, the way
       back to a sign-in, while the transport lets the flows switch (#1079). The request's login_hint fills it in.
     source: libs/server/sign-in-engine/src/lib/engine.ts:4197
     response:
@@ -890,6 +960,40 @@ states:
         target: checkingSwitch
         effect: [newRound, moveOn, answerAddress]
         say: 'the person types an address'
+      SIGN_IN:
+        target: checkingSwitch
+        effect: [newRound, moveOn, answerSignIn]
+        say: 'the person picks "I have an account": the sign_in marker (#1079)'
+
+  offeringPasskeyFirst:
+    title: Offer a passkey first, the address beside it (#655)
+    description: >-
+      The first offer on the hosted pages: webauthn_create with optional false, preferred, then the identifier step and
+      the sign_in marker. An address given drops the passkey's ceremony, and this flow goes on from it; a passkey is
+      drawn by flows/core/passkey-sign-up.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4183
+    response:
+      kind: step
+      body:
+        current:
+          { step: webauthn_create, params: { optional: false, options: 'the creation options' } }
+        alternatives: 'identifier; then the sign_in marker, while the transport lets the flows switch (#1079)'
+        required: false
+        personal:
+          { user: 'a new user handle, and the account name made from it', excludeCredentials: [] }
+    on:
+      ROUND:
+        target: checkingSwitch
+        effect: [newRound, moveOn]
+        say: 'the next round carries no answer'
+      ADDRESS:
+        target: checkingSwitch
+        effect: [newRound, moveOn, answerAddress]
+        say: 'the person types an address instead of using a passkey'
+      PASSKEY:
+        target: checkingSwitch
+        effect: [newRound, moveOn, answerPasskey]
+        say: 'the browser created a passkey; one the realm turned off since is drawn by flows/core/passkey-sign-up'
       SIGN_IN:
         target: checkingSwitch
         effect: [newRound, moveOn, answerSignIn]
@@ -1119,6 +1223,17 @@ states:
       kind: refused
       body: { reason: request_refused, code: registration_not_allowed }
 
+  passkeyAnswered:
+    type: final
+    title: Register with the passkey the round brings (#655)
+    description: >-
+      flows/core/passkey-sign-up goes on in this same round: the limiters, the ceremony's verification, and the account
+      with its passkey and no address.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4199
+    response:
+      kind: continue
+      body: { next: 'flows/core/passkey-sign-up, from reservingRegistration' }
+
   passkeyAlone:
     type: final
     title: Register with a passkey alone (#1504)
@@ -1145,7 +1260,8 @@ states:
     type: final
     title: Continue elsewhere
     description: >-
-      The transport cannot serve a step the registration needs, or the engine lacks a port. The transaction ends, and
+      The transport cannot serve a step the registration needs, or the profile step while the realm requires a detail of
+      its people, or the engine lacks a port. The transaction ends, and
       nothing is mailed or written.
     source: libs/server/sign-in-engine/src/lib/engine.ts:1448
     response:
@@ -1204,7 +1320,7 @@ assertions:
     say: 'The way back to a sign-in mails nothing and writes nothing'
   - id: nothing-before-the-gate
     never: >-
-      state in ['offeringAddress', 'offeringCode', 'codeRefused', 'offeringNewPassword', 'newPasswordRefused',
+      state in ['offeringAddress', 'offeringPasskeyFirst', 'passkeyAnswered', 'offeringCode', 'codeRefused', 'offeringNewPassword', 'newPasswordRefused',
       'registered', 'signInHelped', 'startThrottled', 'sendCapped', 'registrationConflict'] and (not realmAllows or
       not clientAllows)
     say: >-
@@ -1212,13 +1328,18 @@ assertions:
       it
   - id: no-password-the-realm-does-not-allow
     never: >-
-      state in ['offeringAddress', 'offeringCode', 'codeRefused', 'offeringNewPassword', 'newPasswordRefused',
+      state in ['offeringAddress', 'offeringPasskeyFirst', 'passkeyAnswered', 'offeringCode', 'codeRefused', 'offeringNewPassword', 'newPasswordRefused',
       'registered', 'signInHelped', 'startThrottled', 'sendCapped', 'registrationConflict'] and not passwordAllowed
     say: >-
       While the realm does not allow the password (#1504), no address is asked for, no code is mailed and no password is
       set, also in a registration that began before the realm turned it off
+  - id: a-closed-registration-is-never-sent-elsewhere
+    never: "state == 'redirected' and stepsServed and (not realmAllows or not clientAllows)"
+    say: >-
+      Where the transport serves the registration's steps, a realm or a client that does not allow sign-up refuses it,
+      also where a profile detail could not be asked for here (#1506)
   - id: an-address-never-becomes-a-passkey-registration
-    never: "state == 'passkeyAlone' and (addressTaken or codeHeld or mailboxProved)"
+    never: "state in ['passkeyAlone', 'passkeyAnswered', 'offeringPasskeyFirst'] and (addressTaken or codeHeld or mailboxProved)"
     say: >-
       A registration that holds an address ends when the realm turns the password off (#1504): it never goes on as a
       passkey registration, which has no address
@@ -1282,8 +1403,8 @@ assertions:
     say: 'Every refused answer and the created account write an audit record'
   - id: every-round-waits-the-floor
     never: >-
-      state in ['offeringAddress', 'offeringChallenge', 'offeringCode', 'codeRefused', 'offeringNewPassword',
-      'newPasswordRefused', 'registered', 'registrationClosed', 'redirected', 'startThrottled', 'sendCapped',
+      state in ['offeringAddress', 'offeringPasskeyFirst', 'offeringChallenge', 'offeringCode', 'codeRefused',
+      'offeringNewPassword', 'newPasswordRefused', 'registered', 'registrationClosed', 'redirected', 'startThrottled', 'sendCapped',
       'registrationConflict', 'unavailable', 'answerRefused', 'methodTurnedOff'] and not floorWaited
     say: >-
       Every round that ends here answers no earlier than 500 ms after it arrived, so a new address and an existing one

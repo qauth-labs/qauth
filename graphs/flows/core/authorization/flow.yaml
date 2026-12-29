@@ -316,6 +316,7 @@ context:
     values:
       - unchanged
       - clientGone
+      - documentRefused
       - clientUnusable
       - documentUnavailable
       - dpopRefused
@@ -326,8 +327,11 @@ context:
     say:
       unchanged: 'the client and its redirect URI still pass when the interaction finishes or is cancelled'
       clientGone: >-
-        by the finish or the cancel, client_id names no client any more, its CIMD document is refused, or its redirect
-        URI was removed or is no longer permitted
+        by the finish or the cancel, client_id names no client any more, or its redirect URI was removed or is no
+        longer permitted
+      documentRefused: >-
+        by the finish or the cancel, the client's CIMD document has to be fetched again, and is refused: it could not be
+        used, or its host is no longer trusted
       clientUnusable: >-
         by the finish or the cancel, the client was disabled or suspended, or lost the authorization_code grant or the
         code response type
@@ -462,13 +466,13 @@ states:
       AUTHORIZE:
         target: resolvingRealm
         say: 'GET /oauth/authorize arrives with its parameters in the query, or POST with them in a form'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:142
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:559
       REPLAY:
         target: interaction_expired.finished
         say: >-
           an answer, a cancel or a read names an interaction of this request that already finished, such as a
           replayed or a second form post
-        source: apps/auth-server/src/app/helpers/interaction.ts:806
+        source: apps/auth-server/src/app/helpers/interaction.ts:811
 
   resolvingRealm:
     title: Find the realm of the host
@@ -505,7 +509,7 @@ states:
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:130
       - target: readingBody
         say: 'the address is under its limit'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:142
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:149
 
   readingBody:
     title: Read the body of a POST
@@ -530,7 +534,7 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:192
       - target: validatingParameters
         say: 'the request has its parameters'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:142
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:153
 
   validatingParameters:
     title: Check the parameters against the authorize schema
@@ -554,7 +558,7 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:121
       - target: resolvingClient
         say: 'the parameters match the schema'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:142
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:163
 
   checkingRefusedTarget:
     title: Check the client and redirect URI of a request the schema refused
@@ -696,7 +700,7 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-error.ts:139
       - target: checkingResources
         say: 'dpop_jkt is absent, unread or well formed'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:170
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:338
 
   checkingResources:
     title: Refuse the resources no access token could be issued for
@@ -850,7 +854,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1807
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1808
 
   findingSession:
     title: Find the browser's session, and which of its accounts the request is for
@@ -861,7 +865,7 @@ states:
       its id_token_hint, else its login_hint, else the only one or the one the browser acts as. The person signs in to
       an account the browser does not hold; under prompt=none, which may show no page, the client gets the error
       instead, and step_up.required is recorded with its reason.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:193
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:223
     always:
       - guard: cookieMalformed
         target: server_error.malformed_cookie
@@ -903,7 +907,7 @@ states:
       - guard: hintedSilently
         target: decidingStepUp
         say: 'under prompt=none, the session is that of the account the login_hint names'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:245
+        source: apps/auth-server/src/app/helpers/account-decision.ts:186
       - target: decidingStepUp
         effect: [settleAccount]
         say: 'the session is live, and its account is the one the request is for'
@@ -917,7 +921,7 @@ states:
       ADR-007 §2 (#184). On the raw scope parameter, before the scope rule. This check and the next depend on the client
       alone, so the endpoint makes them before it reads the browser's sessions, and every browser gets the same answer;
       the finish of an interaction makes them again.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:491
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:409
     always:
       - guard: overAgentCap and finishing and operatorClient
         target: invalid_scope.agent_scope_mode_exceeded_after_sign_in
@@ -942,7 +946,7 @@ states:
   checkingAudience:
     title: Refuse a QAuth API audience the client does not list
     description: RFC 8707 §2 (#509), before a consent screen offers what the token endpoint would refuse.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:538
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:430
     always:
       - guard: audienceUnlisted and finishing and operatorClient
         target: invalid_target.unlisted_reserved_audience_after_sign_in
@@ -963,10 +967,10 @@ states:
       - guard: finishing
         target: decidingStepUp
         say: 'the client still lists every QAuth API audience among the resources'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:556
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:546
       - target: findingSession
         say: 'every QAuth API audience among the resources is one the client lists'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:575
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:208
 
   decidingStepUp:
     title: Read the consent, and decide whether the sign-in is fresh enough and the consent covers the request
@@ -1000,7 +1004,7 @@ states:
       - guard: silent and consentMissing and operatorClient
         target: consent_required.prompt_none
         say: 'prompt=none, and no consent covers the request, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:653
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:674
       - guard: silent and consentMissing
         target: consent_required.prompt_none_shown
         say: 'prompt=none, and no consent covers the request, for a client no operator provisioned'
@@ -1231,11 +1235,11 @@ states:
         target: takingFinish
         effect: [finishInteraction]
         say: "the person's last answer, such as the right password, finishes the interaction"
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1522
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1523
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1807
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1808
 
   atConsentCeremony:
     title: The person is asked for consent at the ceremony page
@@ -1256,11 +1260,11 @@ states:
       ANSWER:
         target: consent_step.answered
         say: 'the person answers the consent step'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1522
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1523
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1807
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1808
 
   recheckingCancel:
     title: Check the request again before the cancel goes to the client
@@ -1274,6 +1278,10 @@ states:
         target: invalid_request.client_changed
         say: 'the client, or its redirect URI, no longer passes'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:196
+      - guard: "since == 'documentRefused'"
+        target: invalid_request.client_document_refused
+        say: "the client's CIMD document is refused now"
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:316
       - guard: "since == 'clientUnusable'"
         target: unauthorized_client.client_changed
         say: 'the client may no longer use the endpoint'
@@ -1293,10 +1301,12 @@ states:
     description: >-
       The answer has taken the interaction's turn and its decision finishes it (#616): the session its sign-in starts
       must not be overtaken by a reset or a change of the password while the answer was checked, and the record is
-      deleted, unless the expiry sweep claimed it first; the finished interaction's secret leaves the flow cookie. Only now is the request decided again: the code is never minted
-      while the interaction can still be answered, and a finish the sweep beat issues none. For a sign-in, the answer
-      also carries the new session cookie, and the user's last sign-in and user.signed_in are recorded.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2109
+      deleted, unless the expiry sweep claimed it first; the finished interaction's secret leaves the flow cookie. An
+      answer that finishes a sign-in an earlier step completed needs that session live still (#963). Only now is the
+      request decided again: the code is never minted while the interaction can still be answered, and a finish the
+      sweep beat issues none. For a sign-in, the answer also carries the new session cookie, and the user's last
+      sign-in and user.signed_in are recorded.
+    source: apps/auth-server/src/app/helpers/interaction.ts:2267
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1307,10 +1317,12 @@ states:
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2117
+        source: apps/auth-server/src/app/helpers/interaction.ts:2274
       FAIL.sessionEnded:
         target: interaction_expired.session_ended
-        say: 'a reset or a change of the password while the answer was checked ended the session it had just started'
+        say: >-
+          a reset, a change of the password or the removal of a credential came while the answer was checked, which ends
+          the session it had just started
         source: apps/auth-server/src/app/helpers/interaction.ts:2252
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
@@ -1329,6 +1341,10 @@ states:
         target: invalid_request.client_changed
         say: 'the client, or its redirect URI, no longer passes'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:196
+      - guard: "since == 'documentRefused'"
+        target: invalid_request.client_document_refused
+        say: "the client's CIMD document is refused now"
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:316
       - guard: "since == 'clientUnusable'"
         target: unauthorized_client.client_changed
         say: 'the client may no longer use the endpoint'
@@ -1489,7 +1505,7 @@ states:
       The record is gone once the interaction finished, so a replayed answer issues no second code, and an id is never
       answered again.
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:806
+    source: apps/auth-server/src/app/helpers/interaction.ts:811
     response:
       status: 410
       headers:
@@ -1507,7 +1523,7 @@ states:
     title: Refuse a finish the expiry sweep beat
     description: The sweep reports the interaction expired; nothing is issued.
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:2117
+    source: apps/auth-server/src/app/helpers/interaction.ts:2274
     response:
       status: 410
       headers:
@@ -1543,6 +1559,26 @@ states:
     title: Refuse a finish or a cancel whose client or redirect URI no longer passes
     redirect: never
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:684
+    response:
+      status: 400
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-request
+        title: Invalid request
+        status: 400
+        code: invalid_request
+        trace_id: the request id
+
+  invalid_request.client_document_refused:
+    type: final
+    title: Refuse a finish or a cancel whose client's document is refused now
+    description: >-
+      The endpoint itself answers invalid_client for it; the problem document here says invalid_request, since
+      invalid_client is a 401's code.
+    redirect: never
+    source: apps/auth-server/src/app/api-conventions/error-classes.ts:358
     response:
       status: 400
       headers:
@@ -2269,7 +2305,7 @@ states:
     title: Tell the client an agent scope is above its cap
     redirect: error
     code: invalid_scope
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:491
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:417
     response:
       status: 302
       headers:
@@ -2297,7 +2333,7 @@ states:
     title: Tell the client it named a QAuth API audience it does not list
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:538
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:437
     response:
       status: 302
       headers:
@@ -2353,7 +2389,7 @@ states:
     title: Tell the client prompt=none cannot ask for the consent the request needs
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:653
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:674
     response:
       status: 302
       headers:
@@ -2816,11 +2852,11 @@ assertions:
     say: >-
       A code is minted only once the interaction has ended: never while it can still be answered, so a finish that the
       expiry sweep beat, or a replayed answer, issues none
-    source: apps/auth-server/src/app/helpers/interaction.ts:2114
+    source: apps/auth-server/src/app/helpers/interaction.ts:2270
   - id: no-code-without-consent
     never: 'codeMinted and consentMissing'
     say: 'A code is minted only under a stored or administrative consent that covers the request'
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:760
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:779
   - id: no-code-on-a-stale-sign-in
     never: 'codeMinted and needsFreshLogin'
     say: >-

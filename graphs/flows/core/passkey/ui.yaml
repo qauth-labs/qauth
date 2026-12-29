@@ -237,7 +237,7 @@ edges:
   - { labelledBy: [nicknameField, nicknameHint] }
   - { triggers: [firstPasskeyButton, reservingAssertion] }
   - { triggers: [passkeyButton, reservingAssertion] }
-  - { triggers: [addButton, verifyingRegistration] }
+  - { triggers: [addButton, readingEnrolmentAccount] }
   - { triggers: [notNowButton, completed] }
 
 rules:

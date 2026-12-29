@@ -13,7 +13,7 @@
 #   the identifier step the Interaction API offers beside a step after a factor (#964), and under it "Use another
 #   account" (add_account) on a sign-in the app asked for again (#658). The screen draws each only while the read
 #   offers it. The resend wait is drawn while the read's resend_after is not 0, which resendDue says.
-# - sendCapped and lockedOut are refusals of a round: the page that sent the answer stays, with the message the
+# - sendCapped, throttled and lockedOut are refusals of a round: the page that sent the answer stays, with the message the
 #   script shows. burned and ended end the interaction, and the ceremony app shows its error page, which is not a
 #   node of this screen.
 # - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
@@ -130,7 +130,7 @@ nodes:
     role: alert
     name: { key: Verify.throttled.title }
     text: { key: Verify.throttled.wait, params: { wait: wait } }
-    in: [sendCapped, lockedOut]
+    in: [sendCapped, throttled, lockedOut]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
   unavailableAlert:
     type: alert

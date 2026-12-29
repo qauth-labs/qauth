@@ -22,16 +22,18 @@
 #   the read offers one (#649). It never offers an email code: the engine offers none beside the factor (ADR-017
 #   Decision 8). The passkey's own control is the passkey screens' (#652, flows/core/passkey), in the page's passkey
 #   slot: it needs JavaScript, so a passkey's page is `script: actions`, and its recovery code is a plain form that
-#   works without it. A passkey with no recovery code beside it (factorDrawn false) gets the passkey's own page, with
+#   works without it. A passkey with no recovery code beside it (passkeyAlone) gets the passkey's own page, with
 #   "Cancel sign-in" as its way out, so a passkey that does not work never leaves the person stuck. The read does not
 #   say the step is a reset's, and a sign-in no app started shows the same page, so it keeps the sign-in's title.
+#   Where the transport serves no step of the factor (recoveryAlone), such as a TOTP an administrator disabled, the
+#   recovery code is the step itself, and the page is "Use a recovery code" (#650, flows/core/recovery-code).
 # - The new-password page says, before the password is saved, what saving it ends: the account's other sessions and
 #   the apps it signed in to. A completed reset (recovered) shows no page of its own: the sign-in goes on to the app,
 #   through the consent when the request needs one, with no session, no amr and no auth_time (ADR-017 Decision 10), and
 #   the "password changed" notice is mailed.
 # - The engine's reasons for a refused password are listed one per item of the read's reasons: too_short, too_long,
 #   blocklisted (which covers the realm's breach list) and too_weak. The page checks nothing itself.
-# - resetClosed, redirected, freshSignInRequired and accountEnded lead to the ceremony app's error page or to the
+# - resetClosed, redirected, freshSignInRequired, accountEnded and otherPasskeyEnded lead to the ceremony app's error page or to the
 #   sign-in's first step, which are not nodes of these screens. sendCapped and unavailable are refusals of a round: the
 #   page that sent the answer stays, with the message the script shows; without JavaScript the browser shows the auth
 #   server's problem document instead.
@@ -203,14 +205,24 @@ nodes:
     in: [offeringFactor, factorRefused]
     script: actions
     frame: never
-    when: not factorDrawn
+    when: passkeyAlone
     source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  # No step of the factor is served: the recovery code's own page (#650).
+  recoveryAlonePage:
+    type: page
+    component: Page
+    in: [offeringFactor, factorRefused]
+    script: optional
+    frame: never
+    when: recoveryAlone
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
   factorHeading:
     type: text
     component: Heading
     role: heading
     text: { oneOf: [PasswordReset.factor.heading.passkey, PasswordReset.factor.heading.totp] }
     in: [offeringFactor, factorRefused]
+    when: not recoveryAlone
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
   # Why the mailed code is not enough. The passkey's lead names no password: the same page starts
   # a sign-in where the realm allows only passkeys (#1504).
@@ -227,14 +239,46 @@ nodes:
     component: Text
     text: { key: PasswordReset.factor.passkeyLead }
     in: [offeringFactor, factorRefused]
-    when: not factorDrawn
+    when: passkeyAlone
     source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  recoveryAloneHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PasswordReset.factor.heading.recovery }
+    in: [offeringFactor, factorRefused]
+    when: recoveryAlone
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
+  recoveryAloneLead:
+    type: text
+    component: Text
+    text: { key: PasswordReset.factor.recovery.lead }
+    in: [offeringFactor, factorRefused]
+    when: recoveryAlone
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
+  # What using a code does, said before it is sent.
+  recoveryAloneOnce:
+    type: text
+    component: Text
+    text: { key: PasswordReset.factor.recovery.once }
+    in: [offeringFactor, factorRefused]
+    when: recoveryAlone
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
+  recoveryAloneError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: PasswordReset.factor.error.recovery }
+    in: [factorRefused]
+    when: recoveryAlone
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
   factorError:
     type: alert
     component: Alert
     role: alert
     text: { oneOf: [PasswordReset.factor.error.passkey, PasswordReset.factor.error.totp] }
     in: [factorRefused]
+    when: not recoveryAlone
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
   # Shown by the passkey script once it finds WebAuthn.
   passkeyButton:
@@ -257,7 +301,7 @@ nodes:
     name: { key: PasswordReset.factor.cancel }
     text: { key: PasswordReset.factor.cancel }
     in: [offeringFactor, factorRefused]
-    when: not factorDrawn
+    when: passkeyAlone
     source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
   totpField:
     type: field
@@ -294,7 +338,7 @@ nodes:
     role: heading
     text: { key: PasswordReset.factor.anotherWay }
     in: [offeringFactor, factorRefused]
-    when: recoveryOffered
+    when: recoveryOffered and not recoveryAlone
     source: apps/ceremony-app/src/screens/sign-in/another-way.tsx
   recoveryField:
     type: field

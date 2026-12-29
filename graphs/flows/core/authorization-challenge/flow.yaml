@@ -5,12 +5,13 @@
 #   authorization request and may carry an eager answer; every later round carries the auth_session the round before
 #   answered with (#647) and the answer to the step it offered. The context value `round` says which.
 # - The sign-in itself is flows/core/sign-in, which this flow invokes for one round: the engine's rules 5 to 8. Rule 3,
-#   its limiters, is drawn here as `limiting`, and rule 4, the transport's request checks, as `checkingRequest`: the
+#   its limiters, is drawn here as `limiting`, with what the engine reads before them, and rule 4, the transport's request checks, as `checkingRequest`: the
 #   engine asks the endpoint's checks through its `request` hook only after its limiters, so a throttled round is
 #   answered 429 before any check can send it to a browser.
 # - Exits are the endpoint's bodies, named `<error>.<cause>`, one per distinct cause (graphs/README.md). Every body
 #   carries `iss` and no `error_description`, and only `insufficient_authorization` and a 429 that lets the
-#   transaction go on carry an auth_session.
+#   transaction go on carry an auth_session. Every answer, a refusal included, carries Cache-Control: no-store and
+#   Pragma: no-cache and sets no cookie: the route's onSend hook writes them.
 # - `invoke: { external }` names a store the domain graph holds no entity for: the auth_session store in Redis
 #   (helpers/auth-session.ts), the round limits in Redis, and the authorization code store and its events in Postgres.
 schema: delurio-graph/0
@@ -209,7 +210,9 @@ context:
     initial: any
     say:
       same: 'the transaction signs in nobody yet, or the user it already signs in'
-      other: 'it names another user than the one the auth_session holds'
+      other: >-
+        the round names or proves another account than the transaction, or another user than the one the auth_session
+        holds
   rejected:
     values: [no, yes]
     initial: any
@@ -236,6 +239,14 @@ context:
       owed: >-
         the round completes a registration or a reset, which proves no authenticator, and the client's own sign-in
         policy asks MFA of the account (#1511)
+  overtaken:
+    values: [no, yes]
+    initial: any
+    say:
+      no: "nothing changed the account's password or took a credential from it while the round ran, or nobody signed in"
+      yes: >-
+        the round signs somebody in, and a reset, a change of the password or the removal of a credential came while it
+        was checked
 
 guards:
   initialRound: "round == 'initial'"
@@ -244,7 +255,10 @@ guards:
 failures:
   takingHandle: { from: authSessionStore, store: [temporarily_unavailable] }
   limiting:
-    { from: roundLimits, throttled: [temporarily_unavailable], store: [temporarily_unavailable] }
+    from: roundLimits
+    ended: [invalid_session]
+    throttled: [temporarily_unavailable]
+    store: [temporarily_unavailable]
   signingIn:
     from: core.sign-in
     redirect: [redirected]
@@ -283,6 +297,7 @@ main:
     budget: within
     signInListed: yes
     clientMfa: met
+    overtaken: no
   events: [CHALLENGE, DONE, DONE, DONE]
 
 initial: idle
@@ -339,9 +354,9 @@ states:
     description: >-
       A CIMD client is refused before it authenticates, so its document is never fetched. Then client authentication
       on every round, of a stored client, with the stricter assertion rules of ADR-017 Decision 2, and the gate: a
-      usable, operator-flagged native_backend client with the authorization_code grant and the code response type. At round 0 the flow the
-      request starts (login, register for prompt=create, reset for the password_reset marker) must be in the
-      client's flows; a later round's flow is checked once its transaction is read.
+      usable, operator-flagged native_backend client with the authorization_code grant and the code response type. At
+      round 0 the flow the request starts (login, register for prompt=create, reset for the password_reset marker) must
+      be in the client's flows; a later round's flow is checked once its transaction is read.
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:634
     always:
       - guard: "client == 'cimd'"
@@ -581,21 +596,27 @@ states:
   limiting:
     title: Meet the round limits before anything else of the round (the engine's rule 3)
     description: >-
-      The MFA policy is read, then the round limiter (#636): an end-user IP inside its hard block, or a client over
-      its rounds a minute, is refused before any request check, so a throttle is never answered redirect_to_web.
+      First the engine reads the transaction: one it cannot trust or older than the engine keeps ends, and so does one
+      that proved an account before that account's last reset, or by a method the realm or the client turned off since.
+      Then the round limiter (#636), once the sign-in policy is read: an end-user IP inside its hard block, or a client
+      over its rounds a minute, is refused before any request check, so a throttle is never answered redirect_to_web.
     source: libs/server/sign-in-engine/src/lib/engine.ts:3705
     invoke: { external: roundLimits }
     on:
       DONE:
         target: checkingRequest
         say: 'the round is within its limits'
+      FAIL.ended:
+        target: invalid_session.transaction_ended
+        say: 'a reset since, a method turned off since, or a transaction too old or not well formed: read before the limits'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3668
       FAIL.throttled:
         target: throttling
         say: 'the IP is blocked, or the client over its rounds'
         source: libs/server/sign-in-engine/src/lib/engine.ts:3706
       FAIL.store:
         target: temporarily_unavailable.sign_in_unavailable
-        say: 'the limits or the policy cannot be read: fail closed'
+        say: "the limits, the policy or the account's last reset cannot be read: fail closed"
         source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   checkingRequest:
@@ -696,12 +717,16 @@ states:
         say: 'a step the sign-in needs is not built, or this endpoint cannot serve it'
         source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:617
       FAIL.ended:
-        target: invalid_session.transaction_ended
-        say: 'another user named or proved, a burned code, a reset since, or the transaction too old'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:629
+        - guard: "subject == 'other'"
+          target: invalid_session.subject_mismatch
+          say: 'the answer names or proves another account than the transaction'
+          source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:629
+        - target: invalid_session.transaction_ended
+          say: 'a burned code, or an account disabled since it was proved'
+          source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:629
       FAIL.throttled:
         target: throttling
-        say: "the ladder's wait, the send caps, or a bot challenge the client cannot answer"
+        say: "the ladder's wait or the send caps; a bot challenge the client cannot answer never throttles"
         source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:632
       FAIL.store:
         target: temporarily_unavailable.sign_in_unavailable
@@ -726,26 +751,26 @@ states:
       The FiPA mapper (libs/server/step-grammar): the step required, then the alternatives the client listed. A
       required step the client cannot render (one it did not list; a recovery code, which only the hosted pages
       redeem; the passkey of a passkey-bound account for a client that cannot do passkeys) sends it to a browser. A
-      refused answer counts against its step's failure budget (three, five for an email code). Once the transaction
-      names a user, its auth_session lists it under that user, so a reset ends it.
+      refused answer counts against its step's failure budget (three, five for an email code) before anything else is
+      bound. Once the transaction names a user, its auth_session lists it under that user, so a reset ends it.
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:698
     always:
       - guard: "offered == 'unlisted'"
         target: redirect_to_web.step_not_offered
         say: 'the client cannot render the required step'
         source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:703
-      - guard: "subject == 'other'"
-        target: invalid_session.subject_mismatch
-        say: 'the auth_session already signs in another user'
-        source: apps/auth-server/src/app/helpers/auth-session.ts:537
-      - guard: "rejectedAnswer and budget == 'spent'"
-        target: invalid_session.failures_exhausted
-        say: 'the fourth wrong answer to a step (the sixth to an email code)'
-        source: apps/auth-server/src/app/helpers/auth-session.ts:506
       - guard: initialRound
         target: startingSession
         say: 'round 0 starts the transaction'
         source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:658
+      - guard: "rejectedAnswer and budget == 'spent'"
+        target: invalid_session.failures_exhausted
+        say: 'the fourth wrong answer to a step (the sixth to an email code)'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:506
+      - guard: "subject == 'other'"
+        target: invalid_session.subject_mismatch
+        say: 'the auth_session already signs in another user'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:537
       - target: bindingHandle
         say: 'a later round binds the next handle'
         source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:673
@@ -874,17 +899,22 @@ states:
       A challenge code (ADR-017 Decision 10, #664): no redirect URI, 60 seconds, the PKCE challenge, the DPoP key the
       round proved (#716), the scopes, resources, nonce and state of round 0, and for a sign-in its amr and auth_time; a registration or a reset
       carries neither and leaves a logout-only session (#1144). consent.administrative and authorization.completed
-      commit with it.
+      commit with it. For a sign-in, what changed while the round ran is read once the code is written: a reset, a new
+      password or a removed credential ends the session just written, and the code with it.
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:798
     invoke: { external: authorizationCodeStore }
     on:
       DONE:
-        target: code_issued
-        say: 'the code is written'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:858
+        - guard: "overtaken == 'yes'"
+          target: invalid_session.sign_in_overtaken
+          say: 'the password or a credential changed while the round ran: the session just written ends, and its code'
+          source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:577
+        - target: code_issued
+          say: 'the code is written'
+          source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:595
       FAIL.server:
         target: server_error.mint
-        say: 'the database fails'
+        say: 'the database fails, or what changed since cannot be read'
 
   # Exits
 
@@ -999,6 +1029,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.client_mismatch:
@@ -1007,6 +1039,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.dpop_not_bound:
@@ -1015,6 +1049,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.dpop_disabled:
@@ -1023,6 +1059,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.replay:
@@ -1031,6 +1069,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.ended:
@@ -1039,6 +1079,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.rounds_exhausted:
@@ -1047,6 +1089,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.failures_exhausted:
@@ -1055,6 +1099,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:676
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.subject_mismatch:
@@ -1063,6 +1109,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:681
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.transaction_ended:
@@ -1071,6 +1119,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:628
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_session.ended_in_flight:
@@ -1079,6 +1129,19 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:685
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.sign_in_overtaken:
+    type: final
+    title: Give no code for a sign-in the account's password changed under
+    description: The session the round wrote ends, and the code it minted cannot be exchanged.
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:593
+    response:
+      status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_session, iss: "the realm's issuer" }
 
   invalid_request.browser_origin:
@@ -1087,6 +1150,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:573
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.unsupported_header:
@@ -1095,6 +1160,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:577
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.unsupported_media_type:
@@ -1103,6 +1170,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:580
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.repeated_parameter:
@@ -1111,6 +1180,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:587
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.body_too_large:
@@ -1119,6 +1190,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:339
     response:
       status: 413
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.malformed_body:
@@ -1127,6 +1200,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:339
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.invalid_parameter:
@@ -1135,6 +1210,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:335
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.end_user_ip_missing:
@@ -1143,6 +1220,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:675
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.end_user_ip_malformed:
@@ -1151,6 +1230,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:675
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.end_user_ip_not_public:
@@ -1159,6 +1240,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:675
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.unsupported_parameter:
@@ -1167,6 +1250,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:688
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.frozen_parameter:
@@ -1175,6 +1260,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:694
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_dpop_proof.proof_required:
@@ -1183,6 +1270,8 @@ states:
     source: apps/auth-server/src/app/helpers/dpop.ts:40
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
 
   invalid_dpop_proof.proof_refused:
@@ -1191,6 +1280,8 @@ states:
     source: apps/auth-server/src/app/helpers/dpop.ts:40
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
 
   invalid_dpop_proof.session_key_mismatch:
@@ -1199,6 +1290,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:776
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
 
   invalid_dpop_proof.session_proof_missing:
@@ -1207,6 +1300,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:776
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
 
   use_dpop_nonce:
@@ -1226,6 +1321,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:438
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.interaction_type_missing:
@@ -1234,14 +1331,18 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:432
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.invalid_answer:
     type: final
-    title: Refuse a malformed answer, and end the transaction
+    title: Refuse a malformed answer; a later round's transaction ends
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:636
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.pkce:
@@ -1250,6 +1351,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:255
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.redirect_uri:
@@ -1258,6 +1361,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:262
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.login_hint:
@@ -1266,6 +1371,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:274
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.prompt:
@@ -1274,6 +1381,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:286
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   invalid_request.create_without_openid:
@@ -1282,6 +1391,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:295
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_request, iss: "the realm's issuer" }
 
   unsupported_response_type:
@@ -1290,6 +1401,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:241
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unsupported_response_type, iss: "the realm's issuer" }
 
   unmet_authentication_requirements:
@@ -1298,6 +1411,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:280
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unmet_authentication_requirements, iss: "the realm's issuer" }
 
   login_required:
@@ -1306,6 +1421,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:291
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: login_required, iss: "the realm's issuer" }
 
   invalid_scope.agent_scope_mode_exceeded:
@@ -1314,6 +1431,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:301
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_scope, iss: "the realm's issuer" }
 
   invalid_target.resource_not_approved:
@@ -1322,6 +1441,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:312
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_target, iss: "the realm's issuer" }
 
   invalid_target.resource:
@@ -1330,6 +1451,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:315
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_target, iss: "the realm's issuer" }
 
   invalid_client.authentication_failed:
@@ -1338,6 +1461,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:655
     response:
       status: 401
+      headers:
+        Cache-Control: no-store
       body: { error: invalid_client, iss: "the realm's issuer" }
 
   unauthorized_client.cimd_client:
@@ -1346,6 +1471,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:625
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
   unauthorized_client.not_first_party:
@@ -1354,6 +1481,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:665
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
   unauthorized_client.profile_not_native_backend:
@@ -1362,6 +1491,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:665
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
   unauthorized_client.code_response_type_missing:
@@ -1370,6 +1501,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:665
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
   unauthorized_client.flow_not_allowed:
@@ -1378,6 +1511,8 @@ states:
     source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:665
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
   unauthorized_client.sign_in_not_allowed:
@@ -1386,6 +1521,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:537
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
   unauthorized_client.transaction_flow_not_allowed:
@@ -1394,6 +1531,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:425
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
   unauthorized_client.registration_not_allowed:
@@ -1402,6 +1541,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:639
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
   unauthorized_client.reset_not_allowed:
@@ -1410,6 +1551,8 @@ states:
     source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:642
     response:
       status: 400
+      headers:
+        Cache-Control: no-store
       body: { error: unauthorized_client, iss: "the realm's issuer" }
 
   temporarily_unavailable.throttled:
@@ -1477,6 +1620,7 @@ states:
     response:
       status: 503
       headers:
+        Retry-After: '1'
         Cache-Control: no-store
       body: { error: temporarily_unavailable, iss: "the realm's issuer" }
 
@@ -1485,4 +1629,6 @@ states:
     title: Fail the round when the code cannot be written
     response:
       status: 500
+      headers:
+        Cache-Control: no-store
       body: { error: server_error, iss: "the realm's issuer" }

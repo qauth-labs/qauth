@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type * as EventDelivery from '@qauth-labs/fastify-plugin-event-delivery';
 import {
   createFixtureNetwork,
   type EgressTransport,
@@ -51,6 +52,29 @@ vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOrigina
     },
   };
 });
+
+/** What the delivery role's next signature fails with; the signer and its handle are frozen objects. */
+const signer = vi.hoisted(() => ({ fails: undefined as Error | undefined }));
+
+vi.mock(
+  '../../../../libs/fastify/plugins/event-delivery/src/lib/signer-handle',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof EventDelivery>();
+    return {
+      ...actual,
+      deliverySignerHandle: (...args: Parameters<typeof actual.deliverySignerHandle>) => {
+        const handle = actual.deliverySignerHandle(...args);
+        const signEventToken: typeof handle.signEventToken = async (request) => {
+          const { fails } = signer;
+          signer.fails = undefined;
+          if (fails !== undefined) throw fails;
+          return handle.signEventToken(request);
+        };
+        return { ...handle, signEventToken };
+      },
+    };
+  }
+);
 
 const { id, walk } = flowWalks('core/backchannel-logout');
 const APP_ADDRESS = '93.184.215.14';
@@ -111,7 +135,7 @@ describe(`${id}, an app is told that a session it served ended`, () => {
     return (await app.dbPool.query<Row>(sql, values)).rows;
   }
 
-  async function newClient(uri: string | null = APP_URI): Promise<Client> {
+  async function newClient(uri: string | null = APP_URI, realm = realmId): Promise<Client> {
     const clientId = `rp-${randomUUID()}`;
     const [row] = await rows<{ id: string }>(
       `INSERT INTO oauth_clients
@@ -119,7 +143,7 @@ describe(`${id}, an app is told that a session it served ended`, () => {
           backchannel_logout_uri_source)
        VALUES ($1, $2, 'h', 'Relying party', '["https://rp.example/cb"]', $3, $4)
        RETURNING id`,
-      [realmId, clientId, uri, uri === null ? null : 'client']
+      [realm, clientId, uri, uri === null ? null : 'client']
     );
     return { id: defined(row).id, clientId };
   }
@@ -348,6 +372,114 @@ describe(`${id}, an app is told that a session it served ended`, () => {
     );
   });
 
+  it('waits for a signer that cannot be reached, and spends no attempt on it', async () => {
+    const client = await newClient();
+    const who = await sessionServing(client);
+    appAnswers(200);
+    // What a remote signer throws while the signer role is away.
+    signer.fails = Object.assign(new Error('the flow test took the signer away'), {
+      statusCode: 503,
+      code: 'TEMPORARILY_UNAVAILABLE',
+    });
+
+    try {
+      await walk(
+        { events: [...SENT, 'DONE', 'FAIL.unavailable', 'RETRY'], ends: 'delivered' },
+        async () => {
+          await signOut(who);
+          await vi.waitFor(async () => {
+            const [held] = await rows<{ attempts: number; error: string | null }>(
+              `SELECT attempt_count AS attempts, last_error_class AS error FROM event_deliveries
+                WHERE destination_id = $1 AND locked_until IS NULL AND next_attempt_at > $2`,
+              [client.id, Date.now()]
+            );
+            expect(held).toEqual({ attempts: 0, error: null });
+          }, POLL);
+          expect(signer.fails).toBeUndefined();
+          expect(relyingParty.requests).toHaveLength(0);
+          // A held delivery comes due after thirty seconds: here at once.
+          await rows('UPDATE event_deliveries SET next_attempt_at = 0 WHERE destination_id = $1', [
+            client.id,
+          ]);
+          const { answer, attempts } = await outcomeOf(client);
+          expect(attempts).toBe(1);
+          return answer;
+        }
+      );
+    } finally {
+      signer.fails = undefined;
+    }
+  });
+
+  it('is over when the app answers a redirect', async () => {
+    const client = await newClient();
+    appAnswers();
+    relyingParty.handler = (_request, _body, response) =>
+      response.writeHead(302, { location: 'https://rp.egress.test/elsewhere' }).end();
+
+    await walk(
+      { events: [...SENT, 'DONE', 'DONE', 'FAIL.blocked'], ends: 'destinationRefused' },
+      async () => {
+        await signOut(await sessionServing(client));
+        const { answer, attempts } = await outcomeOf(client);
+        expect(attempts).toBe(1);
+        expect(relyingParty.requests).toHaveLength(1);
+        return answer;
+      }
+    );
+  });
+
+  it('is not sent to a URI that is not https', async () => {
+    const client = await newClient('http://rp.egress.test/backchannel');
+    appAnswers();
+
+    await walk(
+      { given: { uriForm: 'refused' }, events: SENT, ends: 'destinationRefused' },
+      async () => {
+        await signOut(await sessionServing(client));
+        const { answer, attempts } = await outcomeOf(client);
+        expect(attempts).toBe(1);
+        expect(relyingParty.requests).toHaveLength(0);
+        return answer;
+      }
+    );
+  });
+
+  // The fan-out writes no such row, so the row is changed while the app answers the first attempt.
+  it.each([
+    ['of another realm', 'otherRealm', 'droppedRealmMismatch'],
+    ['the event does not name', 'notItsEvent', 'droppedEventNotOffered'],
+  ])('is not sent to a client %s', async (_what, clientAtAttempt, ends) => {
+    const client = await newClient();
+    const other = await newClient(
+      APP_URI,
+      clientAtAttempt === 'otherRealm'
+        ? (await app.repositories.realms.create({ name: `other-${randomUUID()}` })).id
+        : realmId
+    );
+    appAnswers(async () => {
+      await rows('UPDATE event_deliveries SET destination_id = $2 WHERE destination_id = $1', [
+        client.id,
+        other.id,
+      ]);
+      return 500;
+    });
+
+    await walk(
+      {
+        given: { answer: 'unavailable' },
+        events: [...SENT, 'DONE', 'DONE', 'DONE', { event: 'RETRY', then: { clientAtAttempt } }],
+        ends,
+      },
+      async () => {
+        await signOut(await sessionServing(client));
+        const { answer } = await outcomeOf(other);
+        expect(relyingParty.requests).toHaveLength(1);
+        return answer;
+      }
+    );
+  });
+
   it.each([
     ['is gone', 'gone', 'droppedClientGone', 'DELETE FROM oauth_clients WHERE id = $1'],
     [
@@ -385,29 +517,42 @@ describe(`${id}, an app is told that a session it served ended`, () => {
     );
   });
 
-  it('is not sent without the sid a client requires', async () => {
+  it.each([
+    [
+      'without the sid a client requires',
+      true,
+      { needsSid: true, sessionSid: 'absent' },
+      'droppedSidUnavailable',
+      `data = data - 'sid'`,
+    ],
+    [
+      'when it would name nobody',
+      false,
+      { needsSid: false, sessionSid: 'absent', eventUser: 'none' },
+      'droppedEventNotOffered',
+      `data = data - 'sid', subject_type = NULL, subject_id = NULL`,
+    ],
+  ])('is not sent %s', async (_what, needsSid, given, ends, change) => {
     const client = await newClient();
-    await rows(
-      'UPDATE oauth_clients SET backchannel_logout_session_required = true WHERE id = $1',
-      [client.id]
-    );
+    await rows('UPDATE oauth_clients SET backchannel_logout_session_required = $2 WHERE id = $1', [
+      client.id,
+      needsSid,
+    ]);
     const who = await sessionServing(client);
     appAnswers();
 
     await walk(
       {
-        given: { needsSid: true, sessionSid: 'absent' },
+        given,
         events: SENT,
-        ends: 'droppedSidUnavailable',
+        ends,
       },
       async () => {
         await beforeFanOut(async () => {
           await signOut(who);
-          // Every session has a sid, so the notice loses it here; the table takes no other change.
+          // Every session has a sid and a user, so the notice loses them here; the table takes no other change.
           await rows('ALTER TABLE events DISABLE TRIGGER events_no_update');
-          await rows(`UPDATE events SET data = data - 'sid' WHERE client_id = $1`, [
-            client.clientId,
-          ]);
+          await rows(`UPDATE events SET ${change} WHERE client_id = $1`, [client.clientId]);
           await rows('ALTER TABLE events ENABLE TRIGGER events_no_update');
         });
         const { answer } = await outcomeOf(client);
