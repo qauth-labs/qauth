@@ -134,7 +134,7 @@ states:
       without JavaScript and a result is a link; the page's loader validates it on the portal's server as the page
       loads. A link another site opened (Sec-Fetch-Site neither same-origin nor none) opens with the URL in the form
       and validates nothing until the developer presses Validate.
-    source: apps/developer-portal/src/routes/_authed/cimd.tsx:78
+    source: apps/developer-portal/src/routes/_authed/cimd.tsx:83
     on:
       SUBMIT:
         target: checkingCaller
@@ -142,7 +142,7 @@ states:
         say:
           "the developer presses Validate: GET /cimd?url=…, whose loader sends POST /developer/v1-rc.1/cimd/validate
           with the session's token"
-        source: apps/developer-portal/src/server/actions/cimd.server.ts:41
+        source: apps/developer-portal/src/server/actions/cimd.server.ts:49
       CALL:
         target: checkingCaller
         effect: [clearVerdict]
@@ -154,19 +154,19 @@ states:
       The token guard runs first, before the body is validated: a token whose only audience is the developer API, of an
       enabled user of the realm, with qauth:developer:read. Then the developer's validations in this window are
       counted, whatever address they come from.
-    source: apps/auth-server/src/app/routes/developer/cimd.ts:75
+    source: apps/auth-server/src/app/routes/developer/cimd.ts:76
     always:
       - guard: anonymous
         target: unauthorized.token
         say: 'the request carries no access token'
-        source: apps/auth-server/src/app/helpers/family-token.ts:264
+        source: apps/auth-server/src/app/helpers/family-token.ts:289
       - guard: overLimit
         target: too_many_requests.developer_limit
         say: 'the developer is past CIMD_VALIDATE_USER_RATE_LIMIT in this window'
-        source: apps/auth-server/src/app/routes/developer/cimd.ts:109
+        source: apps/auth-server/src/app/routes/developer/cimd.ts:113
       - target: checkingUrl
         say: 'the developer may validate'
-        source: apps/auth-server/src/app/routes/developer/cimd.ts:112
+        source: apps/auth-server/src/app/routes/developer/cimd.ts:116
 
   checkingUrl:
     title: "Check the URL's form (CIMD -03 §3)"
@@ -191,7 +191,7 @@ states:
         target: showingFindings
         effect: [refuse]
         say: 'a cimd_disabled, client_id_reserved, host_denied or host_not_trusted finding: nothing is fetched'
-        source: apps/auth-server/src/app/helpers/cimd-validation.ts:79
+        source: apps/auth-server/src/app/helpers/cimd-validation.ts:80
       - target: fetching
         say: 'the realm takes the URL'
 
@@ -201,27 +201,27 @@ states:
       As authorization fetches it: `source: client`, so no allowlist entry opens an address that is not public, with
       the deployment's timeout and size limit and no redirect followed. Neither the cache authorization keeps nor any
       other store is read or written.
-    source: apps/auth-server/src/app/helpers/cimd-validation.ts:84
+    source: apps/auth-server/src/app/helpers/cimd-validation.ts:85
     always:
       - guard: notPublic
         target: showingFindings
         effect: [refuse]
         say: 'a fetch_address_not_public finding, which says why: the egress client dials no such address'
-        source: libs/shared/validation/src/lib/cimd-findings.ts:335
+        source: libs/shared/validation/src/lib/cimd-findings.ts:348
       - guard: fetchMayPass
         target: showingFindings
         effect: [fetch, unavailable]
         say: 'a fetch_timeout, fetch_network, fetch_busy or http_unavailable finding'
-        source: apps/auth-server/src/app/helpers/cimd-validation.ts:92
+        source: apps/auth-server/src/app/helpers/cimd-validation.ts:93
       - guard: fetchRefused
         target: showingFindings
         effect: [fetch, refuse]
         say: 'a fetch_redirect, document_too_large, http_status or document_not_json finding'
-        source: apps/auth-server/src/app/helpers/cimd-validation.ts:94
+        source: apps/auth-server/src/app/helpers/cimd-validation.ts:95
       - target: readingDocument
         effect: [fetch]
         say: 'the URL answered 200 with JSON'
-        source: apps/auth-server/src/app/helpers/cimd-validation.ts:101
+        source: apps/auth-server/src/app/helpers/cimd-validation.ts:102
 
   readingDocument:
     title: "Apply the document's rules"
@@ -229,7 +229,7 @@ states:
       The rules authorization applies, in its order: the shape, the client_id equal to the URL, then the client's
       grant and response types, redirect URIs, key set and authentication method. A finding names the member it is
       about and quotes no value of the document.
-    source: apps/auth-server/src/app/helpers/cimd-validation.ts:104
+    source: apps/auth-server/src/app/helpers/cimd-validation.ts:105
     always:
       - guard: invalidDocument
         target: showingFindings
@@ -245,20 +245,20 @@ states:
       The developer API answers 200 with the verdict and the findings, never the document or its answer's headers,
       with Cache-Control no-store. The page shows the verdict, then the errors, warnings and notes, each with its
       message, its fix, the member it is about and its code.
-    source: apps/developer-portal/src/routes/_authed/cimd.tsx:110
+    source: apps/developer-portal/src/routes/_authed/cimd.tsx:115
     on:
       SUBMIT:
         target: checkingCaller
         effect: [clearVerdict]
         say: 'the developer validates another URL, or the same one again'
-        source: apps/developer-portal/src/server/actions/cimd.server.ts:41
+        source: apps/developer-portal/src/server/actions/cimd.server.ts:49
 
   # The answers.
 
   unauthorized.token:
     type: final
     title: Refuse a request without an access token
-    source: apps/auth-server/src/app/helpers/family-token.ts:264
+    source: apps/auth-server/src/app/helpers/family-token.ts:289
     response:
       status: 401
       headers:
@@ -271,7 +271,7 @@ states:
   too_many_requests.developer_limit:
     type: final
     title: "Refuse a developer's validation past the per-developer limit"
-    source: apps/auth-server/src/app/routes/developer/cimd.ts:109
+    source: apps/auth-server/src/app/routes/developer/cimd.ts:113
     response:
       status: 429
       headers:
@@ -285,19 +285,19 @@ assertions:
   - id: never-fetches-a-private-address
     never: "fetched and address == 'notPublic'"
     say: 'The validator never fetches from an address that is not public, not even for a development client'
-    source: apps/auth-server/src/app/helpers/cimd-validation.ts:84
+    source: apps/auth-server/src/app/helpers/cimd-validation.ts:85
   - id: fetches-only-what-authorization-would
     never: "fetched and (url == 'notCimd' or realmPolicy == 'refuses')"
     say: "A URL authorization refuses before its fetch, by its form or the realm's policy, is never fetched"
-    source: apps/auth-server/src/app/helpers/cimd-validation.ts:79
+    source: apps/auth-server/src/app/helpers/cimd-validation.ts:80
   - id: an-anonymous-caller-fetches-nothing
     never: "fetched and caller == 'anonymous'"
     say: 'A caller without an access token never makes QAuth fetch a URL'
-    source: apps/auth-server/src/app/routes/developer/cimd.ts:75
+    source: apps/auth-server/src/app/routes/developer/cimd.ts:76
   - id: a-developer-past-the-limit-fetches-nothing
     never: 'fetched and overLimit'
     say: 'A developer past the per-developer limit never makes QAuth fetch a URL'
-    source: apps/auth-server/src/app/routes/developer/cimd.ts:109
+    source: apps/auth-server/src/app/routes/developer/cimd.ts:113
   - id: accepted-only-for-a-valid-document
     never: "verdict == 'accepted' and (document == 'invalid' or fetch != 'ok' or address == 'notPublic')"
     say: 'Only a document authorization would take is ever reported as accepted'

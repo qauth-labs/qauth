@@ -169,7 +169,7 @@ states:
       The portal's page asks for the server's URL, a name and the scopes, one a line: the scope, a space, then the
       words a user is asked to allow. It is reached from the list's Register button and from the add-app wizard's MCP
       server answer (flows/developer/add-app).
-    source: apps/developer-portal/src/routes/_authed/resource-servers.new.tsx:81
+    source: apps/developer-portal/src/routes/_authed/resource-servers.new.tsx:84
     on:
       SUBMIT:
         target: readingForm
@@ -184,7 +184,7 @@ states:
     description: >-
       The page reads the fields with the same rules its server function checks again, so a form it cannot read is
       answered on the page, and nothing is sent.
-    source: apps/developer-portal/src/components/resource-server-form.ts:72
+    source: apps/developer-portal/src/components/resource-server-form.ts:74
     always:
       - guard: unreadableForm
         target: formRefused
@@ -192,7 +192,7 @@ states:
         source: apps/developer-portal/src/routes/_authed/resource-servers.new.tsx:43
       - target: checkingToken
         say: "the portal's server function sends POST /developer/v1-rc.1/resource-servers with the session's token"
-        source: apps/developer-portal/src/server/actions/resource-servers.server.ts:38
+        source: apps/developer-portal/src/server/actions/resource-servers.server.ts:40
 
   formRefused:
     title: "Say what the form misses, under the page's heading"
@@ -210,22 +210,22 @@ states:
       The token guard runs first, before the body is validated: a token whose only audience is the developer API, of an
       enabled user of the realm, with qauth:developer:write. Then the body is held to the schema, the scopes to the
       rules every registration of the realm meets (libs/shared/validation/src/lib/protected-resource.ts).
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:264
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:298
     always:
       - guard: anonymous
         target: unauthorized.token
         say: 'the request carries no access token'
-        source: apps/auth-server/src/app/helpers/family-token.ts:264
+        source: apps/auth-server/src/app/helpers/family-token.ts:289
       - guard: invalidBody
         target: validation_error.body
         say: "the body breaks the schema: one of QAuth's own scopes, a scope twice, a text too long"
       - guard: notAPerson
         target: forbidden.not_a_person
         say: 'the token names no account, which could own the resource server'
-        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:195
+        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:220
       - target: checkingIndicator
         say: "the developer's account owns what it registers"
-        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:279
+        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:313
 
   checkingIndicator:
     title: 'Check the URL, then that an approval can show the server whole'
@@ -233,16 +233,16 @@ states:
       The URL is an absolute https URL with no fragment and no trailing slash; an http URL of a loopback host is taken
       only where the realm takes development clients. Then the resource server is drawn as the approval an administrator would read: every
       scope and consent text whole, in the lines one approval holds.
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:284
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:318
     always:
       - guard: refusedIndicator
         target: unprocessable_content.resource
         say: 'the URL is not https, has a fragment or a trailing slash, or is a loopback http URL in a realm that takes no development client'
-        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:169
+        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:180
       - guard: notShowable
         target: unprocessable_content.not_showable
         say: 'too many scopes, or too many and too long consent texts, for one approval'
-        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:286
+        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:320
       - target: registering
         say: 'the URL and the scopes pass'
 
@@ -254,40 +254,40 @@ states:
       already the realm's for someone else; then the row, owned by the developer, open to every client of the realm,
       with no algorithm of its own, and pending while the realm asks for an administrator's approval. The realm's
       unique URL still refuses one a concurrent request registered first.
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:292
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:327
     always:
       - guard: limitReached
         target: forbidden.limit
         say: 'the developer registered 20 already'
-        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:292
+        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:327
       - guard: alreadyRegistered
         target: already_exists.resource
         say: 'the realm already registers this URL, or a concurrent request registered it first'
-        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:244
+        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:270
       - guard: audienceInUse
         target: already_exists.resource
         say: "another party's client names this URL as its audience or client_id"
-        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:247
+        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:280
       - guard: scopeInUse
         target: unprocessable_content.scope
         say: "a scope is already the realm's for someone else"
-        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:288
+        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:332
       - guard: approvalAsked
         target: created.pending
         effect: [registerPending]
         say: 'the realm asks for an approval: the resource server waits for an administrator'
-        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:112
+        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:121
       - target: created.approved
         effect: [registerApproved]
         say: 'the realm asks for none: the resource server is approved at once'
-        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:112
+        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:121
 
   # The answers.
 
   created.pending:
     type: final
     title: Register a resource server that waits for an administrator
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:332
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:378
     response:
       status: 201
       headers:
@@ -306,7 +306,7 @@ states:
   created.approved:
     type: final
     title: Register a resource server in force at once
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:332
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:378
     response:
       status: 201
       headers:
@@ -324,7 +324,7 @@ states:
   unauthorized.token:
     type: final
     title: Refuse a request without an access token
-    source: apps/auth-server/src/app/helpers/family-token.ts:264
+    source: apps/auth-server/src/app/helpers/family-token.ts:289
     response:
       status: 401
       headers:
@@ -337,7 +337,7 @@ states:
   validation_error.body:
     type: final
     title: Refuse a body the schema does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:270
+    source: apps/auth-server/src/app/plugins/error-handler.ts:294
     response:
       status: 400
       body:
@@ -349,7 +349,7 @@ states:
   forbidden.not_a_person:
     type: final
     title: Refuse a token that names no account
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:195
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:220
     response:
       status: 403
       body:
@@ -361,7 +361,7 @@ states:
   forbidden.limit:
     type: final
     title: "Refuse a developer's registration past the limit"
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:293
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:328
     response:
       status: 403
       body:
@@ -373,7 +373,7 @@ states:
   unprocessable_content.resource:
     type: final
     title: Refuse a URL a developer may not register
-    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:169
+    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:180
     response:
       status: 422
       body:
@@ -386,7 +386,7 @@ states:
   unprocessable_content.not_showable:
     type: final
     title: Refuse a resource server an approval could not show whole
-    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:323
+    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:375
     response:
       status: 422
       body:
@@ -401,7 +401,7 @@ states:
   unprocessable_content.scope:
     type: final
     title: Refuse a scope the realm already holds for someone else
-    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:288
+    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:332
     response:
       status: 422
       body:
@@ -414,7 +414,7 @@ states:
   already_exists.resource:
     type: final
     title: Refuse a URL the realm already registers or uses as an audience
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:324
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:367
     response:
       status: 409
       body:
@@ -426,7 +426,7 @@ assertions:
   - id: pending-while-an-approval-is-asked
     never: "status == 'approved' and approvalRequired"
     say: 'While the realm asks for an approval, a developer never registers a resource server in force'
-    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:112
+    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:121
   - id: nothing-registered-from-a-refused-url
     never:
       "status != 'none' and (indicator in ['otherHttp', 'fragment', 'trailingSlash'] or (indicator == 'loopbackHttp' and
@@ -434,18 +434,18 @@ assertions:
     say:
       'A URL that is not https, has a fragment or a trailing slash, or is a loopback http URL outside a development realm
       is never registered'
-    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:169
+    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:180
   - id: nothing-registered-without-an-account
     never: "status != 'none' and caller != 'developer'"
     say: 'Only a developer account registers a resource server, and owns it'
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:195
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:220
   - id: nothing-taken-from-another-party
     never: "status != 'none' and (inUse or scopeTaken)"
     say:
       "A developer never registers a URL another party's client is issued tokens for, nor a scope the realm already holds
       for someone else"
-    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:247
+    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:280
   - id: one-registration-a-url
     never: "status != 'none' and taken"
     say: 'A URL the realm already registers is never registered twice, whoever registered it first'
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:324
+    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:367

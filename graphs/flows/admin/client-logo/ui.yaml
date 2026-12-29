@@ -46,7 +46,7 @@ nodes:
       - client_logo_section.refused
       - client_logo_section.failed
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:381
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:482
   sectionHeading:
     type: text
     component: Heading
@@ -63,7 +63,7 @@ nodes:
       - removed
       - client_logo_section.refused
       - client_logo_section.failed
-    source: apps/admin-console/src/components/client-logo.tsx:47
+    source: apps/admin-console/src/components/client-logo.tsx:51
   sectionBody:
     type: text
     component: Text
@@ -79,7 +79,7 @@ nodes:
       - removed
       - client_logo_section.refused
       - client_logo_section.failed
-    source: apps/admin-console/src/components/client-logo.tsx:50
+    source: apps/admin-console/src/components/client-logo.tsx:54
   refusedNotice:
     type: status
     component: Status
@@ -87,7 +87,7 @@ nodes:
     tone: info
     text: { key: ClientLogo.refused }
     in: [client_logo_section.refused]
-    source: apps/admin-console/src/components/administration.tsx:176
+    source: apps/admin-console/src/components/administration.tsx:180
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -96,7 +96,7 @@ nodes:
     tone: danger
     text: { oneOf: [ClientLogo.failedWithTrace, ClientLogo.failed] }
     in: [client_logo_section.failed]
-    source: apps/admin-console/src/components/administration.tsx:178
+    source: apps/admin-console/src/components/administration.tsx:183
 
   # The logo's row: a group its name labels.
   rowLabel:
@@ -114,7 +114,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:191
+    source: apps/admin-console/src/components/logo-field.tsx:197
   picture:
     type: text
     component: Text
@@ -132,7 +132,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:200
+    source: apps/admin-console/src/components/logo-field.tsx:206
   details:
     type: text
     component: Text
@@ -153,7 +153,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:211
+    source: apps/admin-console/src/components/logo-field.tsx:217
   noneText:
     type: text
     component: Text
@@ -170,7 +170,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:195
+    source: apps/admin-console/src/components/logo-field.tsx:201
   # A native file field (`accept="image/png"`), described by the explanation and by the error under it.
   fileField:
     type: field
@@ -191,7 +191,7 @@ nodes:
         removed,
       ]
     disabledIn: [uploading, removing]
-    source: apps/admin-console/src/components/logo-field.tsx:225
+    source: apps/admin-console/src/components/logo-field.tsx:234
   removeButton:
     type: action
     component: Button
@@ -213,7 +213,7 @@ nodes:
         removed,
       ]
     disabledIn: [uploading, removing]
-    source: apps/admin-console/src/components/logo-field.tsx:237
+    source: apps/admin-console/src/components/logo-field.tsx:246
   savingStatus:
     type: status
     component: Status
@@ -221,7 +221,7 @@ nodes:
     tone: info
     text: { key: ClientLogo.saving }
     in: [uploading, removing]
-    source: apps/admin-console/src/components/logo-field.tsx:247
+    source: apps/admin-console/src/components/logo-field.tsx:256
   savedStatus:
     type: status
     component: Status
@@ -229,7 +229,7 @@ nodes:
     tone: success
     text: { key: ClientLogo.saved }
     in: [saved]
-    source: apps/admin-console/src/components/logo-field.tsx:249
+    source: apps/admin-console/src/components/logo-field.tsx:260
   removedStatus:
     type: status
     component: Status
@@ -237,7 +237,7 @@ nodes:
     tone: success
     text: { key: ClientLogo.removed }
     in: [removed]
-    source: apps/admin-console/src/components/logo-field.tsx:249
+    source: apps/admin-console/src/components/logo-field.tsx:260
   # Why the browser refused the file: nothing was sent.
   fileAlert:
     type: alert
@@ -247,7 +247,7 @@ nodes:
     text:
       { oneOf: [ClientLogo.notPng, ClientLogo.tooLarge, ClientLogo.unreadable] }
     in: [fileRefused]
-    source: apps/admin-console/src/components/logo-field.tsx:254
+    source: apps/admin-console/src/components/logo-field.tsx:267
   # Why the change was not made: the admin API's reason for an image, a logo changed meanwhile, an image too large, a
   # refusal with its code, a console that stopped answering, or a session that ended.
   notMadeAlert:
@@ -268,7 +268,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/logo-field.tsx:254
+    source: apps/admin-console/src/components/logo-field.tsx:267
   summary:
     type: text
     component: Text
@@ -284,7 +284,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:258
+    source: apps/admin-console/src/components/logo-field.tsx:271
   docsLink:
     type: action
     component: LinkButton
@@ -303,7 +303,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:261
+    source: apps/admin-console/src/components/logo-field.tsx:274
 
   # The confirmation.
   confirmDialog:
@@ -312,20 +312,20 @@ nodes:
     role: alertdialog
     name: { labelledBy: confirmTitle }
     in: [confirmingRemoval]
-    source: apps/admin-console/src/components/user-credentials.tsx:951
+    source: apps/admin-console/src/components/user-credentials.tsx:1041
   confirmTitle:
     type: text
     component: Heading
     role: heading
     text: { key: ClientLogo.confirmTitle }
     in: [confirmingRemoval]
-    source: apps/admin-console/src/components/user-credentials.tsx:953
+    source: apps/admin-console/src/components/user-credentials.tsx:1043
   confirmBody:
     type: text
     component: Text
     text: { key: ClientLogo.confirmBody }
     in: [confirmingRemoval]
-    source: apps/admin-console/src/components/user-credentials.tsx:966
+    source: apps/admin-console/src/components/user-credentials.tsx:1056
   cancelButton:
     type: action
     component: Button
@@ -335,7 +335,7 @@ nodes:
     text: { key: ClientLogo.cancel }
     emits: CANCEL
     in: [confirmingRemoval]
-    source: apps/admin-console/src/components/user-credentials.tsx:957
+    source: apps/admin-console/src/components/user-credentials.tsx:1047
   confirmButton:
     type: action
     component: Button
@@ -346,7 +346,7 @@ nodes:
     text: { key: ClientLogo.confirm }
     emits: CONFIRM
     in: [confirmingRemoval]
-    source: apps/admin-console/src/components/user-credentials.tsx:960
+    source: apps/admin-console/src/components/user-credentials.tsx:1050
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

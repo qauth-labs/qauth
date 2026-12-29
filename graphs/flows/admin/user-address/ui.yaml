@@ -43,7 +43,7 @@ nodes:
         addressChanged,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:104
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:130
   # The way back to the list.
   backLink:
     type: action
@@ -62,7 +62,7 @@ nodes:
         accountMoved,
         addressChanged,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:133
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -71,7 +71,7 @@ nodes:
     tone: success
     text: { key: UserAddress.done }
     in: [addressChanged]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
   serviceAccountNotice:
     type: status
     component: Status
@@ -80,7 +80,7 @@ nodes:
     text: { key: UserAddress.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:353
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
   # The page holds no version of the account: it changes nothing.
   staleNotice:
     type: alert
@@ -90,7 +90,7 @@ nodes:
     text: { key: UserAddress.stale }
     when: "kind == 'person' and version == 'none'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:363
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:417
 
   # The address section.
   addressHeading:
@@ -108,7 +108,7 @@ nodes:
         accountMoved,
         addressChanged,
       ]
-    source: apps/admin-console/src/components/user-credentials.tsx:752
+    source: apps/admin-console/src/components/user-credentials.tsx:816
   addressBody:
     type: text
     component: Text
@@ -123,7 +123,7 @@ nodes:
         accountMoved,
         addressChanged,
       ]
-    source: apps/admin-console/src/components/user-credentials.tsx:755
+    source: apps/admin-console/src/components/user-credentials.tsx:819
   addressField:
     type: field
     component: TextField
@@ -141,14 +141,14 @@ nodes:
         accountMoved,
         addressChanged,
       ]
-    source: apps/admin-console/src/components/user-credentials.tsx:763
+    source: apps/admin-console/src/components/user-credentials.tsx:829
   # Why the address is refused: no address, or the account's own.
   addressError:
     type: text
     component: Text
     text: { oneOf: [UserAddress.invalid, UserAddress.same] }
     in: [addressRefused]
-    source: apps/admin-console/src/components/user-credentials.tsx:775
+    source: apps/admin-console/src/components/user-credentials.tsx:843
   # Disabled while a review is open, while the page holds no current version, and while the field is empty.
   reviewButton:
     type: action
@@ -171,7 +171,7 @@ nodes:
       ]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:781
+    source: apps/admin-console/src/components/user-credentials.tsx:852
 
   # The review: what the change does, its diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -180,20 +180,20 @@ nodes:
     role: heading
     text: { key: UserAddress.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   reviewNote:
     type: text
     component: Text
     text: { oneOf: [UserAddress.effectPassword, UserAddress.effectContact] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:375
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:429
   changesTable:
     type: list
     component: List
     role: table
     name: { key: UserAddress.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -204,7 +204,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -215,7 +215,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -233,7 +233,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -242,7 +242,7 @@ nodes:
     tone: warning
     text: { key: UserAddress.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:356
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
   reloadLink:
     type: action
     component: LinkButton
@@ -251,7 +251,7 @@ nodes:
     text: { key: UserAddress.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
 
 rules:
   - id: change-through-the-step-up

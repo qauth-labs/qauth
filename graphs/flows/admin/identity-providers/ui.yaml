@@ -37,20 +37,20 @@ nodes:
     component: Page
     in: [listShown, reviewing, steppingUp, notMade, reordered]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:63
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:76
   listHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Providers.heading }
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:67
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:83
   listBody:
     type: text
     component: Text
     text: { key: Providers.body, params: { realm: realm } }
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:68
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:84
   # The new order before this page load: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -59,7 +59,7 @@ nodes:
     tone: success
     text: { key: Providers.doneReordered }
     in: [reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:95
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:117
   addLink:
     type: action
     component: LinkButton
@@ -68,7 +68,7 @@ nodes:
     text: { key: Providers.add }
     emits: ADD
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:102
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:124
   docsLink:
     type: action
     component: LinkButton
@@ -77,7 +77,7 @@ nodes:
     text: { key: Providers.docs }
     emits: NAVIGATE
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:104
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:126
   providersHeading:
     type: text
     component: Heading
@@ -85,14 +85,14 @@ nodes:
     text: { key: Providers.listHeading }
     when: "providers != 'none'"
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:202
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:239
   orderHelp:
     type: text
     component: Text
     text: { key: Providers.orderHelp }
     when: "providers == 'several'"
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:204
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:241
   # The providers changed since the page loaded: a new order was refused.
   staleNotice:
     type: alert
@@ -102,7 +102,7 @@ nodes:
     text: { key: Providers.stale }
     when: moved
     in: [listShown, notMade]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:208
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:245
   reloadLink:
     type: action
     component: LinkButton
@@ -112,7 +112,7 @@ nodes:
     emits: RELOAD
     when: moved
     in: [listShown, notMade]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:209
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:246
   providerList:
     type: list
     component: List
@@ -120,7 +120,7 @@ nodes:
     name: { key: Providers.listHeading }
     when: "providers != 'none'"
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:213
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:252
   # A row's name: a link to the provider's page.
   providerLink:
     type: action
@@ -131,14 +131,14 @@ nodes:
     emits: OPEN_PROVIDER
     when: "providers != 'none'"
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:223
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:265
   kindText:
     type: text
     component: Text
     text: { oneOf: [Providers.kindOidc, Providers.kindPlugin] }
     when: "providers != 'none'"
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:233
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:275
   # The first row's Up and the last row's Down are disabled too.
   upButton:
     type: action
@@ -152,7 +152,7 @@ nodes:
     in: [listShown, reviewing, steppingUp, notMade, reordered]
     disabledIn: [reviewing, steppingUp, notMade]
     disabledWhen: moved
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:246
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:288
   downButton:
     type: action
     component: Button
@@ -165,7 +165,7 @@ nodes:
     in: [listShown, reviewing, steppingUp, notMade, reordered]
     disabledIn: [reviewing, steppingUp, notMade]
     disabledWhen: moved
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:257
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:299
   reviewOrderButton:
     type: action
     component: Button
@@ -178,7 +178,7 @@ nodes:
     in: [listShown, reviewing, steppingUp, notMade, reordered]
     disabledIn: [reviewing, steppingUp, notMade]
     disabledWhen: "moved or order == 'saved'"
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:274
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:320
   undoButton:
     type: action
     component: Button
@@ -191,20 +191,20 @@ nodes:
     in: [listShown, reviewing, steppingUp, notMade, reordered]
     disabledIn: [reviewing, steppingUp, notMade]
     disabledWhen: "moved or order == 'saved'"
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:285
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:331
   pluginsHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Providers.pluginsHeading }
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:310
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:360
   pluginsBody:
     type: text
     component: Text
     text: { key: Providers.pluginsBody }
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:312
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:362
   # The review of a change, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
     type: text
@@ -212,21 +212,21 @@ nodes:
     role: heading
     text: { key: Providers.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   # What the change does.
   reviewNote:
     type: text
     component: Text
     text: { key: Providers.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:77
+    source: apps/admin-console/src/components/client-review.tsx:83
   changesTable:
     type: list
     component: List
     role: table
     name: { key: Providers.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -237,7 +237,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -248,7 +248,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why it did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -266,7 +266,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 rules:
   - id: a-new-order-is-one-change

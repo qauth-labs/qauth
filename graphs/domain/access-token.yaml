@@ -69,7 +69,7 @@ entities:
 actions:
   AccessToken.delegate:
     # internal: invoked by core.token-exchange, with no route and no actor policy
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3864
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4602
     body:
       type: object
       required: [sub, client_id, aud, act, exp]
@@ -94,12 +94,12 @@ actions:
       signer_busy:
         note: >-
           The queue of the SLH-DSA signer is full. Nothing is signed or stored, and the client may try again.
-        source: libs/server/keys/src/lib/slh-dsa-signing-pool.ts:241
+        source: libs/server/keys/src/lib/slh-dsa-signing-pool.ts:252
       signer_unreachable:
         note: >-
           The signer service does not answer, where the keys are kept by one. Nothing is signed or stored, and the
           client may try again.
-        source: libs/server/keys/src/lib/remote-signer.ts:509
+        source: libs/server/keys/src/lib/remote-signer.ts:547
     sideEffects:
       - >-
         a new AccessToken, signed with the realm's key, or with that of the algorithm its audience takes; no table

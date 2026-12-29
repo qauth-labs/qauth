@@ -307,43 +307,43 @@ initial: idle
 states:
   idle:
     title: Wait for an end-session request
-    source: apps/auth-server/src/app/routes/oauth/end-session.ts:43
+    source: apps/auth-server/src/app/routes/oauth/end-session.ts:53
     on:
       END_SESSION:
         target: resolvingRealm
         say: 'GET /oauth/end-session with a query, or POST /oauth/end-session with a form, arrives'
-        source: apps/auth-server/src/app/routes/oauth/end-session.ts:55
+        source: apps/auth-server/src/app/routes/oauth/end-session.ts:65
       STATUS:
         target: readingStatus
         say: 'GET /oauth/end-session/status arrives'
-        source: apps/auth-server/src/app/routes/oauth/end-session.ts:91
+        source: apps/auth-server/src/app/routes/oauth/end-session.ts:103
 
   resolvingRealm:
     title: Find the realm of the host
     description: >-
       The realm resolver's onRequest hook, before any route code. /oauth/end-session is a browser route, served on the
       realm's own host. A request refused here is never counted by the rate limiter.
-    source: apps/auth-server/src/app/plugins/realm-resolver.ts:141
+    source: apps/auth-server/src/app/plugins/realm-resolver.ts:154
     always:
       - guard: "host == 'unknown'"
         target: misdirected_request.host
         say: 'the host names no enabled realm with an issuer'
-        source: apps/auth-server/src/app/plugins/realm-resolver.ts:164
+        source: apps/auth-server/src/app/plugins/realm-resolver.ts:178
       - target: rateLimiting
         say: 'the request has its realm'
-        source: apps/auth-server/src/app/plugins/realm-resolver.ts:169
+        source: apps/auth-server/src/app/plugins/realm-resolver.ts:184
 
   rateLimiting:
     title: Count the request against the end-session limit
     description: >-
       The authorization endpoint's budget, for each client address and realm: AUTHORIZE_RATE_LIMIT requests per
       AUTHORIZE_RATE_WINDOW seconds, or AUTHORIZE_RATE_LIMIT_LENIENT where the realm's environment ceiling allows it.
-    source: apps/auth-server/src/app/routes/oauth/end-session.ts:27
+    source: apps/auth-server/src/app/routes/oauth/end-session.ts:37
     always:
       - guard: overLimit
         target: too_many_requests.end_session_limit
         say: 'the address has used up its end-session requests'
-        source: apps/auth-server/src/app/routes/oauth/end-session.ts:28
+        source: apps/auth-server/src/app/routes/oauth/end-session.ts:38
       - target: validatingParams
         say: 'the address is under its limit'
 
@@ -352,7 +352,7 @@ states:
     description: >-
       id_token_hint, client_id, post_logout_redirect_uri, state, ui_locales and logout_hint, each optional and each a
       single bounded string, in the query of a GET or the form body of a POST (§2: the OP MUST support both).
-    source: apps/auth-server/src/app/routes/oauth/end-session.ts:51
+    source: apps/auth-server/src/app/routes/oauth/end-session.ts:61
     always:
       - guard: "params == 'malformed'"
         target: validation_error.params
@@ -361,10 +361,10 @@ states:
       - guard: "method == 'postWithoutCookie'"
         target: resent.as_get
         say: 'a POST came without the session cookie: it is sent again as a GET, which carries the cookie'
-        source: apps/auth-server/src/app/helpers/end-session.ts:851
+        source: apps/auth-server/src/app/helpers/end-session.ts:993
       - target: verifyingHint
         say: 'the parameters pass the schema'
-        source: apps/auth-server/src/app/helpers/end-session.ts:507
+        source: apps/auth-server/src/app/helpers/end-session.ts:564
 
   verifyingHint:
     title: Verify the id_token_hint, and accept it expired
@@ -373,27 +373,27 @@ states:
       logged and counts as no hint: it names no client and no account, and the request goes on without it. With hybrid
       signing on, the signatures of its key's set are checked too (ADR-022 §5): a hint of a key set whose post-quantum
       signatures do not verify names its client, and, once expired, the browser's own session its sid names.
-    source: apps/auth-server/src/app/helpers/end-session.ts:163
+    source: apps/auth-server/src/app/helpers/end-session.ts:169
     always:
       - target: checkingClient
         say: 'the hint is read, or counted as absent'
-        source: apps/auth-server/src/app/helpers/end-session.ts:207
+        source: apps/auth-server/src/app/helpers/end-session.ts:215
 
   checkingClient:
     title: Check client_id against the hint
-    source: apps/auth-server/src/app/helpers/end-session.ts:208
+    source: apps/auth-server/src/app/helpers/end-session.ts:221
     always:
       - guard: "clientGate == 'mismatch' and hintValid and errorPageNamed"
         target: invalid_request.error_page
         say: "client_id is not the hint's audience; user.sign_out_failed (client_id_mismatch), and the realm's error page"
-        source: apps/auth-server/src/app/helpers/end-session.ts:521
+        source: apps/auth-server/src/app/helpers/end-session.ts:578
       - guard: "clientGate == 'mismatch' and hintValid"
         target: invalid_request.client_mismatch
         say: "client_id is not the hint's audience; user.sign_out_failed (client_id_mismatch) is recorded"
-        source: apps/auth-server/src/app/helpers/end-session.ts:209
+        source: apps/auth-server/src/app/helpers/end-session.ts:226
       - target: checkingReturn
         say: 'client_id is absent or matches'
-        source: apps/auth-server/src/app/helpers/end-session.ts:214
+        source: apps/auth-server/src/app/helpers/end-session.ts:232
 
   checkingReturn:
     title: Check the return URI against the client's registration
@@ -401,27 +401,27 @@ states:
       Only when the request carries post_logout_redirect_uri. The client is the one the valid hint's aud names, else
       the one client_id names; its post_logout_redirect_uris are matched exactly, as strings (§3.1). A refusal records
       user.sign_out_failed with its reason and shows the info page; nothing ends and the browser is never redirected.
-    source: apps/auth-server/src/app/helpers/end-session.ts:217
+    source: apps/auth-server/src/app/helpers/end-session.ts:239
     always:
       - guard: "returnTo in ['noClient', 'unregistered', 'clientUnusable'] and errorPageNamed"
         target: invalid_request.error_page
         say: "a return check fails; user.sign_out_failed with its reason as below, and the realm's error page"
-        source: apps/auth-server/src/app/helpers/end-session.ts:521
+        source: apps/auth-server/src/app/helpers/end-session.ts:578
       - guard: "returnTo == 'noClient'"
         target: invalid_request.return_without_client
         say: 'no client is named; user.sign_out_failed (post_logout_redirect_uri_without_client) is recorded'
-        source: apps/auth-server/src/app/helpers/end-session.ts:219
+        source: apps/auth-server/src/app/helpers/end-session.ts:241
       - guard: "returnTo == 'unregistered'"
         target: invalid_request.return_not_registered
         say: 'the client does not register the URI; user.sign_out_failed (post_logout_redirect_uri_not_registered)'
-        source: apps/auth-server/src/app/helpers/end-session.ts:221
+        source: apps/auth-server/src/app/helpers/end-session.ts:247
       - guard: "returnTo == 'clientUnusable'"
         target: invalid_request.return_client_unusable
         say: 'the client is disabled or suspended; user.sign_out_failed (client_unusable) is recorded'
-        source: apps/auth-server/src/app/helpers/end-session.ts:229
+        source: apps/auth-server/src/app/helpers/end-session.ts:255
       - target: findingLogoutOnlySession
         say: 'there is no return URI, or it is registered'
-        source: apps/auth-server/src/app/helpers/end-session.ts:232
+        source: apps/auth-server/src/app/helpers/end-session.ts:258
 
   findingLogoutOnlySession:
     title: Find a logout-only session the hint names
@@ -430,15 +430,15 @@ states:
       its code's ID token names a logout-only session, which no browser holds. A valid hint of a client that may be
       used whose sid names a live one of its account ends it at once, on the hint alone: only the app holds that ID
       token. The browser's own session is then found as for any request.
-    source: apps/auth-server/src/app/helpers/end-session.ts:407
+    source: apps/auth-server/src/app/helpers/end-session.ts:454
     always:
       - guard: "logoutOnly == 'named' and hintNamesLogoutOnly and account != 'hinted'"
         target: endingLogoutOnlySession
         say: "the hint's sid names a live logout-only session of its account"
-        source: apps/auth-server/src/app/helpers/end-session.ts:408
+        source: apps/auth-server/src/app/helpers/end-session.ts:458
       - target: findingSession
         say: 'the hint names no such session'
-        source: apps/auth-server/src/app/helpers/end-session.ts:414
+        source: apps/auth-server/src/app/helpers/end-session.ts:464
 
   endingLogoutOnlySession:
     title: End the logout-only session
@@ -448,108 +448,108 @@ states:
       reason sign_out, by its user, as it revokes a browser's: its row is marked revoked, its registry rows and
       unredeemed codes go with it, and one back-channel logout notice per client it served is queued in the same
       transaction (#624). No cookie is touched.
-    source: apps/auth-server/src/app/helpers/end-session.ts:428
+    source: apps/auth-server/src/app/helpers/end-session.ts:478
     invoke: { external: browserSessionStore }
     on:
       DONE:
         target: recordingLogoutOnlySignOut
         effect: [endLogoutOnlySession]
         say: 'the logout-only session is ended'
-        source: apps/auth-server/src/app/helpers/end-session.ts:436
+        source: apps/auth-server/src/app/helpers/end-session.ts:486
       FAIL.server:
         target: server_error.session_store
         say: 'the session store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   recordingLogoutOnlySignOut:
     title: Record the sign-out of the logout-only session
     description: user.signed_out with its sid, for the user and the client the request named.
-    source: apps/auth-server/src/app/helpers/end-session.ts:559
+    source: apps/auth-server/src/app/helpers/end-session.ts:627
     invoke: { external: eventStore }
     on:
       DONE:
         target: findingSession
         say: "the browser's own session is found next"
-        source: apps/auth-server/src/app/helpers/end-session.ts:563
+        source: apps/auth-server/src/app/helpers/end-session.ts:632
       FAIL.server:
         target: server_error.event_store
         say: 'the event store fails, after the session ended'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   routingSignedOut:
     title: Send the browser on, a logout-only session ended
     description: >-
       The browser holds no session of its own, and the logout-only session the hint named has ended: no
       user.sign_out_failed is recorded, and the browser goes where a sign-out sends it.
-    source: apps/auth-server/src/app/helpers/end-session.ts:568
+    source: apps/auth-server/src/app/helpers/end-session.ts:643
     always:
       - guard: canReturn
         target: signed_out.returned
         say: 'the request carries a registered return URI of a client the operator set up'
-        source: apps/auth-server/src/app/helpers/end-session.ts:306
+        source: apps/auth-server/src/app/helpers/end-session.ts:339
       - guard: errorPageNamed
         target: signed_out.error_page
         say: "there is no app to send the browser back to, and the realm names its ceremony app's error page"
-        source: apps/auth-server/src/app/helpers/end-session.ts:343
+        source: apps/auth-server/src/app/helpers/end-session.ts:387
       - guard: canOfferReturn
         target: signed_out.offered
         say: 'the request carries a registered return URI of a client the operator did not set up'
-        source: apps/auth-server/src/app/helpers/end-session.ts:317
+        source: apps/auth-server/src/app/helpers/end-session.ts:356
       - target: signed_out.page
         say: 'there is nowhere to return'
-        source: apps/auth-server/src/app/helpers/end-session.ts:352
+        source: apps/auth-server/src/app/helpers/end-session.ts:396
 
   findingSession:
     title: Find the browser's accounts
     description: >-
       The session cookie, read as every page reads it: a cookie of this realm, and each live session of a usable
       account it lists (#548). The hint may name any of them, not only the active one.
-    source: apps/auth-server/src/app/helpers/end-session.ts:563
+    source: apps/auth-server/src/app/helpers/end-session.ts:632
     always:
       - guard: "account == 'none' and logoutOnlyEnded"
         target: routingSignedOut
         say: 'the browser holds no live session, and the logout-only session the hint named has ended'
-        source: apps/auth-server/src/app/helpers/end-session.ts:565
+        source: apps/auth-server/src/app/helpers/end-session.ts:634
       - guard: "account == 'none'"
         target: recordingNoSession
         say: 'the browser holds no live session: nothing to end'
-        source: apps/auth-server/src/app/helpers/end-session.ts:564
+        source: apps/auth-server/src/app/helpers/end-session.ts:633
       - guard: "account == 'hinted' and hintNamesSession"
         target: endingSession
         say: "the valid hint names one of the browser's accounts by its session here: no confirmation is asked"
-        source: apps/auth-server/src/app/helpers/end-session.ts:580
+        source: apps/auth-server/src/app/helpers/end-session.ts:657
       - target: startingConfirm
         say: >-
           no valid hint names a session of this browser: the person is asked, for the account a valid hint names when
           the browser holds it, else for the active one
-        source: apps/auth-server/src/app/helpers/end-session.ts:602
+        source: apps/auth-server/src/app/helpers/end-session.ts:681
 
   recordingNoSession:
     title: Record that there was nothing to end
     description: user.sign_out_failed with reason no_session, for the client the request named.
-    source: apps/auth-server/src/app/helpers/end-session.ts:566
+    source: apps/auth-server/src/app/helpers/end-session.ts:635
     invoke: { external: eventStore }
     on:
       DONE:
         - guard: canReturn
           target: nothing_to_end.returned
           say: 'the request carries a registered return URI of a client the operator set up'
-          source: apps/auth-server/src/app/helpers/end-session.ts:306
+          source: apps/auth-server/src/app/helpers/end-session.ts:339
         - guard: errorPageNamed
           target: nothing_to_end.error_page
           say: "there is no app to send the browser back to, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/end-session.ts:343
+          source: apps/auth-server/src/app/helpers/end-session.ts:387
         - guard: canOfferReturn
           target: nothing_to_end.offered
           say: 'the request carries a registered return URI of a client the operator did not set up'
-          source: apps/auth-server/src/app/helpers/end-session.ts:317
+          source: apps/auth-server/src/app/helpers/end-session.ts:356
         - target: nothing_to_end.page
           say: 'there is nowhere to return'
-          source: apps/auth-server/src/app/helpers/end-session.ts:352
+          source: apps/auth-server/src/app/helpers/end-session.ts:396
       FAIL.server:
         target: server_error.event_store
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   endingSession:
     title: End the session the hint names
@@ -559,61 +559,61 @@ states:
       dropped. One back-channel logout notice per client it served is queued in the same transaction (#624). Every
       other session of the user stays, and no refresh token is revoked. The session cookie drops the session and keeps
       the browser's other accounts, and is cleared when none is left (#548).
-    source: apps/auth-server/src/app/helpers/end-session.ts:590
+    source: apps/auth-server/src/app/helpers/end-session.ts:667
     invoke: { external: browserSessionStore }
     on:
       DONE:
         target: recordingSignOut
         effect: [endSession]
         say: 'the session is ended'
-        source: apps/auth-server/src/app/helpers/end-session.ts:591
+        source: apps/auth-server/src/app/helpers/end-session.ts:668
       FAIL.server:
         target: server_error.session_store
         say: 'the session store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   recordingSignOut:
     title: Record the sign-out
     description: user.signed_out with the ended session's sid, for the user and the client the request named.
-    source: apps/auth-server/src/app/helpers/end-session.ts:592
+    source: apps/auth-server/src/app/helpers/end-session.ts:669
     invoke: { external: eventStore }
     on:
       DONE:
         - guard: canReturn
           target: signed_out.returned
           say: 'the request carries a registered return URI of a client the operator set up'
-          source: apps/auth-server/src/app/helpers/end-session.ts:306
+          source: apps/auth-server/src/app/helpers/end-session.ts:339
         - guard: 'errorPageNamed and othersLeft'
           target: signed_out.one_error_page
           say: >-
             there is no app to send the browser back to, other accounts stay signed in, and the realm names its ceremony
             app's error page
-          source: apps/auth-server/src/app/helpers/end-session.ts:327
+          source: apps/auth-server/src/app/helpers/end-session.ts:369
         - guard: errorPageNamed
           target: signed_out.error_page
           say: "there is no app to send the browser back to, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/end-session.ts:343
+          source: apps/auth-server/src/app/helpers/end-session.ts:387
         - guard: 'canOfferReturn and othersLeft'
           target: signed_out.one_offered
           say: >-
             the request carries a registered return URI of a client the operator did not set up, and other accounts stay
             signed in
-          source: apps/auth-server/src/app/helpers/end-session.ts:317
+          source: apps/auth-server/src/app/helpers/end-session.ts:356
         - guard: canOfferReturn
           target: signed_out.offered
           say: 'the request carries a registered return URI of a client the operator did not set up'
-          source: apps/auth-server/src/app/helpers/end-session.ts:317
+          source: apps/auth-server/src/app/helpers/end-session.ts:356
         - guard: othersLeft
           target: signed_out.one_page
           say: 'there is nowhere to return, and other accounts stay signed in'
-          source: apps/auth-server/src/app/helpers/end-session.ts:352
+          source: apps/auth-server/src/app/helpers/end-session.ts:396
         - target: signed_out.page
           say: 'there is nowhere to return'
-          source: apps/auth-server/src/app/helpers/end-session.ts:352
+          source: apps/auth-server/src/app/helpers/end-session.ts:396
       FAIL.server:
         target: server_error.event_store
         say: 'the event store fails, after the session ended'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   # The confirm step (logout_confirm) of the Interaction API
 
@@ -624,23 +624,23 @@ states:
       state, never the hint), the logout_confirm step, the browser session it is for (carried in, as #964 records one),
       every account the browser is signed in to, that one first (#548), and, when the request named a client, the client's display data; interaction.created is recorded with purpose
       logout. A new secret in the __Host-qauth_flow cookie binds it to this browser. Nothing has ended.
-    source: apps/auth-server/src/app/helpers/end-session.ts:613
+    source: apps/auth-server/src/app/helpers/end-session.ts:704
     invoke: { external: interactionStore }
     on:
       DONE:
         target: atConfirmCeremony
         effect: [openInteraction]
         say: 'the interaction is stored: the ceremony app draws the step'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1067
+        source: apps/auth-server/src/app/helpers/interaction.ts:1163
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   atConfirmCeremony:
     title: Send the browser to the ceremony page of the confirm step
     description: The redirect carries the interaction id and nothing else.
-    source: apps/auth-server/src/app/helpers/end-session.ts:620
+    source: apps/auth-server/src/app/helpers/end-session.ts:711
     response:
       status: 303
       headers:
@@ -652,12 +652,12 @@ states:
       READ:
         target: showingStep
         say: 'the ceremony page reads the step by the interaction id'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1311
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1439
 
   showingStep:
     title: Return the confirm step
     description: The step read needs the interaction id only and holds no personal data.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1314
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1446
     response:
       status: 200
       headers:
@@ -675,20 +675,20 @@ states:
       READ_PERSONAL:
         target: showingPersonal
         say: 'the ceremony page reads the personal data, with the flow cookie'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1333
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1465
       ANSWER:
         target: checkingAnswer
         say: 'the person answers, with the CSRF value of this view; the answer takes the turn'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1813
+        source: apps/auth-server/src/app/helpers/interaction.ts:1970
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of this view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1808
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2029
 
   showingPersonal:
     title: Return the confirm step's personal data
     description: Only to the browser whose flow cookie binds the interaction, and never from another origin.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1341
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1482
     response:
       status: 200
       headers:
@@ -701,99 +701,99 @@ states:
       READ:
         target: showingStep
         say: 'the ceremony page reads the step again'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1311
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1439
       ANSWER:
         target: checkingAnswer
         say: 'the person answers, with the CSRF value of the step view'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1813
+        source: apps/auth-server/src/app/helpers/interaction.ts:1970
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of the step view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1808
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2029
 
   checkingAnswer:
     title: Check the answer against the step's grammar
     description: >-
       { type: urn:qauth:ia:logout_confirm:v1-rc.0, csrf, decision: logout | logout_all | stay }, nothing else. A refusal
       gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:770
+    source: apps/auth-server/src/app/routes/interaction-api.ts:831
     always:
       - guard: "decision == 'malformed'"
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:731
+        source: apps/auth-server/src/app/routes/interaction-api.ts:787
       - target: takingFinish
         say: 'the answer passes the grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:771
+        source: apps/auth-server/src/app/routes/interaction-api.ts:832
 
   takingFinish:
     title: End the interaction before anything is decided
     description: >-
       As every finish (#616): the record is deleted unless the expiry sweep claimed it first, the interaction's secret
       leaves the flow cookie, and interaction.answered (outcome finished) is recorded. Only now is the decision read.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2114
+    source: apps/auth-server/src/app/helpers/interaction.ts:2318
     invoke: { external: interactionStore }
     on:
       DONE:
         target: readingDecision
         effect: [finishInteraction]
         say: 'the interaction is over'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2120
+        source: apps/auth-server/src/app/helpers/interaction.ts:2324
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2117
+        source: apps/auth-server/src/app/helpers/interaction.ts:2321
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails; the turn is given back'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1829
+        source: apps/auth-server/src/app/helpers/interaction.ts:1986
 
   readingDecision:
     title: Read the decision
     description: >-
       The return URI is checked again first: the client is resolved and its registration matched as at the start, so a
       client deleted, disabled or suspended since, or one that dropped the URI, gets no redirect.
-    source: apps/auth-server/src/app/helpers/end-session.ts:725
+    source: apps/auth-server/src/app/helpers/end-session.ts:832
     always:
       - guard: declined
         target: recordingDecline
         say: 'the person stays signed in'
-        source: apps/auth-server/src/app/helpers/end-session.ts:728
+        source: apps/auth-server/src/app/helpers/end-session.ts:835
       - guard: "decision == 'logoutAll' and sessionAtFinish == 'ended' and otherAccounts == 'none'"
         target: recordingNoSessionAtFinish
         say: 'the person signs out of every account, and none is signed in any more'
-        source: apps/auth-server/src/app/helpers/end-session.ts:734
+        source: apps/auth-server/src/app/helpers/end-session.ts:853
       - guard: "decision == 'logoutAll'"
         target: endingEveryAccount
         effect: [confirm]
         say: 'the person signs out of every account on the browser'
-        source: apps/auth-server/src/app/helpers/end-session.ts:733
+        source: apps/auth-server/src/app/helpers/end-session.ts:846
       - guard: "sessionAtFinish == 'ended'"
         target: recordingNoSessionAtFinish
         say: 'the person signs out of this account, and its session has already ended'
-        source: apps/auth-server/src/app/helpers/end-session.ts:745
+        source: apps/auth-server/src/app/helpers/end-session.ts:876
       - target: endingConfirmedSession
         effect: [confirm]
         say: 'the person signs out of this account'
-        source: apps/auth-server/src/app/helpers/end-session.ts:749
+        source: apps/auth-server/src/app/helpers/end-session.ts:886
 
   endingConfirmedSession:
     title: End the session the step was started for
     description: >-
       As endingSession, by the session's user. The session cookie drops this session and keeps the browser's other
       accounts (#548); when it cannot be read now it stays, and the next page that reads it drops the session (#493).
-    source: apps/auth-server/src/app/helpers/end-session.ts:749
+    source: apps/auth-server/src/app/helpers/end-session.ts:886
     invoke: { external: browserSessionStore }
     on:
       DONE:
         target: recordingConfirmedSignOut
         effect: [endSession]
         say: 'the session is ended'
-        source: apps/auth-server/src/app/helpers/end-session.ts:750
+        source: apps/auth-server/src/app/helpers/end-session.ts:887
       FAIL.server:
         target: server_error.session_store_at_finish
         say: 'the session store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   endingEveryAccount:
     title: End every session the browser holds
@@ -803,115 +803,115 @@ states:
       accounts' sessions on other browsers stay. When one cannot be ended, or the cookie cannot be read, the others
       still end and user.signed_out is recorded for each before the logout fails; the cookie then stays, so that the
       browser is never told it is signed out while an account may not be.
-    source: apps/auth-server/src/app/helpers/end-session.ts:733
+    source: apps/auth-server/src/app/helpers/end-session.ts:846
     invoke: { external: browserSessionStore }
     on:
       DONE:
         target: recordingConfirmedSignOut
         effect: [endSession]
         say: 'every account of the browser is signed out'
-        source: apps/auth-server/src/app/helpers/end-session.ts:737
+        source: apps/auth-server/src/app/helpers/end-session.ts:862
       FAIL.server:
         target: server_error.session_store_at_finish
         say: 'the session store fails for at least one account, or the cookie cannot be read'
-        source: apps/auth-server/src/app/helpers/end-session.ts:738
+        source: apps/auth-server/src/app/helpers/end-session.ts:864
 
   recordingConfirmedSignOut:
     title: Record the sign-out
     description: "user.signed_out with the ended session's sid; after logout_all, one for each session that ended."
-    source: apps/auth-server/src/app/helpers/end-session.ts:751
+    source: apps/auth-server/src/app/helpers/end-session.ts:888
     invoke: { external: eventStore }
     on:
       DONE:
         - guard: canReturnAtFinish
           target: signed_out.confirmed_returned
           say: 'the client still registers the return URI'
-          source: apps/auth-server/src/app/helpers/end-session.ts:275
+          source: apps/auth-server/src/app/helpers/end-session.ts:308
         - guard: "decision == 'logout' and othersLeft and errorPageNamed"
           target: signed_out.confirmed_one_error_page
           say: >-
             there is nowhere to return, the person signed out of one account while another stays, and the realm names
             its error page (#708)
-          source: apps/auth-server/src/app/helpers/end-session.ts:796
+          source: apps/auth-server/src/app/helpers/end-session.ts:933
         - guard: "decision == 'logoutAll' and errorPageNamed"
           target: signed_out.confirmed_all_error_page
           say: >-
             there is nowhere to return, the person signed out of every account, and the realm names its error page
             (#708)
-          source: apps/auth-server/src/app/helpers/end-session.ts:769
+          source: apps/auth-server/src/app/helpers/end-session.ts:906
         - target: signed_out.confirmed_page
           say: 'there is nowhere to return, or no longer'
-          source: apps/auth-server/src/app/helpers/end-session.ts:273
+          source: apps/auth-server/src/app/helpers/end-session.ts:306
       FAIL.server:
         target: server_error.event_store_at_finish
         say: 'the event store fails, after the session ended'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   recordingNoSessionAtFinish:
     title: Record that there was nothing left to end
     description: user.sign_out_failed with reason no_session.
-    source: apps/auth-server/src/app/helpers/end-session.ts:746
+    source: apps/auth-server/src/app/helpers/end-session.ts:877
     invoke: { external: eventStore }
     on:
       DONE:
         - guard: canReturnAtFinish
           target: nothing_to_end.finish_returned
           say: 'the client still registers the return URI'
-          source: apps/auth-server/src/app/helpers/end-session.ts:275
+          source: apps/auth-server/src/app/helpers/end-session.ts:308
         - guard: "decision == 'logoutAll' and errorPageNamed"
           target: nothing_to_end.finish_all_error_page
           say: >-
             there is nowhere to return, the person asked to sign out of every account, and the realm names its error
             page (#708)
-          source: apps/auth-server/src/app/helpers/end-session.ts:769
+          source: apps/auth-server/src/app/helpers/end-session.ts:906
         - target: nothing_to_end.finish_page
           say: 'there is nowhere to return, or no longer'
-          source: apps/auth-server/src/app/helpers/end-session.ts:273
+          source: apps/auth-server/src/app/helpers/end-session.ts:306
       FAIL.server:
         target: server_error.event_store_at_finish
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   takingCancel:
     title: Cancel the interaction
     description: >-
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted unless the expiry sweep claimed it first, its secret
       leaves the flow cookie, and interaction.cancelled (reason user) is recorded. A cancel is a decision to stay.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2530
+    source: apps/auth-server/src/app/helpers/interaction.ts:2783
     invoke: { external: interactionStore }
     on:
       DONE:
         target: recordingDecline
         effect: [finishInteraction]
         say: 'the interaction is cancelled'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2567
+        source: apps/auth-server/src/app/helpers/interaction.ts:2824
       FAIL.expired:
         target: interaction_expired.cancelled_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2561
+        source: apps/auth-server/src/app/helpers/interaction.ts:2817
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails; the turn is given back'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2532
+        source: apps/auth-server/src/app/helpers/interaction.ts:2785
 
   recordingDecline:
     title: Record that the person stayed signed in
     description: user.sign_out_failed with reason declined. Nothing ends.
-    source: apps/auth-server/src/app/helpers/end-session.ts:818
+    source: apps/auth-server/src/app/helpers/end-session.ts:960
     invoke: { external: eventStore }
     on:
       DONE:
         - guard: canReturnAtFinish
           target: stayed.returned
           say: 'the client still registers the return URI: the app has signed the person out of itself'
-          source: apps/auth-server/src/app/helpers/end-session.ts:275
+          source: apps/auth-server/src/app/helpers/end-session.ts:308
         - target: stayed.page
           say: 'there is nowhere to return, or no longer'
-          source: apps/auth-server/src/app/helpers/end-session.ts:273
+          source: apps/auth-server/src/app/helpers/end-session.ts:306
       FAIL.server:
         target: server_error.event_store_at_finish
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:680
+        source: apps/auth-server/src/app/plugins/error-handler.ts:760
 
   # The sign-out status page (GET /oauth/end-session/status)
 
@@ -920,23 +920,23 @@ states:
     description: >-
       The page the confirm step ends on when there is nowhere to return. It takes no parameter, so nobody can make it
       say anything but the truth about this browser.
-    source: apps/auth-server/src/app/helpers/end-session.ts:877
+    source: apps/auth-server/src/app/helpers/end-session.ts:1019
     always:
       - guard: "errorPageNamed and account == 'none'"
         target: status.error_page_signed_out
         say: "the browser holds no live session, and the realm names its ceremony app's error page"
-        source: apps/auth-server/src/app/helpers/end-session.ts:881
+        source: apps/auth-server/src/app/helpers/end-session.ts:1028
       - guard: errorPageNamed
         target: status.error_page_signed_in
         say: "the browser holds a live session, and the realm names its ceremony app's error page"
-        source: apps/auth-server/src/app/helpers/end-session.ts:881
+        source: apps/auth-server/src/app/helpers/end-session.ts:1028
       - guard: "account == 'none'"
         target: status.signed_out
         say: 'the browser holds no live session'
-        source: apps/auth-server/src/app/helpers/end-session.ts:884
+        source: apps/auth-server/src/app/helpers/end-session.ts:1032
       - target: status.signed_in
         say: 'the browser holds a live session'
-        source: apps/auth-server/src/app/helpers/end-session.ts:884
+        source: apps/auth-server/src/app/helpers/end-session.ts:1032
 
   # Exits: back to the app
 
@@ -945,7 +945,7 @@ states:
     title: Send the browser back to the app, signed out
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/helpers/end-session.ts:307
+    source: apps/auth-server/src/app/helpers/end-session.ts:340
     response:
       status: 303
       headers:
@@ -960,7 +960,7 @@ states:
     title: Send the browser back to the app; it was not signed in
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/helpers/end-session.ts:307
+    source: apps/auth-server/src/app/helpers/end-session.ts:340
     response:
       status: 303
       headers:
@@ -1018,7 +1018,7 @@ states:
     title: Show that the browser is signed out, with a link back to an app the operator did not set up
     redirect: never
     carries: [state]
-    source: apps/auth-server/src/app/helpers/end-session-pages.ts:67
+    source: apps/auth-server/src/app/helpers/end-session-pages.ts:69
     response:
       status: 200
       headers:
@@ -1037,7 +1037,7 @@ states:
     title: Show that this account is signed out and others are not, with a link back to an app the operator did not set up
     redirect: never
     carries: [state]
-    source: apps/auth-server/src/app/helpers/end-session-pages.ts:67
+    source: apps/auth-server/src/app/helpers/end-session-pages.ts:69
     response:
       status: 200
       headers:
@@ -1057,7 +1057,7 @@ states:
     title: Show that the browser is signed out, with a link back to an app the operator did not set up; it was not signed in
     redirect: never
     carries: [state]
-    source: apps/auth-server/src/app/helpers/end-session-pages.ts:67
+    source: apps/auth-server/src/app/helpers/end-session-pages.ts:69
     response:
       status: 200
       headers:
@@ -1078,7 +1078,7 @@ states:
       ceremony app's page says the browser is signed out, and shows the app's host as text when the return URI is a
       web URL; it builds no link from it, so an app nobody vetted is never one click away.
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:312
+    source: apps/auth-server/src/app/helpers/end-session.ts:345
     response:
       status: 303
       headers:
@@ -1097,7 +1097,7 @@ states:
       As signed_out.error_page, while the browser stays signed in to others (#548): the ceremony app's page says this
       account is signed out and the other accounts are not.
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:327
+    source: apps/auth-server/src/app/helpers/end-session.ts:369
     response:
       status: 303
       headers:
@@ -1113,7 +1113,7 @@ states:
     type: final
     title: Send the browser to the realm's error page; it was not signed in
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:312
+    source: apps/auth-server/src/app/helpers/end-session.ts:345
     response:
       status: 303
       headers:
@@ -1129,7 +1129,7 @@ states:
       user.sign_out_failed is recorded with the refusal's reason, as for the info page. Nothing ends, and nothing goes
       to the app.
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:522
+    source: apps/auth-server/src/app/helpers/end-session.ts:579
     response:
       status: 303
       headers:
@@ -1140,7 +1140,7 @@ states:
     type: final
     title: Send the status page's browser to the realm's error page, signed out
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:880
+    source: apps/auth-server/src/app/helpers/end-session.ts:1022
     response:
       status: 303
       headers:
@@ -1152,7 +1152,7 @@ states:
     type: final
     title: Send the status page's browser to the realm's error page, still signed in
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:880
+    source: apps/auth-server/src/app/helpers/end-session.ts:1022
     response:
       status: 303
       headers:
@@ -1167,7 +1167,7 @@ states:
     title: Send the browser back to the app after the person signed out
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1699
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1892
     response:
       status: '200; for a form post whose return URI is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1184,7 +1184,7 @@ states:
     type: final
     title: Send the browser to the status page after the person signed out
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:255
+    source: apps/auth-server/src/app/helpers/end-session.ts:283
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1202,7 +1202,7 @@ states:
       The status page takes no parameter, so it cannot tell a sign-out of every account from one of the browser's only
       account (#708): the ceremony app's page says every account on the browser is signed out.
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:773
+    source: apps/auth-server/src/app/helpers/end-session.ts:910
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1221,7 +1221,7 @@ states:
       The status page would say only that the browser is still signed in, as after a decision to stay (#708): the
       ceremony app's page says this account is signed out and the browser's other accounts are not.
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:800
+    source: apps/auth-server/src/app/helpers/end-session.ts:938
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1239,7 +1239,7 @@ states:
     title: Send the browser back to the app; its session had already ended
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1699
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1892
     response:
       status: '200; for a form post whose return URI is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1254,7 +1254,7 @@ states:
     type: final
     title: Send the browser to the status page; its session had already ended
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:255
+    source: apps/auth-server/src/app/helpers/end-session.ts:283
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1267,7 +1267,7 @@ states:
     type: final
     title: Send the browser to the realm's error page; no account was signed in any more
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:773
+    source: apps/auth-server/src/app/helpers/end-session.ts:910
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1286,7 +1286,7 @@ states:
       QAuth, so the app gets its browser back with state and nothing ended here.
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1699
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1892
     response:
       status: '200; for a form post whose return URI is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1301,7 +1301,7 @@ states:
     type: final
     title: Send the browser to the status page, still signed in
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:255
+    source: apps/auth-server/src/app/helpers/end-session.ts:283
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1326,7 +1326,7 @@ states:
     type: final
     title: Say that the browser is still signed in
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session-pages.ts:85
+    source: apps/auth-server/src/app/helpers/end-session-pages.ts:92
     response:
       status: 200
       headers:
@@ -1341,7 +1341,7 @@ states:
       A top-level GET carries the SameSite=Lax session cookie that a cross-site POST does not. Nothing is checked,
       recorded or ended on this leg; the GET is checked as any other.
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:862
+    source: apps/auth-server/src/app/helpers/end-session.ts:1004
     response:
       status: 303
       headers:
@@ -1354,7 +1354,7 @@ states:
     type: final
     title: Refuse a client_id that is not the hint's audience
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:524
+    source: apps/auth-server/src/app/helpers/end-session.ts:586
     response:
       status: 400
       headers:
@@ -1369,7 +1369,7 @@ states:
     type: final
     title: Refuse a return URI when no client is named
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:524
+    source: apps/auth-server/src/app/helpers/end-session.ts:586
     response:
       status: 400
       headers:
@@ -1384,7 +1384,7 @@ states:
     type: final
     title: Refuse a return URI the client did not register
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:524
+    source: apps/auth-server/src/app/helpers/end-session.ts:586
     response:
       status: 400
       headers:
@@ -1399,7 +1399,7 @@ states:
     type: final
     title: Refuse a return URI of a disabled or suspended client
     redirect: never
-    source: apps/auth-server/src/app/helpers/end-session.ts:524
+    source: apps/auth-server/src/app/helpers/end-session.ts:586
     response:
       status: 400
       headers:
@@ -1416,7 +1416,7 @@ states:
     type: final
     title: Refuse a host QAuth does not answer for
     redirect: never
-    source: apps/auth-server/src/app/plugins/realm-resolver.ts:149
+    source: apps/auth-server/src/app/plugins/realm-resolver.ts:163
     response:
       status: 421
       body:
@@ -1429,7 +1429,7 @@ states:
     type: final
     title: Refuse a request over the end-session limit
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:680
+    source: apps/auth-server/src/app/plugins/error-handler.ts:760
     response:
       status: 429
       headers:
@@ -1444,7 +1444,7 @@ states:
     type: final
     title: Refuse parameters the schema does not accept
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:680
+    source: apps/auth-server/src/app/plugins/error-handler.ts:760
     response:
       status: 400
       body:
@@ -1458,7 +1458,7 @@ states:
     title: Refuse an answer the step grammar does not accept
     description: The turn is given back; the step and its CSRF value stay.
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:731
+    source: apps/auth-server/src/app/routes/interaction-api.ts:787
     response:
       status: 400
       headers:
@@ -1476,7 +1476,7 @@ states:
     description: The sweep reports the interaction expired; nothing ends.
     redirect: never
     code: interaction_expired
-    source: apps/auth-server/src/app/helpers/interaction.ts:2117
+    source: apps/auth-server/src/app/helpers/interaction.ts:2321
     response:
       status: 410
       headers:
@@ -1493,7 +1493,7 @@ states:
     title: Refuse a cancel the expiry sweep beat
     redirect: never
     code: interaction_expired
-    source: apps/auth-server/src/app/helpers/interaction.ts:2561
+    source: apps/auth-server/src/app/helpers/interaction.ts:2817
     response:
       status: 410
       headers:
@@ -1510,7 +1510,7 @@ states:
     title: Fail on an event store error
     description: A session ended before the failure stays ended.
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:680
+    source: apps/auth-server/src/app/plugins/error-handler.ts:760
     response:
       status: 500
       body:
@@ -1523,7 +1523,7 @@ states:
     type: final
     title: Fail on a session store error
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:680
+    source: apps/auth-server/src/app/plugins/error-handler.ts:760
     response:
       status: 500
       body:
@@ -1536,7 +1536,7 @@ states:
     type: final
     title: Fail on an interaction store error at the start
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:680
+    source: apps/auth-server/src/app/plugins/error-handler.ts:760
     response:
       status: 500
       body:
@@ -1550,7 +1550,7 @@ states:
     title: Fail on an interaction store error at the answer or the cancel
     description: The turn is given back; the step stays and can be answered again.
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:680
+    source: apps/auth-server/src/app/plugins/error-handler.ts:760
     response:
       status: 500
       body:
@@ -1564,7 +1564,7 @@ states:
     title: Fail on a session store error after the interaction finished
     description: After logout_all, the sessions that did end stay ended and are recorded; the session cookie stays.
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:680
+    source: apps/auth-server/src/app/plugins/error-handler.ts:760
     response:
       status: 500
       body:
@@ -1577,7 +1577,7 @@ states:
     type: final
     title: Fail on an event store error after the interaction finished
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:680
+    source: apps/auth-server/src/app/plugins/error-handler.ts:760
     response:
       status: 500
       body:

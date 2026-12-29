@@ -56,7 +56,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile.tsx:141
+    source: apps/account-console/src/components/profile.tsx:155
   heading:
     type: text
     component: Heading
@@ -72,7 +72,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile.tsx:143
+    source: apps/account-console/src/components/profile.tsx:157
   intro:
     type: text
     component: Text
@@ -87,7 +87,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile.tsx:144
+    source: apps/account-console/src/components/profile.tsx:158
   detailsHeading:
     type: text
     component: Heading
@@ -102,7 +102,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:426
+    source: apps/account-console/src/components/profile-details.tsx:506
   requiredField:
     type: field
     component: TextField
@@ -118,7 +118,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:201
+    source: apps/account-console/src/components/profile-details.tsx:236
   helpText:
     type: text
     component: Text
@@ -132,13 +132,13 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:245
+    source: apps/account-console/src/components/profile-details.tsx:289
   refusalText:
     type: text
     component: Text
     text: { key: Details.refusedRequired }
     in: [valuesRefusedHere, valuesRefused]
-    source: apps/account-console/src/components/profile-details.tsx:240
+    source: apps/account-console/src/components/profile-details.tsx:279
   optionalField:
     type: field
     component: TextField
@@ -154,7 +154,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:201
+    source: apps/account-console/src/components/profile-details.tsx:236
   ruleText:
     type: text
     component: Text
@@ -168,7 +168,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:107
+    source: apps/account-console/src/components/profile-details.tsx:127
   refusedAlert:
     type: alert
     component: Alert
@@ -176,13 +176,13 @@ nodes:
     tone: danger
     text: { key: Details.refusedTitle }
     in: [valuesRefusedHere, valuesRefused]
-    source: apps/account-console/src/components/profile-details.tsx:273
+    source: apps/account-console/src/components/profile-details.tsx:321
   refusedBody:
     type: text
     component: Text
     text: { key: Details.refusedBody }
     in: [valuesRefusedHere, valuesRefused]
-    source: apps/account-console/src/components/profile-details.tsx:274
+    source: apps/account-console/src/components/profile-details.tsx:325
   unchangedStatus:
     type: status
     component: Status
@@ -190,7 +190,7 @@ nodes:
     tone: info
     text: { key: Details.unchanged }
     in: [nothingToSave]
-    source: apps/account-console/src/components/profile-details.tsx:270
+    source: apps/account-console/src/components/profile-details.tsx:316
   savedStatus:
     type: alert
     component: Alert
@@ -198,7 +198,7 @@ nodes:
     tone: success
     text: { key: Details.saved }
     in: [saved]
-    source: apps/account-console/src/components/profile-details.tsx:268
+    source: apps/account-console/src/components/profile-details.tsx:312
   conflictAlert:
     type: alert
     component: Alert
@@ -206,13 +206,13 @@ nodes:
     tone: warning
     text: { key: Details.conflictTitle }
     in: [changedMeanwhile]
-    source: apps/account-console/src/components/profile-details.tsx:279
+    source: apps/account-console/src/components/profile-details.tsx:330
   conflictBody:
     type: text
     component: Text
     text: { key: Details.conflictBody }
     in: [changedMeanwhile]
-    source: apps/account-console/src/components/profile-details.tsx:280
+    source: apps/account-console/src/components/profile-details.tsx:334
   reloadLink:
     type: action
     component: LinkButton
@@ -221,7 +221,7 @@ nodes:
     text: { key: Details.conflictReload }
     emits: NAVIGATE
     in: [changedMeanwhile]
-    source: apps/account-console/src/components/profile-details.tsx:282
+    source: apps/account-console/src/components/profile-details.tsx:336
   notSavedAlert:
     type: alert
     component: Alert
@@ -229,7 +229,7 @@ nodes:
     tone: danger
     text: { key: Details.notMade, params: { errorCode: errorCode } }
     in: [notSaved]
-    source: apps/account-console/src/components/profile-details.tsx:287
+    source: apps/account-console/src/components/profile-details.tsx:341
   saveButton:
     type: action
     component: Button
@@ -247,7 +247,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:463
+    source: apps/account-console/src/components/profile-details.tsx:543
   unsavedStatus:
     type: status
     component: Status
@@ -262,7 +262,7 @@ nodes:
         notSaved,
         leavingAsked,
       ]
-    source: apps/account-console/src/components/profile-details.tsx:468
+    source: apps/account-console/src/components/profile-details.tsx:548
   fixedHeading:
     type: text
     component: Heading
@@ -277,7 +277,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:508
+    source: apps/account-console/src/components/profile-details.tsx:595
   fixedIntro:
     type: text
     component: Text
@@ -291,7 +291,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:510
+    source: apps/account-console/src/components/profile-details.tsx:597
   fixedLabel:
     type: text
     component: Text
@@ -305,7 +305,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:515
+    source: apps/account-console/src/components/profile-details.tsx:602
   fixedValue:
     type: text
     component: Text
@@ -319,7 +319,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:518
+    source: apps/account-console/src/components/profile-details.tsx:605
   groupsHeading:
     type: text
     component: Heading
@@ -334,7 +334,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:549
+    source: apps/account-console/src/components/profile-details.tsx:642
   groupsIntro:
     type: text
     component: Text
@@ -348,7 +348,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:551
+    source: apps/account-console/src/components/profile-details.tsx:644
   groupName:
     type: text
     component: Text
@@ -362,7 +362,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile-details.tsx:555
+    source: apps/account-console/src/components/profile-details.tsx:651
   languageHeading:
     type: text
     component: Heading
@@ -379,7 +379,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile.tsx:107
+    source: apps/account-console/src/components/profile.tsx:121
   languageIntro:
     type: text
     component: Text
@@ -395,7 +395,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile.tsx:109
+    source: apps/account-console/src/components/profile.tsx:123
   languageButton:
     type: action
     component: Button
@@ -415,7 +415,7 @@ nodes:
       - changedMeanwhile
       - notSaved
       - leavingAsked
-    source: apps/account-console/src/components/profile.tsx:110
+    source: apps/account-console/src/components/profile.tsx:124
 
 rules:
   - id: only-the-persons-own-fields-have-a-control

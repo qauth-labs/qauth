@@ -52,27 +52,27 @@ nodes:
     component: Page
     frame: never
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:142
+    source: apps/account-console/src/components/profile.tsx:156
   profileHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Profile.heading }
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:144
+    source: apps/account-console/src/components/profile.tsx:158
   profileIntro:
     type: text
     component: Text
     text: { key: Profile.intro }
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:145
+    source: apps/account-console/src/components/profile.tsx:159
   emailHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Profile.email.heading }
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:53
+    source: apps/account-console/src/components/profile.tsx:61
   signInText:
     type: text
     component: Text
@@ -80,7 +80,7 @@ nodes:
       { key: Profile.email.signIn, params: { currentAddress: currentAddress } }
     when: "use == 'sign_in'"
     in: [profile_page.shown, profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:59
+    source: apps/account-console/src/components/profile.tsx:69
   contactText:
     type: text
     component: Text
@@ -88,13 +88,13 @@ nodes:
       { key: Profile.email.contact, params: { currentAddress: currentAddress } }
     when: "use == 'contact'"
     in: [profile_page.shown]
-    source: apps/account-console/src/components/profile.tsx:80
+    source: apps/account-console/src/components/profile.tsx:94
   blockedText:
     type: text
     component: Text
     text: { key: Profile.email.blocked }
     in: [profile_page.blocked]
-    source: apps/account-console/src/components/profile.tsx:62
+    source: apps/account-console/src/components/profile.tsx:72
   changeLink:
     type: action
     component: LinkButton
@@ -104,7 +104,7 @@ nodes:
     emits: NAVIGATE
     when: "use == 'sign_in'"
     in: [profile_page.shown]
-    source: apps/account-console/src/components/profile.tsx:66
+    source: apps/account-console/src/components/profile.tsx:76
   changeContactLink:
     type: action
     component: LinkButton
@@ -114,7 +114,7 @@ nodes:
     emits: NAVIGATE
     when: "use == 'contact'"
     in: [profile_page.shown]
-    source: apps/account-console/src/components/profile.tsx:81
+    source: apps/account-console/src/components/profile.tsx:95
   addressPage:
     type: page
     component: Page
@@ -143,7 +143,7 @@ nodes:
       - changeBlockedMeanwhile
       - signInAddressChanged
       - contactAddressSaved
-    source: apps/account-console/src/components/address-change.tsx:534
+    source: apps/account-console/src/components/address-change.tsx:598
   heading:
     type: text
     component: Heading
@@ -172,7 +172,7 @@ nodes:
       - changeBlockedMeanwhile
       - signInAddressChanged
       - contactAddressSaved
-    source: apps/account-console/src/components/address-change.tsx:538
+    source: apps/account-console/src/components/address-change.tsx:602
   intro:
     type: text
     component: Text
@@ -201,7 +201,7 @@ nodes:
       - changeBlockedMeanwhile
       - signInAddressChanged
       - contactAddressSaved
-    source: apps/account-console/src/components/address-change.tsx:539
+    source: apps/account-console/src/components/address-change.tsx:603
   currentLabel:
     type: text
     component: Text
@@ -230,7 +230,7 @@ nodes:
       - changeBlockedMeanwhile
       - signInAddressChanged
       - contactAddressSaved
-    source: apps/account-console/src/components/address-change.tsx:105
+    source: apps/account-console/src/components/address-change.tsx:126
   currentAddress:
     type: text
     component: Text
@@ -258,7 +258,7 @@ nodes:
       - changeBlockedMeanwhile
       - signInAddressChanged
       - contactAddressSaved
-    source: apps/account-console/src/components/address-change.tsx:110
+    source: apps/account-console/src/components/address-change.tsx:131
   blockedAlert:
     type: alert
     component: Alert
@@ -266,7 +266,7 @@ nodes:
     tone: info
     text: { key: Address.blocked }
     in: [address_page.blocked, changeRefusedHere, changeBlockedMeanwhile]
-    source: apps/account-console/src/components/address-change.tsx:548
+    source: apps/account-console/src/components/address-change.tsx:617
   formHeading:
     type: text
     component: Heading
@@ -282,7 +282,7 @@ nodes:
       - startThrottled
       - startNotMade
       - otherAddress
-    source: apps/account-console/src/components/address-change.tsx:200
+    source: apps/account-console/src/components/address-change.tsx:229
   addressField:
     type: field
     component: TextField
@@ -298,7 +298,7 @@ nodes:
       - startThrottled
       - startNotMade
       - otherAddress
-    source: apps/account-console/src/components/address-change.tsx:218
+    source: apps/account-console/src/components/address-change.tsx:247
   addressHint:
     type: text
     component: Text
@@ -312,25 +312,25 @@ nodes:
       - startThrottled
       - startNotMade
       - otherAddress
-    source: apps/account-console/src/components/address-change.tsx:233
+    source: apps/account-console/src/components/address-change.tsx:264
   addressInvalidText:
     type: text
     component: Text
     text: { key: Address.invalid }
     in: [addressInvalid]
-    source: apps/account-console/src/components/address-change.tsx:237
+    source: apps/account-console/src/components/address-change.tsx:268
   sameAddressText:
     type: text
     component: Text
     text: { key: Address.same }
     in: [sameAddress]
-    source: apps/account-console/src/components/address-change.tsx:237
+    source: apps/account-console/src/components/address-change.tsx:268
   addressRefusedText:
     type: text
     component: Text
     text: { key: Address.refused }
     in: [addressRefused]
-    source: apps/account-console/src/components/address-change.tsx:237
+    source: apps/account-console/src/components/address-change.tsx:268
   sendButton:
     type: action
     component: Button
@@ -348,7 +348,7 @@ nodes:
       - startThrottled
       - startNotMade
       - otherAddress
-    source: apps/account-console/src/components/address-change.tsx:251
+    source: apps/account-console/src/components/address-change.tsx:284
   throttledAlert:
     type: alert
     component: Alert
@@ -356,7 +356,7 @@ nodes:
     tone: danger
     text: { key: Address.throttled }
     in: [startThrottled, confirmThrottled]
-    source: apps/account-console/src/components/address-change.tsx:243
+    source: apps/account-console/src/components/address-change.tsx:274
   notMadeAlert:
     type: alert
     component: Alert
@@ -364,7 +364,7 @@ nodes:
     tone: danger
     text: { key: Address.notMade, params: { errorCode: errorCode } }
     in: [startNotMade, confirmNotMade]
-    source: apps/account-console/src/components/address-change.tsx:247
+    source: apps/account-console/src/components/address-change.tsx:280
   signingInStatus:
     type: status
     component: Status
@@ -372,7 +372,7 @@ nodes:
     tone: info
     text: { key: Address.signingIn }
     in: [startSignsInAgain, confirmSignsInAgain]
-    source: apps/account-console/src/components/address-change.tsx:247
+    source: apps/account-console/src/components/address-change.tsx:280
   codeHeading:
     type: text
     component: Heading
@@ -388,7 +388,7 @@ nodes:
       - confirmThrottled
       - confirmNotMade
       - confirmSignsInAgain
-    source: apps/account-console/src/components/address-change.tsx:367
+    source: apps/account-console/src/components/address-change.tsx:408
   codeSent:
     type: text
     component: Text
@@ -407,7 +407,7 @@ nodes:
       - confirmThrottled
       - confirmNotMade
       - confirmSignsInAgain
-    source: apps/account-console/src/components/address-change.tsx:370
+    source: apps/account-console/src/components/address-change.tsx:411
   notReceived:
     type: text
     component: Text
@@ -422,7 +422,7 @@ nodes:
       - confirmThrottled
       - confirmNotMade
       - confirmSignsInAgain
-    source: apps/account-console/src/components/address-change.tsx:383
+    source: apps/account-console/src/components/address-change.tsx:424
   codeField:
     type: field
     component: TextField
@@ -439,7 +439,7 @@ nodes:
       - confirmThrottled
       - confirmNotMade
       - confirmSignsInAgain
-    source: apps/account-console/src/components/address-change.tsx:393
+    source: apps/account-console/src/components/address-change.tsx:434
   codeHint:
     type: text
     component: Text
@@ -454,19 +454,19 @@ nodes:
       - confirmThrottled
       - confirmNotMade
       - confirmSignsInAgain
-    source: apps/account-console/src/components/address-change.tsx:411
+    source: apps/account-console/src/components/address-change.tsx:452
   codeInvalidText:
     type: text
     component: Text
     text: { key: Address.codeInvalid, params: { digits: digits } }
     in: [codeInvalid]
-    source: apps/account-console/src/components/address-change.tsx:415
+    source: apps/account-console/src/components/address-change.tsx:456
   wrongCodeText:
     type: text
     component: Text
     text: { key: Address.wrongCode }
     in: [wrongCode]
-    source: apps/account-console/src/components/address-change.tsx:415
+    source: apps/account-console/src/components/address-change.tsx:456
   confirmButton:
     type: action
     component: Button
@@ -485,7 +485,7 @@ nodes:
       - confirmThrottled
       - confirmNotMade
       - confirmSignsInAgain
-    source: apps/account-console/src/components/address-change.tsx:420
+    source: apps/account-console/src/components/address-change.tsx:461
   otherButton:
     type: action
     component: Button
@@ -504,7 +504,7 @@ nodes:
       - confirmThrottled
       - confirmNotMade
       - confirmSignsInAgain
-    source: apps/account-console/src/components/address-change.tsx:423
+    source: apps/account-console/src/components/address-change.tsx:464
   lapsedAlert:
     type: alert
     component: Alert
@@ -512,7 +512,7 @@ nodes:
     tone: warning
     text: { key: Address.lapsed, params: { minutes: minutes } }
     in: [changeLapsed]
-    source: apps/account-console/src/components/address-change.tsx:353
+    source: apps/account-console/src/components/address-change.tsx:390
   takenAlert:
     type: alert
     component: Alert
@@ -520,7 +520,7 @@ nodes:
     tone: danger
     text: { key: Address.taken }
     in: [addressTaken]
-    source: apps/account-console/src/components/address-change.tsx:357
+    source: apps/account-console/src/components/address-change.tsx:394
   confirmBlockedAlert:
     type: alert
     component: Alert
@@ -528,7 +528,7 @@ nodes:
     tone: danger
     text: { key: Address.codeBlocked }
     in: [confirmBlocked]
-    source: apps/account-console/src/components/address-change.tsx:359
+    source: apps/account-console/src/components/address-change.tsx:396
   restartButton:
     type: action
     component: Button
@@ -538,7 +538,7 @@ nodes:
     text: { key: Address.restart }
     emits: OTHER_ADDRESS
     in: [changeLapsed, addressTaken]
-    source: apps/account-console/src/components/address-change.tsx:433
+    source: apps/account-console/src/components/address-change.tsx:479
   signInChangedStatus:
     type: alert
     component: Alert
@@ -546,7 +546,7 @@ nodes:
     tone: success
     text: { key: Address.doneSignIn, params: { address: address } }
     in: [signInAddressChanged]
-    source: apps/account-console/src/components/address-change.tsx:450
+    source: apps/account-console/src/components/address-change.tsx:505
   contactSavedStatus:
     type: alert
     component: Alert
@@ -554,7 +554,7 @@ nodes:
     tone: success
     text: { key: Address.doneContact, params: { address: address } }
     in: [contactAddressSaved]
-    source: apps/account-console/src/components/address-change.tsx:457
+    source: apps/account-console/src/components/address-change.tsx:514
 
 rules:
   - id: nothing-changes-before-the-code

@@ -79,12 +79,12 @@ initial: listShown
 states:
   listShown:
     title: Show the users page
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:210
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:255
     on:
       INVITE:
         target: inviting
         say: 'the admin presses Invite a user'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:212
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:257
 
   inviting:
     title: Ask for the names and the contact address
@@ -92,27 +92,27 @@ states:
       The first and last name, 255 characters at most each, and the contact address, each optional; the help under
       the address says the set-up link goes there and to no other, and that no account is matched by it. Back from a
       review, the form holds what the admin typed.
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:245
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:299
     on:
       REVIEW:
         - guard: badAddress
           target: addressRefused
           say: 'the admin presses Review the change with text that is no address'
-          source: apps/admin-console/src/routes/_signed-in/users.tsx:263
+          source: apps/admin-console/src/routes/_signed-in/users.tsx:317
         - target: reviewing
           say: 'the admin presses Review the change'
-          source: apps/admin-console/src/routes/_signed-in/users.tsx:268
+          source: apps/admin-console/src/routes/_signed-in/users.tsx:325
       CANCEL:
         target: listShown
         say: 'the admin presses Cancel: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:207
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:252
 
   addressRefused:
     title: Say the address is not one
     description: >-
       The help under the address says to enter an email address or leave the field empty, and the field is marked
       invalid. Nothing is sent.
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:264
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:321
     on:
       TYPE:
         target: addressRefused
@@ -122,14 +122,14 @@ states:
         - guard: badAddress
           target: addressRefused
           say: 'the admin presses Review the change again, with the same text'
-          source: apps/admin-console/src/routes/_signed-in/users.tsx:263
+          source: apps/admin-console/src/routes/_signed-in/users.tsx:317
         - target: reviewing
           say: 'the admin presses Review the change with an address'
-          source: apps/admin-console/src/routes/_signed-in/users.tsx:268
+          source: apps/admin-console/src/routes/_signed-in/users.tsx:325
       CANCEL:
         target: listShown
         say: 'the admin presses Cancel: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:207
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:252
 
   reviewing:
     title: Review the invitation before saving it
@@ -137,16 +137,16 @@ states:
       The invitation's diff, as the console describes it: the account, from none to a new account with no password,
       marked loosening; the names given; the contact address; and the set-up link, mailed to that address and good
       once for 72 hours, or none. users.create is a write, so the page says the save needs no approval.
-    source: apps/admin-console/src/components/administration.tsx:104
+    source: apps/admin-console/src/components/administration.tsx:106
     on:
       SAVE:
         target: saving
         say: 'the admin presses Save changes: no step-up dialog opens, and the invitation runs at once'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: inviting
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:199
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:242
 
   saving:
     title: Run the invitation through the step-up function
@@ -155,23 +155,23 @@ states:
       function, which sends it to the admin API as the admin. A write files no approval: the admin API creates the
       account in the call, and sends the set-up link once the account is stored; a mail its transport refuses is
       logged there, and the console is not told.
-    source: apps/admin-console/src/components/administration.tsx:140
+    source: apps/admin-console/src/components/administration.tsx:142
     invoke: { external: stepUpFunction }
     on:
       DONE:
         - guard: mailed
           target: invitedMailed
           say: 'the account was created, and the page says the set-up link was mailed to the address given'
-          source: apps/admin-console/src/routes/_signed-in/users.tsx:118
+          source: apps/admin-console/src/routes/_signed-in/users.tsx:157
         - target: invitedWithoutMail
           say: 'the account was created, with no address: no mail was sent'
-          source: apps/admin-console/src/routes/_signed-in/users.tsx:118
+          source: apps/admin-console/src/routes/_signed-in/users.tsx:157
       FAIL.notRun:
         target: notMade
         say: >-
           the admin API refuses it, such as for a role that may not create accounts or a realm that cannot send mail;
           it fails, or its answer cannot be read; or the session ended
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
 
   notMade:
     title: Say the invitation was not made
@@ -180,23 +180,23 @@ states:
       ended. After a refusal no account was created. After a failure (server_error) or an answer the console could
       not read (bad_response) the account may have been created all the same: the list shows it once the page loads
       again. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: saving
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: inviting
         say: 'the admin goes back to the form'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:199
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:242
 
   # The outcomes, which take the focus.
 
   invitedMailed:
     type: final
     title: Say the person was invited, and where the set-up link was mailed
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:353
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:420
     response:
       body:
         outcome: >-
@@ -207,7 +207,7 @@ states:
   invitedWithoutMail:
     type: final
     title: Say the person was invited, with no mail sent
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:352
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:419
     response:
       body:
         outcome: >-
@@ -218,8 +218,8 @@ assertions:
   - id: no-mail-without-an-address
     never: "state == 'invitedMailed' and address != 'given'"
     say: 'A set-up link is mailed only to the address the invitation gives'
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:128
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:171
   - id: nothing-sent-for-text-that-is-no-address
     never: "state in ['saving', 'notMade', 'invitedMailed', 'invitedWithoutMail'] and address == 'malformed'"
     say: 'An invitation whose address is not one is never sent'
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:263
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:317

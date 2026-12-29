@@ -83,7 +83,7 @@ nodes:
         console_page.no_clients,
         console_page.unavailable,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:61
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:76
   pageHeading:
     type: text
     component: Heading
@@ -105,7 +105,7 @@ nodes:
         console_page.no_clients,
         console_page.unavailable,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:63
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:78
   pageIntro:
     type: text
     component: Text
@@ -126,7 +126,7 @@ nodes:
         console_page.no_clients,
         console_page.unavailable,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:64
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:81
   # A warning alert: a callback or an exchange found no run waiting and sent the browser here with ?returned=no_run.
   noRunAlert:
     type: alert
@@ -152,7 +152,7 @@ nodes:
         console_page.no_clients,
         console_page.unavailable,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:72
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:90
   unavailableAlert:
     type: alert
     component: Alert
@@ -161,7 +161,7 @@ nodes:
     name: { key: FlowTest.unavailable }
     text: { key: FlowTest.console.realm_unavailable.hint }
     in: [console_page.unavailable]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:86
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:104
 
   # The realm panel.
   realmHeading:
@@ -184,7 +184,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:132
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:165
   activeRealm:
     type: text
     component: Text
@@ -205,7 +205,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:137
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:170
   runsHereLive:
     type: text
     component: Text
@@ -226,7 +226,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:141
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:175
   runsHereSandbox:
     type: text
     component: Text
@@ -247,7 +247,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:141
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:175
   noSandbox:
     type: text
     component: Text
@@ -268,7 +268,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:145
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:179
   # The Sandbox/Live switch (ADM-06): the current side is marked aria-current, the other links to its own portal.
   realmSwitch:
     type: list
@@ -291,7 +291,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:148
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:183
   liveCurrent:
     type: text
     component: Text
@@ -312,7 +312,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:158
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:193
   liveLink:
     type: action
     component: LinkButton
@@ -336,7 +336,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:126
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:159
   liveUnlinked:
     type: text
     component: Text
@@ -357,7 +357,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:124
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:157
   sandboxCurrent:
     type: text
     component: Text
@@ -378,7 +378,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:165
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:200
   sandboxLink:
     type: action
     component: LinkButton
@@ -402,7 +402,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:126
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:159
   sandboxUnlinked:
     type: text
     component: Text
@@ -423,7 +423,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:124
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:157
   pairedSandbox:
     type: text
     component: Text
@@ -444,7 +444,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:174
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:209
   pairedLive:
     type: text
     component: Text
@@ -465,7 +465,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:174
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:209
   twinNotLinked:
     type: text
     component: Text
@@ -486,7 +486,7 @@ nodes:
         runFinished,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:176
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:211
 
   # Step 1: pick a client.
   pickHeading:
@@ -503,13 +503,13 @@ nodes:
         startRefused,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:218
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:258
   noClientsText:
     type: text
     component: Text
     text: { key: FlowTest.pick.noClients }
     in: [console_page.no_clients]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:209
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:248
   registerLink:
     type: action
     component: LinkButton
@@ -518,13 +518,13 @@ nodes:
     text: { key: FlowTest.pick.register }
     emits: NAVIGATE
     in: [console_page.no_clients]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:209
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:248
   noClientsRest:
     type: text
     component: Text
     text: { key: FlowTest.pick.noClientsRest }
     in: [console_page.no_clients]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:210
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:249
   clientSelect:
     type: field
     component: Select
@@ -533,7 +533,7 @@ nodes:
     value: { key: FlowTest.pick.choose }
     in:
       [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:238
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:282
   clientOption:
     type: text
     component: Text
@@ -550,7 +550,7 @@ nodes:
     repeat: clients
     in:
       [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:247
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:291
   openButton:
     type: action
     component: Button
@@ -561,13 +561,13 @@ nodes:
     emits: OPEN_CLIENT
     in:
       [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:252
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:296
   redirectIntroNone:
     type: text
     component: Text
     text: { key: FlowTest.pick.redirectIntro }
     in: [pickingClient]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:261
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:307
   redirectUri:
     type: text
     component: Text
@@ -581,7 +581,7 @@ nodes:
         startRefused,
         console_page.no_clients,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:335
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:385
 
   # The picked client.
   factClientId:
@@ -589,55 +589,55 @@ nodes:
     component: Text
     text: { key: FlowTest.client.clientId, params: { clientId: clientId } }
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:321
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:369
   factEnvironment:
     type: text
     component: Text
     text:
       { key: FlowTest.client.environment, params: { environment: environment } }
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:323
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:371
   factConfidential:
     type: text
     component: Text
     text: { key: FlowTest.client.confidential, params: { method: method } }
     when: "auth == 'confidential'"
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:327
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:375
   factPublic:
     type: text
     component: Text
     text: { key: FlowTest.client.public }
     when: "auth == 'public'"
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:328
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:376
   factRedirectRegistered:
     type: text
     component: Text
     text: { key: FlowTest.client.redirectRegistered }
     when: "settings != 'noRedirect'"
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:331
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:379
   factRedirectMissing:
     type: text
     component: Text
     text: { key: FlowTest.client.redirectMissing }
     when: "settings == 'noRedirect'"
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:331
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:379
   redirectIntroClient:
     type: text
     component: Text
     text: { key: FlowTest.client.redirectIntro }
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:334
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:382
   addRedirectText:
     type: text
     component: Text
     text: { key: FlowTest.client.addRedirect }
     when: "settings == 'noRedirect'"
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:338
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:388
   clientPageLink:
     type: action
     component: LinkButton
@@ -647,7 +647,7 @@ nodes:
     emits: NAVIGATE
     when: "settings == 'noRedirect'"
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:339
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:389
   # A client's refusal, or the start's: the title says what happened, then its code, then the hint.
   refusalAlert:
     type: alert
@@ -671,7 +671,7 @@ nodes:
       }
     text: { key: FlowTest.failure.error, params: { error: error } }
     in: [clientNotFound, clientRefused, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:188
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:225
   refusalHint:
     type: text
     component: Text
@@ -691,14 +691,14 @@ nodes:
           ],
       }
     in: [clientNotFound, clientRefused, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:193
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:232
   scopesGroup:
     type: list
     component: List
     role: group
     name: { key: FlowTest.client.scopes }
     in: [clientRefused, clientReady, startRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:351
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:403
   scopeCheckbox:
     type: field
     component: Checkbox
@@ -708,7 +708,7 @@ nodes:
     repeat: client.scopes
     in: [clientRefused, clientReady, startRefused]
     disabledIn: [clientRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:355
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:415
   buildButton:
     type: action
     component: Button
@@ -719,7 +719,7 @@ nodes:
     emits: START
     in: [clientRefused, clientReady, startRefused]
     disabledIn: [clientRefused]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:361
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:426
 
   # A run: steps 1 to 5.
   runHeading:
@@ -736,7 +736,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:486
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:569
   startOverButton:
     type: action
     component: Button
@@ -754,7 +754,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:488
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:571
   runLine:
     type: text
     component: Text
@@ -772,7 +772,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:493
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:580
   # Where the run stopped: the console's code for a refused answer or a re-check, the realm's OAuth error otherwise.
   stopAlert:
     type: alert
@@ -830,7 +830,7 @@ nodes:
         params: { error: error, description: description },
       }
     in: [runStopped]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:496
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:584
   stopHint:
     type: text
     component: Text
@@ -879,7 +879,7 @@ nodes:
           ],
       }
     in: [runStopped]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:193
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:232
   stepsList:
     type: list
     component: List
@@ -893,7 +893,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:497
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:585
   # Each step's heading names its state: Done, Now, Stopped or To come (flow-test-steps.ts).
   stepRequest:
     type: text
@@ -909,7 +909,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:498
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:586
   requestExplanation:
     type: text
     component: Text
@@ -923,7 +923,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:500
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:588
   parametersTable:
     type: list
     component: List
@@ -938,7 +938,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:503
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:592
   parameterRow:
     type: text
     component: Text
@@ -957,7 +957,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:518
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:609
   stepSignIn:
     type: text
     component: Heading
@@ -981,13 +981,13 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:525
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:618
   signInExplanation:
     type: text
     component: Text
     text: { key: FlowTest.step.signInExplanation, params: { uri: uri } }
     in: [authorizing]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:529
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:622
   goToRealmLink:
     type: action
     component: LinkButton
@@ -997,7 +997,7 @@ nodes:
     text: { key: FlowTest.step.goToRealm }
     emits: GO_TO_REALM
     in: [authorizing]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:532
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:626
   stepCheck:
     type: text
     component: Heading
@@ -1020,20 +1020,20 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:541
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:635
   checksList:
     type: list
     component: List
     role: list
     in: [codeReceived, secretMissing, tokensShown, runFinished]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:543
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:637
   checkState:
     type: text
     component: ListItem
     role: listitem
     text: { key: FlowTest.check.state }
     in: [codeReceived, secretMissing, tokensShown, runFinished]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:545
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:639
   checkIssMatched:
     type: text
     component: ListItem
@@ -1041,7 +1041,7 @@ nodes:
     text: { key: FlowTest.check.issMatched, params: { issuer: issuer } }
     when: "answer == 'code'"
     in: [codeReceived, secretMissing, tokensShown, runFinished]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:550
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:644
   checkIssNotSent:
     type: text
     component: ListItem
@@ -1049,14 +1049,14 @@ nodes:
     text: { key: FlowTest.check.issNotSent }
     when: "answer == 'noIss'"
     in: [codeReceived, secretMissing, tokensShown, runFinished]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:554
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:648
   checkCode:
     type: text
     component: ListItem
     role: listitem
     text: { key: FlowTest.check.code }
     in: [codeReceived, secretMissing, tokensShown, runFinished]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:558
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:653
   stepExchange:
     type: text
     component: Heading
@@ -1080,7 +1080,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:562
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:657
   # A password field, emptied as the exchange is sent: the secret is held only by that request.
   secretField:
     type: field
@@ -1091,20 +1091,20 @@ nodes:
     value: { literal: '' }
     when: "auth == 'confidential'"
     in: [codeReceived, secretMissing]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:574
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:674
   secretHelp:
     type: text
     component: Text
     text: { key: FlowTest.exchange.secretHelp }
     when: "auth == 'confidential'"
     in: [codeReceived]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:572
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:672
   secretRequired:
     type: text
     component: Text
     text: { key: FlowTest.exchange.secretRequired }
     in: [secretMissing]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:570
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:668
   exchangeButton:
     type: action
     component: Button
@@ -1114,7 +1114,7 @@ nodes:
     text: { key: FlowTest.exchange.button }
     emits: EXCHANGE
     in: [codeReceived, secretMissing]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:585
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:685
   stepTokens:
     type: text
     component: Heading
@@ -1129,7 +1129,7 @@ nodes:
         tokensShown,
         runFinished,
       ]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:591
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:691
 
   # Step 5: the token response, shown once.
   testTokensAlert:
@@ -1140,14 +1140,14 @@ nodes:
     name: { key: FlowTest.tokens.warningTitle }
     text: { key: FlowTest.tokens.warning }
     in: [tokensShown]
-    source: apps/developer-portal/src/components/flow-test-token.tsx:77
+    source: apps/developer-portal/src/components/flow-test-token.tsx:102
   tokenResponse:
     type: text
     component: Text
     role: code
     text: { key: FlowTest.tokens.response, params: { response: response } }
     in: [tokensShown]
-    source: apps/developer-portal/src/components/flow-test-token.tsx:82
+    source: apps/developer-portal/src/components/flow-test-token.tsx:108
   tokenSection:
     type: list
     component: List
@@ -1155,14 +1155,14 @@ nodes:
     name: { key: FlowTest.tokens.section, params: { label: label } }
     repeat: run.tokens
     in: [tokensShown]
-    source: apps/developer-portal/src/components/flow-test-token.tsx:32
+    source: apps/developer-portal/src/components/flow-test-token.tsx:44
   tokenBadge:
     type: text
     component: Text
     text: { key: FlowTest.tokens.badge }
     repeat: run.tokens
     in: [tokensShown]
-    source: apps/developer-portal/src/components/flow-test-token.tsx:35
+    source: apps/developer-portal/src/components/flow-test-token.tsx:47
   tokenValue:
     type: text
     component: Text
@@ -1170,7 +1170,7 @@ nodes:
     text: { key: FlowTest.tokens.value, params: { token: row.token } }
     repeat: run.tokens
     in: [tokensShown]
-    source: apps/developer-portal/src/components/flow-test-token.tsx:39
+    source: apps/developer-portal/src/components/flow-test-token.tsx:51
   tokenHeader:
     type: text
     component: Text
@@ -1178,7 +1178,7 @@ nodes:
     text: { key: FlowTest.tokens.header, params: { header: row.header } }
     repeat: run.tokens
     in: [tokensShown]
-    source: apps/developer-portal/src/components/flow-test-token.tsx:42
+    source: apps/developer-portal/src/components/flow-test-token.tsx:54
   tokenClaims:
     type: text
     component: Text
@@ -1186,13 +1186,13 @@ nodes:
     text: { key: FlowTest.tokens.claims, params: { claims: row.claims } }
     repeat: run.tokens
     in: [tokensShown]
-    source: apps/developer-portal/src/components/flow-test-token.tsx:43
+    source: apps/developer-portal/src/components/flow-test-token.tsx:59
   finishedText:
     type: text
     component: Text
     text: { key: FlowTest.tokens.finished }
     in: [runFinished]
-    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:596
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:696
 
 edges:
   - { triggers: [openButton, opening] }

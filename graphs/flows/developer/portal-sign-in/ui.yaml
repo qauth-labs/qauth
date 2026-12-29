@@ -44,7 +44,7 @@ nodes:
     script: optional
     frame: never
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:19
+    source: apps/developer-portal/src/routes/_authed.tsx:24
 
   # The header of every signed-in page.
   portalName:
@@ -52,14 +52,14 @@ nodes:
     component: Text
     text: { key: PortalSignIn.portal }
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:27
+    source: apps/developer-portal/src/routes/_authed.tsx:32
   navigation:
     type: list
     component: List
     role: navigation
     name: { key: PortalSignIn.portal }
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:30
+    source: apps/developer-portal/src/routes/_authed.tsx:35
   navClients:
     type: action
     component: LinkButton
@@ -68,7 +68,7 @@ nodes:
     text: { key: PortalSignIn.nav.clients }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:31
+    source: apps/developer-portal/src/routes/_authed.tsx:36
   navCimd:
     type: action
     component: LinkButton
@@ -77,7 +77,7 @@ nodes:
     text: { key: PortalSignIn.nav.cimd }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:35
+    source: apps/developer-portal/src/routes/_authed.tsx:43
   navResourceServers:
     type: action
     component: LinkButton
@@ -86,7 +86,7 @@ nodes:
     text: { key: PortalSignIn.nav.resourceServers }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:39
+    source: apps/developer-portal/src/routes/_authed.tsx:50
   navTokenInspector:
     type: action
     component: LinkButton
@@ -95,7 +95,7 @@ nodes:
     text: { key: PortalSignIn.nav.tokenInspector }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:43
+    source: apps/developer-portal/src/routes/_authed.tsx:57
   navFlowTest:
     type: action
     component: LinkButton
@@ -104,7 +104,7 @@ nodes:
     text: { key: PortalSignIn.nav.flowTest }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:47
+    source: apps/developer-portal/src/routes/_authed.tsx:64
   searchBox:
     type: action
     component: LinkButton
@@ -113,13 +113,13 @@ nodes:
     text: { key: PortalSignIn.search }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:54
+    source: apps/developer-portal/src/routes/_authed.tsx:74
   signedInAs:
     type: text
     component: Text
     text: { key: PortalSignIn.signedInAs, params: { person: person } }
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:55
+    source: apps/developer-portal/src/routes/_authed.tsx:75
   logOutButton:
     type: action
     component: Button
@@ -129,7 +129,7 @@ nodes:
     text: { key: PortalSignIn.logOut }
     emits: SIGN_OUT
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:66
+    source: apps/developer-portal/src/routes/_authed.tsx:86
 
   # The sign-in page.
   heading:
@@ -148,13 +148,13 @@ nodes:
     tone: danger
     text: { key: PortalSignIn.failed }
     in: [login_page.failed]
-    source: apps/developer-portal/src/routes/login.tsx:62
+    source: apps/developer-portal/src/routes/login.tsx:65
   explanation:
     type: text
     component: Text
     text: { key: PortalSignIn.explanation }
     in: [login_page, login_page.failed]
-    source: apps/developer-portal/src/routes/login.tsx:67
+    source: apps/developer-portal/src/routes/login.tsx:70
   signInButton:
     type: action
     component: Button
@@ -164,7 +164,7 @@ nodes:
     text: { key: PortalSignIn.signIn }
     emits: SIGN_IN
     in: [login_page, login_page.failed]
-    source: apps/developer-portal/src/routes/login.tsx:73
+    source: apps/developer-portal/src/routes/login.tsx:76
   notSetUpStatus:
     type: status
     component: Status
@@ -172,14 +172,14 @@ nodes:
     tone: info
     text: { key: PortalSignIn.notSetUp }
     in: [login_page.not_set_up]
-    source: apps/developer-portal/src/routes/login.tsx:56
+    source: apps/developer-portal/src/routes/login.tsx:58
   noAccount:
     type: text
     component: Text
     text: { key: PortalSignIn.noAccount }
     in: [login_page, login_page.failed]
     when: "signUp == 'offered'"
-    source: apps/developer-portal/src/routes/login.tsx:81
+    source: apps/developer-portal/src/routes/login.tsx:84
   createAccount:
     type: action
     component: LinkButton
@@ -189,7 +189,7 @@ nodes:
     emits: SIGN_UP
     in: [login_page, login_page.failed]
     when: "signUp == 'offered'"
-    source: apps/developer-portal/src/routes/login.tsx:84
+    source: apps/developer-portal/src/routes/login.tsx:87
 
 edges:
   - { triggers: [signInButton, startingSignIn] }

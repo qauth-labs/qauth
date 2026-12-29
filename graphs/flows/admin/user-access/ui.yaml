@@ -53,7 +53,7 @@ nodes:
         groupLeft,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:105
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:131
   # The way back to the list.
   backLink:
     type: action
@@ -75,7 +75,7 @@ nodes:
         groupJoined,
         groupLeft,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:133
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -93,7 +93,7 @@ nodes:
           ],
       }
     in: [roleAssigned, roleRemoved, groupJoined, groupLeft]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
   # What the account holds moved before a change ran (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -102,7 +102,7 @@ nodes:
     tone: warning
     text: { key: UserAccess.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:358
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:410
   reloadLink:
     type: action
     component: LinkButton
@@ -111,7 +111,7 @@ nodes:
     text: { key: UserAccess.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
 
   # The Roles tab. Its changes are disabled while a review is open.
   rolesHeading:
@@ -130,7 +130,7 @@ nodes:
         roleAssigned,
         roleRemoved,
       ]
-    source: apps/admin-console/src/components/user-access.tsx:98
+    source: apps/admin-console/src/components/user-access.tsx:123
   rolesBody:
     type: text
     component: Text
@@ -146,14 +146,14 @@ nodes:
         roleAssigned,
         roleRemoved,
       ]
-    source: apps/admin-console/src/components/user-access.tsx:101
+    source: apps/admin-console/src/components/user-access.tsx:126
   rolesNone:
     type: text
     component: Text
     text: { key: UserAccess.rolesNone }
     when: "tab == 'roles' and held == 'none'"
     in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:103
+    source: apps/admin-console/src/components/user-access.tsx:128
   # A role held: its page, and where it is held from.
   roleLink:
     type: action
@@ -164,7 +164,7 @@ nodes:
     emits: NAVIGATE
     when: "tab == 'roles' and held != 'none'"
     in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:115
+    source: apps/admin-console/src/components/user-access.tsx:143
   roleFrom:
     type: text
     component: Text
@@ -179,7 +179,7 @@ nodes:
       }
     when: "tab == 'roles' and held != 'none'"
     in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:121
+    source: apps/admin-console/src/components/user-access.tsx:149
   # Only on a role held directly.
   removeRoleButton:
     type: action
@@ -192,7 +192,7 @@ nodes:
     when: canRemoveRole
     in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/user-access.tsx:133
+    source: apps/admin-console/src/components/user-access.tsx:161
   assignHeading:
     type: text
     component: Heading
@@ -209,7 +209,7 @@ nodes:
         roleAssigned,
         roleRemoved,
       ]
-    source: apps/admin-console/src/components/user-access.tsx:149
+    source: apps/admin-console/src/components/user-access.tsx:182
   # Why no role is offered: the roles could not be read, the realm has none, or the account holds each directly.
   assignNone:
     type: text
@@ -225,7 +225,7 @@ nodes:
       }
     when: "tab == 'roles' and roleOffer == 'none'"
     in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:152
+    source: apps/admin-console/src/components/user-access.tsx:185
   assignSelect:
     type: field
     component: Select
@@ -234,7 +234,7 @@ nodes:
     value: { key: UserAccess.roleName, params: { role: role } }
     when: canAssignRole
     in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:159
+    source: apps/admin-console/src/components/user-access.tsx:192
   assignButton:
     type: action
     component: Button
@@ -246,7 +246,7 @@ nodes:
     when: canAssignRole
     in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/roles-groups.tsx:598
+    source: apps/admin-console/src/components/roles-groups.tsx:669
 
   # The Groups tab.
   groupsHeading:
@@ -265,7 +265,7 @@ nodes:
         groupJoined,
         groupLeft,
       ]
-    source: apps/admin-console/src/components/user-access.tsx:286
+    source: apps/admin-console/src/components/user-access.tsx:348
   groupsBody:
     type: text
     component: Text
@@ -281,14 +281,14 @@ nodes:
         groupJoined,
         groupLeft,
       ]
-    source: apps/admin-console/src/components/user-access.tsx:289
+    source: apps/admin-console/src/components/user-access.tsx:351
   groupsNone:
     type: text
     component: Text
     text: { key: UserAccess.groupsNone }
     when: "tab == 'groups' and memberOf == 'none'"
     in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:291
+    source: apps/admin-console/src/components/user-access.tsx:353
   groupLink:
     type: action
     component: LinkButton
@@ -298,14 +298,14 @@ nodes:
     emits: NAVIGATE
     when: canLeaveGroup
     in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:304
+    source: apps/admin-console/src/components/user-access.tsx:369
   groupGives:
     type: text
     component: Text
     text: { oneOf: [UserAccess.groupRoles, UserAccess.groupNoRoles] }
     when: canLeaveGroup
     in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:310
+    source: apps/admin-console/src/components/user-access.tsx:375
   leaveButton:
     type: action
     component: Button
@@ -317,7 +317,7 @@ nodes:
     when: canLeaveGroup
     in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/user-access.tsx:315
+    source: apps/admin-console/src/components/user-access.tsx:382
   joinHeading:
     type: text
     component: Heading
@@ -334,7 +334,7 @@ nodes:
         groupJoined,
         groupLeft,
       ]
-    source: apps/admin-console/src/components/user-access.tsx:331
+    source: apps/admin-console/src/components/user-access.tsx:403
   # Why no group is offered: the groups could not be read, the realm has none, or the account belongs to each.
   joinNone:
     type: text
@@ -350,7 +350,7 @@ nodes:
       }
     when: "tab == 'groups' and groupOffer == 'none'"
     in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:334
+    source: apps/admin-console/src/components/user-access.tsx:406
   joinSelect:
     type: field
     component: Select
@@ -359,7 +359,7 @@ nodes:
     value: { key: UserAccess.groupName, params: { group: group } }
     when: canJoinGroup
     in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-access.tsx:341
+    source: apps/admin-console/src/components/user-access.tsx:413
   joinButton:
     type: action
     component: Button
@@ -371,7 +371,7 @@ nodes:
     when: canJoinGroup
     in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/roles-groups.tsx:598
+    source: apps/admin-console/src/components/roles-groups.tsx:669
 
   # The review, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -389,7 +389,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   # What the change does, where the page says it.
   reviewNote:
     type: text
@@ -400,14 +400,14 @@ nodes:
           [UserAccess.stillHeld, UserAccess.joinEffect, UserAccess.leaveEffect],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:375
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:429
   changesTable:
     type: list
     component: List
     role: table
     name: { key: UserAccess.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -418,7 +418,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -429,7 +429,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -447,7 +447,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 rules:
   - id: change-through-the-step-up

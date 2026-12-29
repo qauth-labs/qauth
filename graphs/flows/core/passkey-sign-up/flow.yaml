@@ -271,23 +271,23 @@ states:
     title: Ask where the transaction starts
     description: >-
       A registration with no identifier yet, or a sign-in with nobody named yet, past every rule before rule 6.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4174
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4795
     always:
       - guard: notHosted
         target: addressOnly
         say: 'a transport that cannot serve this flow: the address step alone, or the sign-in offer without a code'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3175
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3613
       - guard: passkeyOff
         target: addressOnly
         say: 'the realm does not allow passkeys: the address step alone, or the sign-in offer without a code'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3174
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3612
       - guard: registering
         target: offeringPasskey
         say: 'a registration on the hosted pages'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4808
       - target: offeringRecoveryCode
         say: 'a sign-in on the hosted pages'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4263
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4902
 
   offeringPasskey:
     title: Offer a passkey first, the address beside it
@@ -297,7 +297,7 @@ states:
       the way back to the sign-in, while the transport lets the flows switch (#1079). A new registration ceremony under
       a new key: a new user handle, an account name made from it, nothing excluded. The personal data is the user entity
       alone; no address.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4186
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4810
     response:
       kind: step
       body:
@@ -320,38 +320,38 @@ states:
         target: offeringPasskey
         effect: [newRound]
         say: 'the next round carries no answer: the same offer, the same ceremony while it is young'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4198
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4824
       PASSKEY:
         target: reservingRegistration
         effect: [newRound, moveOn]
         say: 'the browser created a passkey: a credential round on the limiters, then the port'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4199
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4825
       ADDRESS:
         target: addressOnly
         guard: addressOffered
         effect: [newRound]
         say: 'the person gives an address instead: the password registration'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4141
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4760
       SIGN_IN:
         target: switchedToSignIn
         guard: switchFlows
         effect: [newRound, audit]
         say: 'the person picks "I have an account": the sign_in marker, recorded as a passed step (#1079)'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3764
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4316
       PASSKEYS_TURNED_OFF:
         target: addressOnly
         effect: [newRound, turnPasskeysOff, audit]
         say: >-
           the realm turned passkeys off since: a passkey the next round brings is refused unread, audited as
           method_not_allowed, and the address step is asked for
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3857
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4418
 
   reservingRegistration:
     title: Reserve the registration on the limiters
     description: >-
       A credential round (#636), then a registration start (ADR-017 Decision 7), before the port sees the response. A start
       its cap refuses takes back the credential round: nothing was verified.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3214
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3654
     invoke: { external: limiters }
     on:
       DONE:
@@ -359,27 +359,27 @@ states:
           target: throttled
           effect: [audit]
           say: 'a delay or a hard limit refuses the round, audited as rate_limited'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3215
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3655
         - guard: startFull
           target: throttled
           effect: [audit]
           say: 'the registration start cap is full, audited as rate_limited: no account is created'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3217
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3657
         - target: verifyingRegistration
           effect: [reserveAttempt]
           say: 'both are reserved: the response is verified'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3221
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3661
       FAIL.store:
         target: unavailable
         say: 'the limiters fail closed'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1278
 
   verifyingRegistration:
     title: Verify the registration response
     description: >-
       The port takes the ceremony first, whatever it finds, and verifies the response with user verification; no
       account is named yet.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3221
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3661
     invoke: { external: passkeys }
     on:
       DONE:
@@ -387,15 +387,15 @@ states:
           target: passkeyRefused
           effect: [audit]
           say: 'refused: the step is offered again with a new ceremony, audited as invalid_credentials'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3222
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3667
         - target: creatingAccount
           effect: [verifyCeremony]
           say: 'a passkey created with user verification'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:1558
+          source: libs/server/sign-in-engine/src/lib/engine.ts:1718
       FAIL.store:
         target: unavailable
         say: 'the challenge store or the database fails; nothing is written'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1278
 
   creatingAccount:
     title: Create the account with its passkey
@@ -403,7 +403,7 @@ states:
       One database transaction: the users row, the realm's RP ID locked and checked, the webauthn credential whose
       external_sub is the credential id, and the user.registered event with the method passkey. No email attribute and
       no password credential: the account has no address.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3229
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3677
     invoke: { external: registrations }
     on:
       DONE:
@@ -411,40 +411,40 @@ states:
           target: ended
           effect: [audit]
           say: 'the realm holds the credential id: nothing is written, and the transaction ends (registration_conflict)'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3232
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3684
         - target: issuingSet
           effect: [createAccount, audit]
           say: 'the account exists, verified: webauthn_create joins the verified steps with no amr'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3244
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3699
       FAIL.store:
         target: unavailable
         say: 'the database fails: nothing is written'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1278
 
   issuingSet:
     title: Issue the account's recovery codes
     description: >-
       Mandatory for an account with no address (question 30): 10 codes of 80 bits, stored as salted hashes, each with
       the lookup digest that finds the account by the code alone. Only this round's answer shows them.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2413
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2733
     invoke: { external: recoveryCodes }
     on:
       DONE:
         target: offeringSet
         effect: [issueSet]
         say: 'the set is written; its codes are shown'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2440
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2772
       FAIL.store:
         target: unavailable
         say: 'the database fails: no set is written, and the next round owes one'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1278
 
   offeringSet:
     title: Show the codes once, and wait for the confirmation
     description: >-
       The recovery_codes step, with the codes as its personal data. Nothing keeps them: a round that brings no
       confirmation gets a new set. The registration's authorization code waits for the confirmation.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2441
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2776
     response:
       kind: step
       body:
@@ -457,28 +457,28 @@ states:
           target: reservingNewSet
           effect: [newRound, readLimits]
           say: 'another sign-in replaced the set shown: a new set in its place'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2409
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2729
         - target: registered
           effect: [newRound, confirmSet, audit]
           say: 'the person saved the codes: recovery_codes joins the verified steps with no amr'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2392
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2712
       ROUND:
         target: reservingNewSet
         effect: [newRound, readLimits]
         say: 'no confirmation: the codes shown are gone, so a new set replaces them'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2409
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2729
       PASSKEYS_TURNED_OFF:
         target: ended
         effect: [newRound, turnPasskeysOff, audit]
         say: 'the realm turned passkeys off since: the transaction that registered one ends (method_not_allowed)'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3684
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4225
 
   reservingNewSet:
     title: Reserve a set shown again on the limiters
     description: >-
       Each set after the first costs what the first did, with no credential checked for it: the limiters count the round
       as a failed one. A refused round shows no codes, and the set shown before stays the account's.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2410
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2730
     invoke: { external: limiters }
     on:
       DONE:
@@ -486,15 +486,15 @@ states:
           target: throttled
           effect: [audit]
           say: 'a delay or a hard limit refuses the round, audited as rate_limited'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2411
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2731
         - target: issuingSet
           effect: [reserveAttempt]
           say: 'the round is counted: a new set is issued'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2413
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2733
       FAIL.store:
         target: unavailable
         say: 'the limiters fail closed'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1278
 
   offeringRecoveryCode:
     title: Offer a recovery code in the first offer
@@ -504,7 +504,7 @@ states:
       starts at the identifier (#1504); then the realm's upstream providers, then recovery_code on the hosted pages,
       and last the register marker while sign-up is open (#1079). The code is offered only while the realm allows
       passkeys (#1504), since it only binds a new one.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4269
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4908
     response:
       kind: step
       body:
@@ -518,18 +518,18 @@ states:
         target: reservingCode
         effect: [newRound, moveOn]
         say: 'the person lost the passkey and types a code: a credential round on the limiters, keyed on the IP'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4288
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4928
       OTHER:
         target: signInElsewhere
         effect: [newRound]
         say: 'any other answer: the sign-in of flows/core/sign-in'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4292
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4932
 
   reservingCode:
     title: Reserve the code on the limiters
     description: >-
       A credential round (#636), keyed on the IP alone, since nobody is named yet.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3295
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3755
     invoke: { external: limiters }
     on:
       DONE:
@@ -537,15 +537,15 @@ states:
           target: throttled
           effect: [audit]
           say: 'a delay or a hard limit refuses the round, audited as rate_limited'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3296
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3756
         - target: findingAccount
           effect: [reserveAttempt]
           say: 'the round is reserved, and counted as a failure until it settles'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3303
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3770
       FAIL.store:
         target: unavailable
         say: 'the limiters fail closed'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1278
 
   findingAccount:
     title: Find the account the code is for, and take the code
@@ -553,7 +553,7 @@ states:
       The code's lookup digest, a slow hash under the realm's salt, finds an unused code of a passkey-only account's
       set; then the account is read (enabled, no address, passkeys alone), its recovery-code ladder reserved, and the
       code checked against the set's salted hashes and taken once, with its security-log event and no mail.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3303
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3770
     invoke: { external: recoveryCodes }
     on:
       DONE:
@@ -561,34 +561,34 @@ states:
           target: codeRefused
           effect: [audit]
           say: 'nothing found: refused as invalid_credentials, the same answer as a wrong code anywhere'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3306
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3773
         - guard: ladderWaits
           target: throttled
           effect: [audit]
           say: "inside the account's ladder wait: refused with the wait, the code not checked, audited as locked_out"
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3329
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3799
         - guard: codeLost
           target: codeRefused
           effect: [audit]
           say: 'another round took the code first: refused, and counted, as a wrong code'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3364
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3837
         - target: offeringNewPasskey
           effect: [takeCode, audit]
           say: >-
             the code is taken: the account is the subject, recovery_code joins the verified steps with no amr, and
             auth_time holds the redemption's time, which bounds the new passkey's binding
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3336
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3806
       FAIL.store:
         target: unavailable
         say: 'the database fails: nothing is taken'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1278
 
   offeringNewPasskey:
     title: Bind a new passkey in place of the lost one
     description: >-
       webauthn_create with optional false, for the account's user handle: a recovery code stands in for the lost
       passkey only to bind a new one (ADR-017 Decision 8). No mailbox proof: the account has no address.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4809
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5543
     response:
       kind: step
       body:
@@ -608,30 +608,30 @@ states:
         target: reservingNewPasskey
         effect: [newRound, moveOn]
         say: 'the browser created a passkey, at most 5 minutes after the code'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4817
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5551
       ROUND:
         target: offeringNewPasskey
         effect: [newRound]
         say: 'the next round carries no answer, at most 5 minutes after the code: the same offer'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4810
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5544
       LATE_ROUND:
         target: ended
         effect: [newRound, expire, audit]
         say: >-
           a round more than 5 minutes after the code, whatever it brings: its answer is not read, and the transaction
           ends (authentication_stale)
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4807
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5538
       PASSKEYS_TURNED_OFF:
         target: ended
         effect: [newRound, turnPasskeysOff, audit]
         say: 'the realm turned passkeys off since the code was taken: none is bound, and the transaction ends'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4798
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5525
 
   reservingNewPasskey:
     title: Reserve the new passkey on the limiters
     description: >-
       A credential round (#636), before the port sees the response.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4817
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5551
     invoke: { external: limiters }
     on:
       DONE:
@@ -639,15 +639,15 @@ states:
           target: throttled
           effect: [audit]
           say: 'a delay or a hard limit refuses the round, audited as rate_limited'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4818
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5552
         - target: bindingPasskey
           effect: [reserveAttempt]
           say: 'the round is reserved, and counted as a failure until it settles'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4819
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5553
       FAIL.store:
         target: unavailable
         say: 'the limiters fail closed'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1278
 
   bindingPasskey:
     title: Verify the new passkey and bind it
@@ -655,7 +655,7 @@ states:
       The port verifies the response for the account's user handle, then binds it while at most 5 minutes have passed
       since the code was taken, in place of the lost one: the same write disables the account's other passkeys, which
       still count as bound. No notice is mailed: the account has no address.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4819
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5553
     invoke: { external: passkeys }
     on:
       DONE:
@@ -663,29 +663,29 @@ states:
           target: newPasskeyRefused
           effect: [audit]
           say: 'refused: the step is offered again with a new ceremony'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4824
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5563
         - guard: stale
           target: ended
           effect: [audit]
           say: >-
             the 5 minutes since the code passed while the response was verified: nothing is bound, and the transaction
             ends (authentication_stale)
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4829
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5568
         - target: offeringAssertion
           effect: [verifyCeremony, bindPasskey, audit]
           say: 'the passkey is bound: webauthn_create joins the verified steps with no amr'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4836
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5584
       FAIL.store:
         target: unavailable
         say: 'the database fails: nothing is bound'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1278
 
   offeringAssertion:
     title: Sign in with the new passkey
     description: >-
       The downgrade rule asks for the strongest bound factor: webauthn_get. A registration response proves no
       possession (attestation none), so the sign-in completes only with an assertion, by the account's own passkey.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5356
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6206
     response:
       kind: step
       body:
@@ -696,12 +696,12 @@ states:
         target: signedIn
         effect: [newRound, proveFactor, audit]
         say: 'an assertion of the account: webauthn_get joins the verified steps, and auth_time moves'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5357
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6207
       PASSKEYS_TURNED_OFF:
         target: ended
         effect: [newRound, turnPasskeysOff, audit]
         say: 'the realm turned passkeys off since: the transaction that bound one ends (method_not_allowed)'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3684
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4225
 
   # Exits
 
@@ -711,7 +711,7 @@ states:
     description: >-
       Rule 9 for a registration: the account and nothing more. No amr and no auth_time (ADR-017 Decision 10); the
       Interaction API mints the authorization code with no session.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3117
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3550
     response:
       kind: complete
       body: { subject: 'the new account', registered: true }
@@ -720,7 +720,7 @@ states:
     type: final
     title: Complete the sign-in with the new passkey
     description: The account's passkey proved it after the code; the set keeps its other codes.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5515
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6383
     response:
       kind: complete
       body: { amr: [pop, mfa], authTime: "the assertion's" }
@@ -731,7 +731,7 @@ states:
     description: >-
       The address step of flows/core/sign-up for a registration, or the sign-in of flows/core/sign-in, without a
       passkey registration or a code before the first factor.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4197
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4822
     response:
       kind: step
       body:
@@ -745,7 +745,7 @@ states:
     description: >-
       As in flows/core/sign-up: a sign-in transaction for the same realm and client starts at its first step, and
       nothing was written.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3769
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4321
     response:
       kind: continue
       body:
@@ -763,7 +763,7 @@ states:
     type: final
     title: Offer the passkey again
     description: The same offer with invalid_credentials on webauthn_create, under a new ceremony.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3227
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3672
     response:
       kind: step
       body:
@@ -776,7 +776,7 @@ states:
     type: final
     title: Offer the new passkey again
     description: The same step with invalid_credentials, under a new ceremony.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4822
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5561
     response:
       kind: step
       body: { current: { step: webauthn_create, error: invalid_credentials } }
@@ -785,7 +785,7 @@ states:
     type: final
     title: Refuse the code
     description: The first offer again, recovery_code current with invalid_credentials; nothing names an account.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3299
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3761
     response:
       kind: step
       body: { current: { step: recovery_code, error: invalid_credentials } }
@@ -796,7 +796,7 @@ states:
     description: >-
       The limiters' credential round, the registration start cap or the account's recovery-code ladder. Nothing is
       verified, written or taken, and the transaction stays.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1386
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1511
     response:
       kind: refused
       body:
@@ -808,7 +808,7 @@ states:
     description: >-
       A credential another account holds, a binding past its 5 minutes, or passkeys the realm turned off since this
       transaction used one (#1504).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1384
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1509
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null }
@@ -817,7 +817,7 @@ states:
     type: final
     title: Refuse the round while a store is down
     description: Fail closed; the transaction stays as far as the round took it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1278
     response:
       kind: refused
       body: { reason: unavailable }

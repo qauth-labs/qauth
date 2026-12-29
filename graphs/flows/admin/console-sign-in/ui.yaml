@@ -31,26 +31,26 @@ nodes:
     in: [signed_out_page, signed_out_page.failed, signed_out_page.not_set_up]
     script: optional
     frame: never
-    source: apps/admin-console/src/routes/signed-out.tsx:35
+    source: apps/admin-console/src/routes/signed-out.tsx:43
   consoleName:
     type: text
     component: Text
     text: { key: ConsoleSignIn.console }
     in: [signed_out_page, signed_out_page.failed, signed_out_page.not_set_up]
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:281
   arrivalHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ConsoleSignIn.arrival.heading }
     in: [arrival_shown]
-    source: apps/admin-console/src/components/console-arrival.tsx:13
+    source: apps/admin-console/src/components/console-arrival.tsx:16
   arrivalExplanation:
     type: text
     component: Text
     text: { key: ConsoleSignIn.arrival.explanation }
     in: [arrival_shown]
-    source: apps/admin-console/src/components/console-arrival.tsx:15
+    source: apps/admin-console/src/components/console-arrival.tsx:18
   arrivalLink:
     type: action
     component: LinkButton
@@ -59,14 +59,14 @@ nodes:
     text: { key: ConsoleSignIn.arrival.continue }
     emits: NAVIGATE
     in: [arrival_shown]
-    source: apps/admin-console/src/components/console-arrival.tsx:17
+    source: apps/admin-console/src/components/console-arrival.tsx:20
   heading:
     type: text
     component: Heading
     role: heading
     text: { key: ConsoleSignIn.heading }
     in: [signed_out_page, signed_out_page.failed]
-    source: apps/admin-console/src/routes/signed-out.tsx:55
+    source: apps/admin-console/src/routes/signed-out.tsx:69
   # An error alert: read at once.
   failedAlert:
     type: alert
@@ -75,19 +75,19 @@ nodes:
     tone: danger
     text: { key: ConsoleSignIn.failed }
     in: [signed_out_page.failed]
-    source: apps/admin-console/src/routes/signed-out.tsx:58
+    source: apps/admin-console/src/routes/signed-out.tsx:72
   statusLine:
     type: text
     component: Text
     text: { key: ConsoleSignIn.status }
     in: [signed_out_page, signed_out_page.failed]
-    source: apps/admin-console/src/routes/signed-out.tsx:59
+    source: apps/admin-console/src/routes/signed-out.tsx:75
   explanation:
     type: text
     component: Text
     text: { key: ConsoleSignIn.explanation }
     in: [signed_out_page, signed_out_page.failed]
-    source: apps/admin-console/src/routes/signed-out.tsx:60
+    source: apps/admin-console/src/routes/signed-out.tsx:76
   signInButton:
     type: action
     component: Button
@@ -97,26 +97,26 @@ nodes:
     text: { key: ConsoleSignIn.signIn }
     emits: SIGN_IN
     in: [signed_out_page, signed_out_page.failed]
-    source: apps/admin-console/src/routes/signed-out.tsx:62
+    source: apps/admin-console/src/routes/signed-out.tsx:78
   notSetUpHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ConsoleSignIn.notSetUp.heading }
     in: [signed_out_page.not_set_up]
-    source: apps/admin-console/src/routes/signed-out.tsx:43
+    source: apps/admin-console/src/routes/signed-out.tsx:54
   notSetUpStatus:
     type: text
     component: Text
     text: { key: ConsoleSignIn.notSetUp.status }
     in: [signed_out_page.not_set_up]
-    source: apps/admin-console/src/routes/signed-out.tsx:46
+    source: apps/admin-console/src/routes/signed-out.tsx:57
   notSetUpExplanation:
     type: text
     component: Text
     text: { key: ConsoleSignIn.notSetUp.explanation }
     in: [signed_out_page.not_set_up]
-    source: apps/admin-console/src/routes/signed-out.tsx:47
+    source: apps/admin-console/src/routes/signed-out.tsx:58
 
 edges:
   - { triggers: [signInButton, startingSignIn] }

@@ -46,7 +46,7 @@ nodes:
         clientEnabled,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:365
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:462
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -56,7 +56,7 @@ nodes:
     text:
       { oneOf: [ClientLifecycle.doneSuspended, ClientLifecycle.doneEnabled] }
     in: [clientSuspended, clientEnabled]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1039
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1228
   # The client changed since the page loaded: a change was refused (412).
   movedNotice:
     type: alert
@@ -65,7 +65,7 @@ nodes:
     tone: warning
     text: { key: ClientLifecycle.moved }
     in: [dangerMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:276
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
     component: LinkButton
@@ -74,7 +74,7 @@ nodes:
     text: { key: ClientLifecycle.reload }
     emits: RELOAD
     in: [dangerMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:278
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   heading:
     type: text
     component: Heading
@@ -91,7 +91,7 @@ nodes:
         clientSuspended,
         clientEnabled,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:975
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1149
 
   # Suspend, for a client that is not suspended.
   suspendHeading:
@@ -110,7 +110,7 @@ nodes:
         dangerMoved,
         clientEnabled,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:979
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1153
   suspendBody:
     type: text
     component: Text
@@ -126,7 +126,7 @@ nodes:
         dangerMoved,
         clientEnabled,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:980
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1154
   suspendButton:
     type: action
     component: Button
@@ -149,7 +149,7 @@ nodes:
       ]
     disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:982
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1156
 
   # Enable, for a suspended client, or one switched off that no developer owns.
   enableHeading:
@@ -168,7 +168,7 @@ nodes:
         dangerMoved,
         clientSuspended,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:990
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1169
   enableBody:
     type: text
     component: Text
@@ -184,7 +184,7 @@ nodes:
         dangerMoved,
         clientSuspended,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:991
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1170
   enableButton:
     type: action
     component: Button
@@ -205,7 +205,7 @@ nodes:
       ]
     disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:993
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1172
 
   # Delete, or for a document's client, that it is not deleted here.
   deleteHeading:
@@ -224,7 +224,7 @@ nodes:
         clientSuspended,
         clientEnabled,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1000
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1179
   deleteBody:
     type: text
     component: Text
@@ -240,7 +240,7 @@ nodes:
         clientSuspended,
         clientEnabled,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1001
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1180
   deleteButton:
     type: action
     component: Button
@@ -264,7 +264,7 @@ nodes:
       ]
     disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1004
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1187
 
   # The typed confirmation of the deletion (flows/admin/typed-confirmation/ui.yaml).
   confirmDialog:
@@ -280,13 +280,13 @@ nodes:
     role: heading
     text: { key: ClientLifecycle.confirmTitle, params: { clientId: clientId } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1017
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1200
   confirmBody:
     type: text
     component: Text
     text: { key: ClientLifecycle.deleteBody }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1023
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1208
   phraseField:
     type: field
     component: TextField
@@ -295,7 +295,7 @@ nodes:
     value: { literal: '' }
     emits: TYPE
     in: [confirmingDelete]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+    source: libs/ui/src/interactive/confirm-dialog.tsx:110
   cancelButton:
     type: action
     component: Button
@@ -317,7 +317,7 @@ nodes:
     emits: CONFIRM
     in: [confirmingDelete]
     disabledWhen: 'not typed'
-    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+    source: libs/ui/src/interactive/confirm-dialog.tsx:83
 
   # The review of the change, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -334,7 +334,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   reviewNote:
     type: text
     component: Text
@@ -348,14 +348,14 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:77
+    source: apps/admin-console/src/components/client-review.tsx:83
   changesTable:
     type: list
     component: List
     role: table
     name: { key: ClientLifecycle.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -366,7 +366,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -377,7 +377,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   notMadeAlert:
     type: alert
     component: Alert
@@ -394,7 +394,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

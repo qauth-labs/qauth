@@ -137,32 +137,32 @@ initial: idle
 states:
   idle:
     title: Wait for a deletion request with a valid account API token
-    source: apps/auth-server/src/app/routes/account/deletion.ts:123
+    source: apps/auth-server/src/app/routes/account/deletion.ts:133
     on:
       DELETE:
         target: checkingToken
         say: 'POST /account/v1-rc.1/deletion, past the token guard'
-        source: apps/auth-server/src/app/routes/account/deletion.ts:124
+        source: apps/auth-server/src/app/routes/account/deletion.ts:134
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
     description: 'The guard runs before the body is read, so a caller that may not delete learns nothing of its form.'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:364
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:408
     always:
       - guard: delegated
         target: delegated_token_refused.act_chain
         say: 'a token with an act chain'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:365
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
       - guard: stale
         target: insufficient_user_authentication.too_old
         say: 'a sign-in older than five minutes'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:379
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
       - target: readingFactors
         say: 'a fresh sign-in'
 
   readingFactors:
     title: Read the account's bound factors
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:413
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:467
     invoke: { action: UserCredential.findAllByUserId }
     on:
       DONE:
@@ -171,31 +171,31 @@ states:
       FAIL.unavailable:
         target: service_unavailable.factors
         say: 'the database cannot answer'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:420
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:475
 
   checkingFactor:
     title: Ask for the account's strongest factor, then for the confirmation
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:436
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:493
     always:
       - guard: weakerFactor
         target: insufficient_user_authentication.strongest_factor
         say: "the sign-in did not use the account's strongest factor"
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:469
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:532
       - guard: notConfirmed
         target: validation_error.confirmation
         say: 'the body is not the confirmation alone'
-        source: apps/auth-server/src/app/routes/account/deletion.ts:59
+        source: apps/auth-server/src/app/routes/account/deletion.ts:67
       - target: readingPolicy
         say: 'the guard lets the request through, and it carries the confirmation'
 
   readingPolicy:
     title: Read whether the realm lets a person delete their account
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:191
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:205
     always:
       - guard: keptForAnAdmin
         target: disabled_by_realm.self_deletion
         say: 'the realm keeps deletions for an admin: nothing is read or changed'
-        source: apps/auth-server/src/app/routes/account/deletion.ts:144
+        source: apps/auth-server/src/app/routes/account/deletion.ts:159
       - target: deleting
         say: 'the realm lets a person delete their account'
 
@@ -211,7 +211,7 @@ states:
       with their API keys; a resource server it registered stays, with no owner. The events, their actor the person:
       user.signed_out when a session ended, one client.deleted per client, and user.deleted. Audit rows and events keep
       the account's id, which no foreign key ties to it.
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:195
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:210
     invoke: { external: accountStore }
     on:
       DONE:
@@ -223,29 +223,29 @@ states:
 
   decidingDeletion:
     title: Answer as the transaction did
-    source: apps/auth-server/src/app/routes/account/deletion.ts:139
+    source: apps/auth-server/src/app/routes/account/deletion.ts:154
     always:
       - guard: accountGone
         target: unauthorized.account_gone
         say: 'the lock found no account: another deletion committed first'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:197
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:216
       - guard: sessionEnded
         target: insufficient_user_authentication.session_ended
         say: 'the session behind the token has ended, or the token names none: nothing changed'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:200
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:219
       - guard: onlyAnAdmin
         target: conflict.only_an_admin
         say: 'the account holds an admin role, or owns the client of a service account'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:201
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:221
       - guard: hasAddress
         target: deleted
         effect: [removeAccountAndMail]
         say: 'the account is gone, and the last mail goes to its address after the answer'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:239
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:294
       - target: deleted
         effect: [removeAccount]
         say: 'the account is gone, and it had no address to write to'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:245
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:302
 
   # The answers.
 
@@ -255,7 +255,7 @@ states:
     description: >-
       The token names no account from here on: each later call answers 401, its refresh tokens fail, and an access token
       an app holds works, where it is checked offline, until it runs out.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:141
+    source: apps/auth-server/src/app/routes/account/deletion.ts:156
     response:
       status: 204
 
@@ -263,7 +263,7 @@ states:
     type: final
     title: Refuse an act-chain token
     description: request.account_operation_refused is recorded with the reason delegated_token.
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:368
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:412
     response:
       status: 403
       body:
@@ -276,7 +276,7 @@ states:
     type: final
     title: Ask for a fresh sign-in
     description: request.account_operation_refused is recorded with the reason authentication_too_old.
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:380
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:424
     response:
       status: 401
       headers:
@@ -292,7 +292,7 @@ states:
     type: final
     title: Ask for a sign-in with the account's strongest factor
     description: request.account_operation_refused is recorded with the reason strongest_factor_missing.
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:469
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:532
     response:
       status: 401
       headers:
@@ -310,7 +310,7 @@ states:
     description: >-
       A person who signed out everywhere, or changed the password, ended the session: an access token of it, which other
       operations accept until it runs out, deletes nothing.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:149
+    source: apps/auth-server/src/app/routes/account/deletion.ts:164
     response:
       status: 401
       headers:
@@ -325,7 +325,7 @@ states:
   validation_error.confirmation:
     type: final
     title: Refuse a call without the confirmation
-    source: apps/auth-server/src/app/routes/account/deletion.ts:133
+    source: apps/auth-server/src/app/routes/account/deletion.ts:143
     response:
       status: 400
       body:
@@ -337,7 +337,7 @@ states:
   disabled_by_realm.self_deletion:
     type: final
     title: Refuse a deletion the realm keeps for an admin
-    source: apps/auth-server/src/app/routes/account/deletion.ts:144
+    source: apps/auth-server/src/app/routes/account/deletion.ts:159
     response:
       status: 403
       body:
@@ -352,7 +352,7 @@ states:
     description: >-
       Whatever the realm's policy says: removing an admin is the administration's own operation, under the two-admin
       rule (ADR-019 Decision 7), and a service account's client would go with the account that owns it.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:146
+    source: apps/auth-server/src/app/routes/account/deletion.ts:161
     response:
       status: 409
       body:
@@ -364,7 +364,7 @@ states:
   unauthorized.account_gone:
     type: final
     title: Answer a token whose account another deletion removed
-    source: apps/auth-server/src/app/routes/account/deletion.ts:153
+    source: apps/auth-server/src/app/routes/account/deletion.ts:168
     response:
       status: 401
       headers:
@@ -378,7 +378,7 @@ states:
   service_unavailable.factors:
     type: final
     title: Answer a guard that cannot read the account's factors
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:420
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:475
     response:
       status: 503
       headers:
@@ -391,7 +391,7 @@ states:
   server_error.store:
     type: final
     title: Fail on a database error
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:195
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:210
     response:
       status: 500
       body: the error handler's problem document, with the trace id
@@ -400,32 +400,32 @@ assertions:
   - id: no-deletion-on-a-stale-sign-in
     never: 'deleted and stale'
     say: 'A sign-in older than five minutes never deletes the account'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:379
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
   - id: no-deletion-without-the-strongest-factor
     never: 'deleted and weakerFactor'
     say: "Only a sign-in with the account's strongest factor deletes it"
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:469
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:532
   - id: no-deletion-from-an-ended-session
     never: 'deleted and sessionEnded'
     say: 'A token whose browser session has ended never deletes the account'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:200
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:219
   - id: no-deletion-by-an-agent
     never: 'deleted and delegated'
     say: 'An act-chain token never deletes an account'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:365
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
   - id: no-deletion-unconfirmed
     never: 'deleted and notConfirmed'
     say: 'A call without the confirmation never deletes the account'
-    source: apps/auth-server/src/app/routes/account/deletion.ts:59
+    source: apps/auth-server/src/app/routes/account/deletion.ts:67
   - id: the-realm-may-keep-deletions-for-an-admin
     never: 'deleted and keptForAnAdmin'
     say: 'While accounts.allowSelfDeletion is off, no person deletes their own account'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:191
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:205
   - id: never-an-admins-account
     never: 'deleted and onlyAnAdmin'
     say: 'An account that holds an admin role, or owns the client of a service account, is never deleted by its person'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:201
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:221
   - id: mail-only-after-a-deletion
     never: 'mailed and not deleted'
     say: 'The mail that says the account was deleted is sent only once it is'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:241
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:296

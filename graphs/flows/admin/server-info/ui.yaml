@@ -55,7 +55,7 @@ nodes:
       - server_info_page.failed
     script: optional
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:42
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:53
 
   # The shell.
   consoleName:
@@ -67,7 +67,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:240
+    source: apps/admin-console/src/components/console-shell.tsx:281
   realmSelect:
     type: field
     component: Select
@@ -80,7 +80,7 @@ nodes:
         server_info_page.refused,
         server_info_page.failed,
       ]
-    source: apps/admin-console/src/components/console-shell.tsx:355
+    source: apps/admin-console/src/components/console-shell.tsx:402
   realmSwitch:
     type: action
     component: Button
@@ -96,7 +96,7 @@ nodes:
         server_info_page.refused,
         server_info_page.failed,
       ]
-    source: apps/admin-console/src/components/console-shell.tsx:367
+    source: apps/admin-console/src/components/console-shell.tsx:414
   signedInAs:
     type: text
     component: Text
@@ -106,7 +106,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:381
+    source: apps/admin-console/src/components/console-shell.tsx:428
   signOut:
     type: action
     component: Button
@@ -120,7 +120,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:385
+    source: apps/admin-console/src/components/console-shell.tsx:436
   navigation:
     type: list
     component: List
@@ -131,7 +131,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:265
+    source: apps/admin-console/src/components/console-shell.tsx:310
   navOverview:
     type: action
     component: LinkButton
@@ -144,7 +144,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:268
+    source: apps/admin-console/src/components/console-shell.tsx:313
   # Only an operator-realm admin's navigation lists it.
   navServerInfo:
     type: action
@@ -159,7 +159,7 @@ nodes:
         server_info_page.refused,
         server_info_page.failed,
       ]
-    source: apps/admin-console/src/components/console-shell.tsx:268
+    source: apps/admin-console/src/components/console-shell.tsx:313
 
   # The page.
   heading:
@@ -172,7 +172,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:50
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:64
   operatorOnlyNotice:
     type: status
     component: Status
@@ -180,7 +180,7 @@ nodes:
     tone: info
     text: { key: ServerInfo.operatorOnly }
     in: [server_info_page.operator_only]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:77
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:97
   refusedNotice:
     type: status
     component: Status
@@ -188,7 +188,7 @@ nodes:
     tone: info
     text: { key: ServerInfo.refused }
     in: [server_info_page.refused]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:80
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:100
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -197,25 +197,25 @@ nodes:
     tone: danger
     text: { oneOf: [ServerInfo.failedWithTrace, ServerInfo.failed] }
     in: [server_info_page.failed]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:84
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:104
   body:
     type: text
     component: Text
     text: { key: ServerInfo.body }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:95
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:115
   versionLabel:
     type: text
     component: Text
     text: { key: ServerInfo.version }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:97
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:117
   versionValue:
     type: text
     component: Text
     text: { key: ServerInfo.versionValue, params: { version: version } }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:98
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:120
 
   switchesHeading:
     type: text
@@ -223,41 +223,41 @@ nodes:
     role: heading
     text: { key: ServerInfo.switches.heading }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:102
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:127
   switchesBody:
     type: text
     component: Text
     text: { key: ServerInfo.switches.body }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:105
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:130
   switchesTable:
     type: list
     component: List
     role: table
     name: { labelledBy: switchesHeading }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:107
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:132
   switchNameHeader:
     type: text
     component: Text
     role: columnheader
     text: { key: ServerInfo.switches.name }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:111
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:136
   switchStateHeader:
     type: text
     component: Text
     role: columnheader
     text: { key: ServerInfo.switches.state }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:114
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:139
   switchDefaultHeader:
     type: text
     component: Text
     role: columnheader
     text: { key: ServerInfo.switches.default }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:142
   # Each switch's row: its name and description, whether it is on, and whether it is on by default.
   switchName:
     type: text
@@ -266,7 +266,7 @@ nodes:
     text: { key: ServerInfo.switches.switchName, params: { name: row.name } }
     repeat: server.switches
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:124
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:149
   switchDescription:
     type: text
     component: Text
@@ -277,7 +277,7 @@ nodes:
       }
     repeat: server.switches
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:126
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:151
   switchState:
     type: text
     component: Text
@@ -285,7 +285,7 @@ nodes:
     text: { key: ServerInfo.switches.value, params: { enabled: row.enabled } }
     repeat: server.switches
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:129
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:154
   switchDefault:
     type: text
     component: Text
@@ -297,7 +297,7 @@ nodes:
       }
     repeat: server.switches
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:132
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:159
 
   experimentalHeading:
     type: text
@@ -305,21 +305,21 @@ nodes:
     role: heading
     text: { key: ServerInfo.experimental.heading }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:143
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:173
   experimentalNone:
     type: text
     component: Text
     text: { key: ServerInfo.experimental.none }
     when: "features == 'none'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:147
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:177
   experimentalList:
     type: list
     component: List
     role: list
     when: "features == 'some'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:149
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:179
   experimentalTitle:
     type: text
     component: ListItem
@@ -328,7 +328,7 @@ nodes:
     repeat: server.experimental
     when: "features == 'some'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:152
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:182
   experimentalDescription:
     type: text
     component: Text
@@ -340,7 +340,7 @@ nodes:
     repeat: server.experimental
     when: "features == 'some'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:153
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:183
   experimentalDocs:
     type: action
     component: LinkButton
@@ -353,7 +353,7 @@ nodes:
     repeat: server.experimental
     when: "features == 'some'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:154
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:184
 
   # The empty states.
   pluginsHeading:
@@ -362,38 +362,38 @@ nodes:
     role: heading
     text: { key: ServerInfo.plugins.heading }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:58
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:72
   pluginsBody:
     type: text
     component: Text
     text: { key: ServerInfo.plugins.body }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:59
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:73
   pluginsSnippet:
     type: text
     component: Text
     text: { key: ServerInfo.plugins.snippet }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:60
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:74
   rolesHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ServerInfo.roles.heading }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:63
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:80
   rolesBody:
     type: text
     component: Text
     text: { key: ServerInfo.roles.body }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:64
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:81
   rolesSnippet:
     type: text
     component: Text
     text: { key: ServerInfo.roles.snippet }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:65
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:82
 
 rules:
   - id: read-only

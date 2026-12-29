@@ -137,15 +137,15 @@ initial: opening
 states:
   opening:
     title: Open the form of a new provider
-    source: apps/admin-console/src/server/identity-providers.ts:200
+    source: apps/admin-console/src/server/identity-providers.ts:224
     always:
       - guard: realmFull
         target: noRoom
         say: 'the realm holds 32 generic providers'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:73
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:93
       - target: formShown
         say: 'it has room for one more'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:78
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:100
 
   formShown:
     title: Ask for the new provider
@@ -155,61 +155,61 @@ states:
       endpoints, from the issuer's discovery document or set by hand; More OpenID Connect settings, folded; and On the
       sign-in page, with the icon, hidden, the verified switch and on. After a Review the change that found faults, each
       is said under its field; after a client secret that could not be sealed, an error over the form says so.
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:164
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:194
     on:
       TYPE:
         target: formShown
         effect: [fixEntry]
         say: 'the admin fills the form in, or corrects it'
-        source: apps/admin-console/src/components/identity-providers.tsx:451
+        source: apps/admin-console/src/components/identity-providers.tsx:497
       REVIEW:
         - guard: entryInvalid
           target: formShown
           effect: [showErrors]
           say: 'the admin presses Review the change with an entry that does not pass: nothing is sent'
-          source: apps/admin-console/src/components/identity-providers.tsx:503
+          source: apps/admin-console/src/components/identity-providers.tsx:553
         - guard: secretTyped
           target: sealing
           effect: [clearErrors]
           say: 'the admin presses Review the change with an entry that passes, a client secret in it'
-          source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:110
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:138
         - target: reviewing
           effect: [clearErrors]
           say: 'the admin presses Review the change with an entry that passes and sends no secret'
-          source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:123
+          source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:151
       NAVIGATE:
         target: left
         say: 'the admin leaves the form, by All identity providers, the documentation or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:65
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:80
 
   sealing:
     title: Seal the client secret for the change
     description: >-
       The page posts secrets.seal to the console's step-up function, for the member /clientSecret of
       upstreamProviders.create. While it is on its way, Review the change is disabled.
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:112
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:140
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: reviewing
         effect: [seal]
         say: 'the admin API answers the sealed secret, and the review opens'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:121
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:149
       FAIL.refused:
         target: formShown
         effect: [sayNotSealed]
         say: 'the function or the admin API refuses it, with its code'
-        source: apps/admin-console/src/components/identity-providers.tsx:404
+        source: apps/admin-console/src/components/identity-providers.tsx:445
       FAIL.session:
         target: formShown
         effect: [sayNotSealed]
         say: 'the session ended'
-        source: apps/admin-console/src/components/identity-providers.tsx:406
+        source: apps/admin-console/src/components/identity-providers.tsx:447
       FAIL.unanswered:
         target: formShown
         effect: [sayNotSealed]
         say: 'the console stops answering'
-        source: apps/admin-console/src/components/identity-providers.tsx:395
+        source: apps/admin-console/src/components/identity-providers.tsx:436
 
   reviewing:
     title: Review the new provider before adding it
@@ -217,17 +217,17 @@ states:
       The diff the console describes: every setting the provider gets, each from none, the client secret only as set to a
       new value. A setting that decides who may sign in is marked loosening. Above it, that whoever runs the provider
       decides who signs in through it, so the issuer is to be checked first. The form is disabled while it is open.
-    source: apps/admin-console/src/components/client-review.tsx:66
+    source: apps/admin-console/src/components/client-review.tsx:72
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: formShown
         effect: [dropSealed]
         say: 'the admin presses Back to editing: nothing is sent, and the form keeps what was typed'
-        source: apps/admin-console/src/components/client-review.tsx:70
+        source: apps/admin-console/src/components/client-review.tsx:76
 
   steppingUp:
     title: Run the addition through the step-up
@@ -235,39 +235,39 @@ states:
       The review posts upstreamProviders.create to the console's step-up function, which files its approval; the admin
       approves it with a passkey on the approval page, a second admin too where the realm's two-admin rule names the
       operation, and it runs once.
-    source: apps/admin-console/src/components/administration.tsx:139
+    source: apps/admin-console/src/components/administration.tsx:141
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: created
         say: 'the provider was added: the console loads its page with ?done=created'
-        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:156
+        source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:184
       FAIL.notRun:
         target: notMade
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses it (an alias taken since, or an
           address that is not public, among them), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
 
   notMade:
     title: Say the provider was not added
     description: Under the diff, what the step-up answered. Nothing changed, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: formShown
         effect: [dropSealed]
         say: 'the admin presses Back to editing: the review closes'
-        source: apps/admin-console/src/components/client-review.tsx:70
+        source: apps/admin-console/src/components/client-review.tsx:76
 
   created:
     type: final
     title: Say the provider was added, on its page
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:575
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:689
     response:
       body:
         outcome: >-
@@ -277,7 +277,7 @@ states:
   noRoom:
     type: final
     title: Say the realm holds the most providers one holds
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:75
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:95
     response:
       body:
         {
@@ -294,12 +294,12 @@ assertions:
   - id: nothing-sent-for-a-refused-entry
     never: "state in ['sealing', 'reviewing', 'steppingUp', 'notMade', 'created'] and entry == 'invalid'"
     say: 'A provider is added only from an entry that passes the form’s checks'
-    source: apps/admin-console/src/components/identity-providers.tsx:505
+    source: apps/admin-console/src/components/identity-providers.tsx:555
   - id: a-secret-is-reviewed-sealed
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'created'] and secret == 'typed' and not sealed"
     say: 'A client secret goes into the change, its approval and its diff only sealed, never in the clear'
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:121
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:149
   - id: a-full-realm-adds-none
     never: "state in ['formShown', 'reviewing', 'created'] and room == 'full'"
     say: 'A realm that holds 32 generic providers is offered no form'
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:73
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:93

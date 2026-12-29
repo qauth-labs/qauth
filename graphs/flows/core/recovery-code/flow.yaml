@@ -274,22 +274,22 @@ states:
       included. Rule 8 owes a factor while the transaction has not proved the strongest bound one (the downgrade
       rule), while the MFA policy requires mfa it has not made, or while a forced update needs a factor beyond the
       password it has not proved. A redeemed code meets the first and the last, never the MFA policy.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5131
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5926
     always:
       - guard: owed
         target: readingCodes
         say: 'a factor is owed'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5185
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6003
       - target: checkingSet
         say: 'every factor rule 8 asks for is proved'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5315
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6161
 
   readingCodes:
     title: Read how many unused codes the account holds
     description: >-
       Only a transport that serves recovery_code reads them: the Interaction API. A FiPA client never gets the step,
       so the read and the offer are the hosted pages' alone.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2244
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2548
     invoke: { external: recoveryCodes }
     on:
       DONE:
@@ -299,12 +299,12 @@ states:
           say: >-
             a FiPA client: the factor's own step when it can serve one, else a redirect, which it answers with
             redirect_to_web
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2241
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2541
         - guard: noCodes
           target: factorOffered
           effect: [waitFloor]
           say: 'the account holds no unused code: the factor alone, or a redirect when no step of it can be served'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2245
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2549
         - target: offeringRecoveryCode
           effect: [waitFloor]
           say: 'the hosted pages, and an unused code to redeem'
@@ -320,7 +320,7 @@ states:
       keyed on the realm and the user: one atomic operation reads the wait, refuses an attempt inside it, and
       otherwise counts the attempt as a failure until it settles. No end-user IP is known to it: the ladder has no
       known-IP exemption. A store error refuses the round before any code is checked.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2273
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2579
     invoke: { external: ladder }
     on:
       DONE:
@@ -328,11 +328,11 @@ states:
           target: lockedOut
           effect: [audit, waitFloor]
           say: 'the account is inside a wait: refused, neither checked nor counted, audited as locked_out'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2276
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2582
         - target: checkingCode
           effect: [reserveAttempt]
           say: 'the attempt is reserved; it spends the bot challenge passed for it'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2283
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2589
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -346,7 +346,7 @@ states:
       as long. A match is marked used in one write that only an unused code passes, with its security-log event, so
       two rounds with the same code take it once. A taken code settles the reservation as a success, which clears the
       recovery-code counter and no other.
-    source: libs/server/sign-in-engine/src/lib/recovery-codes.ts:377
+    source: libs/server/sign-in-engine/src/lib/recovery-codes.ts:424
     invoke: { external: recoveryCodes }
     on:
       DONE:
@@ -357,18 +357,18 @@ states:
             the code is taken: recovery_code joins the transaction's verified steps with no amr, auth_time stays, the
             step is audited as passed under the subject, "a recovery code was used" is mailed, and the round's next
             step says it once (recovery_code_used, #650)
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2288
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2594
         - guard: atCeiling
           target: codeRefused
           effect: [checkCode, noticeCeiling, audit, waitFloor]
           say: >-
             a wrong or used code, counted at or past the ceiling of 100: refused like any other, and the user and the
             operator are told, both at most once a day for the account
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2307
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2616
         - target: codeRefused
           effect: [checkCode, audit, waitFloor]
           say: 'a wrong or used code: refused with invalid_credentials, counted, audited as invalid_credentials'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2315
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2624
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -377,7 +377,7 @@ states:
   readingAccountAgain:
     title: Read the account again
     description: The account the code was taken for, every factor included, as after any factor of rule 8.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5360
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6210
     invoke: { external: accountDirectory }
     on:
       DONE:
@@ -385,7 +385,7 @@ states:
           target: ended
           effect: [audit, waitFloor]
           say: 'the account was disabled or removed since: the transaction ends'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:5363
+          source: libs/server/sign-in-engine/src/lib/engine.ts:6213
         - target: afterRedemption
           say: 'the account is as it was'
       FAIL.store:
@@ -399,28 +399,28 @@ states:
       A code meets the downgrade rule and the forced update's factor beyond the password. It never makes mfa: under
       an MFA policy that requires a second factor, the person binds a new one before the sign-in completes. So does one
       whose TOTP is disabled, with no policy too (ADR-017 Decisions 7 and 8).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5186
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6005
     always:
       - guard: setUpOwed and not setUpServed
         target: redirected
         effect: [waitFloor]
         say: 'a new second factor is owed and its set-up cannot be served: a redirect'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5332
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6178
       - guard: mfaRequired
         target: settingUpFactor
         effect: [waitFloor]
         say: >-
           the MFA policy requires a second factor the code does not make: the set-up step, an authenticator app after a
           password (flows/core/totp) and a passkey after an upstream sign-in (#1466)
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5265
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6100
       - guard: totpDisabled
         target: settingUpFactor
         effect: [waitFloor]
         say: 'the code stood in for a disabled TOTP: a new one is set up, whatever the MFA policy says'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5285
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6121
       - target: checkingSet
         say: 'nothing more is owed for the factor'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5315
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6161
 
   checkingSet:
     title: Ask whether a set is owed before the sign-in completes
@@ -428,18 +428,18 @@ states:
       The first enrolment of a second factor binds it within a transaction that proves it (#651, #653): an account
       that holds a factor beyond the password, after a transaction that proved one, and no set gets one now. A
       transaction that took a recovery code holds a set already.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5478
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6343
     always:
       - guard: noSetOwed
         target: completed
         effect: [waitFloor]
         say: 'no set is owed: the sign-in completes'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2371
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2687
       - guard: notHosted
         target: redirected
         effect: [waitFloor]
         say: 'a FiPA client cannot show a set: a redirect, answered with redirect_to_web'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2379
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2696
       - target: issuingSet
         say: 'a set is owed, and the hosted pages show it'
 
@@ -449,21 +449,21 @@ states:
       Ten codes of 80 bits from a CSPRNG; their Argon2id hashes replace the account's set, if any, in one write,
       unless the account holds a set the person confirmed by now. The codes go to this round's answer alone, as the
       step's personal data, and the transaction keeps only the new set's id, which waits to be confirmed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2414
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2734
     invoke: { external: recoveryCodes }
     on:
       DONE:
         target: offeringSet
         effect: [issueSet, waitFloor]
         say: 'the set is written; its codes are shown'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2440
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2772
       KEPT:
         target: completed
         effect: [keepConfirmedSet, waitFloor]
         say: >-
           another sign-in of the account showed a set and the person confirmed it meanwhile: that set stays, nothing
           is written, and nothing is owed
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2434
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2763
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -476,7 +476,7 @@ states:
     description: >-
       The factor's own steps first, when the transport serves one, and recovery_code last; recovery_code alone when
       it serves none. The personal data is the transaction's identifier.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5356
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6206
     response:
       kind: step
       body:
@@ -496,17 +496,17 @@ states:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the answer is not shaped like a code: refused as invalid_answer, nothing checked or counted'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2267
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2572
       FACTOR:
         target: factorAnswered
         effect: [newRound]
         say: "the person answers the factor's own step instead"
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2325
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2639
 
   codeRefused:
     title: Ask for a recovery code again
     description: The same offer, recovery_code current with invalid_credentials; nothing says how many codes are left.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2315
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2624
     response:
       kind: step
       body:
@@ -526,12 +526,12 @@ states:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the answer is not shaped like a code'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2267
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2572
       FACTOR:
         target: factorAnswered
         effect: [newRound]
         say: "the person answers the factor's own step instead"
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2325
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2639
 
   offeringSet:
     title: Show the new set once
@@ -539,7 +539,7 @@ states:
       The recovery_codes step with the set's 10 codes as its personal data, until one read takes them: the page's
       personal read or the download (#650). Nothing keeps them after that, and a round that brings no confirmation
       gets a new set, which replaces this one.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2441
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2776
     response:
       kind: step
       body:
@@ -554,37 +554,37 @@ states:
           say: >-
             a read after the codes were taken, such as a reload: refused with already_shown, and the step read says
             shown; the step and its CSRF value stay
-          source: apps/auth-server/src/app/helpers/interaction.ts:1643
+          source: apps/auth-server/src/app/helpers/interaction.ts:1772
         - target: offeringSet
           effect: [showCodes]
           say: >-
             the page's script reads the codes, or the person downloads them as a file: the first read takes them, and
             the interaction keeps them no longer
-          source: apps/auth-server/src/app/helpers/interaction.ts:1668
+          source: apps/auth-server/src/app/helpers/interaction.ts:1803
       CONFIRM:
         target: completed
         effect: [newRound, confirmSet, audit, waitFloor]
         say: >-
           the person confirms they saved the codes: the store marks the set this transaction showed confirmed, named
           by its id, and recovery_codes joins the verified steps with no amr
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2391
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2711
       REPLACED:
         target: issuingSet
         effect: [newRound]
         say: >-
           the person confirms, but another sign-in or a regeneration replaced the set shown meanwhile: those codes no
           longer work, nothing is confirmed, and a new set is issued in their place
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2391
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2711
       ROUND:
         target: issuingSet
         effect: [newRound]
         say: 'the next round brings no confirmation: the shown codes are gone, so a new set replaces them'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2381
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2698
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the confirmation is not `true`: refused as invalid_answer'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2383
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2700
 
   # Exits
 
@@ -594,7 +594,7 @@ states:
     description: >-
       Rule 9, after whatever rule 8 still asks for (the inline verification, the forced update). The amr is the
       proved factors' alone: a taken code adds none, and auth_time is the last factor's.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5515
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6383
     response:
       kind: complete
       body:
@@ -608,7 +608,7 @@ states:
       The code is taken, and a new factor is bound before the sign-in completes: an authenticator app, drawn by
       flows/core/totp from checkingSetup, or, after an upstream sign-in, a passkey (#1466,
       flows/federation/upstream-sign-in). The set-up's step carries the notice recovery_code_used once.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5320
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6166
     response:
       kind: step
       body:
@@ -622,7 +622,7 @@ states:
     description: >-
       A step that cannot be served: a set to show on a FiPA client, or a passkey to bind after an upstream sign-in
       while the realm allows none. The FiPA endpoint answers redirect_to_web; the Interaction API ends the interaction.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2379
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2696
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }
@@ -633,7 +633,7 @@ states:
     description: >-
       No recovery code: the transport serves none, or the account holds no unused one. The factor's own steps, or a
       redirect when no step of the factor can be served, drawn by flows/core/sign-in.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5356
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6206
     response:
       kind: step
       body:
@@ -645,7 +645,7 @@ states:
     type: final
     title: Go on with the factor's own answer
     description: The person answered the factor's step offered beside the code, drawn with that step (#651, #653).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2325
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2639
     response:
       kind: continue
       body: { verified: "the factor's step, as its handler verifies it" }
@@ -654,7 +654,7 @@ states:
     type: final
     title: Refuse the answer inside the recovery-code ladder's wait
     description: Neither checked nor counted; the transaction stays, and so does the offer.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2279
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2585
     response:
       kind: refused
       body: { reason: throttled, retryAfterSeconds: "the ladder's" }
@@ -663,7 +663,7 @@ states:
     type: final
     title: End the transaction for an account that changed
     description: The account was disabled or removed after its code was taken; the code stays used.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5363
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6213
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null }
@@ -672,7 +672,7 @@ states:
     type: final
     title: Refuse a malformed answer
     description: A fault of the request, audited as invalid_answer; the transaction stays.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1396
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1521
     response:
       kind: refused
       body: { reason: invalid_answer }
@@ -682,7 +682,7 @@ states:
     title: Refuse the round while a store is down
     description: >-
       The database or the ladder cannot be reached: fail closed. The transaction stays as far as the round took it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1278
     response:
       kind: refused
       body: { reason: unavailable }

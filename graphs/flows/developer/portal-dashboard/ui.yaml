@@ -26,14 +26,14 @@ nodes:
     script: optional
     frame: never
     in: [dashboard_shown]
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:65
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:67
   greeting:
     type: text
     component: Heading
     role: heading
     text: { key: PortalDashboard.greeting, params: { person: person } }
     in: [dashboard_shown]
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:70
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:72
 
   clientsHeading:
     type: text
@@ -102,7 +102,7 @@ nodes:
     text: { key: PortalDashboard.resourceServers.action }
     emits: NAVIGATE
     in: [dashboard_shown]
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:48
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:49
 
   cimdHeading:
     type: text
@@ -110,13 +110,13 @@ nodes:
     role: heading
     text: { key: PortalDashboard.cimd.title }
     in: [dashboard_shown]
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:51
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:52
   cimdBody:
     type: text
     component: Text
     text: { key: PortalDashboard.cimd.body }
     in: [dashboard_shown]
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:53
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:54
   cimdLink:
     type: action
     component: LinkButton
@@ -125,7 +125,7 @@ nodes:
     text: { key: PortalDashboard.cimd.action }
     emits: NAVIGATE
     in: [dashboard_shown]
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:55
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:56
 
   tokenInspectorHeading:
     type: text
@@ -133,13 +133,13 @@ nodes:
     role: heading
     text: { key: PortalDashboard.tokenInspector.title }
     in: [dashboard_shown]
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:58
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:59
   tokenInspectorBody:
     type: text
     component: Text
     text: { key: PortalDashboard.tokenInspector.body }
     in: [dashboard_shown]
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:59
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:60
   tokenInspectorLink:
     type: action
     component: LinkButton
@@ -148,7 +148,7 @@ nodes:
     text: { key: PortalDashboard.tokenInspector.action }
     emits: NAVIGATE
     in: [dashboard_shown]
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:61
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:63
 
 rules:
   - id: works-without-javascript

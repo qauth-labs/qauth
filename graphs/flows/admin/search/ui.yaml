@@ -60,7 +60,7 @@ nodes:
       - search_page.failed
     script: optional
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:33
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:44
   heading:
     type: text
     component: Heading
@@ -73,7 +73,7 @@ nodes:
       - search_page.none
       - search_page.refused
       - search_page.failed
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:40
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:51
   # The query's form, a search landmark: empty until a query was searched.
   queryEmpty:
     type: field
@@ -88,7 +88,7 @@ nodes:
         search_page.refused,
         search_page.failed,
       ]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:63
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:88
   queryKept:
     type: field
     component: TextField
@@ -96,7 +96,7 @@ nodes:
     text: { key: Search.field }
     value: { key: Search.queryValue, params: { query: query } }
     in: [search_page.results, search_page.none]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:63
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:88
   submit:
     type: action
     component: Button
@@ -112,13 +112,13 @@ nodes:
       - search_page.none
       - search_page.refused
       - search_page.failed
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:73
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:98
   emptyText:
     type: text
     component: Text
     text: { key: Search.empty }
     in: [search_page.empty]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:82
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:113
   tokenNotice:
     type: status
     component: Status
@@ -126,7 +126,7 @@ nodes:
     tone: info
     text: { key: Search.token }
     in: [search_page.token]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:86
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:117
   openInspector:
     type: action
     component: LinkButton
@@ -135,7 +135,7 @@ nodes:
     text: { key: Search.openInspector }
     emits: NAVIGATE
     in: [search_page.token]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:88
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:119
   refusedNotice:
     type: status
     component: Status
@@ -143,7 +143,7 @@ nodes:
     tone: info
     text: { key: Search.refused }
     in: [search_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:176
+    source: apps/admin-console/src/components/administration.tsx:180
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -152,13 +152,13 @@ nodes:
     tone: danger
     text: { oneOf: [Search.failedWithTrace, Search.failed] }
     in: [search_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:178
+    source: apps/admin-console/src/components/administration.tsx:183
   noneText:
     type: text
     component: Text
     text: { key: Search.none, params: { query: query } }
     in: [search_page.none]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:98
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:135
 
   # The groups of results: each is a heading and a list of links, left out when it holds none.
   usersHeading:
@@ -167,7 +167,7 @@ nodes:
     role: heading
     text: { key: Search.group.users }
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:108
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:149
   usersRow:
     type: action
     component: LinkButton
@@ -177,7 +177,7 @@ nodes:
     emits: NAVIGATE
     repeat: search.users
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:114
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:155
   usersRowDescription:
     type: text
     component: Text
@@ -185,14 +185,14 @@ nodes:
       { key: Search.rowDescription, params: { description: row.description } }
     repeat: search.users
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:158
   clientsHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Search.group.clients }
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:108
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:149
   clientsRow:
     type: action
     component: LinkButton
@@ -202,7 +202,7 @@ nodes:
     emits: NAVIGATE
     repeat: search.clients
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:114
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:155
   clientsRowDescription:
     type: text
     component: Text
@@ -210,14 +210,14 @@ nodes:
       { key: Search.rowDescription, params: { description: row.description } }
     repeat: search.clients
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:158
   sessionsHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Search.group.sessions }
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:108
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:149
   sessionsRow:
     type: action
     component: LinkButton
@@ -227,7 +227,7 @@ nodes:
     emits: NAVIGATE
     repeat: search.sessions
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:114
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:155
   sessionsRowDescription:
     type: text
     component: Text
@@ -235,14 +235,14 @@ nodes:
       { key: Search.rowDescription, params: { description: row.description } }
     repeat: search.sessions
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:158
   tokensHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Search.group.tokens }
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:108
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:149
   tokensRow:
     type: action
     component: LinkButton
@@ -252,7 +252,7 @@ nodes:
     emits: NAVIGATE
     repeat: search.tokens
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:114
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:155
   tokensRowDescription:
     type: text
     component: Text
@@ -260,7 +260,7 @@ nodes:
       { key: Search.rowDescription, params: { description: row.description } }
     repeat: search.tokens
     in: [search_page.results]
-    source: apps/admin-console/src/routes/_signed-in/search.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:158
 
   # The search box in the header of a page.
   paletteTrigger:
@@ -271,13 +271,13 @@ nodes:
     text: { key: Palette.trigger }
     emits: OPEN_PALETTE
     in: [consolePage]
-    source: libs/ui/src/interactive/command-palette.tsx:271
+    source: libs/ui/src/interactive/command-palette.tsx:301
   paletteShortcut:
     type: text
     component: Text
     text: { key: Palette.shortcut }
     in: [consolePage]
-    source: libs/ui/src/interactive/command-palette.tsx:281
+    source: libs/ui/src/interactive/command-palette.tsx:311
 
   # The palette.
   paletteDialog:
@@ -293,7 +293,7 @@ nodes:
       - paletteNone
       - paletteFailed
     frame: never
-    source: libs/ui/src/interactive/command-palette.tsx:295
+    source: libs/ui/src/interactive/command-palette.tsx:325
   paletteField:
     type: field
     component: TextField
@@ -308,14 +308,14 @@ nodes:
       - paletteResults
       - paletteNone
       - paletteFailed
-    source: libs/ui/src/interactive/command-palette.tsx:300
+    source: libs/ui/src/interactive/command-palette.tsx:330
   # The listbox's empty row, before anything is typed.
   hintText:
     type: text
     component: Text
     text: { key: Palette.hint }
     in: [paletteOpen]
-    source: libs/ui/src/interactive/command-palette.tsx:332
+    source: libs/ui/src/interactive/command-palette.tsx:363
   # The polite live region: what the search is doing, or how it ended.
   searchingStatus:
     type: status
@@ -324,7 +324,7 @@ nodes:
     tone: neutral
     text: { key: Palette.searching }
     in: [searchingFromPalette]
-    source: libs/ui/src/interactive/command-palette.tsx:376
+    source: libs/ui/src/interactive/command-palette.tsx:418
   countStatus:
     type: status
     component: Status
@@ -332,7 +332,7 @@ nodes:
     tone: neutral
     text: { key: Palette.count, params: { count: count } }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:376
+    source: libs/ui/src/interactive/command-palette.tsx:418
   noneStatus:
     type: status
     component: Status
@@ -340,7 +340,7 @@ nodes:
     tone: neutral
     text: { key: Palette.none }
     in: [paletteNone]
-    source: libs/ui/src/interactive/command-palette.tsx:332
+    source: libs/ui/src/interactive/command-palette.tsx:363
   failedStatus:
     type: status
     component: Status
@@ -348,7 +348,7 @@ nodes:
     tone: danger
     text: { key: Palette.failed }
     in: [paletteFailed]
-    source: libs/ui/src/interactive/command-palette.tsx:332
+    source: libs/ui/src/interactive/command-palette.tsx:363
   tokenStatus:
     type: status
     component: Status
@@ -356,7 +356,7 @@ nodes:
     tone: info
     text: { key: Palette.token }
     in: [paletteToken]
-    source: libs/ui/src/interactive/command-palette.tsx:332
+    source: libs/ui/src/interactive/command-palette.tsx:363
   # The results: a heading for each group that holds one, and its rows, which open the page they name.
   resultsList:
     type: list
@@ -364,14 +364,14 @@ nodes:
     role: listbox
     name: { key: Palette.results }
     in: [paletteResults, paletteToken]
-    source: libs/ui/src/interactive/command-palette.tsx:321
+    source: libs/ui/src/interactive/command-palette.tsx:352
   usersGroup:
     type: list
     component: List
     role: group
     name: { key: Search.group.users }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:337
+    source: libs/ui/src/interactive/command-palette.tsx:370
   usersOption:
     type: action
     component: ListItem
@@ -381,14 +381,14 @@ nodes:
     emits: CHOOSE_RESULT
     repeat: search.users
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:348
+    source: libs/ui/src/interactive/command-palette.tsx:385
   clientsGroup:
     type: list
     component: List
     role: group
     name: { key: Search.group.clients }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:337
+    source: libs/ui/src/interactive/command-palette.tsx:370
   clientsOption:
     type: action
     component: ListItem
@@ -398,14 +398,14 @@ nodes:
     emits: CHOOSE_RESULT
     repeat: search.clients
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:348
+    source: libs/ui/src/interactive/command-palette.tsx:385
   sessionsGroup:
     type: list
     component: List
     role: group
     name: { key: Search.group.sessions }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:337
+    source: libs/ui/src/interactive/command-palette.tsx:370
   sessionsOption:
     type: action
     component: ListItem
@@ -415,14 +415,14 @@ nodes:
     emits: CHOOSE_RESULT
     repeat: search.sessions
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:348
+    source: libs/ui/src/interactive/command-palette.tsx:385
   tokensGroup:
     type: list
     component: List
     role: group
     name: { key: Search.group.tokens }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:337
+    source: libs/ui/src/interactive/command-palette.tsx:370
   tokensOption:
     type: action
     component: ListItem
@@ -432,7 +432,7 @@ nodes:
     emits: CHOOSE_RESULT
     repeat: search.tokens
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:348
+    source: libs/ui/src/interactive/command-palette.tsx:385
   # The row that opens the search page, after the groups.
   moreGroup:
     type: list
@@ -440,7 +440,7 @@ nodes:
     role: group
     name: { key: Palette.all }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:370
+    source: libs/ui/src/interactive/command-palette.tsx:409
   allResultsOption:
     type: action
     component: ListItem
@@ -449,7 +449,7 @@ nodes:
     text: { key: Palette.all }
     emits: ALL_RESULTS
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:243
+    source: libs/ui/src/interactive/command-palette.tsx:263
   inspectTokenOption:
     type: action
     component: ListItem
@@ -458,7 +458,7 @@ nodes:
     text: { key: Palette.inspectToken }
     emits: OPEN_INSPECTOR
     in: [paletteToken]
-    source: libs/ui/src/interactive/command-palette.tsx:250
+    source: libs/ui/src/interactive/command-palette.tsx:274
 
 edges:
   - { returnsFocus: [paletteDialog, paletteTrigger] }

@@ -60,7 +60,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:278
+    source: apps/account-console/src/components/recovery-codes.tsx:330
   heading:
     type: text
     component: Heading
@@ -80,7 +80,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/sign-in-methods.tsx:516
+    source: apps/account-console/src/components/sign-in-methods.tsx:602
   intro:
     type: text
     component: Text
@@ -99,14 +99,14 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/sign-in-methods.tsx:517
+    source: apps/account-console/src/components/sign-in-methods.tsx:603
   noneText:
     type: text
     component: Text
     text: { key: RecoveryCodes.none }
     when: 'not secondFactor'
     in: [recovery_codes_page.shown]
-    source: apps/account-console/src/components/recovery-codes.tsx:165
+    source: apps/account-console/src/components/recovery-codes.tsx:198
   addPasskeyLink:
     type: action
     component: LinkButton
@@ -116,7 +116,7 @@ nodes:
     text: { key: RecoveryCodes.addPasskey }
     when: 'not secondFactor'
     in: [recovery_codes_page.shown]
-    source: apps/account-console/src/components/recovery-codes.tsx:167
+    source: apps/account-console/src/components/recovery-codes.tsx:200
   setUpAppLink:
     type: action
     component: LinkButton
@@ -126,7 +126,7 @@ nodes:
     text: { key: RecoveryCodes.setUpApp }
     when: 'not secondFactor'
     in: [recovery_codes_page.shown]
-    source: apps/account-console/src/components/recovery-codes.tsx:168
+    source: apps/account-console/src/components/recovery-codes.tsx:203
   savedStatus:
     type: status
     component: Status
@@ -134,40 +134,40 @@ nodes:
     tone: success
     text: { key: RecoveryCodes.saved }
     in: [codesSaved]
-    source: apps/account-console/src/components/recovery-codes.tsx:181
+    source: apps/account-console/src/components/recovery-codes.tsx:223
   sheetHeading:
     type: text
     component: Heading
     role: heading
     text: { key: RecoveryCodes.sheet.heading }
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:87
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:95
   sheetLead:
     type: text
     component: Text
     text: { key: RecoveryCodes.sheet.lead }
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:89
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:97
   sheetOnce:
     type: text
     component: Text
     text: { key: RecoveryCodes.sheet.once }
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:90
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:98
   codeList:
     type: list
     component: List
     role: list
     name: { key: RecoveryCodes.sheet.listLabel }
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:97
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:105
   recoveryCode:
     type: text
     component: Text
     text:
       { key: RecoveryCodes.sheet.code, params: { recoveryCode: recoveryCode } }
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:102
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:110
   copyCodes:
     type: action
     component: Button
@@ -176,7 +176,7 @@ nodes:
     name: { key: RecoveryCodes.sheet.copy }
     text: { key: RecoveryCodes.sheet.copy }
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:108
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:116
   downloadCodes:
     type: action
     component: Button
@@ -185,7 +185,7 @@ nodes:
     name: { key: RecoveryCodes.sheet.download }
     text: { key: RecoveryCodes.sheet.download }
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:115
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:132
   printCodes:
     type: action
     component: Button
@@ -194,7 +194,7 @@ nodes:
     name: { key: RecoveryCodes.sheet.print }
     text: { key: RecoveryCodes.sheet.print }
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:118
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:140
   savedBox:
     type: field
     component: Checkbox
@@ -204,13 +204,13 @@ nodes:
     checked: 'saved'
     emits: TICK
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:133
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:155
   confirmNeeded:
     type: text
     component: Text
     text: { key: RecoveryCodes.sheet.confirmNeeded }
     in: [savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:145
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:174
   doneButton:
     type: action
     component: Button
@@ -220,7 +220,7 @@ nodes:
     text: { key: RecoveryCodes.sheet.done }
     emits: DONE_SAVING
     in: [showingCodes, savingNotConfirmed]
-    source: apps/account-console/src/components/recovery-code-sheet.tsx:150
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:179
   statusHeading:
     type: text
     component: Heading
@@ -241,7 +241,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:198
+    source: apps/account-console/src/components/recovery-codes.tsx:244
   remainingLabel:
     type: text
     component: Text
@@ -261,7 +261,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:204
+    source: apps/account-console/src/components/recovery-codes.tsx:250
   remaining:
     type: text
     component: Text
@@ -281,7 +281,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:205
+    source: apps/account-console/src/components/recovery-codes.tsx:251
   issuedLabel:
     type: text
     component: Text
@@ -301,7 +301,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:212
+    source: apps/account-console/src/components/recovery-codes.tsx:260
   issued:
     type: text
     component: Text
@@ -321,7 +321,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:114
+    source: apps/account-console/src/components/recovery-codes.tsx:139
   fewLeftAlert:
     type: alert
     component: Alert
@@ -341,7 +341,7 @@ nodes:
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
-    source: apps/account-console/src/components/recovery-codes.tsx:222
+    source: apps/account-console/src/components/recovery-codes.tsx:270
   usedUpAlert:
     type: alert
     component: Alert
@@ -361,7 +361,7 @@ nodes:
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
-    source: apps/account-console/src/components/recovery-codes.tsx:219
+    source: apps/account-console/src/components/recovery-codes.tsx:267
   regenerateHeading:
     type: text
     component: Heading
@@ -382,7 +382,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:232
+    source: apps/account-console/src/components/recovery-codes.tsx:280
   regenerateLead:
     type: text
     component: Text
@@ -402,7 +402,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:234
+    source: apps/account-console/src/components/recovery-codes.tsx:282
   regenerateButton:
     type: action
     component: Button
@@ -426,7 +426,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:236
+    source: apps/account-console/src/components/recovery-codes.tsx:284
   regenerateDialog:
     type: page
     component: Page
@@ -440,7 +440,7 @@ nodes:
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
-    source: apps/account-console/src/components/recovery-codes.tsx:89
+    source: apps/account-console/src/components/recovery-codes.tsx:102
   regenerateTitle:
     type: text
     component: Heading
@@ -454,7 +454,7 @@ nodes:
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
-    source: apps/account-console/src/components/recovery-codes.tsx:89
+    source: apps/account-console/src/components/recovery-codes.tsx:102
   regenerateBody:
     type: text
     component: Text
@@ -467,7 +467,7 @@ nodes:
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
-    source: apps/account-console/src/components/recovery-codes.tsx:103
+    source: apps/account-console/src/components/recovery-codes.tsx:126
   keepButton:
     type: action
     component: Button
@@ -485,7 +485,7 @@ nodes:
       - regenerationRefused
       - regenerationUndecided
     disabledIn: [regenerating, regenerationSignsInAgain]
-    source: apps/account-console/src/components/recovery-codes.tsx:95
+    source: apps/account-console/src/components/recovery-codes.tsx:113
   confirmRegenerate:
     type: action
     component: Button
@@ -504,7 +504,7 @@ nodes:
       - regenerationRefused
       - regenerationUndecided
     disabledIn: [regenerating, regenerationSignsInAgain]
-    source: apps/account-console/src/components/recovery-codes.tsx:98
+    source: apps/account-console/src/components/recovery-codes.tsx:121
   conflictAlert:
     type: alert
     component: Alert
@@ -512,7 +512,7 @@ nodes:
     tone: danger
     text: { key: RecoveryCodes.conflict }
     in: [conflictRefused]
-    source: apps/account-console/src/components/recovery-codes.tsx:54
+    source: apps/account-console/src/components/recovery-codes.tsx:65
   signedOutAlert:
     type: alert
     component: Alert
@@ -520,7 +520,7 @@ nodes:
     tone: warning
     text: { key: RecoveryCodes.signedOut }
     in: [regenerationSignedOut]
-    source: apps/account-console/src/components/recovery-codes.tsx:56
+    source: apps/account-console/src/components/recovery-codes.tsx:69
   refusedAlert:
     type: alert
     component: Alert
@@ -528,7 +528,7 @@ nodes:
     tone: danger
     text: { key: RecoveryCodes.refused, params: { errorCode: errorCode } }
     in: [regenerationRefused]
-    source: apps/account-console/src/components/recovery-codes.tsx:56
+    source: apps/account-console/src/components/recovery-codes.tsx:69
   undecidedAlert:
     type: alert
     component: Alert
@@ -536,7 +536,7 @@ nodes:
     tone: warning
     text: { key: RecoveryCodes.undecided, params: { errorCode: errorCode } }
     in: [regenerationUndecided]
-    source: apps/account-console/src/components/recovery-codes.tsx:56
+    source: apps/account-console/src/components/recovery-codes.tsx:69
   signingInStatus:
     type: status
     component: Status
@@ -544,7 +544,7 @@ nodes:
     tone: info
     text: { key: RecoveryCodes.signingIn }
     in: [regenerationSignsInAgain]
-    source: apps/account-console/src/components/recovery-codes.tsx:56
+    source: apps/account-console/src/components/recovery-codes.tsx:69
 
 edges:
   - { labelledBy: [regenerateDialog, regenerateTitle] }

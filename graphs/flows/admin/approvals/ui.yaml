@@ -67,7 +67,7 @@ nodes:
       - approvals_page.refused
       - approvals_page.failed
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:58
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:70
   heading:
     type: text
     component: Heading
@@ -81,7 +81,7 @@ nodes:
       - withdrawn
       - approvals_page.refused
       - approvals_page.failed
-    source: apps/admin-console/src/components/administration.tsx:476
+    source: apps/admin-console/src/components/administration.tsx:511
   body:
     type: text
     component: Text
@@ -94,7 +94,7 @@ nodes:
       - withdrawn
       - approvals_page.refused
       - approvals_page.failed
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:63
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:78
   refusedNotice:
     type: status
     component: Status
@@ -102,7 +102,7 @@ nodes:
     tone: info
     text: { key: Approvals.refused }
     in: [approvals_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:176
+    source: apps/admin-console/src/components/administration.tsx:180
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -111,7 +111,7 @@ nodes:
     tone: danger
     text: { oneOf: [Approvals.failedWithTrace, Approvals.failed] }
     in: [approvals_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:178
+    source: apps/admin-console/src/components/administration.tsx:183
 
   # The approvers' warning: fewer than two admins may approve now, or the console cannot count them.
   approversWarning:
@@ -122,7 +122,7 @@ nodes:
     text: { key: Approvers.few, params: { count: count, realm: realm } }
     when: "approvers == 'few'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:96
+    source: apps/admin-console/src/components/approvals.tsx:112
   runbookLink:
     type: action
     component: LinkButton
@@ -132,7 +132,7 @@ nodes:
     emits: NAVIGATE
     when: "approvers == 'few'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:98
+    source: apps/admin-console/src/components/approvals.tsx:114
   approversUnknown:
     type: status
     component: Status
@@ -141,7 +141,7 @@ nodes:
     text: { key: Approvers.unknown }
     when: "approvers == 'unknown'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:88
+    source: apps/admin-console/src/components/approvals.tsx:100
 
   # The tabs: links that load the page again, the current one marked aria-current="page".
   tabMine:
@@ -152,7 +152,7 @@ nodes:
     text: { key: Approvals.tabMine }
     emits: NAVIGATE
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:156
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:180
   tabWaiting:
     type: action
     component: LinkButton
@@ -161,7 +161,7 @@ nodes:
     text: { key: Approvals.tabWaiting }
     emits: NAVIGATE
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:156
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:180
 
   # The status filter of the admin's own requests: a GET form.
   statusSelect:
@@ -172,7 +172,7 @@ nodes:
     value: { key: Approvals.filterAny }
     when: "tab == 'mine'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:242
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:281
   filterButton:
     type: action
     component: Button
@@ -182,7 +182,7 @@ nodes:
     emits: NAVIGATE
     when: "tab == 'mine'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:256
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:295
 
   # A withdrawal's outcome.
   outcome:
@@ -192,7 +192,7 @@ nodes:
     tone: success
     text: { key: Approvals.cancelled }
     in: [withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:171
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:197
 
   # The review: the withdrawal's diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -201,20 +201,20 @@ nodes:
     role: heading
     text: { key: Approvals.cancelReview }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   reviewBody:
     type: text
     component: Text
     text: { key: Approvals.cancelBody, params: { operation: operation } }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:180
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:208
   changesTable:
     type: list
     component: List
     role: table
     name: { key: Approvals.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -225,7 +225,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -236,7 +236,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why the withdrawal did not run: the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -249,7 +249,7 @@ nodes:
           [Approvals.refusedChange, Approvals.signInAgain, Approvals.signedOut],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
   # The list of the tab.
   listHeading:
@@ -258,7 +258,7 @@ nodes:
     role: heading
     text: { oneOf: [Approvals.listMine, Approvals.listWaiting] }
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:284
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:323
   emptyText:
     type: text
     component: Text
@@ -269,7 +269,7 @@ nodes:
       }
     when: "requests == 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:289
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:328
   requestList:
     type: list
     component: List
@@ -277,7 +277,7 @@ nodes:
     name: { labelledBy: listHeading }
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:291
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:330
   cardHeading:
     type: text
     component: Heading
@@ -286,7 +286,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:142
+    source: apps/admin-console/src/components/approvals.tsx:158
   cardOperation:
     type: text
     component: Text
@@ -295,7 +295,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:149
+    source: apps/admin-console/src/components/approvals.tsx:165
   cardStatus:
     type: text
     component: Text
@@ -303,7 +303,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:155
+    source: apps/admin-console/src/components/approvals.tsx:171
   cardRequester:
     type: text
     component: Text
@@ -312,7 +312,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:160
+    source: apps/admin-console/src/components/approvals.tsx:176
   cardApprovals:
     type: text
     component: Text
@@ -324,7 +324,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:187
+    source: apps/admin-console/src/components/approvals.tsx:203
   # Where the admin stands: that they may approve, or the two-admin rule's reason why not.
   cardStanding:
     type: text
@@ -346,7 +346,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:196
+    source: apps/admin-console/src/components/approvals.tsx:212
   # Opens the request's approval page in a new tab (flows/core/approval); the console approves nothing.
   approveLink:
     type: action
@@ -358,7 +358,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:199
+    source: apps/admin-console/src/components/approvals.tsx:219
   # On the admin's own pending request; disabled while a review is open.
   withdrawButton:
     type: action
@@ -372,7 +372,7 @@ nodes:
     when: 'withdrawable'
     in: [listing, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/approvals.tsx:210
+    source: apps/admin-console/src/components/approvals.tsx:232
   # A native <summary>: it opens and closes the card's details in place.
   detailsSummary:
     type: action
@@ -383,7 +383,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:223
+    source: apps/admin-console/src/components/approvals.tsx:245
   # The operation as the admin API rendered it when the request was filed: typed lines, never HTML.
   detailsTable:
     type: list
@@ -393,7 +393,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:259
+    source: apps/admin-console/src/components/approvals.tsx:285
   noteQuote:
     type: text
     component: Text
@@ -402,7 +402,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:237
+    source: apps/admin-console/src/components/approvals.tsx:259
 
   # On the waiting tab: the other admins' pending requests this admin cannot approve, each with why.
   blockedHeading:
@@ -412,14 +412,14 @@ nodes:
     text: { key: Approvals.blockedHeading }
     when: "tab == 'waiting' and blocked == 'some'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:211
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:246
   blockedBody:
     type: text
     component: Text
     text: { key: Approvals.blockedBody }
     when: "tab == 'waiting' and blocked == 'some'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:212
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:247
   blockedHeadingRow:
     type: text
     component: Heading
@@ -428,7 +428,7 @@ nodes:
     repeat: approvals.blocked
     when: "tab == 'waiting' and blocked == 'some'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:142
+    source: apps/admin-console/src/components/approvals.tsx:158
   blockedStanding:
     type: text
     component: Text
@@ -446,7 +446,7 @@ nodes:
     repeat: approvals.blocked
     when: "tab == 'waiting' and blocked == 'some'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:196
+    source: apps/admin-console/src/components/approvals.tsx:212
 
 rules:
   - id: the-console-approves-nothing

@@ -71,7 +71,7 @@ nodes:
       - user_profile_page.refused
       - user_profile_page.failed
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:32
+    source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:48
   heading:
     type: text
     component: Heading
@@ -89,7 +89,7 @@ nodes:
       - saved
       - user_profile_page.refused
       - user_profile_page.failed
-    source: apps/admin-console/src/components/administration.tsx:476
+    source: apps/admin-console/src/components/administration.tsx:511
   body:
     type: text
     component: Text
@@ -106,7 +106,7 @@ nodes:
       - saved
       - user_profile_page.refused
       - user_profile_page.failed
-    source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:37
+    source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:56
   refusedNotice:
     type: status
     component: Status
@@ -114,7 +114,7 @@ nodes:
     tone: info
     text: { key: UserProfile.refused }
     in: [user_profile_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:176
+    source: apps/admin-console/src/components/administration.tsx:180
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -123,7 +123,7 @@ nodes:
     tone: danger
     text: { oneOf: [UserProfile.failedWithTrace, UserProfile.failed] }
     in: [user_profile_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:178
+    source: apps/admin-console/src/components/administration.tsx:183
 
   # A change's outcome.
   outcome:
@@ -133,7 +133,7 @@ nodes:
     tone: success
     text: { key: UserProfile.saved }
     in: [saved]
-    source: apps/admin-console/src/components/realm-policy.tsx:395
+    source: apps/admin-console/src/components/realm-policy.tsx:437
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -151,7 +151,7 @@ nodes:
           ],
       }
     in: [previewFailed]
-    source: apps/admin-console/src/components/realm-policy.tsx:399
+    source: apps/admin-console/src/components/realm-policy.tsx:444
 
   # The section of the profile fields.
   section:
@@ -171,7 +171,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:293
+    source: apps/admin-console/src/components/user-profile-settings.tsx:326
   sectionBody:
     type: text
     component: Text
@@ -188,7 +188,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:294
+    source: apps/admin-console/src/components/user-profile-settings.tsx:327
   # The list, in the order a form shows the fields.
   fieldList:
     type: list
@@ -206,7 +206,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:388
+    source: apps/admin-console/src/components/user-profile-settings.tsx:427
   fieldName:
     type: text
     component: Text
@@ -228,7 +228,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:396
+    source: apps/admin-console/src/components/user-profile-settings.tsx:437
   fieldSummary:
     type: text
     component: Text
@@ -251,7 +251,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:399
+    source: apps/admin-console/src/components/user-profile-settings.tsx:441
   # Each button is named by the field's label. The list waits while a preview or a review is open.
   editButton:
     type: action
@@ -274,7 +274,7 @@ nodes:
         saved,
       ]
     disabledIn: [previewing, reviewing, saving, notMade]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:409
+    source: apps/admin-console/src/components/user-profile-settings.tsx:451
   moveUpButton:
     type: action
     component: Button
@@ -296,7 +296,7 @@ nodes:
         saved,
       ]
     disabledIn: [previewing, reviewing, saving, notMade]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:419
+    source: apps/admin-console/src/components/user-profile-settings.tsx:465
   moveDownButton:
     type: action
     component: Button
@@ -318,7 +318,7 @@ nodes:
         saved,
       ]
     disabledIn: [previewing, reviewing, saving, notMade]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:429
+    source: apps/admin-console/src/components/user-profile-settings.tsx:477
   removeButton:
     type: action
     component: Button
@@ -340,7 +340,7 @@ nodes:
         saved,
       ]
     disabledIn: [previewing, reviewing, saving, notMade]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:441
+    source: apps/admin-console/src/components/user-profile-settings.tsx:489
   # In place of the field form, while none is open; disabled when the list is full.
   addButton:
     type: action
@@ -363,7 +363,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, saving, notMade]
     disabledWhen: 'not roomLeft'
-    source: apps/admin-console/src/components/user-profile-settings.tsx:462
+    source: apps/admin-console/src/components/user-profile-settings.tsx:512
   # Under the list, when a field on it is one the schema's rules refuse.
   listError:
     type: text
@@ -371,7 +371,7 @@ nodes:
     text: { key: UserProfile.invalid }
     when: "edit == 'invalid'"
     in: [editing, previewFailed]
-    source: libs/ui/src/primitives/setting-row.tsx:154
+    source: libs/ui/src/primitives/setting-row.tsx:183
 
   # The field form.
   formHeading:
@@ -380,7 +380,7 @@ nodes:
     role: heading
     text: { oneOf: [UserProfile.addHeading, UserProfile.editHeading] }
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:545
+    source: apps/admin-console/src/components/user-profile-settings.tsx:605
   nameField:
     type: field
     component: TextField
@@ -390,14 +390,14 @@ nodes:
     emits: TYPE
     when: "form == 'adding'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:549
+    source: apps/admin-console/src/components/user-profile-settings.tsx:612
   nameHelp:
     type: text
     component: Text
     text: { key: UserProfile.nameHelp }
     when: "form == 'adding'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:552
+    source: apps/admin-console/src/components/user-profile-settings.tsx:615
   # A saved field keeps its name: its values are stored under it.
   nameFixed:
     type: text
@@ -405,7 +405,7 @@ nodes:
     text: { key: UserProfile.nameFixed, params: { field: field } }
     when: "form == 'editingField'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:559
+    source: apps/admin-console/src/components/user-profile-settings.tsx:622
   labelField:
     type: field
     component: TextField
@@ -414,7 +414,7 @@ nodes:
     value: { literal: '' }
     emits: TYPE
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:562
+    source: apps/admin-console/src/components/user-profile-settings.tsx:625
   helpField:
     type: field
     component: TextField
@@ -423,7 +423,7 @@ nodes:
     value: { literal: '' }
     emits: TYPE
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:569
+    source: apps/admin-console/src/components/user-profile-settings.tsx:632
   typeSelect:
     type: field
     component: Select
@@ -432,7 +432,7 @@ nodes:
     value: { key: UserProfile.typeText }
     emits: TYPE
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:576
+    source: apps/admin-console/src/components/user-profile-settings.tsx:639
   editorSelect:
     type: field
     component: Select
@@ -441,7 +441,7 @@ nodes:
     value: { key: UserProfile.editorUser }
     emits: TYPE
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:583
+    source: apps/admin-console/src/components/user-profile-settings.tsx:649
   requiredBox:
     type: field
     component: Checkbox
@@ -450,7 +450,7 @@ nodes:
     checked: false
     emits: TYPE
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:594
+    source: apps/admin-console/src/components/user-profile-settings.tsx:660
   # A text field's rules.
   minLengthField:
     type: field
@@ -461,7 +461,7 @@ nodes:
     emits: TYPE
     when: "fieldType == 'text'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:607
+    source: apps/admin-console/src/components/user-profile-settings.tsx:673
   maxLengthField:
     type: field
     component: TextField
@@ -471,7 +471,7 @@ nodes:
     emits: TYPE
     when: "fieldType == 'text'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:615
+    source: apps/admin-console/src/components/user-profile-settings.tsx:681
   formatSelect:
     type: field
     component: Select
@@ -481,7 +481,7 @@ nodes:
     emits: TYPE
     when: "fieldType == 'text'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:623
+    source: apps/admin-console/src/components/user-profile-settings.tsx:689
   # A date field's rules: text fields that take a date as YYYY-MM-DD, as the hint under each says.
   earliestField:
     type: field
@@ -492,7 +492,7 @@ nodes:
     emits: TYPE
     when: "fieldType == 'date'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:638
+    source: apps/admin-console/src/components/user-profile-settings.tsx:712
   latestField:
     type: field
     component: TextField
@@ -502,7 +502,7 @@ nodes:
     emits: TYPE
     when: "fieldType == 'date'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:645
+    source: apps/admin-console/src/components/user-profile-settings.tsx:719
   # A choice's options, one a line.
   optionsField:
     type: field
@@ -513,14 +513,14 @@ nodes:
     emits: TYPE
     when: "fieldType == 'choice'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:662
+    source: apps/admin-console/src/components/user-profile-settings.tsx:742
   optionsHelp:
     type: text
     component: Text
     text: { key: UserProfile.optionsHelp }
     when: "fieldType == 'choice'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:659
+    source: apps/admin-console/src/components/user-profile-settings.tsx:736
   # What the schema's rules refuse, each said once, as the admin types.
   problems:
     type: text
@@ -545,7 +545,7 @@ nodes:
       }
     when: "draft == 'refused'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:674
+    source: apps/admin-console/src/components/user-profile-settings.tsx:754
   # Try a value: the one check of a value the server runs.
   tryField:
     type: field
@@ -555,28 +555,28 @@ nodes:
     value: { literal: '' }
     emits: TRY
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:715
+    source: apps/admin-console/src/components/user-profile-settings.tsx:804
   tryUnusable:
     type: text
     component: Text
     text: { key: UserProfile.tryUnusable }
     when: "draft == 'refused'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:728
+    source: apps/admin-console/src/components/user-profile-settings.tsx:821
   tryAccepted:
     type: text
     component: Text
     text: { oneOf: [UserProfile.tryAccepted, UserProfile.tryEmptyAccepted] }
     when: "draft == 'taken' and sample != 'refused'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:729
+    source: apps/admin-console/src/components/user-profile-settings.tsx:822
   tryRefused:
     type: text
     component: Text
     text: { key: UserProfile.tryRefused, params: { reason: reason } }
     when: "draft == 'taken' and sample == 'refused'"
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:733
+    source: apps/admin-console/src/components/user-profile-settings.tsx:826
   keepButton:
     type: action
     component: Button
@@ -587,7 +587,7 @@ nodes:
     emits: KEEP
     in: [fieldForm]
     disabledWhen: 'not draftTaken'
-    source: apps/admin-console/src/components/user-profile-settings.tsx:682
+    source: apps/admin-console/src/components/user-profile-settings.tsx:767
   cancelFormButton:
     type: action
     component: Button
@@ -597,7 +597,7 @@ nodes:
     text: { key: UserProfile.cancel }
     emits: CANCEL
     in: [fieldForm]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:687
+    source: apps/admin-console/src/components/user-profile-settings.tsx:776
 
   # The typed confirmation of a removal.
   confirmDialog:
@@ -614,7 +614,7 @@ nodes:
     role: heading
     text: { key: UserProfile.confirmTitle, params: { field: field } }
     in: [confirmingRemoval]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:488
+    source: apps/admin-console/src/components/user-profile-settings.tsx:538
   # That accounts hold values of the field, or that the console could not tell.
   confirmBody:
     type: text
@@ -622,7 +622,7 @@ nodes:
     text:
       { oneOf: [UserProfile.confirmBodyStored, UserProfile.confirmBodyUnknown] }
     in: [confirmingRemoval]
-    source: apps/admin-console/src/components/user-profile-settings.tsx:496
+    source: apps/admin-console/src/components/user-profile-settings.tsx:548
   phraseField:
     type: field
     component: TextField
@@ -631,7 +631,7 @@ nodes:
     value: { literal: '' }
     emits: TYPE
     in: [confirmingRemoval]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+    source: libs/ui/src/interactive/confirm-dialog.tsx:110
   cancelButton:
     type: action
     component: Button
@@ -652,7 +652,7 @@ nodes:
     emits: CONFIRM
     in: [confirmingRemoval]
     disabledWhen: 'not typed'
-    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+    source: libs/ui/src/interactive/confirm-dialog.tsx:83
 
   # The form's buttons.
   reviewButton:
@@ -676,7 +676,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, saving, notMade, saved]
     disabledWhen: 'not reviewable'
-    source: apps/admin-console/src/components/realm-policy.tsx:401
+    source: apps/admin-console/src/components/realm-policy.tsx:448
   resetButton:
     type: action
     component: Button
@@ -698,7 +698,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, saving, notMade, saved]
     disabledWhen: 'not resettable'
-    source: apps/admin-console/src/components/realm-policy.tsx:409
+    source: apps/admin-console/src/components/realm-policy.tsx:456
 
   # The review: the admin API's preview, then the save (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -707,14 +707,14 @@ nodes:
     role: heading
     text: { key: UserProfile.reviewHeading }
     in: [reviewing, saving, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   changesTable:
     type: list
     component: List
     role: table
     name: { key: UserProfile.changesCaption }
     in: [reviewing, saving, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -725,7 +725,7 @@ nodes:
     emits: SAVE
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -736,7 +736,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why the change did not run.
   notMadeAlert:
     type: alert
@@ -745,7 +745,7 @@ nodes:
     tone: warning
     text: { oneOf: [UserProfile.refusedChange, UserProfile.lost] }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

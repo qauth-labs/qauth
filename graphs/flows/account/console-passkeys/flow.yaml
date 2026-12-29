@@ -148,27 +148,27 @@ initial: idle
 states:
   idle:
     title: Wait for the passkeys page to open, or for a change on it
-    source: apps/account-console/src/routes/_signed-in/security_.passkeys.tsx:81
+    source: apps/account-console/src/routes/_signed-in/security_.passkeys.tsx:86
     on:
       OPEN_PAGE:
         target: readingPasskeys
         say: "a signed-in person opens the console's /security/passkeys"
-        source: apps/account-console/src/routes/_signed-in/security_.passkeys.tsx:90
+        source: apps/account-console/src/routes/_signed-in/security_.passkeys.tsx:95
       ADD:
         target: startingSetUp
         say: >-
           the person presses Add a passkey, which the page enables once its script runs: the page posts the
           passkeys.add action
-        source: apps/account-console/src/components/passkeys.tsx:479
+        source: apps/account-console/src/components/passkeys.tsx:569
       OPEN_RENAME:
         target: renaming
         say: 'the person presses Rename under a passkey: a dialog opens with its name'
-        source: apps/account-console/src/components/passkeys.tsx:278
+        source: apps/account-console/src/components/passkeys.tsx:326
       OPEN_REMOVE:
         target: confirmingRemoval
         effect: [unconfirm]
         say: 'the person presses Remove under a passkey: an alert dialog opens and asks first'
-        source: apps/account-console/src/components/passkeys.tsx:287
+        source: apps/account-console/src/components/passkeys.tsx:335
 
   readingPasskeys:
     title: Read the person's passkeys and sign-in methods through the account API
@@ -198,25 +198,25 @@ states:
       Through the action route: the action reads the sign-in methods and refuses a realm that offers no passkeys, then
       notes the ids of the passkeys the account has, and whether a new one would be its first factor beyond its
       password (no passkey and no authenticator app yet). Nothing changes here.
-    source: apps/account-console/src/server/passkeys.ts:164
+    source: apps/account-console/src/server/passkeys.ts:168
     invoke: { external: actionRoute }
     on:
       DONE:
         target: atRealmSetUp
         say: "the route keeps what the action noted and answers the console's sign-in that asks for the set-up"
-        source: apps/account-console/src/server/passkeys.ts:176
+        source: apps/account-console/src/server/passkeys.ts:188
       FAIL.unavailable:
         target: addRefused
         say: 'the realm offers no passkeys: the person stays on the page'
-        source: apps/account-console/src/server/passkeys.ts:167
+        source: apps/account-console/src/server/passkeys.ts:171
       FAIL.signedOut:
         target: addSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/passkeys.tsx:105
+        source: apps/account-console/src/components/passkeys.tsx:135
       FAIL.refused:
         target: addRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/passkeys.tsx:105
+        source: apps/account-console/src/components/passkeys.tsx:135
 
   atRealmSetUp:
     title: Add the passkey on the realm's own pages
@@ -226,55 +226,55 @@ states:
       origin, and, for a first factor, shows the account's first recovery codes, then sends the browser back through
       the console's callback to the page with ?renewed=<id>. A person who cancels at the realm comes back to the same
       address, still signed in to the console (#1507).
-    source: apps/account-console/src/server/console-auth.ts:308
+    source: apps/account-console/src/server/console-auth.ts:324
     on:
       BACK:
         target: readingSetUpBack
         say: 'the set-up comes back to the page, which loads the passkeys afresh; the shell posts the resume'
-        source: apps/account-console/src/components/account-action.tsx:487
+        source: apps/account-console/src/components/account-action.tsx:526
 
   readingSetUpBack:
     title: Read back what the add action noted, and compare it with the list
     description: >-
       The resume answers the kept result once, to the person who started it; the page claims it from the shell. The
       passkeys the page lists that the action did not note are new.
-    source: apps/account-console/src/components/passkeys.tsx:165
+    source: apps/account-console/src/components/passkeys.tsx:203
     invoke: { external: actionRoute }
     on:
       DONE:
         - guard: bound
           target: passkeyAdded
           say: 'a passkey the action did not note is listed'
-          source: apps/account-console/src/components/passkeys.tsx:178
+          source: apps/account-console/src/components/passkeys.tsx:216
         - target: noPasskeyAdded
           say: 'every passkey listed was noted: none was added'
-          source: apps/account-console/src/components/passkeys.tsx:181
+          source: apps/account-console/src/components/passkeys.tsx:219
       FAIL.gone:
         target: setUpResultGone
         say: >-
           nothing is kept for the person under the id: past its 10 minutes, read already, or kept for another account
           the set-up signed in
-        source: apps/account-console/src/components/account-action.tsx:504
+        source: apps/account-console/src/components/account-action.tsx:545
 
   renaming:
     title: Ask for the passkey's new name
     description: >-
       A dialog, Rename passkey, with a Name field holding the passkey's name, its help, Cancel and Save name. It keeps
       the focus inside while it is open and gives it back to Rename when it closes.
-    source: apps/account-console/src/components/passkeys.tsx:344
+    source: apps/account-console/src/components/passkeys.tsx:400
     on:
       SAVE:
         - guard: badName
           target: nameRefused
           say: 'the name cannot be taken: the page says why under the field, and sends nothing'
-          source: apps/account-console/src/components/passkeys.tsx:323
+          source: apps/account-console/src/components/passkeys.tsx:375
         - target: renamingPasskey
           say: 'the page posts the passkeys.rename action with the passkey id and the trimmed name'
-          source: apps/account-console/src/components/passkeys.tsx:330
+          source: apps/account-console/src/components/passkeys.tsx:384
       CANCEL:
         target: renameClosed
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/passkeys.tsx:350
+        source: apps/account-console/src/components/passkeys.tsx:406
 
   renamingPasskey:
     title: Rename the passkey through the console's action route
@@ -282,39 +282,39 @@ states:
       The action reads the account's strongest factor (account.signInMethods.get) and asks for a sign-in of the last
       five minutes that used it, from the session's ID token, before anything else; then reads the passkey with its
       ETag (account.passkeys.get) and renames it with a JSON Merge Patch under If-Match (account.passkeys.update).
-    source: apps/account-console/src/server/passkeys.ts:192
+    source: apps/account-console/src/server/passkeys.ts:204
     invoke: { external: actionRoute }
     on:
       DONE:
         target: passkeyRenamed
         say: 'the account API renamed the passkey'
-        source: apps/account-console/src/server/passkeys.ts:216
+        source: apps/account-console/src/server/passkeys.ts:230
       FAIL.freshSignIn:
         target: renameSignsInAgain
         say: >-
           the session's sign-in is older than five minutes, undated, or did not use the strongest factor: nothing
           changed, and the route keeps the rename for the new sign-in
-        source: apps/account-console/src/server/passkeys.ts:201
+        source: apps/account-console/src/server/passkeys.ts:213
       FAIL.gone:
         target: alreadyRemoved
         say: 'the account holds no such passkey: removed meanwhile, or another person’s'
-        source: apps/account-console/src/components/passkeys.tsx:96
+        source: apps/account-console/src/components/passkeys.tsx:122
       FAIL.changed:
         target: renameChanged
         say: 'the passkey changed between its read and the rename'
-        source: apps/account-console/src/components/passkeys.tsx:98
+        source: apps/account-console/src/components/passkeys.tsx:126
       FAIL.signedOut:
         target: renameSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/passkeys.tsx:105
+        source: apps/account-console/src/components/passkeys.tsx:135
       FAIL.refused:
         target: renameRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/passkeys.tsx:105
+        source: apps/account-console/src/components/passkeys.tsx:135
       FAIL.unanswered:
         target: renameUndecided
         say: 'nothing answered after the rename may have reached the account'
-        source: apps/account-console/src/components/passkeys.tsx:105
+        source: apps/account-console/src/components/passkeys.tsx:135
 
   confirmingRemoval:
     title: Ask the person to confirm the removal
@@ -322,65 +322,65 @@ states:
       An alert dialog, Remove <name>?, which says the passkey will no longer sign in and that a new sign-in may be asked
       first; Keep it and Remove passkey. It keeps the focus inside while it is open, and gives it back to Remove when it
       closes.
-    source: apps/account-console/src/components/passkeys.tsx:430
+    source: apps/account-console/src/components/passkeys.tsx:502
     on:
       CONFIRM:
         target: removingPasskey
         effect: [confirm]
         say: 'the person presses Remove passkey: the page posts the passkeys.remove action with the passkey id'
-        source: apps/account-console/src/components/passkeys.tsx:440
+        source: apps/account-console/src/components/passkeys.tsx:517
       CANCEL:
         target: removalClosed
         say: 'Keep it or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/passkeys.tsx:437
+        source: apps/account-console/src/components/passkeys.tsx:509
 
   removingPasskey:
     title: Remove the passkey through the console's action route
     description: "account.passkeys.delete with the session's token: the account API asks for the recent sign-in itself."
-    source: apps/account-console/src/server/passkeys.ts:228
+    source: apps/account-console/src/server/passkeys.ts:242
     invoke: { external: actionRoute }
     on:
       DONE:
         target: passkeyRemoved
         say: 'the account API removed the passkey and sent the "passkey removed" notice'
-        source: apps/account-console/src/components/passkeys.tsx:424
+        source: apps/account-console/src/components/passkeys.tsx:494
       FAIL.freshSignIn:
         target: removalSignsInAgain
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           removal for the new sign-in
-        source: apps/account-console/src/server/passkeys.ts:232
+        source: apps/account-console/src/server/passkeys.ts:246
       FAIL.gone:
         target: alreadyRemoved
         say: 'the account holds no such passkey: removed already, or another person’s'
-        source: apps/account-console/src/components/passkeys.tsx:425
+        source: apps/account-console/src/components/passkeys.tsx:495
       FAIL.lastCredential:
         target: lastCredentialRefused
         say: 'the passkey is the account’s last way to sign in'
-        source: apps/account-console/src/components/passkeys.tsx:92
+        source: apps/account-console/src/components/passkeys.tsx:112
       FAIL.secondFactor:
         target: secondFactorRefused
         say: 'the passkey is the last second factor the realm requires of the account'
-        source: apps/account-console/src/components/passkeys.tsx:94
+        source: apps/account-console/src/components/passkeys.tsx:116
       FAIL.signedOut:
         target: removalSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/passkeys.tsx:105
+        source: apps/account-console/src/components/passkeys.tsx:135
       FAIL.refused:
         target: removalRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/passkeys.tsx:105
+        source: apps/account-console/src/components/passkeys.tsx:135
       FAIL.unanswered:
         target: removalUndecided
         say: 'nothing answered after the removal may have reached the account'
-        source: apps/account-console/src/components/passkeys.tsx:105
+        source: apps/account-console/src/components/passkeys.tsx:135
 
   # The outcome of an add.
 
   passkeyAdded:
     type: final
     title: Name the new passkey, and the recovery codes of a first factor
-    source: apps/account-console/src/components/passkeys.tsx:113
+    source: apps/account-console/src/components/passkeys.tsx:143
     response:
       body:
         outcome: >-
@@ -390,7 +390,7 @@ states:
   noPasskeyAdded:
     type: final
     title: Say no passkey was added
-    source: apps/account-console/src/components/passkeys.tsx:122
+    source: apps/account-console/src/components/passkeys.tsx:158
     response:
       body:
         outcome: 'noneAdded: above the list, that no passkey was added: stopped before it, or the address is not confirmed yet'
@@ -398,7 +398,7 @@ states:
   setUpResultGone:
     type: final
     title: Say the change's result is gone, and to check the page
-    source: apps/account-console/src/components/account-action.tsx:508
+    source: apps/account-console/src/components/account-action.tsx:549
     response:
       body:
         outcome: 'closedAfterSetUp: in the shell, that the change was made but its result is gone: the list shows what the account holds'
@@ -406,7 +406,7 @@ states:
   addRefused:
     type: final
     title: Say a passkey cannot be added
-    source: apps/account-console/src/components/passkeys.tsx:100
+    source: apps/account-console/src/components/passkeys.tsx:128
     response:
       body:
         outcome: 'addRefused: under Add a passkey, that passkeys cannot be added now, or that the change was not made, with its code'
@@ -414,7 +414,7 @@ states:
   addSignedOut:
     type: final
     title: Say the person was signed out
-    source: apps/account-console/src/components/passkeys.tsx:105
+    source: apps/account-console/src/components/passkeys.tsx:135
     response:
       body:
         outcome: 'addSignedOut: under Add a passkey, that the person was signed out and signs in again to go on'
@@ -424,7 +424,7 @@ states:
   nameRefused:
     type: final
     title: Say the name cannot be taken, under the field, which takes the focus
-    source: apps/account-console/src/components/passkeys.tsx:385
+    source: apps/account-console/src/components/passkeys.tsx:450
     response:
       body:
         outcome: 'nameRefused: in the dialog, under Name, that a name is 1 to 64 characters with no angle brackets and nothing invisible'
@@ -432,7 +432,7 @@ states:
   renameClosed:
     type: final
     title: Close the dialog with nothing renamed, the focus back on Rename
-    source: apps/account-console/src/components/passkeys.tsx:350
+    source: apps/account-console/src/components/passkeys.tsx:406
     response:
       body:
         outcome: 'closed: nothing renamed, and the focus is back on Rename'
@@ -441,7 +441,7 @@ states:
     type: final
     title: Show the new name, close the dialog and say so
     description: "The dialog closes and gives the focus back to Rename; the page says the passkey's new name above the list."
-    source: apps/account-console/src/components/passkeys.tsx:593
+    source: apps/account-console/src/components/passkeys.tsx:704
     response:
       body:
         outcome: 'renamed: the passkey shows its new name, and the page says it'
@@ -452,7 +452,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the max age the rename needs (flows/account/console-sign-in); back on
       the page, the shell resumes the rename, and the page shows the new name and says it.
-    source: apps/account-console/src/server/account-actions.ts:568
+    source: apps/account-console/src/server/account-actions.ts:609
     response:
       body:
         outcome: 'renameSignsInAgain: the browser leaves for the sign-in; back on the page, renamed'
@@ -460,7 +460,7 @@ states:
   renameChanged:
     type: final
     title: Say the passkey changed meanwhile
-    source: apps/account-console/src/components/passkeys.tsx:99
+    source: apps/account-console/src/components/passkeys.tsx:127
     response:
       body:
         outcome: 'renameChanged: in the dialog, that the passkey changed while it was renamed: reload and try again'
@@ -468,7 +468,7 @@ states:
   renameSignedOut:
     type: final
     title: Say, in the dialog, that the person was signed out
-    source: apps/account-console/src/components/passkeys.tsx:105
+    source: apps/account-console/src/components/passkeys.tsx:135
     response:
       body:
         outcome: 'renameSignedOut: in the dialog, that the person was signed out and signs in again to go on'
@@ -476,7 +476,7 @@ states:
   renameRefused:
     type: final
     title: Say, in the dialog, that the passkey was not renamed, with the refusal's code
-    source: apps/account-console/src/components/passkeys.tsx:105
+    source: apps/account-console/src/components/passkeys.tsx:135
     response:
       body:
         outcome: 'renameRefused: in the dialog, that the change was not made, with its code'
@@ -484,7 +484,7 @@ states:
   renameUndecided:
     type: final
     title: Say, in the dialog, that the rename may have been made, and to check the page
-    source: apps/account-console/src/components/passkeys.tsx:105
+    source: apps/account-console/src/components/passkeys.tsx:135
     response:
       body:
         outcome: 'renameUndecided: in the dialog, that the change may have been made, with its code, and to reload and check'
@@ -494,7 +494,7 @@ states:
   removalClosed:
     type: final
     title: Close the dialog with nothing removed, the focus back on Remove
-    source: apps/account-console/src/components/passkeys.tsx:437
+    source: apps/account-console/src/components/passkeys.tsx:509
     response:
       body:
         outcome: 'closed: nothing removed, and the focus is back on Remove'
@@ -505,7 +505,7 @@ states:
     description: >-
       The dialog closes first, so the focus returns to Remove before the passkey and its button leave the list; then
       the focus moves to what the page says.
-    source: apps/account-console/src/components/passkeys.tsx:606
+    source: apps/account-console/src/components/passkeys.tsx:717
     response:
       body:
         outcome: >-
@@ -518,7 +518,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the removal, and the page takes the passkey off the list and says so.
-    source: apps/account-console/src/server/account-actions.ts:568
+    source: apps/account-console/src/server/account-actions.ts:609
     response:
       body:
         outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'
@@ -526,7 +526,7 @@ states:
   alreadyRemoved:
     type: final
     title: Say the passkey was already removed
-    source: apps/account-console/src/components/passkeys.tsx:97
+    source: apps/account-console/src/components/passkeys.tsx:123
     response:
       body:
         outcome: 'alreadyRemoved: that the passkey was already removed; after a removal, it is off the list'
@@ -534,7 +534,7 @@ states:
   lastCredentialRefused:
     type: final
     title: Say, in the dialog, that the account's only way to sign in is kept
-    source: apps/account-console/src/components/passkeys.tsx:93
+    source: apps/account-console/src/components/passkeys.tsx:113
     response:
       body:
         outcome: 'lastCredential: in the dialog, that the passkey is the only way to sign in, and another is added first'
@@ -542,7 +542,7 @@ states:
   secondFactorRefused:
     type: final
     title: Say, in the dialog, that the account must keep a second way to sign in
-    source: apps/account-console/src/components/passkeys.tsx:95
+    source: apps/account-console/src/components/passkeys.tsx:117
     response:
       body:
         outcome: 'secondFactorRequired: in the dialog, that another passkey or an authenticator app is added first'
@@ -550,7 +550,7 @@ states:
   removalSignedOut:
     type: final
     title: Say, in the dialog, that the person was signed out
-    source: apps/account-console/src/components/passkeys.tsx:105
+    source: apps/account-console/src/components/passkeys.tsx:135
     response:
       body:
         outcome: 'removalSignedOut: in the dialog, that the person was signed out and signs in again to go on'
@@ -558,7 +558,7 @@ states:
   removalRefused:
     type: final
     title: Say, in the dialog, that the passkey was not removed, with the refusal's code
-    source: apps/account-console/src/components/passkeys.tsx:105
+    source: apps/account-console/src/components/passkeys.tsx:135
     response:
       body:
         outcome: 'removalRefused: in the dialog, that the change was not made, with its code'
@@ -566,7 +566,7 @@ states:
   removalUndecided:
     type: final
     title: Say, in the dialog, that the removal may have been made, and to check the page
-    source: apps/account-console/src/components/passkeys.tsx:105
+    source: apps/account-console/src/components/passkeys.tsx:135
     response:
       body:
         outcome: 'removalUndecided: in the dialog, that the change may have been made, with its code, and to reload and check'
@@ -576,7 +576,7 @@ states:
   passkeys_page.shown:
     type: final
     title: List the person's passkeys, with Add a passkey
-    source: apps/account-console/src/components/passkeys.tsx:636
+    source: apps/account-console/src/components/passkeys.tsx:747
     response:
       status: 200
       headers:
@@ -590,7 +590,7 @@ states:
   passkeys_page.failed:
     type: final
     title: Say the passkeys could not be read
-    source: apps/account-console/src/routes/_signed-in/security_.passkeys.tsx:94
+    source: apps/account-console/src/routes/_signed-in/security_.passkeys.tsx:99
     response:
       status: 500
       headers:
@@ -612,8 +612,8 @@ assertions:
   - id: no-invalid-name-sent
     never: "state == 'renamingPasskey' and name == 'invalid'"
     say: 'A name the page cannot take is never sent to the account API'
-    source: apps/account-console/src/components/passkeys.tsx:323
+    source: apps/account-console/src/components/passkeys.tsx:375
   - id: removal-only-when-confirmed
     never: "state == 'removingPasskey' and not confirmed"
     say: 'A passkey is removed only after the person confirmed it in the alert dialog'
-    source: apps/account-console/src/components/passkeys.tsx:440
+    source: apps/account-console/src/components/passkeys.tsx:517

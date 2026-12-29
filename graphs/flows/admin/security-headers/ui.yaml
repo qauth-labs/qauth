@@ -31,26 +31,26 @@ nodes:
     in: [security_headers_page.shown]
     frame: never
     script: optional
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:68
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:84
   heading:
     type: text
     component: Heading
     role: heading
     text: { key: SecurityHeaders.heading }
     in: [security_headers_page.shown]
-    source: apps/admin-console/src/components/administration.tsx:476
+    source: apps/admin-console/src/components/administration.tsx:511
   body:
     type: text
     component: Text
     text: { key: SecurityHeaders.body }
     in: [security_headers_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:73
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:92
   headersList:
     type: list
     component: List
     role: list
     in: [security_headers_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:75
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:94
   headerName:
     type: text
     component: Heading
@@ -58,14 +58,14 @@ nodes:
     text: { key: SecurityHeaders.name, params: { name: row.name } }
     repeat: securityHeaders.headers
     in: [security_headers_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:90
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:112
   headerValue:
     type: text
     component: Text
     text: { key: SecurityHeaders.value, params: { value: row.value } }
     repeat: securityHeaders.headers
     in: [security_headers_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:96
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:120
   headerDocs:
     type: action
     component: LinkButton
@@ -75,7 +75,7 @@ nodes:
     emits: NAVIGATE
     repeat: securityHeaders.headers
     in: [security_headers_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:108
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:136
 
 rules:
   - id: read-only

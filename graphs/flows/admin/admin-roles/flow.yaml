@@ -125,35 +125,35 @@ initial: idle
 states:
   idle:
     title: Wait for the admin roles page to open
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:55
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:70
     on:
       OPEN_PAGE:
         target: readingRoles
         say: "a signed-in admin opens the console's /admin-roles"
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:56
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:71
 
   readingRoles:
     title: Read the realm's custom roles through the admin API, as the admin
     description: 'adminRoles.list on the realm the pages act on, 200 roles at a time. The built-in roles come with the console.'
-    source: apps/admin-console/src/server/administration.ts:217
+    source: apps/admin-console/src/server/administration.ts:230
     invoke: { external: adminApi }
     on:
       DONE:
         target: choosingView
         say: 'the admin API answers the custom roles'
-        source: apps/admin-console/src/server/administration.ts:221
+        source: apps/admin-console/src/server/administration.ts:234
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/administration.ts:155
+        source: apps/admin-console/src/server/administration.ts:166
       FAIL.refused:
         target: admin_roles_page.refused
         say: "it refuses the list with 403 for the admin's role or token, or 404 for a realm outside their grants"
-        source: apps/admin-console/src/server/administration.ts:157
+        source: apps/admin-console/src/server/administration.ts:168
       FAIL.failed:
         target: admin_roles_page.failed
         say: 'any other refusal or failure, logged by what it is'
-        source: apps/admin-console/src/server/administration.ts:158
+        source: apps/admin-console/src/server/administration.ts:169
 
   choosingView:
     title: Open the list, or the editor the page was loaded for
@@ -161,15 +161,15 @@ states:
       Edit permissions loads the page again with ?edit=<role id>: a role's edit sends its whole permission list, and
       the admin API answers no role's ETag to send instead of *, so the editor and its diff start from the role as the
       admin API holds it now. A change another admin made since is in the diff, never undone unseen.
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:177
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:208
     always:
       - guard: editing
         target: editingRole
         say: "the page was loaded for a role's editor (?edit), and the list holds that role"
-        source: apps/admin-console/src/server/administration.ts:226
+        source: apps/admin-console/src/server/administration.ts:239
       - target: listing
         say: 'the page was loaded for its list'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:177
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:208
 
   listing:
     title: Show the built-in and the custom roles
@@ -177,28 +177,28 @@ states:
       The built-in roles, read-only, each with its description and its permissions folded in a disclosure; then the
       custom roles, each with its state (enabled, or disabled: its grants give nothing), when it last changed, its
       permissions, and Edit permissions, Disable or Enable, and Delete; and Create a role.
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:165
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:194
     on:
       CREATE:
         target: editingRole
         effect: [chooseCreate]
         say: 'the admin presses Create a role'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:370
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:411
       EDIT:
         target: readingRoles
         effect: [chooseEdit]
         say: "the admin presses a role's Edit permissions: the page loads again, with ?edit=<role id>"
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:415
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:467
       TOGGLE:
         target: reviewing
         effect: [chooseToggle]
         say: "the admin presses a role's Disable, or a disabled role's Enable"
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:429
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:483
       DELETE:
         target: reviewing
         effect: [chooseDelete]
         say: "the admin presses a role's Delete"
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:441
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:497
 
   editingRole:
     title: Edit the role
@@ -207,43 +207,43 @@ states:
       needs an approval), each permission a checkbox with its id and description, those the role holds ticked. On the
       operator realm, a permission only an operator-realm admin uses is marked so; on any other realm it is not
       offered, unless the role already holds it.
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:465
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:521
     on:
       REVIEW:
         target: checkingEntry
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:587
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:655
       CANCEL:
         target: listing
         say: 'the admin presses Cancel: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:590
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:658
 
   checkingEntry:
     title: Check the editor's entry
     description: 'In the page, before anything is sent. An edit sends the active permissions alone: a retired one grants nothing.'
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:495
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:553
     always:
       - guard: entryInvalid
         target: entryRefused
         say: 'the name or the pick does not pass'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:512
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:571
       - target: reviewing
         say: 'it passes'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:513
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:572
 
   entryRefused:
     title: Say what the entry lacks
     description: 'The name field says what is wrong with the name, and an alert above the picker asks for one permission at least.'
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:543
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:606
     on:
       REVIEW:
         target: checkingEntry
         say: 'the admin corrects it and presses Review the change again'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:587
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:655
       CANCEL:
         target: listing
         say: 'the admin presses Cancel'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:590
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:658
 
   reviewing:
     title: Review the change before saving it
@@ -251,76 +251,76 @@ states:
       The change's diff. Creating: the name, then each permission picked, Not held to Held. Editing: one row per
       permission added (loosening) or taken out (tightening). Disabling or enabling: the role's state. Deleting: the
       role. Each is a security operation of the admin API, so the page says it needs the step-up.
-    source: apps/admin-console/src/components/administration.tsx:104
+    source: apps/admin-console/src/components/administration.tsx:106
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: listing
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/components/administration.tsx:156
+        source: apps/admin-console/src/components/administration.tsx:158
 
   steppingUp:
     title: Run the change through the step-up
     description: >-
       The page's security operation posts the change to the console's step-up function, which files its approval; the
       admin approves it with a passkey on the approval page, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:140
+    source: apps/admin-console/src/components/administration.tsx:142
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: choosingOutcome
         say: "the change ran: the step-up function answers the admin API's answer"
-        source: apps/admin-console/src/components/administration.tsx:132
+        source: apps/admin-console/src/components/administration.tsx:134
       FAIL.notRun:
         target: notMade
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
           than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
 
   notMade:
     title: Say the change was not made
     description: 'Under the diff, what the step-up answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: listing
         say: 'the admin goes back'
-        source: apps/admin-console/src/components/administration.tsx:156
+        source: apps/admin-console/src/components/administration.tsx:158
 
   choosingOutcome:
     title: Say what the change did
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:188
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:219
     always:
       - guard: creating
         target: created
         say: 'a role was created'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:227
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:261
       - guard: editing
         target: updated
         say: "a role's permissions changed"
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:272
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:311
       - guard: toggling
         target: toggled
         say: 'a role was disabled or enabled'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:306
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:347
       - target: deleted
         say: 'a role was deleted'
-        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:333
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:374
 
   # The outcomes of a change, which take the focus.
 
   created:
     type: final
     title: Say the role was created
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:227
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:261
     response:
       body:
         {
@@ -330,7 +330,7 @@ states:
   updated:
     type: final
     title: Say the role changed
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:272
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:311
     response:
       body:
         { outcome: "updated: the role's card shows its permissions as saved" }
@@ -338,7 +338,7 @@ states:
   toggled:
     type: final
     title: Say the role was disabled or enabled
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:306
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:347
     response:
       body:
         {
@@ -348,7 +348,7 @@ states:
   deleted:
     type: final
     title: Say the role was deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:333
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:374
     response:
       body: { outcome: 'deleted: the list no longer shows the role' }
 
@@ -357,7 +357,7 @@ states:
   admin_roles_page.refused:
     type: final
     title: Tell an admin their role does not let them see the custom roles
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:80
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:99
     response:
       status: 200
       headers:
@@ -368,7 +368,7 @@ states:
   admin_roles_page.failed:
     type: final
     title: Say the custom roles could not be read
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:80
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:99
     response:
       status: 200
       headers:
@@ -379,7 +379,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/administration.ts:155
+    source: apps/admin-console/src/server/administration.ts:166
     response:
       status: 307
       headers:
@@ -390,8 +390,8 @@ assertions:
   - id: no-review-of-a-refused-entry
     never: "state == 'reviewing' and change in ['create', 'edit'] and entry == 'invalid'"
     say: "A role's change is reviewed only once its name and its permissions pass the editor's checks"
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:512
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:571
   - id: a-change-only-through-the-step-up
     never: "state in ['created', 'updated', 'toggled', 'deleted'] and change == 'none'"
     say: 'Every outcome is of a change the admin chose, reviewed and ran through the step-up'
-    source: apps/admin-console/src/components/administration.tsx:132
+    source: apps/admin-console/src/components/administration.tsx:134

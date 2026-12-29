@@ -188,7 +188,7 @@ states:
       parameters, the redirect_uri a URL under /upstream/<type>, a PKCE S256 challenge), the transaction the method
       needs back (a fresh state, a nonce, the PKCE verifier) and the binding: the fresh, random value the
       authorization request carries to the provider and the callback carries back, usually the state.
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:106
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:113
     invoke: { external: authMethodStart }
     on:
       DONE:
@@ -197,22 +197,22 @@ states:
       FAIL.rejected:
         target: startFailed
         say: "start() rejects, such as when the provider's discovery document cannot be read"
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:106
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:113
 
   checkingStart:
     title: Check what start() answered
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:111
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:124
     always:
       - guard: startInvalid
         target: methodFault
         say: 'the redirect, the transaction or the binding fails a check; the browser goes nowhere'
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:111
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:124
       - target: atProvider
         effect: [keepTransaction]
         say: >-
           the engine keeps a frozen copy of the transaction, with its binding, server-side, bound to the interaction
           and its flow cookie, and sends the browser to the redirect; the transaction never reaches the browser
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:142
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:163
 
   atProvider:
     title: Wait while the person is at the provider
@@ -233,7 +233,7 @@ states:
     description: >-
       The bounce route gets the form, no transaction and no context. The browser follows a 303 to the GET route on the same origin
       and brings the SameSite=Lax flow cookie with it.
-    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:344
+    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:378
     always:
       - guard: bouncesElsewhere
         target: methodFault
@@ -241,10 +241,10 @@ states:
           the bounce names a place other than the method's own GET callback routes, carries a query that is not a
           plain object of strings, or throws: nothing is redirected, and the mount hands the engine an
           AuthMethodFaultError through the host's completion, as for every other fault
-        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:351
+        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:385
       - target: checkingBinding
         say: "the browser follows the bounce to the method's GET callback"
-        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:354
+        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:393
 
   checkingBinding:
     title: Compare the callback's binding with the pending transaction's, before taking it
@@ -253,19 +253,19 @@ states:
       callback carries (one value of the route's bindingParameter, state by default: from the query of a GET, the
       form of a POST) with the transaction's, in constant time. On any mismatch the method never runs, so it spends
       no code and calls no provider, and the pending sign-in stays pending: another site cannot cancel it.
-    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:366
+    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:410
     always:
       - guard: noTransaction
         target: failedTransactionMismatch
         say: 'no transaction is pending for this browser: a forged or forwarded callback, or a replay'
-        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:225
+        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:249
       - guard: bindingDiffers
         target: failedTransactionMismatch
         say: "the binding is missing, empty, repeated or another start's: transaction_mismatch, and nothing is taken"
-        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:225
+        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:249
       - target: takingTransaction
         say: "the binding is the pending transaction's"
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:180
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:208
 
   takingTransaction:
     title: Take the pending transaction the flow cookie names
@@ -273,12 +273,12 @@ states:
       The host takes it once: a second request for the same transaction finds none. It compares the binding of what
       it took once more (another start in the same browser may have replaced the transaction between the two reads),
       and the callback gets the query, the form and the transaction, and no header and no cookie.
-    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:228
+    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:252
     always:
       - target: checkingCallback
         effect: [takeTransaction]
         say: 'the transaction is taken and handed to the callback'
-        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:393
+        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:443
 
   checkingCallback:
     title: The method's callback checks the provider's answer
@@ -287,77 +287,77 @@ states:
       verifier through the egress client and checks the provider's answer; it may compare state with its transaction
       again, at no cost. The contract test kit holds every method to these rules: PKCE with S256, and a decline is
       declined, not a failure.
-    source: libs/sdk/plugin-sdk/src/testing/contract-kit.ts:264
+    source: libs/sdk/plugin-sdk/src/testing/contract-kit.ts:282
     always:
       - guard: callbackFaults
         target: methodFault
         say: >-
           the handler throws, or the method's context cannot be built: the transaction is spent, and the mount hands
           the engine an AuthMethodFaultError with the error as its cause, never a raw 500
-        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:395
+        source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:445
       - guard: outcomeInvalid
         target: methodFault
         say: 'the callback answers outside the closed set of outcomes'
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:274
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:315
       - guard: personDeclined
         target: declined
         say: 'the person declined at the provider'
-        source: libs/sdk/plugin-sdk/testing/sample-auth-method.fixture.ts:129
+        source: libs/sdk/plugin-sdk/testing/sample-auth-method.fixture.ts:141
       - guard: providerError
         target: failedProviderError
         say: 'the provider answered another error'
-        source: libs/sdk/plugin-sdk/testing/sample-auth-method.fixture.ts:130
+        source: libs/sdk/plugin-sdk/testing/sample-auth-method.fixture.ts:142
       - guard: answerInvalid
         target: failedInvalidResponse
         say: "the provider's answer fails a check"
-        source: libs/sdk/plugin-sdk/testing/sample-auth-method.fixture.ts:155
+        source: libs/sdk/plugin-sdk/testing/sample-auth-method.fixture.ts:172
       - guard: providerUnreachable
         target: failedUpstreamUnavailable
         say: 'the provider cannot be reached through the egress client'
-        source: libs/sdk/plugin-sdk/testing/sample-auth-method.fixture.ts:153
+        source: libs/sdk/plugin-sdk/testing/sample-auth-method.fixture.ts:170
       - target: verifying
         effect: [callVerify]
         say: 'the callback hands a result to the engine, which passes it to verify()'
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:283
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:324
 
   verifying:
     title: Turn the result into a VerifiedIdentity
     description: >-
       verify() receives only what the method's own callback returned; the engine calls it, and nothing else does. It
       rejects anything else, a well-formed identity forged elsewhere among them (the kit checks that too).
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:283
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:324
     always:
       - guard: verifyRejects
         target: failedVerificationRefused
         say: 'verify() rejects the result; its rejection is kept for the log'
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:285
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:326
       - guard: identityMalformed
         target: methodFault
         say: 'verify() resolves something that is not an identity the engine accepts'
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:364
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:414
       - target: extractingAttributes
         say: >-
           the identity is checked and frozen, its assurance level lowered to the caller's ceiling: low unless the
           operator raised it for this provider, since an upstream sign-in ranks with a password
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:287
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:332
 
   extractingAttributes:
     title: Take the identity's attributes
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:291
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:336
     invoke: { external: authMethodExtractAttributes }
     on:
       DONE:
         - guard: foreignSource
           target: methodFault
           say: "an attribute claims a source other than the method's type, or is malformed"
-          source: libs/sdk/plugin-sdk/src/lib/engine.ts:449
+          source: libs/sdk/plugin-sdk/src/lib/engine.ts:524
         - target: identityVerified
           say: "every attribute's source is the method's type; the engine builds the list itself, so none is added"
-          source: libs/sdk/plugin-sdk/src/lib/engine.ts:296
+          source: libs/sdk/plugin-sdk/src/lib/engine.ts:343
       FAIL.threw:
         target: methodFault
         say: 'extractAttributes() throws'
-        source: libs/sdk/plugin-sdk/src/lib/engine.ts:293
+        source: libs/sdk/plugin-sdk/src/lib/engine.ts:338
 
   # Exits: the engine's completions.
 
@@ -367,7 +367,7 @@ states:
     description: >-
       The sign-in flow (#639) looks the credential up by (realm, type, externalSub) and never matches an account by
       an attribute.
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:296
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:343
     response:
       body:
         kind: identity
@@ -378,7 +378,7 @@ states:
     type: final
     title: The person declined at the provider
     description: Nothing goes to the client, since the person has not refused the client's request.
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:263
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:301
     response:
       body:
         kind: declined
@@ -386,38 +386,38 @@ states:
   failedTransactionMismatch:
     type: final
     title: Refuse a callback that does not belong to a pending transaction
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:264
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:302
     response: { body: { kind: failed, reason: transaction_mismatch } }
 
   failedProviderError:
     type: final
     title: The provider answered an error
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:264
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:302
     response: { body: { kind: failed, reason: provider_error } }
 
   failedInvalidResponse:
     type: final
     title: "The provider's answer failed a check"
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:264
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:302
     response: { body: { kind: failed, reason: invalid_response } }
 
   failedUpstreamUnavailable:
     type: final
     title: The provider could not be reached
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:264
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:302
     response: { body: { kind: failed, reason: upstream_unavailable } }
 
   failedVerificationRefused:
     type: final
     title: verify() refused the result
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:285
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:326
     response: { body: { kind: failed, reason: verification_refused } }
 
   startFailed:
     type: final
     title: The method could not start
     description: start()'s own rejection, unchanged; the sign-in flow answers it like an unreachable provider.
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:106
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:113
 
   methodFault:
     type: final
@@ -426,7 +426,7 @@ states:
       An AuthMethodFaultError: the engine acts on none of the answer, and the sign-in flow shows its generic error
       page with a trace id. The error names the method's type for the operator's log. A fault the route mount caught
       reaches the engine as the outcome, which completeUpstreamStep throws like its own.
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:252
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:283
     response: { code: method_fault }
 
   abandoned:
@@ -441,42 +441,42 @@ assertions:
     say: >-
       An identity comes only from a callback that took the pending transaction of the browser that started, so a
       callback forged, forwarded to another browser or replayed never signs anyone in
-    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:225
+    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:249
   - id: identity-needs-the-binding
     never: "state == 'identityVerified' and bindingDiffers"
     say: 'A response meant for another start, or forged, never gives an identity'
-    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:225
+    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:249
   - id: a-foreign-callback-takes-nothing
     never: 'transactionTaken and (noTransaction or bindingDiffers)'
     say: >-
       The host takes a pending transaction only for a callback that carries its binding, so a cross-site request
       cannot spend or cancel a pending sign-in
-    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:228
+    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:252
   - id: verify-only-sees-callback-results
     never: 'verifyCalled and (noTransaction or bindingDiffers or callbackFaults or outcomeInvalid)'
     say: >-
       verify() is called only with a result the method's own callback produced from a pending transaction whose
       binding matched
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:283
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:324
   - id: a-fault-never-escapes-the-engine
     never: 'verifyCalled and callbackFaults'
     say: >-
       A handler that throws, or a context that cannot be built, ends the step as a fault through the engine, never as
       an identity and never as a raw error
-    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:395
+    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:445
   - id: no-foreign-attribute-source
     never: "state == 'identityVerified' and foreignSource"
     say: "Every attribute the engine hands on carries the method's own type as its source"
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:449
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:524
   - id: a-broken-start-sends-the-browser-nowhere
     never: 'transactionKept and startInvalid'
     say: "The engine keeps no transaction and sends the browser nowhere when start()'s answer fails a check"
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:111
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:124
   - id: a-decline-is-not-a-failure
     never: "state == 'declined' and not personDeclined"
     say: 'Only the person declining at the provider ends as declined'
-    source: libs/sdk/plugin-sdk/src/lib/engine.ts:263
+    source: libs/sdk/plugin-sdk/src/lib/engine.ts:301
   - id: a-bounce-stays-on-the-method
     never: "state == 'checkingBinding' and returnMode == 'formPost' and bouncesElsewhere"
     say: "A form_post is sent on only to one of the method's own GET callback routes, on the same origin"
-    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:435
+    source: libs/fastify/plugins/federation/src/lib/auth-method-routes.ts:501

@@ -729,7 +729,7 @@ From `flows/developer/token-inspection`, with one of its body fields added:
 unauthorized.token:
   type: final
   title: Refuse a request without an access token
-  source: apps/auth-server/src/app/helpers/family-token.ts:264
+  source: apps/auth-server/src/app/helpers/family-token.ts:289
   response:
     status: 401
     headers:

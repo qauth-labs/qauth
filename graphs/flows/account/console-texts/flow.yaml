@@ -82,7 +82,7 @@ initial: idle
 states:
   idle:
     title: Wait for a page of the console to be opened
-    source: apps/account-console/src/routes/__root.tsx:16
+    source: apps/account-console/src/routes/__root.tsx:20
     on:
       OPEN_PAGE:
         target: checkingSession
@@ -91,12 +91,12 @@ states:
 
   checkingSession:
     title: See whether anybody is signed in
-    source: apps/account-console/src/server/text-overrides.ts:41
+    source: apps/account-console/src/server/text-overrides.ts:47
     always:
       - guard: noSession
         target: page.qauth_text
         say: 'nobody is: there is no token to ask the account API with'
-        source: apps/account-console/src/server/text-overrides.ts:42
+        source: apps/account-console/src/server/text-overrides.ts:48
       - target: readingTexts
         say: 'a person is'
 
@@ -106,45 +106,45 @@ states:
       GET /text-overrides with the person's own access token: the realm's texts for messages of the console and of the
       components it shares, by language and message key, as an admin last saved them. The console takes those of the
       page's language.
-    source: apps/account-console/src/server/text-overrides.ts:43
+    source: apps/account-console/src/server/text-overrides.ts:49
     invoke: { external: accountApi }
     on:
       DONE:
         - guard: written
           target: formattingText
           say: 'the realm wrote a text for the message'
-          source: apps/account-console/src/server/text-overrides.ts:47
+          source: apps/account-console/src/server/text-overrides.ts:53
         - target: page.qauth_text
           say: 'it wrote none in this language'
-          source: apps/account-console/src/server/text-overrides.ts:47
+          source: apps/account-console/src/server/text-overrides.ts:53
       FAIL.ended:
         target: page.qauth_text
         say: "the person's session has ended: the page's own loader sends the browser to the signed-out page"
-        source: apps/account-console/src/server/text-overrides.ts:49
+        source: apps/account-console/src/server/text-overrides.ts:55
       FAIL.failed:
         target: page.qauth_text
         say: "the read fails otherwise: the console logs one warning with the page's trace id"
-        source: apps/account-console/src/server/text-overrides.ts:51
+        source: apps/account-console/src/server/text-overrides.ts:58
 
   formattingText:
     title: Format the realm's text as the message it replaces
     description: >-
       The text is read as the message is: with the message's own values, and with no tag but the message's own. Any
       other tag is taken out first.
-    source: libs/ui/src/i18n/resolve-messages.ts:141
+    source: libs/ui/src/i18n/resolve-messages.ts:159
     always:
       - guard: formats
         target: page.realm_text
         say: 'the page formats it'
-        source: libs/ui/src/i18n/resolve-messages.ts:142
+        source: libs/ui/src/i18n/resolve-messages.ts:160
       - target: page.qauth_text
         say: "it is no message, or it needs a value the message has none of: the catalog's own is formatted instead"
-        source: libs/ui/src/i18n/translator.ts:156
+        source: libs/ui/src/i18n/translator.ts:190
 
   page.realm_text:
     type: final
     title: Show the page with the realm's words for the message
-    source: apps/account-console/src/routes/__root.tsx:64
+    source: apps/account-console/src/routes/__root.tsx:72
     response:
       status: 200
       headers:
@@ -155,7 +155,7 @@ states:
   page.qauth_text:
     type: final
     title: Show the page with QAuth's words for the message
-    source: apps/account-console/src/routes/__root.tsx:64
+    source: apps/account-console/src/routes/__root.tsx:72
     response:
       status: 200
       headers:
@@ -167,8 +167,8 @@ assertions:
   - id: only-a-text-that-formats-is-shown
     never: "state == 'page.realm_text' and text != 'fits'"
     say: "A text the page cannot format never shows: QAuth's own message does"
-    source: libs/ui/src/i18n/translator.ts:156
+    source: libs/ui/src/i18n/translator.ts:190
   - id: nothing-asked-with-nobody-signed-in
     never: "state == 'readingTexts' and session == 'none'"
     say: 'The console asks for the texts only with the token of a signed-in person'
-    source: apps/account-console/src/server/text-overrides.ts:42
+    source: apps/account-console/src/server/text-overrides.ts:48
