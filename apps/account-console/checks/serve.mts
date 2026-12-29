@@ -11,13 +11,16 @@
  *   holds the cookie `qauth-checks-own-browser` keeps its own cookies: a
  *   check that changes an account signs in a person of its own, through the
  *   console and the fake realm, as a browser does, and the checks that read
- *   the shared person's pages meanwhile see them unchanged.
+ *   the shared person's pages meanwhile see them unchanged. A replay of the
+ *   UI graphs, which can only open an address, gets such a person at
+ *   `/checks/person` ({@link openAsNewPerson}), and reads the codes sent to
+ *   them at `/checks/codes`.
  * - `127.0.0.1:4442`, the fake realm (`src/testing/fake-account-realm.ts`):
  *   its OpenID endpoints and its account API, which check the console's
  *   client key and token as QAuth does. A browser signs in as the person its
  *   cookie `fake-realm-person` names, and its passkey set-up is a page on
  *   `localhost:4442`, where the browser's authenticator creates the passkey.
- *   It offers one mock provider and wallet sign-in, whose links are a page of
+ *   It offers three mock providers and wallet sign-in, whose links are a page of
  *   its own that asks before it links.
  * - `127.0.0.1:4441`, the console: `dist/apps/account-console/server/index.mjs`,
  *   which the command in `pages.json` builds first (in the checks' mode, so
@@ -31,7 +34,7 @@
  * exits when the console does.
  */
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import {
   createServer,
@@ -45,6 +48,12 @@ import { join } from 'node:path';
 import {
   createClientKeyPair,
   createFakeAccountRealm,
+  DEFAULT_SIGN_IN_METHODS,
+  FAKE_CONTACT_ADDRESS,
+  FAKE_LINK_LABEL,
+  FAKE_LINKED_AT,
+  FAKE_REALM_PERSON_COOKIE,
+  fakeTotpCode,
 } from '../src/testing/fake-account-realm.ts';
 
 const HOST = '127.0.0.1';
@@ -69,7 +78,11 @@ const realm = await createFakeAccountRealm({
 });
 
 realm.offerLinks({
-  providers: [{ provider: 'oidc_work', providerName: 'Example Work' }],
+  providers: [
+    { provider: 'oidc_work', providerName: 'Example Work' },
+    { provider: 'oidc_school', providerName: 'Example School' },
+    { provider: 'oidc_club', providerName: 'Example Club' },
+  ],
   wallets: true,
 });
 
@@ -184,11 +197,164 @@ async function signInOnceUp(): Promise<void> {
   stop();
 }
 
+// ── A person of a walk's own ────────────────────────────────────────
+
+/** Links accounts at these providers to a person, one at a provider the realm has turned off, and a wallet. */
+function link(subject: string, providers: readonly string[]): void {
+  realm.setLinkedAccounts(subject, [
+    ...providers.map((provider) => ({
+      id: randomUUID(),
+      provider,
+      label: FAKE_LINK_LABEL,
+      createdAt: FAKE_LINKED_AT,
+    })),
+    {
+      id: randomUUID(),
+      provider: 'oidc_former',
+      label: 'ada@former.example',
+      createdAt: '2026-10-02T09:30:00Z',
+    },
+  ]);
+  realm.setWallets(subject, [
+    {
+      id: randomUUID(),
+      credentialType: 'Example ID',
+      issuer: 'https://issuer.example',
+      linkedAt: FAKE_LINKED_AT,
+    },
+  ]);
+}
+
+/** What a new person may have, by the `with` parameter of `/checks/person`. */
+const HAVING: Readonly<Record<string, (subject: string) => void>> = {
+  apps: (subject) =>
+    realm.setConsents(subject, [
+      ...realm.consentsOf(subject),
+      // One more than a page of the list holds.
+      ...Array.from({ length: 47 }, (_, n) => ({
+        id: randomUUID(),
+        client_id: `dcr-walk-${n}`,
+        client_name: `App ${n}`,
+        client: {
+          kind: 'unverified' as const,
+          declaredName: `App ${n}`,
+          newClient: false,
+        },
+        scopes: ['openid'],
+        grantedAt: '2026-09-01T10:00:00Z',
+      })),
+    ]),
+  // One of each thing a deletion takes with it.
+  developer: (subject) => {
+    realm.setDeveloperOwned(subject, { clients: 1, apiKeys: 1 });
+    realm.setConsents(subject, realm.consentsOf(subject).slice(0, 1));
+  },
+  authenticator: (subject) =>
+    realm.setSignInMethods(subject, {
+      ...DEFAULT_SIGN_IN_METHODS,
+      totp: { enabled: true },
+      recoveryCodes: { remaining: 10 },
+      freshAuthenticationFactor: 'otp',
+    }),
+  passkey: (subject) =>
+    realm.setPasskeys(
+      subject,
+      // Both are called as the set-up calls a new one, so whichever is the first has the same name.
+      [
+        ['Firefox on Linux', '2026-12-20T10:00:00Z'],
+        ['Firefox on Linux', '2026-12-01T10:00:00Z'],
+      ].map(([nickname = '', createdAt = '']) => ({
+        id: randomUUID(),
+        nickname,
+        provider: 'Example Passkey Manager',
+        backedUp: true,
+        createdAt,
+        lastUsedAt: null,
+      }))
+    ),
+  link: (subject) => link(subject, ['oidc_school']),
+  links: (subject) => link(subject, ['oidc_school', 'oidc_work', 'oidc_club']),
+  contact: (subject) => {
+    realm.setSignInMethods(subject, {
+      ...DEFAULT_SIGN_IN_METHODS,
+      password: {
+        ...DEFAULT_SIGN_IN_METHODS.password,
+        set: false,
+        changedAt: null,
+      },
+      passkeys: { count: 1, available: true },
+      freshAuthenticationFactor: 'pop',
+    });
+    realm.setAddresses(subject, {
+      signInAddress: null,
+      contactAddress: FAKE_CONTACT_ADDRESS,
+    });
+  },
+};
+
+/** The person `/checks/person` made last for each page: a replay walks a page with one at a time. */
+const newest = new Map<string, string>();
+
+/**
+ * `GET /checks/person?to=<path>[&with=<what they have>]`: signs a new person
+ * in on this browser, through the console and the fake realm, and opens the
+ * path. A walk that changes the account so changes nobody else's.
+ */
+function openAsNewPerson(url: URL, response: ServerResponse): void {
+  const having = url.searchParams.get('with');
+  const give = having === null ? undefined : HAVING[having];
+  if (having !== null && give === undefined) {
+    response.writeHead(400).end();
+    return;
+  }
+  const person = randomUUID();
+  give?.(person);
+  const to = url.searchParams.get('to') ?? '/';
+  newest.set(to, person);
+  response.writeHead(302, {
+    location: `/auth/login?returnTo=${encodeURIComponent(to)}`,
+    'set-cookie': [
+      `${OWN_BROWSER_COOKIE}=1; Path=/`,
+      `${FAKE_REALM_PERSON_COOKIE}=${person}; Path=/`,
+    ],
+  });
+  response.end();
+}
+
+/**
+ * `GET /checks/codes`: the code mailed to the new address of the person who
+ * changes theirs, and the one the authenticator app shows for the set-up that
+ * waits.
+ */
+function sendCodes(response: ServerResponse): void {
+  const changing = newest.get('/profile/address');
+  const settingUp = newest.get('/security/authenticator-app');
+  const secret =
+    settingUp === undefined ? undefined : realm.totpEnrolmentOf(settingUp);
+  response.writeHead(200, { 'content-type': 'application/json' });
+  response.end(
+    JSON.stringify({
+      address:
+        changing === undefined ? undefined : realm.addressCodeOf(changing),
+      totp: secret === undefined ? undefined : fakeTotpCode(secret),
+    })
+  );
+}
+
 const front = createServer((request, response) => {
   if (sessionCookie === undefined) {
     response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
     response.end('The account console is not signed in yet.\n');
     request.resume();
+    return;
+  }
+  const url = new URL(request.url ?? '/', FRONT);
+  if (url.pathname === '/checks/person') {
+    openAsNewPerson(url, response);
+    return;
+  }
+  if (url.pathname === '/checks/codes') {
+    sendCodes(response);
     return;
   }
   const ownBrowser = (request.headers.cookie ?? '')
