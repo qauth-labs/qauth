@@ -118,6 +118,24 @@ Keep changes aligned with the principles in [`AGENTS.md`](./AGENTS.md):
 - **API first** — design routes and schemas before implementation.
 - **Modular first** — respect the Nx `apps/` + `libs/` boundaries.
 
+## Flows and screens are graphs
+
+Every QAuth flow and screen is written as a graph in [`graphs/`](./graphs/README.md)
+([ADR-021](./docs/adr/021-flows-and-ui-as-semantic-graphs.md)). The graph is the specification, and
+the code implements it.
+
+**The rule: change the graph first, then the code, in the same pull request.** A pull request that
+adds or changes a flow or a screen does not merge without its graph. Run
+`pnpm nx run graphs:verify` before you commit. The [guide](./graphs/README.md#writing-a-graph) has the
+order of work, an example to try and the commands.
+
+**For issue writers:** an issue that adds or changes a flow or a screen has this line, the definition
+of done, among its acceptance criteria. Copy it as it is; the pull request template has it too.
+
+```markdown
+- [ ] Graph (CI): the graph of every flow or screen this change adds or alters is in graphs/ in the same pull request, and the graph checks pass.
+```
+
 ## Commits
 
 We use [Conventional Commits](https://www.conventionalcommits.org/), enforced by

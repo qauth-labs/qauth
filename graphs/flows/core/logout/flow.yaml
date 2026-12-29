@@ -212,12 +212,13 @@ context:
       live: 'the session the step was started for is still live when the step is answered'
       ended: 'it ended meanwhile: a sign-out in another tab, a revoke, or its own end'
   otherAccounts:
-    values: [none, some]
+    values: [none, some, unreadable]
     initial: any
     say:
-      none: >-
-        beside the session the hint names or the step is for, the browser's cookie lists no live account of this realm,
-        or, when the step is answered, it cannot be read now
+      none: "beside the session the hint names or the step is for, the browser's cookie lists no live account of this realm"
+      unreadable: >-
+        the browser's cookie cannot be read now, so what it lists is not known: a sign-out of one account goes on as if
+        it listed no other, and a sign-out of every account fails
       some: >-
         beside it, the cookie lists another live account of this realm (#548), which stays signed in when only the one
         ends, and becomes active when that one was
@@ -750,7 +751,7 @@ states:
         target: recordingDecline
         say: 'the person stays signed in'
         source: apps/auth-server/src/app/helpers/end-session.ts:728
-      - guard: "decision == 'logoutAll' and sessionAtFinish == 'ended' and not othersLeft"
+      - guard: "decision == 'logoutAll' and sessionAtFinish == 'ended' and otherAccounts == 'none'"
         target: recordingNoSessionAtFinish
         say: 'the person signs out of every account, and none is signed in any more'
         source: apps/auth-server/src/app/helpers/end-session.ts:734
@@ -804,7 +805,7 @@ states:
         source: apps/auth-server/src/app/helpers/end-session.ts:737
       FAIL.server:
         target: server_error.session_store_at_finish
-        say: 'the session store fails for at least one account'
+        say: 'the session store fails for at least one account, or the cookie cannot be read'
         source: apps/auth-server/src/app/helpers/end-session.ts:738
 
   recordingConfirmedSignOut:
