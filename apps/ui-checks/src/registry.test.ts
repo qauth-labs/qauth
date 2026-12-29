@@ -7,6 +7,7 @@ import {
   type AllowlistEntry,
   answersAsRegistered,
   applyAllowlist,
+  BASELINE_APP,
   entriesAt,
   hasBaseline,
   loadAllowlist,
@@ -149,11 +150,7 @@ describe('pages.json', () => {
     assert.isDefined(parsed);
     const [target, inLocale] = targetsOf(parsed);
     expect(target).not.toHaveProperty('locale');
-    assert.isDefined(target);
-    expect(hasBaseline(target)).toBe(true);
     expect(inLocale).toMatchObject({ id: 'gallery/error/pseudo-locale', locale: 'en-XA' });
-    assert.isDefined(inLocale);
-    expect(hasBaseline(inLocale)).toBe(false);
 
     const twice = { ...page, states: [...page.states, { ...page.states[0], name: 'again' }] };
     expect(() => parsePages(file(app({ pages: [twice] })))).toThrow(
@@ -262,6 +259,20 @@ describe('the allowlist', () => {
 });
 
 describe('the baselines', () => {
+  it('are kept of the component gallery alone, and of no state in another language', () => {
+    const pages = [
+      { id: 'a', path: '/a', states: [{ name: 'pseudo-locale', path: '/a', locale: 'en-XA' }] },
+    ];
+    const compared = (project: string) =>
+      parsePages(file(app({ project, pages })))
+        .apps.flatMap(targetsOf)
+        .filter(hasBaseline)
+        .map((target) => target.id);
+    expect(compared(BASELINE_APP)).toEqual([`${BASELINE_APP}/a`]);
+    expect(compared('admin-console')).toEqual([]);
+    expect(loadPages().apps.map((each) => each.project)).toContain(BASELINE_APP);
+  });
+
   it('are exactly one per page, state, colour scheme and width', () => {
     const expected = loadPages()
       .apps.flatMap(targetsOf)

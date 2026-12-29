@@ -217,10 +217,10 @@ export const FAKE_LISTED_PASSWORD = 'qwertyuiopasdfghjkl';
 /** The shortest new password the fake realm takes: QAuth's default policy. */
 export const FAKE_MIN_LENGTH = 15;
 
-/** When the person's password was set, until they change it: a fixed day, for the visual checks. */
+/** When the person's password was set, until they change it: a fixed day, so every run of the UI checks shows the same page. */
 export const FAKE_PASSWORD_SET_AT = '2026-08-14T17:02:45Z';
 
-/** When the browser's session at the fake realm started and was last used: fixed, for the visual checks. */
+/** When the browser's session at the fake realm started and was last used: fixed, so every run of the UI checks shows the same page. */
 export const FAKE_SESSION_STARTED_AT = '2026-12-21T08:14:05Z';
 export const FAKE_SESSION_LAST_SEEN_AT = '2026-12-21T08:31:40Z';
 
