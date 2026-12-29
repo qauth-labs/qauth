@@ -168,7 +168,7 @@ describe(`${flowId}, on the real server`, () => {
     await withoutProfileFields(app);
     const realm = defined(await app.repositories.realms.findByName(E2E_REALM_NAME));
     realmId = realm.id;
-    issuer = defined(realm.issuer);
+    issuer = defined(realm.issuer ?? undefined);
   }, 240_000);
 
   afterAll(async () => {
@@ -300,7 +300,7 @@ describe(`${flowId}, on the real server`, () => {
       extra: { qauth_end_user_ip: endUserIp },
       ...claims,
     });
-    const dpop =
+    const dpop: Record<string, string> =
       proof === undefined
         ? {}
         : {
@@ -362,13 +362,17 @@ describe(`${flowId}, on the real server`, () => {
     REDIS_KEYS.AUTH_SESSION(realmId, authSessionHandleHash(handle));
 
   async function changeState(handle: string, change: Record<string, unknown>): Promise<void> {
-    const state = JSON.parse(defined(await app.redis.get(stateKey(handle)))) as object;
+    const state = JSON.parse(
+      defined((await app.redis.get(stateKey(handle))) ?? undefined)
+    ) as object;
     await app.redis.set(stateKey(handle), JSON.stringify({ ...state, ...change }), 'KEEPTTL');
   }
 
   /** The transaction of `handle` ends, such as by a replay, once the next round has taken the handle. */
   async function endsInFlight(handle: string): Promise<void> {
-    const { transactionId } = JSON.parse(defined(await app.redis.get(stateKey(handle)))) as {
+    const { transactionId } = JSON.parse(
+      defined((await app.redis.get(stateKey(handle))) ?? undefined)
+    ) as {
       transactionId: string;
     };
     before(

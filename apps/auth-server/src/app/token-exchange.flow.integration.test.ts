@@ -39,6 +39,7 @@ describe(`${id}, what no request brings about`, () => {
   let server: BootedAuthServer | undefined;
   let app: FastifyInstance;
   let realmId: string;
+  let issuer: string;
   let userId: string;
   // The classes of the booted server, whose modules the boot loaded anew.
   let errors: typeof SharedErrors;
@@ -53,7 +54,9 @@ describe(`${id}, what no request brings about`, () => {
     });
     app = server.app;
     errors = await vi.importActual<typeof SharedErrors>('@qauth-labs/shared-errors');
-    realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+    const realm = defined(await app.repositories.realms.findByName(E2E_REALM_NAME));
+    realmId = realm.id;
+    issuer = defined(realm.issuer ?? undefined);
     userId = await registerPasswordAccount(app, 'exchange-flow@example.test');
     await app.repositories.oauthClients.create({
       realmId,
@@ -147,7 +150,7 @@ describe(`${id}, what no request brings about`, () => {
       },
       async () => {
         const token = await subjectToken();
-        const verified = await app.jwtUtils.verifyOwnAccessToken({ id: realmId }, token);
+        const verified = await app.jwtUtils.verifyOwnAccessToken({ id: realmId, issuer }, token);
         vi.spyOn(app.jwtUtils, 'verifyOwnAccessToken').mockResolvedValueOnce({
           ...verified,
           ...claims,

@@ -440,7 +440,7 @@ describe(`${flowId}, on the real server`, () => {
     expect(page.statusCode, page.body).toBe(400);
     expect(page.headers['content-type']).toBe('text/html; charset=utf-8');
     expect(page.body).toContain('<title>Sign-in not completed</title>');
-    const [, href] = defined(/<a href="([^"]+)" rel="noopener noreferrer">/.exec(page.body));
+    const [, href] = /<a href="([^"]+)" rel="noopener noreferrer">/.exec(page.body) ?? [];
     return defined(href).replaceAll('&#39;', "'").replaceAll('&amp;', '&');
   }
 
@@ -1095,7 +1095,11 @@ describe(`${flowId}, on the real server`, () => {
     }
 
     it('fails when the next interaction cannot be kept', async () => {
-      for (const given of [{ consent: 'missing' }, { finishSession: 'unusable' }]) {
+      const givens: Record<string, string>[] = [
+        { consent: 'missing' },
+        { finishSession: 'unusable' },
+      ];
+      for (const given of givens) {
         await walk(
           {
             given,
