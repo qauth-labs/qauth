@@ -1,0 +1,63 @@
+# The page an account ceremony with no app ends on (apps/ceremony-app/src/routes/error.tsx, #1374) bound to its graph, for
+# delurio's browser replay (#568). What runs is the ceremony app's check server, whose pages are the built app's. The
+# auth server sends a browser to this page with a 303; there is none here, so each walk opens the address it would send
+# it to. A walk proves the page. What the server answers, those four redirects and its own page where the realm names
+# none (the `status` exits) included, is walked by apps/auth-server/src/app/routes/account-status.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: core.account-end
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+scenarios:
+  # the browser is signed in
+  signedIn:
+    given:
+      result: signedIn
+      errorPage: named
+    vars:
+      {
+        sentTo: 'code=account_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=signed_in',
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # the ceremony's last page said how it ended
+  closed:
+    given:
+      result: closed
+      errorPage: named
+    vars:
+      {
+        sentTo: 'code=account_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=closed',
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # the person gave the ceremony up
+  cancelled:
+    given:
+      result: cancelled
+      errorPage: named
+    vars:
+      {
+        sentTo: 'code=account_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=cancelled',
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # the link that started it could no longer be used
+  refused:
+    given:
+      result: refused
+      errorPage: named
+    vars:
+      {
+        sentTo: 'code=account_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=refused',
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+
+events:
+  END:
+    - goto: '{ceremonyApp}/ui/error?{sentTo}'
+
+nodes:
+  endPage: { role: main }

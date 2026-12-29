@@ -699,7 +699,7 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:5515
     response:
       kind: complete
-      body: { amr: '["pop","mfa"]', authTime: "the assertion's" }
+      body: { amr: [pop, mfa], authTime: "the assertion's" }
 
   addressOnly:
     type: final
@@ -710,7 +710,7 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:4197
     response:
       kind: step
-      body: { current: identifier }
+      body: { current: 'the identifier step, or email_code once the round gave the address' }
 
   switchedToSignIn:
     type: final

@@ -1001,10 +1001,11 @@ It checks the kit against the graphs, not the app: the replay of the graphs on t
 A replay opens the app in a browser, walks the flow, and holds each screen to `ui.yaml`. The flow's
 `binding.yaml` says how: it extends `bindings/apps.binding.yaml`, which has the apps' addresses, the
 browser's settings, the accounts and the events that end a step, and adds the flow's own scenarios.
-`core.select-account`, `core.recovery-code` and `core.authorization` are bound to the pages of the
-ceremony app on its check server, and the worked example to a page of its own
-(`apps/ui-checks/fixtures/replay`), which extends `bindings/effects.binding.yaml`. A flow with screens is
-bound to a browser alone: delurio refuses to replay it over HTTP.
+The sign-in and sign-up flows under `flows/core/`, `core.select-account`, `core.authorization` and
+`core.account-end` among them, are bound to the pages of the ceremony app on its check server, and
+the worked example to a page of its own (`apps/ui-checks/fixtures/replay`), which extends
+`bindings/effects.binding.yaml`. A flow with screens is bound to a browser alone: delurio refuses to
+replay it over HTTP.
 
 A replay walks the main story and the way to each exit, and nothing else. An exit no scenario leads to
 is reported and does not fail the replay; `graphs-coverage` counts it as not reached. What the server

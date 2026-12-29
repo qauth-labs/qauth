@@ -1,0 +1,152 @@
+# The sign-in pages (apps/ceremony-app/src/screens/sign-in, #619) bound to their graph, for delurio's browser replay (#568).
+# What runs is the ceremony app's check server: the pages and their scripts are the built app's, and
+# a stub gives the server's answers (apps/ceremony-app/checks/interaction-stub.mts). So a walk here proves the pages.
+# What the engine answers, each exit included, is walked by libs/server/sign-in-engine/src/lib/sign-in.flow.test.ts.
+#
+# A replay walks the main story and the way to each exit, so three pages are not walked here, as no exit is behind them
+# alone: the refused password and the two of the forced update. apps/ui-checks holds them.
+schema: delurio-graph/0
+kind: binding
+flow: core.sign-in
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  client: http://127.0.0.1:4433 # the app the sign-in is for
+
+scenarios:
+  # The address, then its password. "Create account" is beside the address.
+  rightPassword:
+    given:
+      loginHint: absent
+      account: passwordOnly
+      password: right
+      requireVerified: true
+      mailReaches: true
+      passwordAllowed: true
+      mfa: notRequired
+      breachList: 'off'
+      updateRequested: false
+      updateSource: admin
+      newPassword: accepted
+      gate: open
+      captchaServed: true
+      challengeProvider: answers
+      differentIdentifier: false
+      providers: none
+    vars: { entry: 'c2lnbi1pbi1wYXRocy1pbnRlcmFjdGlvbi1vZi0zMmI' }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # A realm that shows its upstream identity providers.
+  provider:
+    given:
+      loginHint: absent
+      account: passwordOnly
+      password: right
+      requireVerified: true
+      mailReaches: true
+      passwordAllowed: true
+      mfa: notRequired
+      breachList: 'off'
+      updateRequested: false
+      updateSource: admin
+      newPassword: accepted
+      gate: open
+      captchaServed: true
+      challengeProvider: answers
+      differentIdentifier: false
+      providers: listed
+    vars: { entry: 'c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0' }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # A round that owes the bot challenge.
+  challenge:
+    given:
+      loginHint: absent
+      account: passwordOnly
+      password: right
+      requireVerified: true
+      mailReaches: true
+      passwordAllowed: true
+      mfa: notRequired
+      breachList: 'off'
+      updateRequested: false
+      updateSource: admin
+      newPassword: accepted
+      gate: botChallengeDue
+      captchaServed: true
+      challengeProvider: answers
+      differentIdentifier: false
+      providers: none
+    vars: { entry: 'Ym90LWNoYWxsZW5nZS1pbnRlcmFjdGlvbi1vZi0zMmI' }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The same, while no provider can answer it.
+  noChallenge:
+    given:
+      loginHint: absent
+      account: passwordOnly
+      password: right
+      requireVerified: true
+      mailReaches: true
+      passwordAllowed: true
+      mfa: notRequired
+      breachList: 'off'
+      updateRequested: false
+      updateSource: admin
+      newPassword: accepted
+      gate: botChallengeDue
+      captchaServed: true
+      challengeProvider: down
+      differentIdentifier: false
+      providers: none
+    vars: { entry: 'dW5hdmFpbGFibGUtaWRlbnRpZmllci1zdGVwLW9mMzI' }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # A round the limiters refuse.
+  limited:
+    given:
+      loginHint: absent
+      account: passwordOnly
+      password: right
+      requireVerified: true
+      mailReaches: true
+      passwordAllowed: true
+      mfa: notRequired
+      breachList: 'off'
+      updateRequested: false
+      updateSource: admin
+      newPassword: accepted
+      gate: limited
+      captchaServed: true
+      challengeProvider: answers
+      differentIdentifier: false
+      providers: none
+    vars: { entry: 'dGhyb3R0bGVkLWlkZW50aWZpZXItaW50ZXJhY3Rpb24' }
+    signIn: false
+    open: '{ceremonyApp}/'
+
+events:
+  ROUND:
+    - goto: '{ceremonyApp}/ui/interaction/{entry}'
+
+states:
+  offeringPassword:
+    { url: '{ceremonyApp}/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI' }
+  switchedToRegistration:
+    { url: '{ceremonyApp}/ui/interaction/c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0' }
+  providerPicked:
+    { url: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0' }
+  completed: { url: '{client}/**' }
+
+nodes:
+  identifierPage: { role: main }
+  passwordPage: { role: main }
+  challengePage: { role: main }
+  updatePage: { role: main }
+  continueButton:
+    before:
+      - fill: { role: textbox, name: Email address, value: alice@example.com }
+  signInButton:
+    before:
+      - fill: { role: textbox, name: Password, value: correct horse battery staple }

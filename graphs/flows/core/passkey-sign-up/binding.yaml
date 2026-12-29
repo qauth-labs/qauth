@@ -1,0 +1,72 @@
+# "Create account with a passkey" (apps/ceremony-app/src/screens/sign-up/passkey-offer-screen.tsx, #655) bound to its graph,
+# for delurio's browser replay (#568). What runs is the ceremony app's check server: the pages and their scripts are the
+# built app's, and a stub gives the server's answers (apps/ceremony-app/checks/interaction-stub.mts). So a walk here
+# proves the page, and that the browser creates a passkey from the options it is given. What the engine answers, each
+# exit included, is walked by libs/server/sign-in-engine/src/lib/passkey-sign-up.flow.test.ts.
+#
+# The way back in with a recovery code is not walked here: the stub signs in with a code at once, and asks for no new
+# passkey. apps/ui-checks holds its pages, and the ceremonies on them (e2e/csp.e2e.ts).
+schema: delurio-graph/0
+kind: binding
+flow: core.passkey-sign-up
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  # {ceremonyApp}, by the name its passkeys are for: an IP address is never a relying party's id.
+  passkeyApp: http://localhost:4430
+  client: http://127.0.0.1:4433 # the app the sign-in is for
+
+data:
+  # Not in the replay's folder, which CI keeps.
+  passkey: { json: dist/ui-checks/passkey.json }
+
+scenarios:
+  # The passkey first, its recovery codes next. The address and "I have an account" are beside it.
+  register:
+    given:
+      entry: register
+      hostedPages: true
+      realmMethods: both
+      limits: open
+      startCap: open
+      switchFlows: true
+      ceremony: verified
+      credential: new
+      lookup: found
+      redemption: taken
+      fresh: true
+      confirmation: current
+    signIn: false
+    open: '{passkeyApp}/ui/interaction/cGFzc2tleS1maXJzdC1zaWduLXVwLWludGVyYWN0aW8'
+    setup:
+      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+
+events:
+  # The codes are a page of flows/core/recovery-code; this graph only says that they are confirmed.
+  CONFIRM:
+    - click: { role: checkbox, name: I have saved my recovery codes }
+    - click: { role: button, name: Continue }
+
+states:
+  offeringPasskey:
+    before:
+      # A browser with an authenticator, which the first passkey put in it brings. Nothing asks for this one.
+      - WebAuthn.addCredential:
+          rpId: localhost
+          credentialId: '{passkey.credentialId}'
+          privateKey: '{passkey.privateKey}'
+          userHandle: '{passkey.userHandle}'
+  offeringSet: { url: '{passkeyApp}/ui/interaction/cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk' }
+  addressOnly: { url: '{passkeyApp}/ui/interaction/c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0' }
+  switchedToSignIn:
+    { url: '{passkeyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU' }
+  registered: { url: '{client}/**' }
+
+nodes:
+  startPage: { role: main }
+  newPasskeyPage: { role: main }
+  assertionPage: { role: main }
+  continueButton:
+    before:
+      - fill: { role: textbox, name: Email address, value: new@example.com }

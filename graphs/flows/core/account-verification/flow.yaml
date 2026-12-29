@@ -590,7 +590,7 @@ states:
       kind: continue
       body:
         verified: 'the transaction verified email_code with purpose verify_account; it adds no amr value'
-        amr: '["pwd"]'
+        amr: [pwd]
         authTime: 'when the password was verified, unchanged'
 
   sendCapped:

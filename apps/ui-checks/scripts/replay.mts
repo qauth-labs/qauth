@@ -28,7 +28,12 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
-import { DELURIO, replay } from '../../../scripts/graph-bindings/delurio.mts';
+import {
+  DELURIO,
+  ENDED_AFTER_REPORTS,
+  isReported,
+  replay,
+} from '../../../scripts/graph-bindings/delurio.mts';
 import { readDomain } from '../effect-stub/operations.ts';
 import { EFFECT_STUB_PORT, startEffectStub, writeExamples } from '../effect-stub/server.ts';
 import { COPIES, isCopy, startFixture } from '../fixtures/replay/server.ts';
@@ -141,14 +146,19 @@ async function main(): Promise<number> {
     let status = 0;
     for (const [at, { graphs, flows }] of folders.entries()) {
       // delurio reads the folder called `graphs` where it runs.
-      const args = [...flows.map(({ id }) => id), '--out', join(OUTPUT, String(at))];
+      const out = join(OUTPUT, String(at));
+      const args = [...flows.map(({ id }) => id), '--out', out];
       const retries = process.env['CI'] === 'true' ? 1 : 0;
-      const code = await replay(args, { cwd: dirname(graphs), retries });
-      const reports = filesNamed('replay.json', join(OUTPUT, String(at)));
-      const texts = reports.map((file) => readFileSync(file, 'utf8'));
-      const unbound = code === 1 && texts.length === flows.length && texts.every(onlyUnbound);
+      const code = await replay(args, {
+        cwd: dirname(graphs),
+        retries,
+        reported: (since) => flows.every(({ id }) => isReported(join(out, id), since)),
+      });
+      const texts = filesNamed('replay.json', out).map((file) => readFileSync(file, 'utf8'));
+      const judged = code === 1 || code === ENDED_AFTER_REPORTS;
+      const unbound = judged && texts.length === flows.length && texts.every(onlyUnbound);
       if (unbound) console.log('every walk with a binding matched; the rest is listed below');
-      status = Math.max(status, unbound ? 0 : code);
+      status = Math.max(status, unbound ? 0 : judged ? 1 : code);
     }
     const reports = filesNamed('coverage.json', OUTPUT).flatMap((file) => ['--report', file]);
     if (reports.length > 0) {

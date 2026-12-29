@@ -168,6 +168,7 @@ nodes:
     component: Text
     text: { key: PasswordReset.code.resendWait, params: { seconds: seconds } }
     in: [offeringCode, codeRefused]
+    when: not resendDue
     source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
   # The same step answered with no otp, which asks for a new code. The script keeps it disabled until resend_after.
   resendButton:
@@ -179,6 +180,7 @@ nodes:
     text: { key: PasswordReset.code.resend }
     emits: RESEND
     in: [offeringCode, codeRefused]
+    disabledWhen: 'not resendDue'
     source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
 
   factorPage:
@@ -401,7 +403,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: PasswordReset.newPassword.refused }
     text: { key: PasswordReset.newPassword.refused }
     in: [newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -452,11 +453,18 @@ nodes:
     in: [offeringNewPassword, newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
 
+  # An alert's title is a line in it, not its accessible name: an alert has none unless its author gives it one, and
+  # libs/ui gives none.
   throttledAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: PasswordReset.throttled.title }
+    text: { key: PasswordReset.throttled.title }
+    in: [sendCapped]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  throttledWait:
+    type: text
+    component: Text
     text: { key: PasswordReset.throttled.wait, params: { wait: wait } }
     in: [sendCapped]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -464,7 +472,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: PasswordReset.unavailable.title }
+    text: { key: PasswordReset.unavailable.title }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableDescription:
+    type: text
+    component: Text
     text: { key: PasswordReset.unavailable.description }
     in: [unavailable]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx

@@ -257,6 +257,13 @@ context:
     say:
       'false': 'the transport does not let a registration switch to a sign-in'
       'true': 'the transport lets the flows switch and serves the sign_in marker'
+  # Whether a minute has passed since the last code was issued. The page holds "Send a new code" back until then.
+  resendDue:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the last code was issued less than a minute ago'
+      'true': 'a minute or more has passed since the last code was issued'
   # What the round brings: set by the event that starts it.
   answer:
     values: [none, address, passkey, rightCode, wrongCode, resend, newPassword, signIn]
@@ -399,6 +406,8 @@ main:
     passkeyOffered: false
     startCap: open
     sendCaps: accepted
+    challenge: notRequired
+    resendDue: false
     holder: nobody
     newPassword: accepted
     race: false
@@ -950,7 +959,7 @@ states:
       body:
         current: { step: identifier, params: {} }
         alternatives: 'sign_in, while the transport lets the flows switch (#1079); none otherwise'
-        personal: { identifier: "the request's login_hint, if it has one" }
+        personal: {}
     on:
       ROUND:
         target: checkingSwitch

@@ -651,7 +651,7 @@ jobs:
     needs: ui-checks-plan
     if: needs.ui-checks-plan.outputs.replay == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -684,11 +684,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The limit leaves it ten minutes of waiting for a place at delur.io
+      # The walks take about 4 minutes. There are two runs, QAuth's flows and the
+      # fixture page, and each may wait ten for a place at delur.io
       # (scripts/graph-bindings/delurio.mts).
       - name: Replay the UI graphs
         if: env.FROM_FORK != 'true'
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: pnpm exec nx run ui-checks:replay --output-style=static
         env:
           # The QAuth project at delur.io. An id, not a secret: a run there is
