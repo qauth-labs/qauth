@@ -29,7 +29,8 @@
 # apps/auth-server/src/testing/cimd-document-server.test.ts holds that each document gives its own.
 #
 # No scenario reaches the failures of the database (server_error.revocation, invalid_client.revocation_owed and
-# invalid_client.store_failed), which a replay cannot make fail.
+# invalid_client.store_failed), which a replay cannot make fail. A flow test on the real server does
+# (apps/auth-server/src/app/client-registration.flow.integration.test.ts).
 schema: delurio-graph/0
 kind: binding
 flow: core.registration-cimd
