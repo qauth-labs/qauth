@@ -12,8 +12,9 @@
  *
  * What the engine needs and what is sent is as for scripts/replay.mts. Everything goes to
  * dist/ui-checks/gallery: a folder for each flow with delurio's page of its captures (index.html) and
- * its reports, `a11y.json`, the accessibility findings by graph id and state, and `summary.md`, which is
- * the job's summary too in CI.
+ * its reports, and the baseline of each capture that changed beside it; `a11y.json`, the accessibility
+ * findings by graph id and state; and `summary.md`, which is the job's summary too in CI. CI's
+ * `ui-checks-replay` job takes the flows it names and uploads the folder (#1633).
  *
  * `--copy` serves a broken copy of the fixture page (`GALLERY_COPIES` in fixtures/replay/server.ts), for
  * a look at what the gallery makes of it. `--update` makes the captures the baselines of the flows that
@@ -36,6 +37,7 @@ import {
 } from '../src/bindings.ts';
 import {
   a11yOf,
+  addExpected,
   type FlowGallery,
   judge,
   readGallery,
@@ -113,15 +115,17 @@ async function main(): Promise<number> {
       });
       const read: FlowGallery[] = [];
       for (const flow of flows) {
+        const folder = join(OUTPUT, flow.id);
+        const baselines = baselineOf(flow);
         try {
-          read.push(
-            readGallery(
-              flow.id,
-              join(OUTPUT, flow.id),
-              matrixOf(flow),
-              held && !update
-            )
+          const gallery = readGallery(
+            flow.id,
+            folder,
+            matrixOf(flow),
+            held && !update
           );
+          read.push(gallery);
+          if (baselines !== undefined) addExpected(gallery, folder, baselines);
         } catch (error) {
           // A run that could not take the gallery says so below.
           if (code !== 0 && code !== 1) continue;

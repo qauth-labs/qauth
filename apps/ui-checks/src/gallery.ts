@@ -1,12 +1,13 @@
 /**
  * What a state gallery of delurio found (#567): its report, `gallery.json`, read with the pictures
- * beside it, and the summary and the accessibility results made of it. Pure but for reading files.
+ * beside it, and the summary and the accessibility results made of it. Pure but for reading files, and for
+ * `addExpected`, which writes the baselines beside the captures that changed.
  *
  * The report is of the pinned delurio's own format, `delurio-gallery/0`; this reads the keys named below, and
  * refuses a report without them. How a capture stands to its baseline is delurio's to say. What the gallery must hold
  * is the graph's and the binding's, so a state, a theme or a width the report leaves out is missed.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { z } from 'zod';
@@ -158,6 +159,25 @@ export function readGallery(
       })
     ),
   };
+}
+
+/**
+ * Puts the baseline of each capture that changed beside it, as `<theme>-<width>.expected.png`. delurio writes the
+ * capture (`.png`) and the difference (`.diff.png`) to `folder` and leaves the baseline in `baselines`, but whoever
+ * opens the folder CI uploads has no checkout to find it in.
+ */
+export function addExpected(
+  { states }: FlowGallery,
+  folder: string,
+  baselines: string
+): void {
+  for (const { state, captures } of states)
+    for (const { name: shot, outcome } of captures)
+      if (outcome === 'changed')
+        copyFileSync(
+          join(baselines, state, `${shot}.png`),
+          join(folder, 'captures', state, `${shot}.expected.png`)
+        );
 }
 
 const because = (why: string | undefined) =>

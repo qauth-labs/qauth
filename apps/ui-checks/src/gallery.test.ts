@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -6,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   a11yOf,
+  addExpected,
   type FlowGallery,
   type GalleryState,
   judge,
@@ -227,6 +235,35 @@ describe('readGallery', () => {
       })
     );
     expect(() => read()).toThrow(/schema|states/);
+  });
+});
+
+describe('addExpected', () => {
+  it('puts the baseline beside each capture that changed, and beside no other', () => {
+    const expected = solidPng(4, 4, [0, 0, 0]);
+    const baselines = join(directory, 'baselines');
+    mkdirSync(join(baselines, 'idle'), { recursive: true });
+    for (const name of SHOTS)
+      writeFileSync(join(baselines, 'idle', `${name}.png`), expected);
+    write({
+      idle: {
+        captures: shots({
+          'light-360': { baseline: 'changed' },
+          'dark-1280': { baseline: 'new' },
+        }),
+      },
+    });
+
+    addExpected(read(true), directory, baselines);
+
+    const captures = join(directory, 'captures/idle');
+    expect(globSync('**/*.expected.png', { cwd: directory })).toEqual([
+      'captures/idle/light-360.expected.png',
+    ]);
+    expect(readFileSync(join(captures, 'light-360.expected.png'))).toEqual(
+      expected
+    );
+    expect(readFileSync(join(captures, 'light-360.png'))).toEqual(PICTURE);
   });
 });
 
