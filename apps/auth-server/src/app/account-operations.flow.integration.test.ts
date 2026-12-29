@@ -159,18 +159,14 @@ describe('the account API’s guarded operations, on the real server', () => {
         scope: 'qauth:account:read qauth:account:write',
         authTime,
         amr,
-        additionalClaims: { sid },
-        ...(act === undefined ? {} : { act }),
+        ...{ sid, ...(act === undefined ? {} : { act }) },
       }
     );
     return { bearer, sid };
   }
 
   const endSession = (sid: string) =>
-    app.dbPool.query('UPDATE sessions SET revoked_at = $2 WHERE id = $1', [
-      sid,
-      Date.now(),
-    ]);
+    app.repositories.sessions.revoke(realmId, sid, 'sign_out');
 
   const credentialsOf = async (userId: string) =>
     (

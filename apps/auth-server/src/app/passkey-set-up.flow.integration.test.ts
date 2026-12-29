@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { NO_CLIENT_SIGN_IN_POLICY } from '@qauth-labs/fastify-plugin-realm-policy';
 import { ACCOUNT_API_AUDIENCE } from '@qauth-labs/shared-account-contract';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
@@ -249,7 +250,7 @@ describe(`${flowId}, on the real server`, () => {
         );
       }
       case RECOVERY_CODES:
-        return browser.answer(at, { acknowledged: 'true' }, json);
+        return browser.answer(at, { acknowledged: true }, json);
       default:
         throw new Error(`no answer for the step ${step}`);
     }
@@ -321,21 +322,18 @@ describe(`${flowId}, on the real server`, () => {
       query: { prompt: 'none' },
     });
 
-    const allow = async (methods: readonly string[]) => {
-      const { version } = defined(await app.policyStore.get(realmId));
-      await app.policyStore.update(
-        realmId,
-        { signIn: { methods } } as Parameters<typeof app.policyStore.update>[1],
-        { expectedVersion: version }
-      );
-      app.realmHostCache.clear();
-    };
-    await allow(['password']);
-    try {
-      await refuses({ offered: 'no' }, 'invalid_request.action_not_offered');
-    } finally {
-      await allow(['password', 'passkey', 'wallet', 'upstream']);
-    }
+    // The console's own policy may be stricter than its realm's, which keeps passkeys for the admins.
+    const passwordOnly = await newClient([ACCOUNT_API_AUDIENCE]);
+    await app.dbPool.query(
+      'UPDATE oauth_clients SET sign_in_policy = $2::jsonb WHERE id = $1',
+      [
+        passwordOnly.id,
+        JSON.stringify({ ...NO_CLIENT_SIGN_IN_POLICY, methods: ['password'] }),
+      ]
+    );
+    await refuses({ offered: 'no' }, 'invalid_request.action_not_offered', {
+      clientId: passwordOnly.clientId,
+    });
   });
 
   it('tells the client that the person cancelled', () =>
