@@ -1,0 +1,176 @@
+# The pages of an upstream identity no account holds (apps/ceremony-app/src/screens/upstream, #670) bound to their graph, for
+# delurio's browser replay (#568). What runs is the ceremony app's check server: the pages are the built app's, and a
+# stub gives the server's answers (apps/ceremony-app/checks/interaction-stub.mts). There is no provider and no auth
+# server here, so a walk opens the address the callback, or the end of the sign-in, would send the browser to; the
+# choice itself is pressed. A walk proves the pages. What the server answers, each exit included, is walked on the real
+# one by apps/auth-server/src/app/upstream-providers.flow.integration.test.ts.
+#
+# The steps of the sign-in to the account are core.sign-in's, whose binding walks their pages.
+schema: delurio-graph/0
+kind: binding
+flow: federation.upstream-link
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  client: http://127.0.0.1:4433 # the app the sign-in is for
+
+# The stub's provider, and its account there.
+samples:
+  provider: Example Corp
+  account: a…@example.com
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+
+scenarios:
+  # The first sign-in with an identity no account holds.
+  firstSignIn:
+    given:
+      entry: firstSignIn
+      linkRequest: allowed
+      arrival: sameBrowser
+      completion: identity
+      holder: nobody
+      newAccount: offered
+      atCreation: stillAllowed
+      answerFrom: sameBrowser
+      signInWay: ownFactors
+      signInOutcome: succeeds
+      linkCheck: free
+      errorPage: none
+      heldBy: anAccount
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0'
+      after: 'http://127.0.0.1:4433/callback?code=stub-authorization-code'
+    signIn: false
+    open: '{ceremonyApp}/'
+  # A signed-in person asks to link it: no new account is offered.
+  asksToLink:
+    given:
+      entry: qauthLink
+      linkRequest: allowed
+      arrival: sameBrowser
+      completion: identity
+      holder: nobody
+      newAccount: notOffered
+      atCreation: stillAllowed
+      answerFrom: sameBrowser
+      signInWay: ownFactors
+      signInOutcome: succeeds
+      linkCheck: free
+      errorPage: none
+      heldBy: anAccount
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tbGluay1leGlzdGluZy1vbmx5LS0tLS0'
+      after: 'http://127.0.0.1:4433/callback?code=stub-authorization-code'
+    signIn: false
+    open: '{ceremonyApp}/'
+  # They ask for an identity another account holds.
+  heldAlready:
+    given:
+      entry: qauthLink
+      linkRequest: allowed
+      arrival: sameBrowser
+      completion: identity
+      holder: otherAccount
+      newAccount: notOffered
+      atCreation: stillAllowed
+      answerFrom: sameBrowser
+      signInWay: ownFactors
+      signInOutcome: succeeds
+      linkCheck: free
+      errorPage: none
+      heldBy: anAccount
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tYWxyZWFkeS1saW5rZWQtLS0tLS0tLS0'
+      after: 'http://127.0.0.1:4433/callback?code=stub-authorization-code'
+    signIn: false
+    open: '{ceremonyApp}/'
+  # Another account took the identity during the sign-in.
+  takenMeanwhile:
+    given:
+      entry: firstSignIn
+      linkRequest: allowed
+      arrival: sameBrowser
+      completion: identity
+      holder: nobody
+      newAccount: offered
+      atCreation: stillAllowed
+      answerFrom: sameBrowser
+      signInWay: ownFactors
+      signInOutcome: succeeds
+      linkCheck: takenMeanwhile
+      errorPage: none
+      heldBy: anAccount
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0'
+      after: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tYWxyZWFkeS1saW5rZWQtLS0tLS0tLS0'
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The account they signed in to holds another identity of the provider.
+  providerHeld:
+    given:
+      entry: firstSignIn
+      linkRequest: allowed
+      arrival: sameBrowser
+      completion: identity
+      holder: nobody
+      newAccount: offered
+      atCreation: stillAllowed
+      answerFrom: sameBrowser
+      signInWay: ownFactors
+      signInOutcome: succeeds
+      linkCheck: providerHeld
+      errorPage: none
+      heldBy: anAccount
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0'
+      after: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tcHJvdmlkZXItbGlua2VkLS0tLS0tLS0'
+    signIn: false
+    open: '{ceremonyApp}/'
+  # That account was disabled during the sign-in.
+  accountGone:
+    given:
+      entry: firstSignIn
+      linkRequest: allowed
+      arrival: sameBrowser
+      completion: identity
+      holder: nobody
+      newAccount: offered
+      atCreation: stillAllowed
+      answerFrom: sameBrowser
+      signInWay: ownFactors
+      signInOutcome: succeeds
+      linkCheck: accountGone
+      errorPage: none
+      heldBy: anAccount
+    vars:
+      back: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0'
+      after: 'http://127.0.0.1:4430/ui/interaction/dXBzdHJlYW0tYWNjb3VudC11bmF2YWlsYWJsZS0tLS0'
+    signIn: false
+    open: '{ceremonyApp}/'
+
+events:
+  UNKNOWN_IDENTITY:
+    - goto: '{back}'
+  LINK_REQUEST: [] # the auth server sends the browser on to the provider
+  BROWSER_RETURNS:
+    - goto: '{back}'
+  LINK:
+    - click: { role: button, name: I already have an account }
+  SIGNED_IN:
+    - goto: '{after}'
+  DONE: [] # the server's own steps
+
+states:
+  signingIn:
+    {
+      url: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tbGlua2luZy1zaWduLWluLS0tLS0tLS0',
+    }
+  linked: { url: '{client}/**' }
+  account_created.upstream_sign_in: { url: '{client}/**' }
+  cancelled: { url: '{client}/**' }
+
+nodes:
+  choicePage: { role: main }
+  signInPage: { role: main }
+  refusedPage: { role: main }

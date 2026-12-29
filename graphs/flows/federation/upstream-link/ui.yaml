@@ -168,8 +168,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name:
-      { key: UpstreamLink.error.alreadyLinked, params: { provider: provider } }
     text:
       { key: UpstreamLink.error.alreadyLinked, params: { provider: provider } }
     in: [link_refused.held_at_callback, link_refused.already_linked]
@@ -178,8 +176,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name:
-      { key: UpstreamLink.error.providerLinked, params: { provider: provider } }
     text:
       { key: UpstreamLink.error.providerLinked, params: { provider: provider } }
     in: [link_refused.provider_linked]
@@ -188,7 +184,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamLink.error.accountUnavailable }
     text: { key: UpstreamLink.error.accountUnavailable }
     in: [link_refused.account_unavailable]
     source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx

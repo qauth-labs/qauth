@@ -31,11 +31,11 @@ catalog: catalog/en.json
 locales: [en]
 kit: ../../../kits/libs-ui
 samples:
-  provider: Example Workforce
+  provider: Partner ID
   traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
   providers:
-    - { name: Example Workforce }
-    - { name: Example University }
+    - { name: Example Corp }
+    - { name: Partner ID }
 task: { key: UpstreamSignIn.task }
 changes: { key: UpstreamSignIn.changes }
 
@@ -90,7 +90,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.error.title }
     text:
       {
         oneOf:
@@ -103,7 +102,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.error.title }
     text:
       {
         oneOf: [UpstreamSignIn.error.failed.named, UpstreamSignIn.error.failed],
@@ -115,7 +113,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.error.title }
     text:
       {
         oneOf:
@@ -131,7 +128,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.error.title }
     text:
       {
         oneOf:
@@ -144,7 +140,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.throttled.title }
     text: { key: UpstreamSignIn.error.throttled }
     in: [step_continues.too_many_requests]
     source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
@@ -152,7 +147,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.service.title }
     text: { key: UpstreamSignIn.service.description }
     in: [step_continues.service_unavailable]
     source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
