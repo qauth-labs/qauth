@@ -2,11 +2,9 @@
  * What a state gallery of delurio found (#567): its report, `gallery.json`, read with the pictures
  * beside it, and the summary and the accessibility results made of it. Pure but for reading files.
  *
- * delurio writes no format of the report down yet, so this reads the keys its own command line reads
- * (0.31.0: each state's `status`, `captures` and `findings`). What the gallery must hold is the graph's and the
- * binding's to say, so a state, a theme or a width the report leaves out is missed. Whether the captures of a run
- * are their baselines is delurio's to say, by its exit code. Which of them are not is read from the files:
- * a baseline that is not there, a picture of what changed, or another size.
+ * The report is of the pinned delurio's own format, `delurio-gallery/0`; this reads the keys named below, and
+ * refuses a report without them. How a capture stands to its baseline is delurio's to say. What the gallery must hold
+ * is the graph's and the binding's, so a state, a theme or a width the report leaves out is missed.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,42 +17,52 @@ import type { Matrix } from './bindings.ts';
 const name = z.string().regex(/^[\w-][\w.-]*$/);
 
 const gallerySchema = z.looseObject({
-  schema: z.literal('delurio-gallery/0').optional(),
+  schema: z.literal('delurio-gallery/0'),
   states: z
     .array(
       z.looseObject({
         state: name,
-        /** `captured`, or what kept the state from it, such as `not reached`. */
+        /** `captured`; or `not reached`, `differs` (its screen is not the graph's) or `error`, and why. */
         status: z.string(),
-        captures: z
-          .array(
-            z.looseObject({
-              theme: name,
-              width: z.int().positive(),
-              /** The picture's digest; a capture that failed has an `error` instead. */
-              picture: z.string().optional(),
-              error: z.string().optional(),
-            })
-          )
-          .default([]),
-        /** The WCAG 2.2 AA rules the state breaks, as delurio reports them: an empty list for none. */
-        findings: z.array(z.unknown()).optional(),
+        why: z.string().optional(),
+        captures: z.array(
+          z.looseObject({
+            theme: name,
+            width: z.int().positive(),
+            /** How it stands to its baseline; none where the captures become the baselines. */
+            baseline: z.string().optional(),
+            /** How much of it changed, in words. */
+            changed: z.string().optional(),
+            /** Why it was not taken, or not scanned. */
+            error: z.string().optional(),
+            /** The scan's own report: none where nothing was scanned. */
+            scan: z.looseObject({}).optional(),
+          })
+        ),
+        /** The WCAG 2.2 AA rules the state breaks, in any of its captures: an empty list for none. */
+        findings: z.array(z.unknown()),
       })
     )
     .min(1),
 });
 
+type Reported = z.infer<
+  typeof gallerySchema
+>['states'][number]['captures'][number];
+
 export interface Capture {
   /** `<theme>-<width>`, which is its picture's name too. */
   readonly name: string;
   readonly outcome: 'as the baseline' | 'changed' | 'new' | 'failed' | 'taken';
-  /** Why it failed. */
-  readonly error?: string;
+  /** Why it failed, or how much of it changed. */
+  readonly why?: string | undefined;
 }
 
 export interface GalleryState {
   readonly state: string;
   readonly status: string;
+  /** Why it was not captured. */
+  readonly why?: string | undefined;
   readonly captures: readonly Capture[];
   readonly findings: readonly unknown[];
 }
@@ -67,104 +75,107 @@ export interface FlowGallery {
   readonly states: readonly GalleryState[];
 }
 
-/** The width and height of a PNG, which its first chunk begins with. */
-const sizeOf = (png: Buffer) => png.subarray(16, 24);
+/** What delurio says of a capture that is held to a baseline. */
+const MARKS: Readonly<Record<string, Capture['outcome']>> = {
+  same: 'as the baseline',
+  changed: 'changed',
+  new: 'new',
+};
 
-function outcomeOf(picture: string, baseline: string): Capture['outcome'] {
-  if (!existsSync(baseline)) return 'new';
-  // delurio draws what changed beside the capture, but for one of another size.
-  if (existsSync(picture.replace(/\.png$/, '.diff.png'))) return 'changed';
-  const [taken, held] = [readFileSync(picture), readFileSync(baseline)];
-  return sizeOf(taken).equals(sizeOf(held)) ? 'as the baseline' : 'changed';
-}
-
-/** What a gallery was held to: the folder of its baselines, and whether delurio said every capture is its own. */
-export interface Held {
-  readonly baseline: string;
-  readonly matched: boolean;
+function captureOf(
+  shot: string,
+  picture: string,
+  reported: Reported | undefined,
+  held: boolean
+): Capture {
+  const failed = (why: string): Capture => ({
+    name: shot,
+    outcome: 'failed',
+    why,
+  });
+  if (reported?.error !== undefined) return failed(reported.error);
+  if (reported === undefined || !existsSync(picture))
+    return failed('delurio left no picture of it');
+  if (reported.scan === undefined)
+    return failed('delurio did not scan it for accessibility');
+  if (!held) return { name: shot, outcome: 'taken' };
+  const outcome = MARKS[reported.baseline ?? ''];
+  if (outcome === undefined)
+    return failed('delurio does not say how it stands to its baseline');
+  return { name: shot, outcome, why: reported.changed };
 }
 
 /**
  * Reads the gallery delurio wrote to `folder`, which must hold all of `matrix`: a capture the report
  * leaves out, or whose picture is not there, has failed, and a state it leaves out was not captured.
- * Throws where it does not say what the scan of a captured state found.
+ * `held` says whether the captures were held to baselines.
  */
 export function readGallery(
   id: string,
   folder: string,
   matrix: Matrix,
-  held?: Held
+  held: boolean
 ): FlowGallery {
   const { states: reported } = gallerySchema.parse(
     JSON.parse(readFileSync(join(folder, 'gallery.json'), 'utf8'))
   );
-  const shots = matrix.themes.flatMap((theme) =>
-    matrix.widths.map((width) => ({ theme, width }))
-  );
-  const states = [
-    ...reported,
-    ...matrix.states
-      .filter((state) => !reported.some((one) => one.state === state))
-      .map((state) => ({
-        state,
-        status: "not in delurio's report",
-        captures: [],
-        findings: [],
-      })),
-  ];
-  const unscanned = states.find(
-    ({ status, findings }) => status === 'captured' && findings === undefined
-  );
-  if (unscanned !== undefined)
-    throw new Error(
-      `it does not say what the accessibility scan of ${unscanned.state} found`
-    );
+  const missing = matrix.states
+    .filter((state) => !reported.some((one) => one.state === state))
+    .map((state) => ({
+      state,
+      status: "not in delurio's report",
+      // The replay holds that call while it looks (delurio's SPEC.md §7); it looks at no such state without it.
+      why: 'a state that waits for the server is captured only where its binding names the call',
+      captures: [],
+      findings: [],
+    }));
   return {
     id,
-    compared: held !== undefined,
-    states: states.map(({ state, status, captures, findings = [] }) => ({
-      state,
-      status,
-      findings,
-      captures:
-        status === 'captured'
-          ? shots.map(({ theme, width }): Capture => {
-              const shot = `${theme}-${width}`;
-              const capture = captures.find(
-                (one) => one.theme === theme && one.width === width
-              );
-              const file = join(state, `${shot}.png`);
-              const picture = join(folder, 'captures', file);
-              const error =
-                capture?.error ??
-                (capture?.picture === undefined || !existsSync(picture)
-                  ? 'delurio left no picture of it'
-                  : undefined);
-              if (error !== undefined)
-                return { name: shot, outcome: 'failed', error };
-              if (held === undefined) return { name: shot, outcome: 'taken' };
-              const outcome = held.matched
-                ? 'as the baseline'
-                : outcomeOf(picture, join(held.baseline, file));
-              return { name: shot, outcome };
-            })
-          : [],
-    })),
+    compared: held,
+    states: [...reported, ...missing].map(
+      ({ state, status, why, captures, findings }) => ({
+        state,
+        status,
+        why,
+        findings,
+        captures:
+          status === 'captured' || status === 'error'
+            ? matrix.themes.flatMap((theme) =>
+                matrix.widths.map((width) => {
+                  const shot = `${theme}-${width}`;
+                  return captureOf(
+                    shot,
+                    join(folder, 'captures', state, `${shot}.png`),
+                    captures.find(
+                      (one) => one.theme === theme && one.width === width
+                    ),
+                    held
+                  );
+                })
+              )
+            : [],
+      })
+    ),
   };
 }
 
+const because = (why: string | undefined) =>
+  why === undefined || why === '' ? '' : `: ${why}`;
+
 /** What is wrong with a gallery, one line each, with the graph and the state it is of. */
 export function problemsOf({ id, states }: FlowGallery): string[] {
-  return states.flatMap(({ state, status, captures }) => {
-    if (status !== 'captured') return [`${id}: ${state}: ${status}`];
-    return captures.flatMap(({ name: shot, outcome, error }) => {
-      if (outcome === 'failed') return [`${id}: ${state}: ${shot}: ${error}`];
+  return states.flatMap(({ state, status, why, captures }) => {
+    const wrong = captures.flatMap(({ name: shot, outcome, why: how }) => {
+      const at = `${id}: ${state}: ${shot}`;
+      if (outcome === 'failed') return [`${at}${because(how)}`];
       if (outcome === 'changed')
-        return [`${id}: ${state}: ${shot} is not its baseline any more`];
-      if (outcome === 'new')
-        return [`${id}: ${state}: ${shot} has no baseline`];
+        return [`${at} is not its baseline any more${because(how)}`];
+      if (outcome === 'new') return [`${at} has no baseline`];
       return [];
     });
+    return status === 'captured' || (status === 'error' && wrong.length > 0)
+      ? wrong
+      : [`${id}: ${state}: ${status}${because(why)}`];
   });
 }
 

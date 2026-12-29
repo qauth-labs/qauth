@@ -113,16 +113,13 @@ async function main(): Promise<number> {
       });
       const read: FlowGallery[] = [];
       for (const flow of flows) {
-        const baseline = update ? undefined : baselineOf(flow);
         try {
           read.push(
             readGallery(
               flow.id,
               join(OUTPUT, flow.id),
               matrixOf(flow),
-              baseline === undefined
-                ? undefined
-                : { baseline, matched: code === 0 }
+              held && !update
             )
           );
         } catch (error) {

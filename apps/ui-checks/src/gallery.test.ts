@@ -24,63 +24,57 @@ beforeEach(() => {
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
 const PICTURE = solidPng(4, 4, [255, 255, 255]);
-const OTHER = solidPng(4, 4, [200, 200, 200]);
-const TALLER = solidPng(4, 5, [255, 255, 255]);
 
 const THEMES = ['light', 'dark'];
 const WIDTHS = [360, 1280];
-/** delurio's own words for what the binding asked. */
-const MATRIX = {
-  themes: THEMES.map((name) => ({ name })),
-  widths: WIDTHS,
-  fullPage: true,
-};
 const SHOTS = ['light-360', 'light-1280', 'dark-360', 'dark-1280'];
 
-function put(folder: string, pictures: Record<string, Buffer>): void {
-  for (const [name, picture] of Object.entries(pictures)) {
-    mkdirSync(join(directory, folder, name, '..'), { recursive: true });
-    writeFileSync(join(directory, folder, name), picture);
-  }
-}
+/** A capture as delurio reports one that is its baseline. */
+const shot = (theme: string, width: number, more: object = {}) => ({
+  theme,
+  width,
+  file: `captures/idle/${theme}-${width}.png`,
+  scan: { axe: '4.14.1', rules: 9, findings: [] },
+  size: { width, height: 800 },
+  thumb: `captures/idle/${theme}-${width}.thumb.png`,
+  baseline: 'same',
+  ...more,
+});
+const shots = (more: Record<string, object> = {}) =>
+  THEMES.flatMap((theme) =>
+    WIDTHS.map((width) => shot(theme, width, more[`${theme}-${width}`]))
+  );
 
 /** Writes a gallery whose states are all captured, but for what `states` says of them. */
-function write(
-  states: Record<string, object>,
-  pictures: Record<string, Buffer> = {}
-): void {
-  const captures = MATRIX.themes.flatMap(({ name: theme }) =>
-    MATRIX.widths.map((width) => ({ theme, width, picture: 'sha256' }))
-  );
-  mkdirSync(join(directory, 'out'), { recursive: true });
+function write(states: Record<string, object>): void {
+  mkdirSync(directory, { recursive: true });
   writeFileSync(
-    join(directory, 'out/gallery.json'),
+    join(directory, 'gallery.json'),
     JSON.stringify({
       schema: 'delurio-gallery/0',
-      matrix: MATRIX,
       states: Object.entries(states).map(([state, more]) => ({
         state,
+        title: state,
         status: 'captured',
-        captures,
+        captures: shots(),
         findings: [],
         ...more,
       })),
     })
   );
-  for (const state of Object.keys(states))
-    for (const shot of SHOTS)
-      put('out/captures', { [`${state}/${shot}.png`]: PICTURE });
-  put('out/captures', pictures);
+  for (const state of Object.keys(states)) {
+    mkdirSync(join(directory, 'captures', state), { recursive: true });
+    for (const name of SHOTS)
+      writeFileSync(join(directory, 'captures', state, `${name}.png`), PICTURE);
+  }
 }
 
-const read = (matched?: boolean, states: readonly string[] = ['idle']) =>
+const read = (held = false, states: readonly string[] = ['idle']) =>
   readGallery(
     'a.flow',
-    join(directory, 'out'),
+    directory,
     { states, themes: THEMES, widths: WIDTHS },
-    matched === undefined
-      ? undefined
-      : { baseline: join(directory, 'baselines'), matched }
+    held
   );
 const outcomes = ({ states }: FlowGallery) =>
   Object.fromEntries(
@@ -90,7 +84,7 @@ const outcomes = ({ states }: FlowGallery) =>
     ])
   );
 const each = (outcome: string) =>
-  Object.fromEntries(SHOTS.map((shot) => [shot, outcome]));
+  Object.fromEntries(SHOTS.map((name) => [name, outcome]));
 
 describe('readGallery', () => {
   it('has a capture of each state in each theme at each width', () => {
@@ -104,109 +98,122 @@ describe('readGallery', () => {
     expect(problemsOf(gallery)).toEqual([]);
   });
 
-  it('names the graph and the state no walk reached, and the one whose screen is another', () => {
+  it('names the graph and the state no walk reached, and the one whose screen is another, and says why', () => {
     write({
       idle: {},
-      asking: { status: 'not reached', captures: [] },
-      revoked: { status: 'differs' },
+      asking: {
+        status: 'not reached',
+        why: 'its walk ended before it',
+        captures: [],
+      },
+      revoked: { status: 'differs', why: 'done not found' },
     });
     expect(problemsOf(read())).toEqual([
-      'a.flow: asking: not reached',
-      'a.flow: revoked: differs',
+      'a.flow: asking: not reached: its walk ended before it',
+      'a.flow: revoked: differs: done not found',
     ]);
   });
 
   it.each([
-    ['has an error', { theme: 'light', width: 360, error: 'too large' }],
-    ['has no picture', { theme: 'light', width: 360 }],
-    ['is left out', { theme: 'light', width: 1280, picture: 'sha256' }],
-  ])('fails a capture that %s', (_label, capture) => {
-    write({ idle: { captures: [capture] } });
-    const { states } = read();
-    expect(
-      states[0]?.captures.find(({ name }) => name === 'light-360')
-    ).toEqual({
-      name: 'light-360',
-      outcome: 'failed',
-      error:
-        'error' in capture ? capture.error : 'delurio left no picture of it',
+    [
+      'delurio could not take',
+      { error: 'not captured: too large' },
+      'not captured: too large',
+    ],
+    [
+      'was not scanned',
+      { scan: undefined },
+      'delurio did not scan it for accessibility',
+    ],
+    [
+      'is held to a baseline and does not say so',
+      { baseline: undefined },
+      'delurio does not say how it stands to its baseline',
+    ],
+  ])('fails a capture that %s', (_label, capture, why) => {
+    write({
+      idle: { status: 'error', captures: shots({ 'light-360': capture }) },
     });
+    const gallery = read(true);
+    expect(outcomes(gallery)).toEqual({
+      idle: { ...each('as the baseline'), 'light-360': 'failed' },
+    });
+    expect(problemsOf(gallery)).toEqual([`a.flow: idle: light-360: ${why}`]);
+  });
+
+  it('takes no failed state for a captured one because no capture says why', () => {
+    write({ idle: { status: 'error' } });
+    expect(problemsOf(read())).toEqual(['a.flow: idle: error']);
   });
 
   it('misses a state, a theme and a width that the graph and the binding have and the report has not', () => {
-    write({
-      idle: {
-        captures: [{ theme: 'light', width: 1280, picture: 'sha256' }],
-      },
-    });
-    const gallery = read(undefined, ['idle', 'asking']);
+    write({ idle: { captures: [shot('light', 1280)] } });
+    const gallery = read(false, ['idle', 'asking']);
     expect(problemsOf(gallery)).toEqual([
       'a.flow: idle: light-360: delurio left no picture of it',
       'a.flow: idle: dark-360: delurio left no picture of it',
       'a.flow: idle: dark-1280: delurio left no picture of it',
-      "a.flow: asking: not in delurio's report",
+      expect.stringMatching(
+        /^a\.flow: asking: not in delurio's report: .*call/
+      ),
     ]);
     expect(judge(1, false, [gallery]).status).toBe(1);
   });
 
-  it('takes no word about the accessibility scan for a clean page', () => {
-    write({ idle: { findings: undefined } });
-    expect(() => read()).toThrow('the accessibility scan of idle');
-  });
-
   it('fails a capture whose picture is not in the folder', () => {
     write({ idle: {} });
-    rmSync(join(directory, 'out/captures/idle/dark-360.png'));
+    rmSync(join(directory, 'captures/idle/dark-360.png'));
     expect(problemsOf(read())).toEqual([
       'a.flow: idle: dark-360: delurio left no picture of it',
     ]);
   });
 
-  it('tells the captures that changed or are new from the others', () => {
-    write(
-      { idle: {} },
-      { 'idle/light-360.diff.png': OTHER, 'idle/dark-360.png': TALLER }
-    );
-    put('baselines', {
-      'idle/light-360.png': PICTURE,
-      'idle/light-1280.png': PICTURE,
-      'idle/dark-360.png': PICTURE,
+  it('tells the captures that changed or are new from the others, where they are held to baselines', () => {
+    write({
+      idle: {
+        captures: shots({
+          'light-360': { baseline: 'changed', changed: '12 pixels changed' },
+          'dark-1280': { baseline: 'new' },
+        }),
+      },
     });
-    const gallery = read(false);
+    expect(outcomes(read(false))).toEqual({ idle: each('taken') });
+    const gallery = read(true);
     expect(outcomes(gallery)).toEqual({
       idle: {
+        ...each('as the baseline'),
         'light-360': 'changed',
-        'light-1280': 'as the baseline',
-        'dark-360': 'changed',
         'dark-1280': 'new',
       },
     });
     expect(problemsOf(gallery)).toEqual([
-      'a.flow: idle: light-360 is not its baseline any more',
-      'a.flow: idle: dark-360 is not its baseline any more',
+      'a.flow: idle: light-360 is not its baseline any more: 12 pixels changed',
       'a.flow: idle: dark-1280 has no baseline',
     ]);
   });
 
-  it('takes delurio’s word that every capture is its baseline', () => {
-    write({ idle: {} }, { 'idle/light-360.diff.png': OTHER });
-    expect(outcomes(read(true))).toEqual({ idle: each('as the baseline') });
-  });
-
   it.each([
-    ['no state', { matrix: MATRIX, states: [] }],
-    [
-      'a newer format',
-      { schema: 'delurio-gallery/1', states: [{ state: 'idle', status: 'x' }] },
-    ],
-    [
-      'a state that is a path',
-      { matrix: MATRIX, states: [{ state: '../../x', status: 'captured' }] },
-    ],
-  ])('refuses a report with %s', (_label, report) => {
-    write({ idle: {} });
-    writeFileSync(join(directory, 'out/gallery.json'), JSON.stringify(report));
-    expect(() => read()).toThrow();
+    ['no state', { states: [] }],
+    ['another format', { schema: 'delurio-gallery/1' }],
+    ['no word about the accessibility scan', { findings: undefined }],
+    ['a state that is a path', { state: '../../x' }],
+  ])('refuses a report with %s', (_label, wrong) => {
+    const state = {
+      state: 'idle',
+      status: 'captured',
+      captures: shots(),
+      findings: [],
+      ...wrong,
+    };
+    writeFileSync(
+      join(directory, 'gallery.json'),
+      JSON.stringify({
+        schema: 'delurio-gallery/0',
+        states: [state],
+        ...('state' in wrong || 'findings' in wrong ? {} : wrong),
+      })
+    );
+    expect(() => read()).toThrow(/schema|states/);
   });
 });
 
