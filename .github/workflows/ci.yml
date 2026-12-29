@@ -638,8 +638,8 @@ jobs:
   # ADR-021 §3), when the project `ui-checks` is affected, as by any change to a
   # graph. The pages run on this machine, on made-up data, and delurio's engine
   # walks them from delur.io through a connection this job opens. So it needs
-  # neither the container nor a browser of the jobs above. The same engine then
-  # takes the state gallery (#567, #1633).
+  # neither the container nor a browser of the jobs above. The same engine takes
+  # the state gallery first (#567, #1633).
   #
   # It is a job of its own for its token: `id-token: write` lets a job ask
   # GitHub for the short-lived token that proves to delurio which repository and
@@ -652,7 +652,7 @@ jobs:
     needs: ui-checks-plan
     if: needs.ui-checks-plan.outputs.replay == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 95
     permissions:
       contents: read
       id-token: write
@@ -687,13 +687,49 @@ jobs:
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
+        id: install
 
-      # The walks take about 6 minutes. There are three runs, two of QAuth's flows
-      # (delur.io makes 200 walks in one) and one of the fixture page, and each may
-      # wait ten for a place at delur.io (scripts/graph-bindings/delurio.mts).
-      - name: Replay the UI graphs
+      # Each state of the flows named here, captured in light and dark on a phone
+      # and on a desktop, scanned for WCAG 2.2 AA and compared with its baseline.
+      # A state that is not reached fails the job, and so does a capture that is
+      # not its baseline any more; the job summary names the graph and the state.
+      #
+      # The names are the flows whose gallery passes whole, and every flow that is
+      # held to baselines must be one of them (apps/ui-checks/src/bindings.test.ts).
+      # apps/ui-checks/README.md ("The state gallery") says what keeps the others
+      # out.
+      #
+      # It comes before the replay, since both serve the pages on the same ports: a
+      # replay that is stopped at its limit leaves its servers running, and no
+      # gallery could start after it. The engine takes about half a minute; the
+      # rest of the limit is for the wait, ten minutes for a place at delur.io and
+      # then for a free engine, which took 19 on 2026-12-29.
+      - name: Take the state gallery
         if: env.FROM_FORK != 'true'
-        timeout-minutes: 40
+        timeout-minutes: 30
+        run: pnpm exec nx run ui-checks:gallery --output-style=static -- fixture.revoke-consent
+
+      # Each flow's page of its captures with the pictures, of a changed one also
+      # what was expected and the difference; a11y.json, the accessibility
+      # findings; and summary.md.
+      - name: Upload the state gallery
+        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-gallery
+          path: dist/ui-checks/gallery/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The walks take about 7 minutes. There are five runs, four of QAuth's flows
+      # (delur.io makes 200 walks in one) and one of the fixture page, and each may
+      # wait for a place at delur.io (scripts/graph-bindings/delurio.mts) and then
+      # for a free engine. On 2026-12-29, with three branches replaying at once, 40
+      # minutes were too few and 52 were enough. A failed gallery does not skip the
+      # step, so one run reports both.
+      - name: Replay the UI graphs
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.FROM_FORK != 'true' }}
+        timeout-minutes: 60
         run: pnpm exec nx run ui-checks:replay --output-style=static
 
       - name: Say that a fork's pull request is not replayed
@@ -708,34 +744,6 @@ jobs:
         with:
           name: graphs-replay-browser
           path: dist/ui-checks/replay/
-          if-no-files-found: ignore
-          retention-days: 14
-
-      # Each state of the flows named here, captured in light and dark on a phone
-      # and on a desktop, scanned for WCAG 2.2 AA and compared with its baseline.
-      # A state that is not reached fails the job, and so does a capture that is
-      # not its baseline any more; the job summary names the graph and the state.
-      #
-      # The names are the flows whose gallery passes whole, and every flow that is
-      # held to baselines must be one of them (apps/ui-checks/src/bindings.test.ts).
-      # apps/ui-checks/README.md ("The state gallery") says what keeps the others
-      # out. A failed replay does not skip the step, so one run reports both. The
-      # engine takes about half a minute, and the limit leaves it ten of waiting
-      # for a place at delur.io.
-      - name: Take the state gallery
-        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
-        timeout-minutes: 15
-        run: pnpm exec nx run ui-checks:gallery --output-style=static -- fixture.revoke-consent
-
-      # Each flow's page of its captures with the pictures, of a changed one also
-      # what was expected and the difference; a11y.json, the accessibility
-      # findings; and summary.md.
-      - name: Upload the state gallery
-        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: graphs-gallery
-          path: dist/ui-checks/gallery/
           if-no-files-found: ignore
           retention-days: 14
 

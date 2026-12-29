@@ -1402,7 +1402,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so the apps' pages add no screenshots to the repository.
 - **CI takes the state gallery and keeps its pictures** ([#1633], ADR-021 §3,
   ADR-020 §5). When a change touches a graph or the UI checks, the
-  `ui-checks-replay` job runs `ui-checks:gallery` after the replay, on the flows
+  `ui-checks-replay` job runs `ui-checks:gallery` before the replay, on the flows
   whose gallery passes whole: the fixture page's so far. It fails on a state that
   is not reached and on a capture that is not its baseline any more, and names
   the graph and the state in the job summary. The artifact `graphs-gallery` has

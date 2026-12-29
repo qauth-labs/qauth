@@ -434,7 +434,7 @@ the browser (`apps/ui-checks/README.md`). Both prove who they are to delurio wit
 token GitHub signs for the job, so the repository stores no key. delurio replays no pull request from
 a fork: there the jobs say so, and the push to `main` replays.
 
-`ui-checks-replay` then takes the state gallery (`ui-checks:gallery`) of the flows its step names, and
+`ui-checks-replay` first takes the state gallery (`ui-checks:gallery`) of the flows its step names, and
 fails on a state it does not reach and on a capture that is not its baseline any more. The artifact
 `graphs-gallery` has the pictures, of a changed one also what was expected and the difference, and the
 accessibility findings (`apps/ui-checks/README.md`, "The state gallery").

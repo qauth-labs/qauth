@@ -341,7 +341,7 @@ through the flow's binding and captured in light and dark, 360 and 1280 px wide 
 The run fails on a state that is not reached, on one the report leaves out, and on a capture that is not its
 baseline to the last pixel, and names the graph and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
 
-**In CI**, the job `ui-checks-replay` takes the gallery after the replay, whenever this project is affected, as by any
+**In CI**, the job `ui-checks-replay` takes the gallery before the replay, whenever this project is affected, as by any
 change to a graph. It uploads the folder as the artifact `graphs-gallery`, and `summary.md` is on the run's page. A
 pull request from a fork gets no gallery, and the summary says so. The step in `ci.yml` names the flows it takes, so
 far the fixture page's alone. A flow whose gallery passes whole is added there, and one that gets baselines must be: a
