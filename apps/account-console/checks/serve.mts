@@ -34,7 +34,7 @@
  * exits when the console does.
  */
 import { spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import {
   createServer,
@@ -343,6 +343,19 @@ function sendCodes(response: ServerResponse): void {
   );
 }
 
+/**
+ * An address of its own for each person `/checks/person` made. The console
+ * takes a number of sign-ins from one address, and every walk of a replay
+ * starts with one, all of them from this machine.
+ */
+function addressOf(cookies: string): string {
+  const [, person = ''] =
+    new RegExp(`(?:^|; )${FAKE_REALM_PERSON_COOKIE}=([^;]*)`).exec(cookies) ??
+    [];
+  const [a, b, c] = createHash('sha256').update(person).digest();
+  return `10.${a}.${b}.${c}`;
+}
+
 const front = createServer((request, response) => {
   if (sessionCookie === undefined) {
     response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
@@ -363,7 +376,10 @@ const front = createServer((request, response) => {
     .split(';')
     .some((pair) => pair.trim().startsWith(`${OWN_BROWSER_COOKIE}=`));
   const headers = ownBrowser
-    ? request.headers
+    ? {
+        ...request.headers,
+        'x-forwarded-for': addressOf(request.headers.cookie ?? ''),
+      }
     : { ...request.headers, cookie: sessionCookie };
   const upstream = httpRequest(
     {
@@ -401,6 +417,8 @@ const app = spawn(
       ACCOUNT_CONSOLE_ISSUER: REALM,
       ACCOUNT_CONSOLE_CLIENT_KEY_FILE: keyFile,
       ACCOUNT_CONSOLE_URL: FRONT,
+      // The front, which says whose request it is (`addressOf`).
+      ACCOUNT_CONSOLE_TRUST_PROXY: HOST,
     },
     stdio: ['ignore', 'inherit', 'inherit'],
   }
