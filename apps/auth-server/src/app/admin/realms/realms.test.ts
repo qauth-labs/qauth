@@ -12,11 +12,16 @@ vi.mock('../../../config/env', () => ({
   env: { NODE_ENV: 'test', BOT_CHALLENGE_PROVIDER: 'pow' },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
+import { fitsLine } from '../clients/approval-lines';
 import type { AdminRateLimitCheck } from '../pipeline';
+import { policyChangeLines } from './approval-lines';
 import {
+  checkPolicyPatch,
   classifyPolicyPatch,
   REALM_OPERATION_IDS,
   REALM_POLICY_SECRET_MEMBERS,
@@ -162,7 +167,7 @@ describe('the classification of a policy patch (#517)', () => {
       document['registration'] = {
         ...document['registration'],
         cimd: {
-          ...(document['registration']['cimd'] as Record<string, unknown>),
+          ...(defined(document['registration'])['cimd'] as Record<string, unknown>),
           trustPolicy: 'allowlist',
           trustedDomains: ['clients.example'],
         },
@@ -273,7 +278,10 @@ describe('the state a policy patch is checked against (#517)', () => {
   function requestFor(state: RealmPolicyState, secretStore: unknown = null, transaction?: unknown) {
     const document = structuredClone(defaultsFromEnv({}));
     return {
-      adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction },
+      adminPipeline: {
+        authority: { targetRealm: { id: REALM }, permissions: new Set() },
+        transaction,
+      },
       server: {
         realmSecretStore: secretStore,
         policyStore: {
@@ -333,17 +341,27 @@ describe('the state a policy patch is checked against (#517)', () => {
     expect(inside.server.policyStore.representation).toHaveBeenCalledWith(REALM, tx);
   });
 
-  // #517: a lockout or window longer than a day is refused, by field.
-  it('refuses a brute-force lockout or window above a day with 422, naming the field', async () => {
+  // #517, #1603: a value past either bound is refused, by field, and so is a
+  // field that rules nothing.
+  it('refuses a brute-force value out of its bounds, or a removed one, with 422, naming the field', async () => {
     expect(MAX_FAILED_LOGIN_LOCKOUT_SECONDS).toBe(86_400);
-    const fields = await refusal(
-      load({ bruteForce: { lockoutSeconds: 86_401, windowSeconds: 172_800 } })
-    );
-    expect(fields.map((field) => field.pointer).sort()).toEqual([
-      '/bruteForce/lockoutSeconds',
-      '/bruteForce/windowSeconds',
-    ]);
-    await expect(load({ bruteForce: { lockoutSeconds: 86_400 } })).resolves.toBeDefined();
+    for (const bruteForce of [
+      { maxAttempts: 6, lockoutSeconds: 86_401 },
+      { maxAttempts: 0, lockoutSeconds: 899 },
+    ]) {
+      const fields = await refusal(load({ bruteForce }));
+      expect(fields.map((field) => field.pointer).sort()).toEqual([
+        '/bruteForce/lockoutSeconds',
+        '/bruteForce/maxAttempts',
+      ]);
+    }
+    for (const bruteForce of [{ enabled: true }, { windowSeconds: 900 }]) {
+      const fields = await refusal(load({ bruteForce }));
+      expect(JSON.stringify(fields)).toContain(Object.keys(bruteForce)[0]);
+    }
+    await expect(
+      load({ bruteForce: { maxAttempts: 1, lockoutSeconds: 86_400 } })
+    ).resolves.toBeDefined();
   });
 
   it('refuses a value of the wrong type with 422, naming the field', async () => {
@@ -359,6 +377,50 @@ describe('the state a policy patch is checked against (#517)', () => {
     await expect(
       load({ mail: { smtp: { password: { sealed: SEALED } } } }, secretStore)
     ).resolves.toBeDefined();
+  });
+});
+
+describe('a policy patch an approver could not be shown in full', () => {
+  // Three lines each: 16 fit the 49 an approval has for them, 20 do not.
+  const issuers = Array.from({ length: 20 }, (_, index) => ({
+    issuer: 'https://ci.example.com',
+    audience: 'a'.repeat(2048),
+    subject: `job-${index}`,
+    serviceAccount: 'ci-import',
+  }));
+
+  const check = (body: unknown) =>
+    checkPolicyPatch({ server: { realmSecretStore: null } } as never, body, stateOf());
+
+  it('is refused with 422 when it is a security change', () => {
+    expect(() => check({ admin: { workloadIssuers: issuers.slice(0, 16) } })).not.toThrow();
+    let refused: unknown;
+    try {
+      check({ admin: { workloadIssuers: issuers } });
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toBeInstanceOf(UnprocessableContentError);
+    expect((refused as UnprocessableContentError).fields).toEqual([
+      { pointer: '', message: expect.stringContaining('file it as smaller changes') },
+    ]);
+  });
+
+  it('is taken when it is a write, which has no approver', () => {
+    const fields = Array.from({ length: 60 }, (_, index) => ({
+      name: `field${index}`,
+      label: 'A field',
+      help: null,
+      type: 'text',
+      required: false,
+      editor: 'admin',
+      validators: [],
+    }));
+    expect(() => check({ userProfile: { fields } })).not.toThrow();
+    // With a security change beside it, the same fields have an approver.
+    expect(() => check({ userProfile: { fields }, password: { minScore: 1 } })).toThrow(
+      UnprocessableContentError
+    );
   });
 });
 
@@ -401,6 +463,101 @@ describe('what an approver is shown of a policy patch (#517)', () => {
       label: 'mail.smtp.password',
       before: 'not set',
       value: 'cleared',
+    });
+  });
+
+  /** A mandatory set longer than one line of the display holds. */
+  const OPERATIONS = Array.from({ length: 84 }, (_, index) => `users.operation${index}.updateAll`);
+  const mandatory = (operations: readonly string[]) =>
+    stateOf((document) => {
+      defined(document['admin'])['twoAdminMandatoryOperations'] = [...operations];
+    });
+  const issuer = (subject: string, audience = 'qauth') => ({
+    issuer: 'https://token.actions.githubusercontent.com',
+    audience,
+    subject,
+    serviceAccount: 'ci-import',
+  });
+
+  it('shows each entry a long list gains or loses, wherever it stands', () => {
+    const removed = OPERATIONS.slice(-4);
+    const next = [...OPERATIONS.slice(0, -4), 'keys.rotate'];
+    const body = { admin: { twoAdminMandatoryOperations: next } };
+    expect(render(body, mandatory(OPERATIONS)).fields?.slice(1)).toEqual([
+      {
+        label: 'admin.twoAdminMandatoryOperations removed',
+        value: removed.map((id) => JSON.stringify(id)).join(', '),
+      },
+      { label: 'admin.twoAdminMandatoryOperations added', value: '"keys.rotate"' },
+    ]);
+  });
+
+  it('shows a trusted issuer added behind others whole', () => {
+    const issuers = ['repo:acme/a:*', 'repo:acme/b:*', 'repo:acme/c:*'].map((s) => issuer(s));
+    const state = stateOf((document) => {
+      defined(document['admin'])['workloadIssuers'] = issuers;
+    });
+    const added = issuer('repo:evil/x:*');
+    const body = { admin: { workloadIssuers: [...issuers, added] } };
+    expect(render(body, state).fields?.slice(1)).toEqual([
+      { label: 'admin.workloadIssuers added', value: JSON.stringify(added) },
+    ]);
+  });
+
+  it('shows a value longer than a line over several lines, nothing left out', () => {
+    const long = issuer('repo:acme/a:*', 'a'.repeat(2048));
+    const lines = render({ admin: { workloadIssuers: [long] } }, stateOf()).fields?.slice(1) ?? [];
+    expect(lines.map((line) => line.label)).toEqual(
+      [1, 2, 3].map((part) => `admin.workloadIssuers added (${part} of 3)`)
+    );
+    expect(lines.map((line) => line.value).join('')).toBe(JSON.stringify(long));
+    expect(lines.every((line) => fitsLine(line.value))).toBe(true);
+  });
+
+  it('shows a list whole when only its order changes', () => {
+    const field = (name: string) => ({
+      name,
+      label: 'A field',
+      help: null,
+      type: 'text',
+      required: false,
+      editor: 'admin',
+      validators: [],
+    });
+    const fields = [field('first'), field('second')];
+    const state = stateOf((document) => {
+      defined(document['userProfile'])['fields'] = fields;
+    });
+    expect(
+      render({ userProfile: { fields: [...fields].reverse() } }, state).fields?.slice(1)
+    ).toEqual([
+      {
+        label: 'userProfile.fields',
+        before: JSON.stringify(fields),
+        value: JSON.stringify([...fields].reverse()),
+      },
+    ]);
+  });
+
+  it('shows each text of a long record beside the one it replaces', () => {
+    const KEYS = Array.from({ length: 200 }, (_, index) => `key-${index}`);
+    const text = (last: string) => ({ ...Object.fromEntries(KEYS.map((key) => [key, 'x'])), last });
+    const [change] = policyChangeLines([
+      {
+        path: 'localization.overrides',
+        before: { en: text('old') },
+        after: { en: text('new') },
+        direction: 'neutral',
+        class: 'write',
+        effects: [],
+        secret: false,
+        environmentBound: false,
+      },
+    ]);
+    expect(change).toEqual({
+      label: 'localization.overrides',
+      before: '/en/last: "old"',
+      value: '/en/last: "new"',
     });
   });
 
@@ -545,7 +702,7 @@ describe('the realm representation (#517)', () => {
     // judged on the secret alone.
     expect(realmSchema.safeParse(resource(representation)).success).toBe(true);
     const leaked = structuredClone(representation);
-    leaked['mail']['smtp']['password'] = SMTP_PASSWORD;
+    defined(leaked['mail']?.['smtp'])['password'] = SMTP_PASSWORD;
     const parsed = realmSchema.safeParse(resource(leaked));
     // Stripped, or refused: either way the value is never sent.
     expect(parsed.success ? JSON.stringify(parsed.data) : '').not.toContain(SMTP_PASSWORD);
@@ -633,13 +790,13 @@ describe('the realm routes in the admin OpenAPI document (#517, #589)', () => {
         '/admin/v1-rc.0/realms/{realmId}/policies',
         '/admin/v1-rc.0/realms/{realmId}/policies/preview',
       ]);
-      const get = document.paths['/admin/v1-rc.0/realms/{realmId}']['get'];
+      const get = defined(document.paths['/admin/v1-rc.0/realms/{realmId}'])['get'];
       expect(get).toMatchObject({
         operationId: 'realms.get',
         'x-qauth-class': 'read',
         'x-qauth-permission': 'realms.read',
       });
-      const patch = document.paths['/admin/v1-rc.0/realms/{realmId}/policies']['patch'];
+      const patch = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/policies']?.['patch']);
       expect(patch).toMatchObject({
         operationId: 'realms.policies.update',
         'x-qauth-class': 'security',
@@ -648,7 +805,9 @@ describe('the realm routes in the admin OpenAPI document (#517, #589)', () => {
       });
       // The preview: a read, of the same body as the patch, answering the
       // one preview shape (#589).
-      const preview = document.paths['/admin/v1-rc.0/realms/{realmId}/policies/preview']['post'];
+      const preview = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/policies/preview']?.['post']
+      );
       expect(preview).toMatchObject({
         operationId: 'realms.policies.preview',
         'x-qauth-class': 'read',

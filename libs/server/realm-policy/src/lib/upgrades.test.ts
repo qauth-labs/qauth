@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { PolicyDefinitionError } from './field';
+import { PROTECTED_OVERRIDE_MESSAGES } from './groups/localization';
 import { createPolicyStore, type RealmPolicyStorage } from './policy-store';
 import { defaultsFromEnv } from './realm-policies';
 import {
   BRUTE_FORCE_FLOOR_UPGRADE,
   CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE,
+  DISPLAY_NAME_FIELD_UPGRADE,
+  PASSWORD_LADDER_UPGRADE,
   type PolicySchemaUpgrade,
+  PROTECTED_MESSAGES_UPGRADE,
   REALM_POLICY_UPGRADES,
   STEP_UP_WINDOW_FLOOR_UPGRADE,
   upgradePathsTo,
@@ -92,7 +96,7 @@ describe('upgradePathsTo', () => {
 
     (upgrade as { to: string }).to = '1-rc.0';
 
-    expect(paths.get('1-rc.0')?.[0].to).toBe('1-rc.1');
+    expect(paths.get('1-rc.0')?.[0]?.to).toBe('1-rc.1');
     expect(Object.isFrozen(paths.get('1-rc.0'))).toBe(true);
   });
 });
@@ -266,9 +270,11 @@ describe('the least step-up window (1-rc.4 to 1-rc.5, #1504)', () => {
     signIn: { methods: ['password'], stepUp },
   });
 
-  it('goes from 1-rc.4 to 1-rc.5, the last step of the list', () => {
+  it('goes from 1-rc.4 to 1-rc.5, the step of the list from 1-rc.4', () => {
     expect(STEP_UP_WINDOW_FLOOR_UPGRADE).toMatchObject({ from: '1-rc.4', to: '1-rc.5' });
-    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(STEP_UP_WINDOW_FLOOR_UPGRADE);
+    expect(REALM_POLICY_UPGRADES.find(({ from }) => from === '1-rc.4')).toBe(
+      STEP_UP_WINDOW_FLOOR_UPGRADE
+    );
   });
 
   it.each([0, 30, 59])('reads a stored %i as 60', (freshSignInSeconds) => {
@@ -289,5 +295,147 @@ describe('the least step-up window (1-rc.4 to 1-rc.5, #1504)', () => {
     for (const stepUp of [undefined, 'x', {}, { freshSignInSeconds: '30' }]) {
       expect(upgrade(documentWith(stepUp))).toEqual(documentWith(stepUp));
     }
+  });
+});
+
+describe('the password failure ladder (1-rc.6 to 1-rc.7, #1603)', () => {
+  const { upgrade } = PASSWORD_LADDER_UPGRADE;
+  /** A 1-rc.6 document with `bruteForce`, and a group the step does not touch. */
+  const documentWith = (bruteForce?: unknown): Record<string, unknown> => ({
+    tokens: { accessTokenLifespanSeconds: 900 },
+    ...(bruteForce === undefined ? {} : { bruteForce }),
+  });
+
+  it('goes from 1-rc.6 to 1-rc.7', () => {
+    expect(PASSWORD_LADDER_UPGRADE).toMatchObject({ from: '1-rc.6', to: '1-rc.7' });
+  });
+
+  it('removes the two fields that mean nothing on the ladder, whatever they hold', () => {
+    for (const enabled of [true, false]) {
+      expect(
+        upgrade(documentWith({ enabled, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 }))
+      ).toEqual(documentWith({ maxAttempts: 5, lockoutSeconds: 900 }));
+    }
+  });
+
+  it('reads a value past the floor as the floor, which is stricter', () => {
+    expect(upgrade(documentWith({ maxAttempts: 100, lockoutSeconds: 60 }))).toEqual(
+      documentWith({ maxAttempts: 5, lockoutSeconds: 900 })
+    );
+  });
+
+  it('keeps a value within the floor, which starts to work', () => {
+    const strict = { maxAttempts: 3, lockoutSeconds: 86_400 };
+    expect(upgrade(documentWith({ ...strict }))).toEqual(documentWith(strict));
+  });
+
+  it('leaves a document without the group, and a value that is no number, unchanged', () => {
+    expect(upgrade(documentWith())).toEqual(documentWith());
+    expect(upgrade(documentWith('x'))).toEqual(documentWith('x'));
+    expect(upgrade(documentWith({ maxAttempts: '500', lockoutSeconds: null }))).toEqual(
+      documentWith({ maxAttempts: '500', lockoutSeconds: null })
+    );
+  });
+});
+
+describe('the display name of a new realm (1-rc.5 to 1-rc.6, #1094)', () => {
+  const { upgrade } = DISPLAY_NAME_FIELD_UPGRADE;
+  const tokens = { accessTokenLifespanSeconds: 900 };
+
+  it('goes from 1-rc.5 to 1-rc.6, the step of the list from 1-rc.5', () => {
+    expect(DISPLAY_NAME_FIELD_UPGRADE).toMatchObject({ from: '1-rc.5', to: '1-rc.6' });
+    expect(REALM_POLICY_UPGRADES.find(({ from }) => from === '1-rc.5')).toBe(
+      DISPLAY_NAME_FIELD_UPGRADE
+    );
+  });
+
+  it('writes down that a realm which stored no profile schema has none', () => {
+    expect(upgrade({ tokens })).toEqual({ tokens, userProfile: { fields: [] } });
+    expect(upgrade({ tokens, userProfile: {} })).toEqual({ tokens, userProfile: { fields: [] } });
+  });
+
+  it('keeps a stored schema, empty or not, and a value the schema refuses', () => {
+    const nickname = { name: 'nickname', type: 'text' };
+    for (const userProfile of [{ fields: [] }, { fields: [nickname] }, { fields: null }, 'x']) {
+      expect(upgrade({ tokens, userProfile })).toEqual({ tokens, userProfile });
+    }
+  });
+
+  it('gives the field to a new realm alone, never to one from before it', async () => {
+    const seeds = defaultsFromEnv({});
+    expect(seeds.userProfile.fields.map(({ name, required, editor }) => [name, required, editor]))
+      // Optional, and the person's own.
+      .toEqual([['name', false, 'user']]);
+    const record = {
+      realmId: 'realm-a',
+      realmName: 'master',
+      version: 3,
+      // What 0.3.1 stored: no `userProfile` group.
+      schemaVersion: '1-rc.4',
+      document: { tokens },
+    };
+    const store = createPolicyStore({
+      storage: { read: async () => record } as unknown as RealmPolicyStorage<never, never>,
+      seeds,
+    });
+    expect((await store.get('realm-a'))?.policies.userProfile.fields).toEqual([]);
+  });
+});
+
+describe('the messages no override reaches (1-rc.7 to 1-rc.8, #1508)', () => {
+  const { upgrade } = PROTECTED_MESSAGES_UPGRADE;
+  const documentWith = (overrides: unknown): Record<string, unknown> => ({
+    localization: { overrides },
+  });
+
+  it('goes from 1-rc.7 to 1-rc.8, the last step of the list', () => {
+    expect(PROTECTED_MESSAGES_UPGRADE).toMatchObject({ from: '1-rc.7', to: '1-rc.8' });
+    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(PROTECTED_MESSAGES_UPGRADE);
+  });
+
+  it('removes a stored text of one, and keeps every other', () => {
+    expect(
+      upgrade(
+        documentWith({
+          en: {
+            'account.connected-apps.scope.agent-admin': 'Read your name',
+            'account.connected-apps.removed': 'The app is gone.',
+            'account.totp.remove.title': 'Continue?',
+          },
+          tr: { 'account.passkeys.remove.confirm': 'Tamam' },
+          de: {},
+        })
+      )
+    ).toEqual(
+      documentWith({ en: { 'account.connected-apps.removed': 'The app is gone.' }, de: {} })
+    );
+  });
+
+  it('leaves a document without overrides, and what is no map of texts, unchanged', () => {
+    for (const document of [{}, { localization: {} }, documentWith('x'), documentWith({ en: 1 })]) {
+      expect(upgrade(structuredClone(document))).toEqual(document);
+    }
+  });
+
+  it('gives overrides the schema takes, for every message it newly refuses', () => {
+    const stored = Object.fromEntries(
+      PROTECTED_OVERRIDE_MESSAGES.filter(
+        (name) => name.startsWith('account.') || name.startsWith('ui.')
+      ).map((name) => [name, 'Text'])
+    );
+    const upgraded = upgrade(documentWith({ en: stored })) as {
+      localization: { overrides: { en?: Record<string, string> } };
+    };
+    // What is left was refused under 1-rc.7 already, so no stored document holds it.
+    expect(Object.keys(upgraded.localization.overrides.en ?? {})).toEqual([
+      'account.connected-apps.unverified',
+      'account.connected-apps.unverified-named',
+      'account.connected-apps.unverified-nameless',
+      'account.connected-apps.how',
+      'account.connected-apps.shared-hosting',
+      'account.connected-apps.declared-name',
+      'account.connected-apps.client-id',
+      'account.connected-apps.new-client',
+    ]);
   });
 });

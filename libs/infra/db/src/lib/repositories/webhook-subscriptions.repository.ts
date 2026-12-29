@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
@@ -180,6 +180,12 @@ export interface WebhookSubscriptionsRepository {
     id: string,
     tx: DbClient
   ): Promise<WebhookSubscription | undefined>;
+  /**
+   * How many subscriptions the realm holds, for a creation in `tx`: the
+   * realm's creations take turns from here to the end of the transaction, so
+   * none counts past another.
+   */
+  countForCreate(realmId: string, tx: DbClient): Promise<number>;
   /**
    * A new subscription id, a UUIDv7 from Postgres (`uuidv7()`), as every
    * primary key of the schema is. A subscription's signing secret is scoped
@@ -409,6 +415,9 @@ function historyDeliveryOf(row: HistoryRow): Omit<WebhookHistoryDelivery, 'attem
   };
 }
 
+/** The advisory lock a realm's creations take in turn, followed by the realm's id. */
+const CREATION_LOCK_PREFIX = 'qauth:webhook-subscriptions:create:';
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id Postgres would refuse with an error (22P02) before it reaches it. */
@@ -485,6 +494,23 @@ export function createWebhookSubscriptionsRepository(
         .limit(1)
         .for('no key update');
       return row;
+    },
+
+    async countForCreate(realmId, tx) {
+      if (!isUuid(realmId)) {
+        throw new TypeError('webhookSubscriptions.countForCreate: the realm id must be a UUID');
+      }
+      // Held to the end of the transaction, so a creation counts the one
+      // before it. A statement of its own: the count's snapshot is taken once
+      // the lock is held.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${CREATION_LOCK_PREFIX}::text || (${realmId})::uuid::text, 0))`
+      );
+      const [row] = await tx
+        .select({ held: count() })
+        .from(webhookSubscriptions)
+        .where(eq(webhookSubscriptions.realmId, realmId));
+      return row?.held ?? 0;
     },
 
     async newId(tx) {

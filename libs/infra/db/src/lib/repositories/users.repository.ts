@@ -11,8 +11,8 @@ import {
   eq,
   gte,
   inArray,
-  InferInsertModel,
-  InferSelectModel,
+  type InferInsertModel,
+  type InferSelectModel,
   lt,
   or,
   type SQL,
@@ -21,12 +21,13 @@ import {
 import { z } from 'zod';
 
 import type { KeysetPage, RealmScopedRepository, UserCredential } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthClients, users } from '../schema/core';
 import { events } from '../schema/events';
 import { userAttributes, userCredentials } from '../schema/identity';
 import { userRoles } from '../schema/roles';
 import { userInvitations } from '../schema/user-invitations';
+import { returnedRow } from './returned-row';
 import { insertUserCredential } from './user-credentials.repository';
 
 export type User = InferSelectModel<typeof users>;
@@ -47,6 +48,7 @@ export type UpdateUser = Partial<
     | 'notValidBefore'
     | 'operatorVerifiedAt'
     | 'operatorVerifiedBy'
+    | 'claimedAt'
     | 'isServiceAccount'
   >
 > & {
@@ -618,6 +620,13 @@ export interface UsersRepository extends Omit<
     tx: DbClient
   ): Promise<{ readonly id: string; readonly delivery: SetupLinkDelivery } | undefined>;
   /**
+   * Delete the unused set-up or reset link of the account `userId` of the
+   * realm, when it holds a password, through `user_invitations_end`
+   * (migration 0133), in the transaction that replaces that password: a link
+   * made before must not replace it again.
+   */
+  endSetupLink(realmId: string, userId: string, tx: DbClient): Promise<void>;
+  /**
    * Disable or enable the account `id` of the realm (`users.disable`,
    * `users.enable`, #1322), through `users_set_enabled` (migration 0098).
    * An account already in that state, a service account's account and one
@@ -642,9 +651,9 @@ export interface RecordedOperatorVerification {
  * Insert the `users` row, mapping a conflict on an id the caller chose to
  * {@link UniqueConstraintError}: the row has no other unique key.
  */
-async function insertUser(invoker: DbClient, data: NewUser): Promise<User[]> {
+async function insertUser(invoker: DbClient, data: NewUser): Promise<User> {
   try {
-    return await invoker.insert(users).values(data).returning();
+    return returnedRow(await invoker.insert(users).values(data).returning(), 'users.create');
   } catch (error) {
     if (isUniqueConstraintError(error)) throw new UniqueConstraintError(USER_ID_CONSTRAINT, error);
     throw error;
@@ -676,7 +685,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       tx?: DbClient
     ): Promise<CreatedUser> {
       const write = async (invoker: DbClient): Promise<CreatedUser> => {
-        const [user] = await insertUser(invoker, data);
+        const user = await insertUser(invoker, data);
         const primaryCredential = await insertUserCredential(invoker, {
           userId: user.id,
           realmId: user.realmId,
@@ -993,7 +1002,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       }>(
         sql`select * from "users_invite"(${realmId}::uuid, ${data.firstName}::varchar, ${data.lastName}::varchar, ${invitation?.address ?? null}::varchar, ${invitation?.tokenHash ?? null}::bytea, ${data.createdAt}::bigint, ${invitation?.expiresAt ?? null}::bigint)`
       );
-      const [row] = rows;
+      const row = returnedRow(rows, 'users.invite');
       return { id: row.account_id, createdAt: Number(row.account_created_at) };
     },
 
@@ -1120,6 +1129,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         return undefined;
       }
       return { id: row.link_id, delivery: row.delivery };
+    },
+
+    async endSetupLink(realmId: string, userId: string, tx: DbClient): Promise<void> {
+      if (!isUserIdShape(realmId) || !isUserIdShape(userId)) return;
+      await tx.execute(sql`select "user_invitations_end"(${realmId}::uuid, ${userId}::uuid)`);
     },
 
     async setEnabled(

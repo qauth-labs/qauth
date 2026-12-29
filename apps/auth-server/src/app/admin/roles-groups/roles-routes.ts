@@ -18,6 +18,7 @@ import { type AdminOperation, operationSchemaExtensions } from '../../helpers/ad
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import { unmanagedReason } from '../imports/state';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -79,10 +80,14 @@ const USER_ROLE_PATH = `${USER_ROLES_PATH}/:roleId`;
 /** The cursors of the admin role list carry this name. */
 const ROLE_LIST = 'admin.roles';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const roleParams = z.object({ realmId: z.uuid(), roleId: z.uuid() });
-const userParams = z.object({ realmId: z.uuid(), userId: z.uuid() });
-const userRoleParams = z.object({ realmId: z.uuid(), userId: z.uuid(), roleId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const roleParams = z.object({ realmId: pathIdSchema, roleId: pathIdSchema });
+const userParams = z.object({ realmId: pathIdSchema, userId: pathIdSchema });
+const userRoleParams = z.object({
+  realmId: pathIdSchema,
+  userId: pathIdSchema,
+  roleId: pathIdSchema,
+});
 
 const roleListQuerySchema = pageQuerySchema.extend({
   client_id: z.string().min(1).max(255).optional().meta({

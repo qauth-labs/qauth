@@ -10,8 +10,19 @@ import * as contract from '@qauth-labs/shared-account-contract';
 import { INTERACTION_API_PREFIX, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -137,17 +148,21 @@ interface Entry {
  * real socket, from one address with one user agent.
  */
 class Browser {
+  private readonly port: number;
+  readonly userAgent: string;
+  readonly address: string;
   readonly cookies = new Map<string, string>();
 
-  constructor(
-    private readonly port: number,
-    readonly userAgent = FIREFOX_ON_LINUX,
-    readonly address = BERLIN_ADDRESS
-  ) {}
+  constructor(port: number, userAgent = FIREFOX_ON_LINUX, address = BERLIN_ADDRESS) {
+    this.port = port;
+    this.userAgent = userAgent;
+    this.address = address;
+  }
 
   absorb(header: string | string[] | undefined): void {
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       if (/Max-Age=0/i.test(line)) this.cookies.delete(pair.slice(0, eq));
       else this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
@@ -443,7 +458,8 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       sid: session.sid,
       authTime: Math.floor(session.authTime / 1000) * 1000,
     };
-    const token = await app().jwtUtils.signAccessToken(
+    const token = await signTestAccessToken(
+      app(),
       { id: realm },
       {
         sub: userId,
@@ -464,7 +480,8 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
    */
   function refreshedToken(userId: string, authTime: number): Promise<string> {
     return realmId().then((realm) =>
-      app().jwtUtils.signAccessToken(
+      signTestAccessToken(
+        app(),
         { id: realm },
         {
           sub: userId,

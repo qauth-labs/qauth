@@ -1,3 +1,4 @@
+import type { RoundResult, WalletProof } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { WalletStatus } from '@qauth-labs/shared-interaction-contract';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
@@ -14,6 +15,7 @@ import {
   readBoundInteraction,
   readInteractionStep,
 } from './interaction';
+import { decisionOf } from './interaction-engines';
 import { AlreadyShownError } from './interaction-errors';
 import { InteractionExpiredError } from './interaction-expired';
 import {
@@ -25,8 +27,13 @@ import type { QrCode } from './qr-code';
 import { requestRealm } from './request-realm';
 import { signInClientOf } from './sign-in-policy';
 import type { SignInMethod } from './sign-in-record';
+import { sessionProvesStrongestFactor } from './strongest-factor';
 import { startWalletFlow, type WalletFlowStart } from './wallet-flow-start';
-import { advanceWalletLinkFlow, type WalletLinkFlowOutcome } from './wallet-link-flow';
+import {
+  advanceWalletLinkFlow,
+  type WalletLinkConfirmation,
+  type WalletLinkFlowOutcome,
+} from './wallet-link-flow';
 import {
   decideSignalGate,
   discardWalletPresentation,
@@ -37,6 +44,7 @@ import {
   type WalletLoginFlow,
 } from './wallet-login-flow';
 import { resolveWalletLoginCapabilityIn } from './wallet-login-request';
+import type { PresentedWalletLink } from './wallet-presentation';
 import { advanceWalletSignInFlow, type WalletSignInOutcome } from './wallet-sign-in-flow';
 import {
   shownWalletFlow,
@@ -68,12 +76,18 @@ import {
  * interaction's next step:
  *
  * - A wallet on ANOTHER device: the answer to `wallet_presentation` completes
- *   the presentation once the wallet has responded, and with it the sign-in.
+ *   the presentation once the wallet has responded, and with it the sign-in,
+ *   unless the sign-in engine asks for more: the realm's second factor, or
+ *   what an admin required of the account. That step is then the
+ *   interaction's next one.
  * - A wallet on THIS device: only the return leg completes it (OID4VP 1.0
  *   §14.2). It signs the browser in, in the tab the wallet opened, and leaves
  *   the interaction at `wallet_result`, which the tab that started it answers
  *   to go on: that tab is the one that holds the client's `state` and PKCE
- *   verifier.
+ *   verifier. Where the engine asks for more, nobody is signed in yet, and the
+ *   tab that started it shows the engine's step. For a link it first asks:
+ *   the person confirms the presented credential on the page the return leg
+ *   shows, and that post links it.
  *
  * Nothing here takes a URL from the browser: the interaction holds the request
  * the sign-in is for, so no address says where to go back to.
@@ -123,6 +137,32 @@ export interface WalletAnswered {
   readonly concluded: (what: WalletPurpose) => void;
 }
 
+/** Runs the sign-in engine's round for a wallet's proof. */
+export type WalletCompletion = (proof: WalletProof) => Promise<RoundResult>;
+
+/**
+ * The interaction's next state for the engine's round after a wallet's proof.
+ * An engine that ended the transaction refuses as every other refused
+ * presentation is; one that asks for a step no page here can show has nothing
+ * more for a wallet, and the person signs in another way.
+ */
+function completedDecision(
+  reply: FastifyReply,
+  round: RoundResult,
+  receivedAt: number,
+  identifier: string
+): InteractionDecision {
+  if (round.kind === 'redirect') return atStep(walletResultStep('sign_in', 'unavailable'));
+  if (round.kind === 'refused' && round.reason === 'transaction_ended') {
+    return atStep(walletResultStep('sign_in', 'rejected'));
+  }
+  const decision = decisionOf(reply, round, receivedAt);
+  // An account with no address of its own is shown by the asserted one.
+  return decision.kind === 'authenticated' && decision.signIn.identifier === undefined
+    ? { ...decision, signIn: { ...decision.signIn, identifier } }
+    : decision;
+}
+
 /** What {@link decideWalletAnswer} is given. */
 export interface WalletAnswer {
   readonly interactionId: string;
@@ -133,6 +173,11 @@ export interface WalletAnswer {
   readonly given: Readonly<Record<string, unknown>>;
   /** The sign-in's first step again, as the engine offers it. */
   readonly restart: () => Promise<InteractionDecision>;
+  /**
+   * The sign-in engine's round for what a wallet's credential proved
+   * (`SignInEngine.completeWallet`), as this answer's rounds run.
+   */
+  readonly complete: WalletCompletion;
   readonly answered: WalletAnswered;
   /** Tells the account's owner by email of a wallet that was linked (#1507). */
   readonly mailer: EngineMailer;
@@ -241,9 +286,10 @@ async function startPresentation(
 
 /**
  * The user a link is for: the one the interaction was started for, whose
- * browser session is still live in this browser, active. `undefined` for
- * anything else: a link never attaches a credential to an account the browser
- * has left.
+ * browser session is still live in this browser, active, and proved the
+ * account's strongest factor. `undefined` for anything else: a link never
+ * attaches a credential to an account the browser has left, nor on the word of
+ * a weaker way in.
  */
 async function linkingUserOf(
   fastify: FastifyInstance,
@@ -253,7 +299,11 @@ async function linkingUserOf(
 ): Promise<string | undefined> {
   const { userId } = state.transaction;
   const session = await resolveBrowserSession(fastify, request, reply);
-  return purposeOf(state) === 'link' && session?.userId === userId ? userId : undefined;
+  if (purposeOf(state) !== 'link' || session === null || session.userId !== userId) {
+    return undefined;
+  }
+  const { id: realmId } = requestRealm(request);
+  return (await sessionProvesStrongestFactor(fastify, realmId, session)) ? userId : undefined;
 }
 
 /**
@@ -276,24 +326,37 @@ async function checkPresentation(
   answer: WalletAnswer
 ): Promise<InteractionDecision> {
   const { state } = answer;
+  // Before the account is read (#748): the issue time of the session.
+  const receivedAt = Date.now();
   const again: InteractionDecision = {
     kind: 'step',
     step: state.step,
     ...(state.walletFlow === undefined ? {} : { walletFlow: state.walletFlow }),
   };
   const moved = await advancePresentation(fastify, request, reply, answer, 'poll');
-  if (moved.kind === 'pending') return again;
+  // A poll never gets as far as the question: only the return leg asks it.
+  if (moved.kind === 'pending' || moved.kind === 'confirm') return again;
   if (moved.kind === 'ended') return atStep(walletResultStep(purposeOf(state), moved.outcome));
   // A wallet on another device proved the account: the answer that found it
-  // completes the sign-in, and the interaction with it.
-  answer.answered.signedIn({ method: 'wallet', verifierProfile: moved.verifierProfile });
-  return { kind: 'authenticated', signIn: moved.signIn };
+  // completes the sign-in, and the interaction with it, once the engine owes
+  // nothing more.
+  const { proof, identifier } = moved;
+  const decision = completedDecision(reply, await answer.complete(proof), receivedAt, identifier);
+  if (decision.kind === 'authenticated') {
+    answer.answered.signedIn({ method: 'wallet', verifierProfile: proof.verifierProfile });
+  }
+  return decision;
 }
 
 /** What advancing a presentation came to. */
 type Advanced =
   | { readonly kind: 'pending' }
   | { readonly kind: 'ended'; readonly outcome: Exclude<WalletResult, 'signed_in'> }
+  | {
+      readonly kind: 'confirm';
+      readonly token: string;
+      readonly presented: PresentedWalletLink;
+    }
   | ({ readonly kind: 'authenticated' } & Omit<
       Extract<WalletSignInOutcome, { status: 'authenticated' }>,
       'status'
@@ -308,7 +371,8 @@ async function advancePresentation(
   request: FastifyRequest,
   reply: FastifyReply,
   held: Pick<WalletAnswer, 'interactionId' | 'state' | 'mailer'>,
-  via: WalletFlowSurface
+  via: WalletFlowSurface,
+  confirmation?: WalletLinkConfirmation
 ): Promise<Advanced> {
   const { state, interactionId } = held;
   // A presentation step with no presentation is a record no server writes.
@@ -328,6 +392,7 @@ async function advancePresentation(
       await advanceWalletLinkFlow(fastify, request, handle, userId, {
         via,
         mailer: held.mailer,
+        ...(confirmation === undefined ? {} : { confirmation }),
       })
     );
   }
@@ -340,13 +405,16 @@ async function advancePresentation(
   );
   if (outcome.status === 'pending') return { kind: 'pending' };
   if (outcome.status !== 'authenticated') return { kind: 'ended', outcome: outcome.status };
-  const { signIn, verifierProfile } = outcome;
-  return { kind: 'authenticated', signIn, verifierProfile };
+  const { proof, identifier } = outcome;
+  return { kind: 'authenticated', proof, identifier };
 }
 
 /** The link machine's word as the step says it. */
 function linkOutcome(outcome: WalletLinkFlowOutcome): Advanced {
   if (outcome.status === 'pending') return { kind: 'pending' };
+  if (outcome.status === 'confirm') {
+    return { kind: 'confirm', token: outcome.token, presented: outcome.presented };
+  }
   if (outcome.status === 'linked') {
     return { kind: 'ended', outcome: outcome.rebound ? 'rebound' : 'linked' };
   }
@@ -429,12 +497,40 @@ export type WalletReturn =
       readonly clientId: string | null;
       readonly verifierProfile: string;
     }
+  /**
+   * The wallet proved the account and the sign-in owes a further step: nobody
+   * is signed in, and the tab that started the interaction shows it.
+   */
+  | { readonly kind: 'continues' }
+  /**
+   * The person has to confirm the link: nothing is linked, and the interaction
+   * stands where it stood.
+   */
+  | {
+      readonly kind: 'confirm';
+      readonly token: string;
+      readonly presented: PresentedWalletLink;
+    }
   /** The credential is on the account. */
   | { readonly kind: 'linked'; readonly rebound: boolean }
   /** The presentation ended without either: the interaction's page says how. */
   | { readonly kind: 'ended' }
   /** Nothing this browser may finish: the one refusal page. */
   | { readonly kind: 'refused' };
+
+/**
+ * What takes a return leg out of the interaction's turn when it has a question
+ * for the person: a decision that throws gives the turn back and writes
+ * nothing, so the waiting tab's page stays valid.
+ */
+class LinkConfirmationAsked extends Error {
+  readonly asked: Extract<WalletReturn, { readonly kind: 'confirm' }>;
+
+  constructor(asked: Extract<WalletReturn, { readonly kind: 'confirm' }>) {
+    super('the link waits for the person to confirm it');
+    this.asked = asked;
+  }
+}
 
 /** How often a return leg asks for a turn another answer holds, and the wait between. */
 const RETURN_ATTEMPTS = 5;
@@ -455,13 +551,23 @@ const RETURN_RETRY_MS = 200;
  * again, or holds another person's session, is a foreign landing in HAIP 1.0
  * §5.1's sense: the parked presentation is dropped, and the refusal says
  * nothing of why.
+ *
+ * A link takes two calls: the return leg's, which has no `confirmation` and is
+ * answered `confirm`, and the confirmation page's post, whose `confirmation`
+ * links the credential or drops it. The second passes every check of the
+ * first again.
  */
 export async function settleWalletReturn(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
   returning: { readonly handle: string; readonly flow: WalletLoginFlow },
-  mailer: EngineMailer
+  mailer: EngineMailer,
+  complete: (
+    state: WalletState,
+    ...round: Parameters<WalletCompletion>
+  ) => ReturnType<WalletCompletion>,
+  confirmation?: WalletLinkConfirmation
 ): Promise<WalletReturn> {
   const { handle, flow } = returning;
   const { interactionId } = flow;
@@ -477,13 +583,16 @@ export async function settleWalletReturn(
       throw new InteractionExpiredError();
     }
     const purpose = purposeOf(state);
+    const receivedAt = Date.now();
     const moved = await advancePresentation(
       fastify,
       request,
       reply,
       { interactionId, state, mailer },
-      'return'
+      'return',
+      confirmation
     );
+    if (moved.kind === 'confirm') throw new LinkConfirmationAsked(moved);
     // The code is spent and the wallet's response never reached the store:
     // nothing to say yet, and the waiting tab ends at its deadline.
     if (moved.kind === 'pending') throw new InteractionExpiredError();
@@ -494,18 +603,25 @@ export async function settleWalletReturn(
           : { kind: 'ended' };
       return atStep(walletResultStep(purpose, moved.outcome));
     }
+    const { proof, identifier } = moved;
+    const decision = completedDecision(reply, await complete(state, proof), receivedAt, identifier);
+    if (decision.kind !== 'authenticated') {
+      settled.return = {
+        kind:
+          decision.kind === 'step' && decision.step.name !== WALLET_RESULT_STEP
+            ? 'continues'
+            : 'ended',
+      };
+      return decision;
+    }
     settled.return = {
       kind: 'signed_in',
       // The session's, once the state is written, below.
-      transaction: { userId: moved.signIn.userId, amr: [] },
+      transaction: { userId: proof.userId, amr: [] },
       clientId: eventClientIdOf(state),
-      verifierProfile: moved.verifierProfile,
+      verifierProfile: proof.verifierProfile,
     };
-    return {
-      kind: 'authenticated',
-      signIn: moved.signIn,
-      step: walletResultStep(purpose, 'signed_in'),
-    };
+    return { ...decision, step: walletResultStep(purpose, 'signed_in') };
   };
 
   try {
@@ -529,6 +645,7 @@ export async function settleWalletReturn(
       await new Promise((resolve) => setTimeout(resolve, RETURN_RETRY_MS));
     }
   } catch (error) {
+    if (error instanceof LinkConfirmationAsked) return error.asked;
     if (!(error instanceof InteractionExpiredError)) throw error;
     return refuseReturn(fastify, request, flow, 'not this browser’s interaction any more');
   }

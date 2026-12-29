@@ -942,7 +942,7 @@ describe('the upstream provider routes in the admin OpenAPI document (#714)', ()
           `${base}/{provider}/test`,
         ].sort()
       );
-      expect(document.paths[`${base}/{provider}`]['patch']).toMatchObject({
+      expect(document.paths[`${base}/{provider}`]?.['patch']).toMatchObject({
         operationId: 'upstreamProviders.update',
         'x-qauth-class': 'security',
         'x-qauth-effects': ['credential-path'],

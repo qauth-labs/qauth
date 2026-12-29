@@ -9,6 +9,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -166,7 +167,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
   /** A token for the account API, as the account console's backend holds it. */
   async function accountToken(userId: string): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: await realmId() },
       { sub: userId, clientId: 'account-console', aud: ACCOUNT_AUDIENCE, scope: ACCOUNT_SCOPES }
     );
@@ -306,7 +308,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
     it("refuses a portal token minted before #524, whose audience was the system client's id", async () => {
       const dev = await developer();
-      const legacy = await app().jwtUtils.signAccessToken(
+      const legacy = await signTestAccessToken(
+        app(),
         { id: await realmId() },
         { sub: dev.userId, clientId: 'system', aud: 'system' }
       );
@@ -792,7 +795,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           '<https://docs.qauth.dev/reference/api-conventions/#deprecations>; rel="deprecation"; type="text/html"'
         );
       }
-      expect(answers[3].statusCode).toBe(401);
+      expect(answers[3]?.statusCode).toBe(401);
       const fresh = await call('GET', `${DEVELOPER}/clients`, dev.token);
       expect(fresh.headers['deprecation']).toBeUndefined();
     });
@@ -819,7 +822,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       // authenticator app and recovery codes (#1109), wallets (#1507), sessions (#1110),
       // security log and its "this wasn't me" (#689), addresses and their
       // change (#690, three operations), the deletion and its preview (#692),
-      // the profile and its change (#698), the notification preferences (#693)
+      // the profile and its change (#698), the notification preferences (#693),
+      // the realm's texts for the account console (#1599)
       // and the developer API's client secrets (#606) and a client's sessions and
       // refresh families (#625, five operations), its CIMD validator (#604),
       // its resource servers (#605, five operations), its search box and
@@ -827,7 +831,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       // replace nothing and are as undeprecated. The developer API's own
       // regenerate-secret is deprecated since #606: the client secrets
       // replace it.
-      expect(replacements).toHaveLength(56);
+      expect(replacements).toHaveLength(57);
       const regenerate = `${DEVELOPER}/clients/{clientId}/regenerate-secret`;
       for (const { path, method, operation } of replacements) {
         expect(operation.deprecated, `${method} ${path}`).toBe(
@@ -842,7 +846,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const dev = await developer();
       const created = await oldClient(dev.token);
       const consentId = await consentTo(dev.userId, created['id'] as string);
-      const delegated = await app().jwtUtils.signAccessToken(
+      const delegated = await signTestAccessToken(
+        app(),
         { id: await realmId() },
         {
           sub: dev.userId,
@@ -868,7 +873,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         },
       ]);
       // The developer family refuses a delegated token outright.
-      const developerToken = await app().jwtUtils.signAccessToken(
+      const developerToken = await signTestAccessToken(
+        app(),
         { id: await realmId() },
         {
           sub: dev.userId,
@@ -884,7 +890,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
   describe('the family scopes (#933)', () => {
     /** A developer-audience token of `userId`, as an operator's client gets it. */
     async function developerToken(userId: string, scope?: string): Promise<string> {
-      return app().jwtUtils.signAccessToken(
+      return signTestAccessToken(
+        app(),
         { id: await realmId() },
         {
           sub: userId,
@@ -964,7 +971,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const none = await call(
         'DELETE',
         `${ACCOUNT}/consents/${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}`,
-        await app().jwtUtils.signAccessToken(
+        await signTestAccessToken(
+          app(),
           { id: await realmId() },
           {
             sub: dev.userId,
@@ -984,7 +992,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
   describe('the family scopes on the deprecated routes (#933)', () => {
     /** A portal (system-client) token of `userId`, with `scope` or none at all. */
     async function portalToken(userId: string, scope?: string): Promise<string> {
-      return app().jwtUtils.signAccessToken(
+      return signTestAccessToken(
+        app(),
         { id: await realmId() },
         {
           sub: userId,
@@ -1001,7 +1010,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const readOnly = await portalToken(dev.userId, DEVELOPER_READ);
 
       expect((await call('GET', '/api/clients', readOnly)).statusCode).toBe(200);
-      expect((await call('GET', `/api/clients/${created['id']}`, readOnly)).statusCode).toBe(200);
+      expect(
+        (await call('GET', `/api/clients/${String(created['id'])}`, readOnly)).statusCode
+      ).toBe(200);
       const writes = [
         await call('POST', '/api/clients', readOnly, {
           payload: {
@@ -1011,8 +1022,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
             tokenEndpointAuthMethod: 'client_secret_post',
           },
         }),
-        await call('POST', `/api/clients/${created['id']}/regenerate-secret`, readOnly),
-        await call('DELETE', `/api/clients/${created['id']}`, readOnly),
+        await call('POST', `/api/clients/${String(created['id'])}/regenerate-secret`, readOnly),
+        await call('DELETE', `/api/clients/${String(created['id'])}`, readOnly),
       ];
       for (const response of writes) {
         expect(response.statusCode, response.body).toBe(403);
@@ -1021,7 +1032,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         );
       }
       // Nothing changed: the client is still there.
-      expect((await call('GET', `/api/clients/${created['id']}`, dev.token)).statusCode).toBe(200);
+      expect(
+        (await call('GET', `/api/clients/${String(created['id'])}`, dev.token)).statusCode
+      ).toBe(200);
 
       // The write scope alone does not read.
       const writeOnly = await portalToken(dev.userId, DEVELOPER_WRITE);
@@ -1058,7 +1071,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const before = await portalToken(dev.userId);
       const created = await oldClient(before);
       expect((await call('GET', `${DEVELOPER}/clients`, before)).statusCode).toBe(200);
-      const deleted = await call('DELETE', `/api/clients/${created['id']}`, before);
+      const deleted = await call('DELETE', `/api/clients/${String(created['id'])}`, before);
       expect(deleted.statusCode, deleted.body).toBe(204);
     });
   });
@@ -1301,7 +1314,21 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       data?: T;
       error?: { code: string; status: number };
     }
-    type PortalClient = Record<string, (...args: unknown[]) => Promise<PortalResult<never>>>;
+    type PortalClient = Record<
+      | 'addClientSecret'
+      | 'createApiKey'
+      | 'createClient'
+      | 'deleteClient'
+      | 'getClient'
+      | 'listApiKeys'
+      | 'listClientSecrets'
+      | 'listClients'
+      | 'retireClientSecret'
+      | 'revokeApiKey'
+      | 'updateClient'
+      | 'userinfo',
+      (...args: unknown[]) => Promise<PortalResult<never>>
+    >;
 
     /** The portal's variables as they were, put back after the case. */
     let saved: Record<string, string | undefined> = {};

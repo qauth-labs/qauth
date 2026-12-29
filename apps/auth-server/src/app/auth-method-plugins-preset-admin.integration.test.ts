@@ -229,6 +229,7 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     const approvalId = await fileAndApprove(realmId, requester, operation, body);
     return send(pluginPath(realmId, suffix), requester.token, body, {
       'qauth-approval': approvalId,
+      'if-match': `"${String((body as { version: number }).version)}"`,
     });
   }
 

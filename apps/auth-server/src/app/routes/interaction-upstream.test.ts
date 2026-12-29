@@ -51,6 +51,8 @@ vi.mock('../helpers/upstream-providers', async (importOriginal) => ({
   upstreamProviderCatalog: () => ({ offered: async () => [], find }),
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { fixturePluginMethod } from '../../testing/auth-method-plugins';
 import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
@@ -132,6 +134,10 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
     app.decorate('policyStore', testPolicyStore() as never);
     app.decorate('signInPolicy', signInPolicy);
     app.decorate('redis', { set: redisSet } as never);
+    // The client, which decides whether the sign-in must be a new one.
+    app.decorate('repositories', {
+      oauthClients: { findByClientId: async () => ({ scopes: [], environment: 'development' }) },
+    } as never);
     app.decorateReply('cspNonce', null as never);
     app.addHook('onRequest', async (_request, reply) => {
       reply.cspNonce = { script: 'script-nonce', style: 'style-nonce' };
@@ -200,7 +206,7 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
       'EX',
       600
     );
-    expect(JSON.parse(String(redisSet.mock.calls[0][1]))).toEqual({
+    expect(JSON.parse(String(defined(redisSet.mock.calls[0])[1]))).toEqual({
       v: 1,
       realmId: REALM.id,
       type: 'oidc_corp',
@@ -209,6 +215,7 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
       interactionId: INTERACTION_ID,
       revision: 1,
       flowBinding: 'f'.repeat(43),
+      startedAt: expect.any(Number),
     });
   });
 

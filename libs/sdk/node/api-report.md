@@ -88,3 +88,74 @@ response. It imports nothing of Express.
 - `QAuthLoginOptions` (type)
 - `qauthLogin`
 - `toWebRequest`
+
+## `@qauth-labs/node/first-party`
+
+Experimental (`src/first-party.ts`, #717): outside the stability promise until
+FiPA is an RFC (ADR-018 §4). It imports `jose` and nothing else, and no other
+entry imports it.
+
+- `AccountStartOptions` (type)
+- `CaptchaStep` (type)
+- `ConfigurationError`
+- `createFirstPartyClient`
+- `createMemoryFirstPartyStore`
+- `createRedisFirstPartyStore`
+- `DpopAlgorithm` (type)
+- `DpopKey` (type)
+- `dpopProof`
+- `DpopProofRequest` (type)
+- `EmailCodeStep` (type)
+- `EndUser` (type)
+- `EndUserProblem` (type)
+- `FailedResult` (type)
+- `FetchLike` (type)
+- `FIRST_PARTY_MESSAGES`
+- `FIRST_PARTY_RECORD_FORMAT`
+- `FIRST_PARTY_STEPS`
+- `FirstPartyClient` (type)
+- `FirstPartyClientConfig` (type)
+- `FirstPartyError`
+- `FirstPartyErrorCode` (type)
+- `FirstPartyErrorOptions` (type)
+- `firstPartyMessage`
+- `FirstPartyMessageKey` (type)
+- `FirstPartyRecord` (type)
+- `FirstPartyResult` (type)
+- `FirstPartyStore` (type)
+- `FirstPartyTokens` (type)
+- `IdentifierStep` (type)
+- `IdTokenClaims` (type)
+- `Logger` (type)
+- `MemoryFirstPartyStoreOptions` (type)
+- `NewPasswordStep` (type)
+- `PasswordRejection` (type)
+- `PasswordResetStep` (type)
+- `PasswordSignInOptions` (type)
+- `PasswordStep` (type)
+- `PendingRequest` (type)
+- `PendingSignIn` (type)
+- `PendingWebLeg` (type)
+- `RedirectToWebCompleteOptions` (type)
+- `RedirectToWebResponse` (type)
+- `RedirectToWebResult` (type)
+- `RedirectToWebStartOptions` (type)
+- `RedisFirstPartyStoreOptions` (type)
+- `RoundOptions` (type)
+- `SessionOptions` (type)
+- `SessionRedisClient` (type)
+- `SignedInTokens` (type)
+- `SignInContinueOptions` (type)
+- `SignInStartOptions` (type)
+- `SignOutResult` (type)
+- `Step` (type)
+- `STEP_VIEW_JSON_SCHEMA`
+- `StepAnswer` (type)
+- `StepErrorOf` (type)
+- `StepName` (type)
+- `StepResult` (type)
+- `StepView` (type)
+- `TokensResult` (type)
+- `TotpStep` (type)
+- `WebauthnCreateStep` (type)
+- `WebauthnGetStep` (type)

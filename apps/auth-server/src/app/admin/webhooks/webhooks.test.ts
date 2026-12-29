@@ -1,6 +1,7 @@
 import { EgressError } from '@qauth-labs/fastify-plugin-egress';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { EVENT_TYPES, webhookTest } from '@qauth-labs/shared-events';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -663,7 +664,9 @@ describe('the webhook routes in the admin OpenAPI document (#537)', () => {
         '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries',
         '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver',
       ]);
-      const one = document.paths['/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}'];
+      const one = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}']
+      );
       expect(one['patch']).toMatchObject({
         operationId: 'webhooks.update',
         'x-qauth-class': 'security',
@@ -672,7 +675,7 @@ describe('the webhook routes in the admin OpenAPI document (#537)', () => {
       // Only the create and the rotation answer a secret.
       const answers = JSON.stringify(document.paths);
       expect(answers.match(/AdminWebhookSubscriptionWithSecret/g)?.length).toBe(2);
-      expect(JSON.stringify(one['get']['responses'])).not.toContain('WithSecret');
+      expect(JSON.stringify(defined(one['get'])['responses'])).not.toContain('WithSecret');
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(9);

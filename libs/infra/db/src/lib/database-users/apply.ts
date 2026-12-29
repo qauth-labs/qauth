@@ -3,7 +3,7 @@ import { Client } from 'pg';
 import { MIGRATION_LOCK_NAME } from '../migrations/runner';
 import { type MigrationQueryable, MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from '../migrations/status';
 import { DATABASE_GRANTS, type DatabaseGrantsMap } from './grants-map';
-import { type DatabaseUserAssignment } from './roles';
+import type { DatabaseUserAssignment } from './roles';
 import { databaseUserGrantStatements, grantsOfUsers, type UserGrants } from './statements';
 
 /**
@@ -69,11 +69,11 @@ export interface DatabaseUserGrantsTarget {
 
 /** A run that changed nothing, and why: each problem in one line. */
 export class DatabaseUserGrantsError extends Error {
-  constructor(
-    message: string,
-    readonly problems: readonly string[]
-  ) {
+  readonly problems: readonly string[];
+
+  constructor(message: string, problems: readonly string[]) {
     super(`${message}\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
+    this.problems = problems;
     this.name = 'DatabaseUserGrantsError';
   }
 }

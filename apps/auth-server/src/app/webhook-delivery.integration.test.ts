@@ -7,9 +7,20 @@ import {
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { Webhook, WebhookVerificationError } from 'standardwebhooks';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   createDatabaseUsers,
@@ -284,7 +295,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
             )
           );
         }
-        app = booted[0].app;
+        app = defined(booted[0]).app;
         owner = fixture.app.dbPool;
       }
       const { rows } = await ownerPool().query<{ id: string }>(
@@ -299,9 +310,9 @@ describe.each<Deployment>(['one process', 'split roles'])(
       // subscription makes one. A role's cycles run one at a time.
       await ownerPool().query(
         `DELETE FROM event_delivery_positions WHERE realm_id = $1 AND destination_kind = 'webhook'`,
-        [rows[0].id]
+        [defined(rows[0]).id]
       );
-      return { app, realmId: rows[0].id };
+      return { app, realmId: defined(rows[0]).id };
     }
 
     /**
@@ -409,6 +420,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
         interval: 200,
       });
       const [request] = requestsTo(receiver, path);
+      assert.isDefined(request);
       expect(request.method).toBe('POST');
       expect(request.headers['content-type']).toBe('application/json');
       const headers = webhookHeaders(request);
@@ -423,7 +435,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
 
       // One byte of the body changed: no signature matches.
       const changed = Buffer.from(request.body);
-      changed[changed.length - 2] ^= 0x01;
+      changed.writeUInt8(changed.readUInt8(changed.length - 2) ^ 0x01, changed.length - 2);
       expect(() => receiverSide.verify(changed, headers)).toThrow(WebhookVerificationError);
 
       // The same delivery replayed past the library's tolerance is refused.
@@ -462,6 +474,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const requests = requestsTo(flaky, path);
       expect(requests).toHaveLength(2);
       const [first, second] = requests.map(webhookHeaders);
+      assert.isDefined(first);
+      assert.isDefined(second);
       expect(first['webhook-id']).toBe(eventId);
       expect(second['webhook-id']).toBe(eventId);
       expect(Number(second['webhook-timestamp'])).toBeGreaterThan(
@@ -469,13 +483,14 @@ describe.each<Deployment>(['one process', 'split roles'])(
       );
       expect(second['webhook-signature']).not.toBe(first['webhook-signature']);
       // The same bytes, each attempt signed on its own: both verify.
-      expect(requests[1].body.equals(requests[0].body)).toBe(true);
+      expect(requests[1]?.body.equals(defined(requests[0]).body)).toBe(true);
       const receiverSide = new Webhook(hook.secret);
       for (const request of requests) {
         expect(() => receiverSide.verify(request.body, webhookHeaders(request))).not.toThrow();
       }
 
       const [delivery] = await deliveriesOf(hook.id);
+      assert.isDefined(delivery);
       expect(await attemptsOf(delivery.id)).toEqual([
         { attempt: 1, result: 'retry', status_code: 500, error_class: 'http_status' },
         { attempt: 2, result: 'delivered', status_code: 204, error_class: null },
@@ -499,6 +514,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
       expect(net?.dialled.flat()).not.toContain(PRIVATE_ADDRESS);
       expect(net?.lookups).toContain('private.egress.test');
       const [delivery] = await deliveriesOf(hook.id);
+      assert.isDefined(delivery);
       const attempts = await attemptsOf(delivery.id);
       expect(attempts.map((attempt) => attempt.error_class)).toEqual([
         'destination_blocked',

@@ -17,11 +17,12 @@ export function extractJWTFromHeader(authHeader: string | undefined): string | n
   if (!authHeader) return null;
 
   const parts = authHeader.split(' ');
-  if (parts.length !== 2 || parts[0] !== 'Bearer') {
+  const [scheme, token] = parts;
+  if (parts.length !== 2 || scheme !== 'Bearer' || token === undefined) {
     return null;
   }
 
-  return parts[1];
+  return token;
 }
 
 /** The access token of an `Authorization` header and the scheme it came under. */
@@ -54,8 +55,9 @@ export function extractAccessTokenCredential(
   if (!options.allowDpop || !authHeader) return null;
 
   const parts = authHeader.split(' ');
-  if (parts.length !== 2 || parts[0] !== 'DPoP' || parts[1] === '') {
+  const [scheme, token] = parts;
+  if (parts.length !== 2 || scheme !== 'DPoP' || !token) {
     return null;
   }
-  return { scheme: 'DPoP', token: parts[1] };
+  return { scheme: 'DPoP', token };
 }

@@ -247,14 +247,14 @@ export function sealedMembersOf(body: unknown, patterns: readonly string[]): Sea
     if (tokens === undefined) continue;
     const walk = (value: unknown, index: number, path: readonly string[]): void => {
       if (typeof value !== 'object' || value === null) return;
-      if (index === tokens.length) {
+      const token = tokens[index];
+      if (token === undefined) {
         const sealed: unknown = (value as { sealed?: unknown }).sealed;
         if (!Array.isArray(value) && typeof sealed === 'string') {
           found.push({ member: memberPointer(path), sealed });
         }
         return;
       }
-      const token = tokens[index];
       const keys =
         token === EVERY_MEMBER ? Object.keys(value) : Object.hasOwn(value, token) ? [token] : [];
       for (const key of keys) {

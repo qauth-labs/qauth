@@ -70,6 +70,19 @@ realm.offerLinks({
   wallets: true,
 });
 
+// The realm's own texts (#1599), on the pages of one person alone, whom one check signs in: every
+// other check reads QAuth's. One text the page shows, and one it cannot format.
+realm.setTextOverrides(
+  {
+    en: {
+      'account.name': 'Example account',
+      'account.overview.heading': 'Everything about you',
+      'account.shell.sign-out': 'Leave {nowhere',
+    },
+  },
+  '1599f0a0-0000-4000-8000-000000001599'
+);
+
 /** The cookie by which a browser keeps its own cookies at the front. */
 const OWN_BROWSER_COOKIE = 'qauth-checks-own-browser';
 

@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +13,9 @@ import { createOAuthClientsRepository } from './oauth-clients.repository';
  * (`repositories.integration.test.ts`) proves the behaviour against Postgres.
  */
 
+/** An insert that returns the row it wrote: the client answers it with one row of no values. */
+const INSERT_RETURNING = /^insert\b[\s\S]*\breturning\b/i;
+
 interface CapturedQuery {
   readonly text: string;
   readonly values: readonly unknown[];
@@ -25,7 +29,8 @@ function createRecordingDb(): { db: DbClient; queries: CapturedQuery[] } {
       const text = typeof config === 'string' ? config : (config.text ?? '');
       const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
       queries.push({ text, values: params });
-      return Promise.resolve({ rows: [], rowCount: 0, fields: [], command: '', oid: 0 });
+      const rows = INSERT_RETURNING.test(text) ? [[]] : [];
+      return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
     },
   };
   return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
@@ -53,7 +58,7 @@ describe('createOAuthClientsRepository.upsertCimdClient', () => {
     await createOAuthClientsRepository(db).upsertCimdClient(CIMD_ROW);
 
     expect(queries).toHaveLength(1);
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const conflictSet = sql.slice(sql.indexOf('on conflict'), sql.indexOf('returning'));
     expect(conflictSet).toContain('"enabled" = "oauth_clients"."enabled" and excluded.enabled');
   });
@@ -70,7 +75,7 @@ describe('createOAuthClientsRepository.upsertCimdClient', () => {
     });
 
     expect(queries).toHaveLength(1);
-    const { text, values } = queries[0];
+    const { text, values } = defined(queries[0]);
     const sql = text.toLowerCase();
     const conflictAt = sql.indexOf('on conflict');
     const conflictSet = sql.slice(conflictAt, sql.indexOf('returning'));
@@ -90,7 +95,7 @@ describe('createOAuthClientsRepository.upsertCimdClient', () => {
       .map((p) => p.trim());
     const at = columns.indexOf('"provisioned_by_operator"');
     expect(at).toBeGreaterThanOrEqual(0);
-    const placeholder = /^\$(\d+)$/.exec(placeholders[at]);
+    const placeholder = /^\$(\d+)$/.exec(defined(placeholders[at]));
     expect(placeholder).not.toBeNull();
     expect(values[Number(placeholder?.[1]) - 1]).toBe(false);
   });
@@ -103,7 +108,7 @@ describe('createOAuthClientsRepository.upsertCimdClient', () => {
 
     await createOAuthClientsRepository(db).upsertCimdClient(CIMD_ROW);
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const conflictAt = sql.indexOf('on conflict');
     const conflictSet = sql.slice(conflictAt, sql.indexOf('returning'));
     expect(conflictSet).not.toContain('"suspended"');
@@ -136,8 +141,8 @@ describe('createOAuthClientsRepository.upsertCimdClient', () => {
     });
 
     expect(queries).toHaveLength(1);
-    expect(insertedValues(queries[0]).get('"client_credentials_scopes"')).toBeNull();
-    const sql = queries[0].text.toLowerCase();
+    expect(insertedValues(defined(queries[0])).get('"client_credentials_scopes"')).toBeNull();
+    const sql = defined(queries[0]).text.toLowerCase();
     const conflictSet = sql.slice(sql.indexOf('on conflict'), sql.indexOf('returning'));
     expect(conflictSet).not.toContain('"client_credentials_scopes"');
     expect(conflictSet).not.toContain('"scopes"');
@@ -159,7 +164,7 @@ function insertedValues(query: CapturedQuery): Map<string, unknown> {
     .map((p) => p.trim());
   return new Map(
     columns.map((column, i) => {
-      const placeholder = /^\$(\d+)$/.exec(placeholders[i]);
+      const placeholder = /^\$(\d+)$/.exec(defined(placeholders[i]));
       return [column, placeholder ? query.values[Number(placeholder[1]) - 1] : placeholders[i]];
     })
   );
@@ -197,7 +202,7 @@ describe('the repository writes no first-party profile (#631)', () => {
     await createOAuthClientsRepository(db).create({ ...CIMD_ROW, ...FLAGGED });
 
     expect(queries).toHaveLength(1);
-    const inserted = insertedValues(queries[0]);
+    const inserted = insertedValues(defined(queries[0]));
     for (const column of FIRST_PARTY_COLUMNS) {
       expect(inserted.get(column), column).toBeNull();
     }
@@ -214,7 +219,7 @@ describe('the repository writes no first-party profile (#631)', () => {
       .catch(() => undefined);
 
     expect(queries).toHaveLength(1);
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const set = sql.slice(sql.indexOf(' set '), sql.indexOf(' where '));
     expect(set).toContain('"name"');
     for (const column of FIRST_PARTY_COLUMNS) {
@@ -228,11 +233,11 @@ describe('the repository writes no first-party profile (#631)', () => {
     await createOAuthClientsRepository(db).upsertCimdClient({ ...CIMD_ROW, ...FLAGGED });
 
     expect(queries).toHaveLength(1);
-    const inserted = insertedValues(queries[0]);
+    const inserted = insertedValues(defined(queries[0]));
     for (const column of FIRST_PARTY_COLUMNS) {
       expect(inserted.get(column), column).toBeNull();
     }
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const conflictSet = sql.slice(sql.indexOf('on conflict'), sql.indexOf('returning'));
     for (const column of FIRST_PARTY_COLUMNS) {
       expect(conflictSet, column).not.toContain(column);
@@ -261,7 +266,7 @@ describe('createOAuthClientsRepository.updateByImport (#531)', () => {
       .catch(() => undefined);
 
     expect(queries).toHaveLength(1);
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     const set = sql.slice(sql.indexOf(' set '), sql.indexOf(' where '));
     for (const column of [
       '"name"',
@@ -358,12 +363,12 @@ describe('createOAuthClientsRepository.findUnshowableRedirectUris', () => {
 
     expect(scan).toEqual({ clients: [], scanned: 0, complete: true });
     expect(queries).toHaveLength(1);
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     expect(sql.startsWith('select ')).toBe(true);
     expect(sql).toContain('inner join "realms" on "realms"."id" = "oauth_clients"."realm_id"');
     expect(sql).toContain('order by "oauth_clients"."id" asc');
     expect(sql).not.toContain(' where ');
-    expect(queries[0].values).toEqual([500]);
+    expect(queries[0]?.values).toEqual([500]);
   });
 
   it('narrows to one realm when asked', async () => {
@@ -373,9 +378,9 @@ describe('createOAuthClientsRepository.findUnshowableRedirectUris', () => {
       realmId: CIMD_ROW.realmId,
     });
 
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     expect(sql).toContain('where "oauth_clients"."realm_id" = $1');
-    expect(queries[0].values).toEqual([CIMD_ROW.realmId, 500]);
+    expect(queries[0]?.values).toEqual([CIMD_ROW.realmId, 500]);
   });
 
   it('reads nothing once its deadline has passed', async () => {
@@ -400,14 +405,14 @@ describe('createOAuthClientsRepository.findPkceWaivingClients', () => {
 
     expect(found).toEqual([]);
     expect(queries).toHaveLength(1);
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     expect(sql.startsWith('select ')).toBe(true);
     expect(sql).toContain('inner join "realms" on "realms"."id" = "oauth_clients"."realm_id"');
     expect(sql).toContain(
       `"oauth_clients"."first_party_policy" -> 'pkce_required' = 'false'::jsonb`
     );
     expect(sql).toContain('order by "realms"."name" asc, "oauth_clients"."client_id" asc');
-    expect(queries[0].values).toEqual(['native_backend', 51]);
+    expect(queries[0]?.values).toEqual(['native_backend', 51]);
   });
 });
 
@@ -424,12 +429,12 @@ describe('createOAuthClientsRepository.findBearerNativeBackendClients', () => {
 
     expect(found).toEqual([]);
     expect(queries).toHaveLength(1);
-    const sql = queries[0].text.toLowerCase();
+    const sql = defined(queries[0]).text.toLowerCase();
     expect(sql.startsWith('select ')).toBe(true);
     expect(sql).toContain('inner join "realms" on "realms"."id" = "oauth_clients"."realm_id"');
     expect(sql).toContain('"oauth_clients"."dpop_bound_access_tokens" = $2');
     expect(sql).toContain('order by "realms"."name" asc, "oauth_clients"."client_id" asc');
-    expect(queries[0].values).toEqual(['native_backend', false, 51]);
+    expect(queries[0]?.values).toEqual(['native_backend', false, 51]);
   });
 
   it('reads every native_backend client while DPOP_ENABLED is off: none is DPoP-bound', async () => {
@@ -440,7 +445,7 @@ describe('createOAuthClientsRepository.findBearerNativeBackendClients', () => {
       limit: 51,
     });
 
-    expect(queries[0].text.toLowerCase()).not.toContain('dpop_bound_access_tokens');
-    expect(queries[0].values).toEqual(['native_backend', 51]);
+    expect(defined(queries[0]).text.toLowerCase()).not.toContain('dpop_bound_access_tokens');
+    expect(queries[0]?.values).toEqual(['native_backend', 51]);
   });
 });

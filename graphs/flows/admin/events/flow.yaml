@@ -54,6 +54,15 @@ scope:
     - 'the realm selector, which loads the same page for the realm picked, and the shell of every signed-in page
       (flows/admin/server-info/ui.yaml)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/event-types
+    - GET /admin/v1-rc.0/realms/{realmId}/event-retention
+    - GET /admin/v1-rc.0/realms/{realmId}/events
+  admin-console:
+    - /user-events
+    - /admin-events
+
 context:
   # The admin API.
   operation:
@@ -213,12 +222,12 @@ initial: idle
 states:
   idle:
     title: Wait for a read of the realm's events
-    source: apps/auth-server/src/app/admin/events/routes.ts:307
+    source: apps/auth-server/src/app/admin/events/routes.ts:308
     on:
       CALL:
         target: guardingToken
         say: 'an admin client sends GET /admin/v1-rc.0/realms/<realmId>/events, /event-types or /event-retention'
-        source: apps/auth-server/src/app/admin/events/routes.ts:46
+        source: apps/auth-server/src/app/admin/events/routes.ts:47
       OPEN_PAGE:
         target: readingDescriptions
         say: "a signed-in admin opens the console's /user-events or /admin-events, with filters, a cursor or an event in its query or none"
@@ -232,24 +241,24 @@ states:
       Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
       issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
       this very call.
-    source: apps/auth-server/src/app/admin/pipeline.ts:679
+    source: apps/auth-server/src/app/admin/pipeline.ts:686
     always:
       - guard: noToken
         target: invalid_token.no_token
         say: 'no token'
-        source: apps/auth-server/src/app/admin/pipeline.ts:686
+        source: apps/auth-server/src/app/admin/pipeline.ts:693
       - guard: tokenRefused
         target: invalid_token.refused
         say: 'the token is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:699
+        source: apps/auth-server/src/app/admin/pipeline.ts:706
       - guard: tokenExpired
         target: invalid_token.expired
         say: 'the token has expired'
-        source: apps/auth-server/src/app/admin/pipeline.ts:699
+        source: apps/auth-server/src/app/admin/pipeline.ts:706
       - guard: proofRefused
         target: invalid_dpop_proof.refused
         say: 'the proof is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:649
+        source: apps/auth-server/src/app/admin/pipeline.ts:656
       - target: resolvingAuthority
         say: 'the token and its proof are valid'
 
@@ -258,7 +267,7 @@ states:
     description: >-
       The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone; another realm
       needs a grant of the operator realm's. Before the query is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:747
+    source: apps/auth-server/src/app/admin/pipeline.ts:754
     always:
       - guard: outsideGrants
         target: not_found.realm_outside_grants
@@ -273,7 +282,7 @@ states:
       Fastify checks them before the handler's hooks run. events.list takes limit, cursor and its filters: type
       (repeated, at most 50), category, subject, client, from, to, actor, ip and target; eventTypes.list takes limit,
       cursor and category; eventRetention.get, the realm id alone.
-    source: apps/auth-server/src/app/admin/events/routes.ts:75
+    source: apps/auth-server/src/app/admin/events/routes.ts:76
     always:
       - guard: queryMalformed
         target: validation_error.query
@@ -287,27 +296,27 @@ states:
     description: >-
       Each of the three operations is a read with the permission events.read, which a token uses only with
       qauth:admin:read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:790
+    source: apps/auth-server/src/app/admin/pipeline.ts:840
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no scope would lift it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:810
+        source: apps/auth-server/src/app/admin/pipeline.ts:860
       - guard: scopeLacksRead
         target: insufficient_scope.no_read_scope
         say: 'only the token withholds it: the challenge names qauth:admin:read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:810
+        source: apps/auth-server/src/app/admin/pipeline.ts:860
       - guard: listsEvents
         target: readingStream
         say: 'events.list'
-        source: apps/auth-server/src/app/admin/events/routes.ts:393
+        source: apps/auth-server/src/app/admin/events/routes.ts:394
       - guard: listsTypes
         target: startingTypeList
         say: 'eventTypes.list'
-        source: apps/auth-server/src/app/admin/events/routes.ts:311
+        source: apps/auth-server/src/app/admin/events/routes.ts:312
       - target: readingOldest
         say: 'eventRetention.get'
-        source: apps/auth-server/src/app/admin/events/routes.ts:354
+        source: apps/auth-server/src/app/admin/events/routes.ts:355
 
   readingStream:
     title: Read a page of the realm's events from the cursor, with the filters
@@ -321,7 +330,7 @@ states:
       DONE:
         target: events_listed
         say: 'the store answers the page'
-        source: apps/auth-server/src/app/admin/events/routes.ts:420
+        source: apps/auth-server/src/app/admin/events/routes.ts:421
       FAIL.refusedCursor:
         target: invalid_cursor.not_this_realm
         say: "the cursor does not parse, or another realm's read answered it"
@@ -339,25 +348,25 @@ states:
     description: >-
       The registry's types, of the category the query names or of both, in the registry's order; a page starts after
       the type its cursor names.
-    source: apps/auth-server/src/app/admin/events/routes.ts:334
+    source: apps/auth-server/src/app/admin/events/routes.ts:335
     always:
       - guard: foreignTypeCursor
         target: invalid_cursor.type_list
         say: 'the cursor does not parse, another list issued it, or it names no type of the list'
-        source: apps/auth-server/src/app/admin/events/routes.ts:259
+        source: apps/auth-server/src/app/admin/events/routes.ts:260
       - target: event_types_listed
         say: 'the page starts at the list, or after the type its cursor names'
-        source: apps/auth-server/src/app/admin/events/routes.ts:338
+        source: apps/auth-server/src/app/admin/events/routes.ts:339
 
   readingOldest:
     title: Read the time of the oldest user event and admin event the realm holds
-    source: apps/auth-server/src/app/admin/events/routes.ts:371
+    source: apps/auth-server/src/app/admin/events/routes.ts:372
     invoke: { external: eventStore }
     on:
       DONE:
         target: event_retention_read
         say: 'the store answers the oldest of each, or that it holds none'
-        source: apps/auth-server/src/app/admin/events/routes.ts:376
+        source: apps/auth-server/src/app/admin/events/routes.ts:377
       FAIL.server:
         target: server_error.retention
         say: 'the store fails'
@@ -438,12 +447,12 @@ states:
 
   choosingView:
     title: Choose what the page shows
-    source: apps/admin-console/src/components/events.tsx:118
+    source: apps/admin-console/src/components/events.tsx:117
     always:
       - guard: nothingYet
         target: events_page.nothing_yet
         say: 'the realm holds no event of the category, and the address names no filter, no cursor and no event'
-        source: apps/admin-console/src/components/events.tsx:130
+        source: apps/admin-console/src/components/events.tsx:129
       - guard: eventShown
         target: events_page.event_open
         say: 'the address names an event the page lists: the drawer opens on it'
@@ -455,17 +464,17 @@ states:
       - guard: noneRead
         target: events_page.none_on_page
         say: 'the page read no event'
-        source: apps/admin-console/src/components/events.tsx:493
+        source: apps/admin-console/src/components/events.tsx:492
       - target: events_page.listed
         say: 'events to list'
-        source: apps/admin-console/src/components/events.tsx:135
+        source: apps/admin-console/src/components/events.tsx:134
 
   # The answers of the admin API.
 
   events_listed:
     type: final
     title: Answer a page of the realm's events
-    source: apps/auth-server/src/app/admin/events/routes.ts:420
+    source: apps/auth-server/src/app/admin/events/routes.ts:421
     response:
       status: 200
       headers:
@@ -481,7 +490,7 @@ states:
   event_types_listed:
     type: final
     title: Answer a page of the event types QAuth records
-    source: apps/auth-server/src/app/admin/events/routes.ts:338
+    source: apps/auth-server/src/app/admin/events/routes.ts:339
     response:
       status: 200
       headers:
@@ -496,7 +505,7 @@ states:
   event_retention_read:
     type: final
     title: Answer how long the realm keeps its events, and the oldest of each it holds
-    source: apps/auth-server/src/app/admin/events/routes.ts:376
+    source: apps/auth-server/src/app/admin/events/routes.ts:377
     response:
       status: 200
       headers:
@@ -593,7 +602,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse an admin whose role lacks events.read
-    source: apps/auth-server/src/app/admin/pipeline.ts:810
+    source: apps/auth-server/src/app/admin/pipeline.ts:860
     response:
       status: 403
       body:
@@ -605,7 +614,7 @@ states:
   insufficient_scope.no_read_scope:
     type: final
     title: Refuse a token without qauth:admin:read, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:810
+    source: apps/auth-server/src/app/admin/pipeline.ts:860
     response:
       status: 403
       headers:
@@ -632,7 +641,7 @@ states:
   invalid_cursor.type_list:
     type: final
     title: Refuse a cursor the event type list did not issue
-    source: apps/auth-server/src/app/admin/events/routes.ts:259
+    source: apps/auth-server/src/app/admin/events/routes.ts:260
     response:
       status: 400
       body:
@@ -682,7 +691,7 @@ states:
   events_page.listed:
     type: final
     title: List a page of the category's events
-    source: apps/admin-console/src/components/events.tsx:135
+    source: apps/admin-console/src/components/events.tsx:134
     response:
       status: 200
       headers:
@@ -697,7 +706,7 @@ states:
   events_page.none_on_page:
     type: final
     title: Say the page read no event
-    source: apps/admin-console/src/components/events.tsx:493
+    source: apps/admin-console/src/components/events.tsx:492
     response:
       status: 200
       headers:
@@ -710,7 +719,7 @@ states:
   events_page.filter_refused:
     type: final
     title: Mark the filters the admin API would refuse, and read no event
-    source: apps/admin-console/src/components/events.tsx:302
+    source: apps/admin-console/src/components/events.tsx:301
     response:
       status: 200
       headers:
@@ -723,7 +732,7 @@ states:
   events_page.nothing_yet:
     type: final
     title: Say the realm holds no event of the category yet, and what QAuth records
-    source: apps/admin-console/src/components/events.tsx:131
+    source: apps/admin-console/src/components/events.tsx:130
     response:
       status: 200
       headers:
@@ -741,7 +750,7 @@ states:
       type, what QAuth records it for and its severity, its time, id, actor, user or operation and target, client, IP
       address, browser or app and trace id; for an admin change, its diff, always, every secret masked, and the
       approvals it ran on; and all the event recorded, folded.
-    source: apps/admin-console/src/components/events.tsx:766
+    source: apps/admin-console/src/components/events.tsx:765
     response:
       status: 200
       headers:
@@ -752,7 +761,7 @@ states:
   events_page.event_not_on_page:
     type: final
     title: Say the event the address names is not on this page
-    source: apps/admin-console/src/components/events.tsx:763
+    source: apps/admin-console/src/components/events.tsx:762
     response:
       status: 200
       headers:
@@ -765,7 +774,7 @@ states:
   events_page.refused:
     type: final
     title: Tell an admin their role does not let them read the realm's events
-    source: apps/admin-console/src/components/events.tsx:108
+    source: apps/admin-console/src/components/events.tsx:107
     response:
       status: 200
       headers:
@@ -776,7 +785,7 @@ states:
   events_page.cursor_lost:
     type: final
     title: Say why the page cannot read on from its cursor, and lead back to the oldest events
-    source: apps/admin-console/src/components/events.tsx:496
+    source: apps/admin-console/src/components/events.tsx:495
     response:
       status: 200
       headers:
@@ -790,7 +799,7 @@ states:
   events_page.failed:
     type: final
     title: Say the events could not be read
-    source: apps/admin-console/src/components/events.tsx:108
+    source: apps/admin-console/src/components/events.tsx:107
     response:
       status: 200
       headers:
@@ -816,7 +825,7 @@ assertions:
   - id: no-read-without-a-valid-token
     never: "state in ['events_listed', 'event_types_listed', 'event_retention_read'] and token != 'valid'"
     say: 'Nothing is answered before the token and its proof are checked'
-    source: apps/auth-server/src/app/admin/pipeline.ts:679
+    source: apps/auth-server/src/app/admin/pipeline.ts:686
   - id: no-event-read-with-a-refused-filter
     never: "state == 'readingEvents' and filters == 'refused'"
     say: 'The console reads no event while a filter is one the admin API would refuse'
@@ -824,7 +833,7 @@ assertions:
   - id: the-empty-state-only-for-an-empty-realm
     never: "state == 'events_page.nothing_yet' and kept != 'none'"
     say: 'The page says the realm holds no event only when the retention names no oldest event of the category'
-    source: apps/admin-console/src/components/events.tsx:119
+    source: apps/admin-console/src/components/events.tsx:118
   - id: the-drawer-shows-only-an-event-of-the-page
     never: "state == 'events_page.event_open' and drawer != 'onPage'"
     say: 'The drawer shows an event only when the page lists it'

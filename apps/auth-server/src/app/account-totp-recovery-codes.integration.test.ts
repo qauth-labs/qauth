@@ -6,6 +6,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -15,6 +16,7 @@ import {
   generateJwtPem,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { REDIS_KEYS } from './constants/redis-keys';
@@ -214,12 +216,19 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     return (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
   }
 
-  /** An account API token, as the code exchange mints it for the account console. */
-  function token(
+  /** An account API token, as the code exchange mints it for the account console: it
+   * names a live session of its sign-in, or none with `sid: null`, as a refreshed one.
+   */
+  async function token(
     userId: string,
-    claims: { authTime?: number; amr?: readonly string[]; sid?: string; act?: { sub: string } }
+    {
+      sid,
+      ...claims
+    }: { authTime?: number; amr?: readonly string[]; sid?: string | null; act?: { sub: string } }
   ): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,
@@ -227,6 +236,7 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
         aud: ACCOUNT_AUDIENCE,
         scope: 'qauth:account:read qauth:account:write',
         ...claims,
+        ...(named === null ? {} : { sid: named }),
       }
     );
   }
@@ -441,6 +451,26 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     expect(read.statusCode, read.body).toBe(200);
   });
 
+  it('issues no new set to a sign-in with the password alone while the app is new', async () => {
+    const userId = await account();
+    await enrol(userId);
+    const unused = () =>
+      query(
+        'SELECT id FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NULL ORDER BY id',
+        [userId]
+      );
+    const first = await unused();
+    expect(first).toHaveLength(10);
+
+    const refused = await call('POST', '/recovery-codes/regenerate', await passwordToken(userId));
+
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json()).toMatchObject({ code: 'conflict' });
+    expect(await eventsOf('user.recovery_codes_regenerated', userId)).toEqual([]);
+    // The set the app came with stays.
+    expect(await unused()).toEqual(first);
+  });
+
   it('regenerates a set: the old one stops working, and the new one is answered once', async () => {
     const userId = await account();
     const { first } = await enrol(userId);
@@ -578,7 +608,11 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
 
   it('challenges a new binding whose token names no sign-in session, such as a refreshed one', async () => {
     const userId = await account();
-    const refreshed = await token(userId, { authTime: signedInAgo(5), amr: ['pwd'] });
+    const refreshed = await token(userId, {
+      authTime: signedInAgo(5),
+      amr: ['pwd'],
+      sid: null,
+    });
     const refused = await call('POST', '/totp/enrollment', refreshed);
     expect(refused.statusCode, refused.body).toBe(401);
     expect(refused.headers['www-authenticate']).toBe(

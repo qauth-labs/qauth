@@ -11,7 +11,7 @@
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -60,8 +60,27 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
       .db.insert(realms)
       .values({ name: `${name}-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
+
+  it("answers the type's verified switch, whether or not the plugin is on, and undefined without a state", async () => {
+    const realmId = await realm('switch');
+    expect(await repo.findVerifiedSwitch(realmId, 'corp_sso')).toBeUndefined();
+
+    const state = { enabled: false, config: {}, secrets: {}, binding: BINDING };
+    const created = await repo.save(realmId, 'corp', state, null);
+    assert.isDefined(created);
+    expect(await repo.findVerifiedSwitch(realmId, 'corp_sso')).toBe(true);
+    expect(await repo.findVerifiedSwitch(realmId, 'other')).toBeUndefined();
+    expect(await repo.findVerifiedSwitch(await realm('other'), 'corp_sso')).toBeUndefined();
+    expect(await repo.findVerifiedSwitch('not-a-uuid', 'corp_sso')).toBeUndefined();
+
+    // Off in one state of the type is off.
+    await repo.save(realmId, 'corp-second', state, null);
+    await repo.updateDisplay(realmId, 'corp', { marksVerified: false }, created.version);
+    expect(await repo.findVerifiedSwitch(realmId, 'corp_sso')).toBe(false);
+  });
 
   it('creates a row at version 1, then writes only over the version it names', async () => {
     const realmId = await realm('alpha');

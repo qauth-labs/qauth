@@ -141,9 +141,8 @@ const LOOPBACK_REDIRECT_SHAPE =
  * {@link redirectUriMatchesRegistered} for why no URI parser is involved.
  */
 function splitLoopbackRedirect(uri: string): { withoutPort: string; port?: string } | null {
-  const m = LOOPBACK_REDIRECT_SHAPE.exec(uri);
-  if (!m) return null;
-  const [, host, port, rest = ''] = m;
+  const [, host, port, rest = ''] = LOOPBACK_REDIRECT_SHAPE.exec(uri) ?? [];
+  if (host === undefined) return null;
   if (host.startsWith('127.') && !isIpv4LoopbackHost(host)) return null;
   if (port !== undefined) {
     // RFC 3986 allows leading zeros, but a canonical 1–65535 port is the only

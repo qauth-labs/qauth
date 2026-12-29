@@ -1,8 +1,20 @@
+import { NotFoundError } from '@qauth-labs/shared-errors';
+import type { FastifyRequest } from 'fastify';
+
 import type {
   AdminOperationDefinition,
-  RenderedField,
+  ClassifyInput,
+  RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
+import { UnprocessableContentError } from '../../helpers/api-request-errors';
+import {
+  type PluginApprovalState,
+  pluginApprovalState,
+  type PluginChangeLines,
+  pluginEnableLines,
+  pluginUpdateLines,
+} from './approval-lines';
 
 /**
  * THE PLUGIN OPERATIONS OF THE ADMIN API (ADR-019 Decisions 7 and 12, issue
@@ -26,6 +38,11 @@ import type {
  * secret in the clear. (`plugins.secrets.seal`, the plugin operations' own
  * seal, and its permission `plugins.write` gave way to `secrets.seal`.)
  *
+ * A configure and an enable read the realm's state of the plugin
+ * (`loadState`): the approver is shown each member they change with the value
+ * it replaces, or all the enable turns on, whole (`./approval-lines.ts`), and
+ * the request names the state's `ETag` in `If-Match`.
+ *
  * No operation uploads, replaces or edits plugin code: the code is what the
  * operator installed with the deployment, and the operations set only data
  * the plugin's own config schema accepts.
@@ -40,63 +57,80 @@ export const PLUGIN_OPERATION_IDS = Object.freeze({
   disable: 'plugins.disable',
 } as const);
 
-/** The longest config value an approver is shown, before the display caps it. */
-const MAX_RENDERED_VALUE = 500;
-
 /** The plugin a stored request's path names. */
-function pluginOf(request: RenderInput): string {
+function pluginOf(request: Pick<RenderInput, 'params'>): string {
   const { plugin } = (request.params ?? {}) as { plugin?: unknown };
   return typeof plugin === 'string' ? plugin : '(unknown)';
 }
 
-/** A config value as an approver reads it: JSON, capped. */
-function shownValue(value: unknown): string {
-  const text = JSON.stringify(value) ?? 'null';
-  return text.length > MAX_RENDERED_VALUE ? `${text.slice(0, MAX_RENDERED_VALUE)}…` : text;
+/**
+ * The realm's state of the plugin the request's path names, checked for the
+ * lines its approver would be shown (`./approval-lines.ts`): a request that
+ * cannot be shown whole is 422 and is never filed.
+ */
+function loadPluginState(
+  operationId: string,
+  linesOf: (state: PluginApprovalState, body: unknown) => PluginChangeLines
+) {
+  return async (request: FastifyRequest, input: ClassifyInput): Promise<PluginApprovalState> => {
+    // Not through the pipeline module, which imports the registry.
+    const caller = request.adminPipeline?.authority;
+    if (caller === undefined) {
+      throw new Error(`${operationId} reads its plugin only behind the admin pipeline`);
+    }
+    const name = pluginOf(input);
+    const plugin = request.server.authMethodPluginDescriptions.find(name);
+    if (plugin === undefined) throw new NotFoundError('Plugin', name);
+    const state = pluginApprovalState(
+      plugin,
+      await request.server.repositories.realmAuthMethodPlugins.find(
+        caller.targetRealm.id,
+        plugin.id,
+        request.adminPipeline?.transaction
+      )
+    );
+    const { problems } = linesOf(state, input.body);
+    if (problems.length > 0) {
+      throw new UnprocessableContentError(
+        problems,
+        'The change of the plugin cannot be shown to an approver in full.'
+      );
+    }
+    return state;
+  };
 }
 
-/**
- * What an approver is shown of a configure request: each plain member it
- * sets, with its value, and each secret member it sets or clears, by name
- * only. Its body holds secrets apart from the plain config (the route
- * refuses a secret member under `config`), so no secret value is shown.
- */
-function renderUpdate(request: RenderInput) {
-  const body = (request.body ?? {}) as { version?: unknown; config?: unknown; secrets?: unknown };
-  const fields: RenderedField[] = [
-    { label: 'replaces the state of version', value: shownValue(body.version) },
-  ];
-  if (typeof body.config === 'object' && body.config !== null && !Array.isArray(body.config)) {
-    for (const [member, value] of Object.entries(body.config)) {
-      fields.push({ label: `config.${member}`, value: shownValue(value) });
+/** The version of the state, which is also the plugin's `ETag`. */
+const pluginStateVersion = (state: unknown): string =>
+  String((state as PluginApprovalState).version);
+
+/** What an approver is shown of a request, from the state it was filed against. */
+function renderFrom(
+  title: string,
+  end: string,
+  linesOf: (state: PluginApprovalState, body: unknown) => PluginChangeLines
+) {
+  return (request: RenderInput): RenderedOperation => {
+    const state = request.state as PluginApprovalState | undefined;
+    if (state === undefined) {
+      throw new Error(`${title} is shown against the state it was filed against`);
     }
-  }
-  if (typeof body.secrets === 'object' && body.secrets !== null && !Array.isArray(body.secrets)) {
-    for (const [path, value] of Object.entries(body.secrets)) {
-      fields.push({
-        label: `secret ${path}`,
-        value: value === null ? 'cleared' : 'set to a new sealed value (not shown)',
-      });
-    }
-  }
-  return {
-    title: `Replace the configuration of the sign-in plugin ${pluginOf(request)} in the realm`,
-    fields,
+    return {
+      title: `${title} ${pluginOf(request)} ${end}`,
+      fields: [...linesOf(state, request.body).fields],
+    };
   };
 }
 
 /**
- * What an approver is shown of an enable or a disable: the plugin, and the
- * version of the realm's state of it the request acts on, which the approval
- * binds.
+ * What an approver is shown of a disable: the plugin, and the version of the
+ * realm's state of it the request acts on, which the approval binds.
  */
-function renderStateChange(title: string) {
-  return (request: RenderInput) => {
-    const body = (request.body ?? {}) as { version?: unknown };
-    return {
-      title: `${title} ${pluginOf(request)} in the realm`,
-      fields: [{ label: 'acts on the state of version', value: shownValue(body.version) }],
-    };
+function renderDisable(request: RenderInput): RenderedOperation {
+  const { version } = (request.body ?? {}) as { version?: unknown };
+  return {
+    title: `Disable the sign-in plugin ${pluginOf(request)} in the realm`,
+    fields: [{ label: 'acts on the state of version', value: JSON.stringify(version) ?? 'null' }],
   };
 }
 
@@ -125,7 +159,13 @@ export const PLUGIN_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     permissions: ['plugins.security'],
     description:
       "Replace an AuthMethod plugin's configuration in a realm, set or clear its secret members, checked against the plugin's config schema, and record the installed package and type it is written for; it never changes plugin code.",
-    render: renderUpdate,
+    loadState: loadPluginState(PLUGIN_OPERATION_IDS.update, pluginUpdateLines),
+    stateVersion: pluginStateVersion,
+    render: renderFrom(
+      'Replace the configuration of the sign-in plugin',
+      'in the realm',
+      pluginUpdateLines
+    ),
     // Each secret member, by its path, as `{ sealed }` (or `null` to clear it).
     secretMembers: ['/secrets/*'],
   },
@@ -136,7 +176,9 @@ export const PLUGIN_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     permissions: ['plugins.security'],
     description:
       "Enable an AuthMethod plugin in a realm, so its sign-in routes answer there; its configuration must pass the plugin's config schema and have been written for the installed package and type, and the request names the version of the state it enables.",
-    render: renderStateChange('Enable the sign-in plugin'),
+    loadState: loadPluginState(PLUGIN_OPERATION_IDS.enable, pluginEnableLines),
+    stateVersion: pluginStateVersion,
+    render: renderFrom('Enable the sign-in plugin', 'in the realm', pluginEnableLines),
   },
   {
     id: PLUGIN_OPERATION_IDS.disable,
@@ -145,6 +187,6 @@ export const PLUGIN_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     permissions: ['plugins.security'],
     description:
       'Disable an AuthMethod plugin in a realm: its sign-in routes answer 404 there, and its configuration is kept; the request names the version of the state it disables.',
-    render: renderStateChange('Disable the sign-in plugin'),
+    render: renderDisable,
   },
 ]);

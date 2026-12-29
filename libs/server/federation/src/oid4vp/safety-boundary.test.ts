@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   fixtureValidationContext,
@@ -193,7 +193,7 @@ describe('#234 safety boundary — a VALID credential authenticates nobody', () 
     // OID4VP §15.5–§15.6 both forbid keying an account on wallet cryptography.
     expect(surface).not.toContain('cnf');
     expect(surface).not.toContain('"kty"');
-    expect(Object.keys(validated[0]).sort()).toEqual([
+    expect(Object.keys(validated[0] ?? {}).sort()).toEqual([
       'assurance',
       'claims',
       'credentialType',
@@ -217,7 +217,7 @@ describe('#234 safety boundary — a VALID credential authenticates nobody', () 
     // nobody looked. The distinction is the point — `'checked'` would mean a
     // status-list bit was fetched, verified and positively read `VALID`, and
     // `statusChecked` must never let a consumer read "nobody looked" as that.
-    expect(validated[0].assurance.statusChecked).toBe('not-required');
+    expect(validated[0]?.assurance.statusChecked).toBe('not-required');
   });
 
   it('surfaces the issuer WITHOUT treating it as trusted', async () => {
@@ -225,7 +225,9 @@ describe('#234 safety boundary — a VALID credential authenticates nobody', () 
 
     // The gate #236 owns still refuses: a realm with no configured registry
     // trusts nobody, however well the credential validated.
-    expect(() => assertIssuerTrusted(undefined, validated[0].issuer)).toThrow(
+    const [credential] = validated;
+    assert.isDefined(credential);
+    expect(() => assertIssuerTrusted(undefined, credential.issuer)).toThrow(
       /Verifiable Presentation rejected/
     );
   });
@@ -270,7 +272,9 @@ describe('#234 safety boundary — a VALID credential authenticates nobody', () 
     it('yields attributes for a fully valid credential and still no identity', async () => {
       const { validated } = await validateRealPresentation();
 
-      const attributes = extractWalletAttributes(validated[0]);
+      const [credential] = validated;
+      assert.isDefined(credential);
+      const attributes = extractWalletAttributes(credential);
 
       expect(attributes.length).toBeGreaterThan(0);
       for (const attribute of attributes) {
@@ -291,7 +295,9 @@ describe('#234 safety boundary — a VALID credential authenticates nobody', () 
       // #300 resolves it, and there is nothing in a `ValidatedCredential` to
       // resolve it FROM — that is ADR-009 Finding 1. So the packaging step
       // refuses rather than substituting a wallet-cryptographic value.
-      expect(() => buildWalletVerifiedIdentity(validated[0], '')).toThrow(
+      const [credential] = validated;
+      assert.isDefined(credential);
+      expect(() => buildWalletVerifiedIdentity(credential, '')).toThrow(
         /SubjectResolutionStrategy/
       );
     });

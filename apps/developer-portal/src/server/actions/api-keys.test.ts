@@ -1,11 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../config', () => ({
-  env: {
-    AUTH_SERVER_URL: 'http://localhost:3001',
-  },
-}));
-
 vi.mock('../auth-server-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../auth-server-client')>();
   return {

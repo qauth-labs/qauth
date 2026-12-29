@@ -82,7 +82,8 @@ export interface SignInCandidate {
    * Whether the account is unclaimed (ADR-017 Decision 8, #641): the
    * password credential that names this address created the account (its
    * primary identity), no one proved the address, and no operator verified
-   * the account. An account a wallet presentation, a passkey or an upstream
+   * the account; nor had anyone proved the address an admin replaced with
+   * this one. An account a wallet presentation, a passkey or an upstream
    * sign-in created is never unclaimed, nor one an admin made. The first
    * mailbox proof of a registration or a reset ends such an account
    * ({@link UnclaimedAccounts}). Absent: `false`.
@@ -292,6 +293,12 @@ export interface PasswordHardActionInput {
   readonly identifier: string;
 }
 
+/** A failure at the ladder's ceiling, and the hash the refused password was checked against. */
+export interface PasswordCeilingInput extends PasswordHardActionInput {
+  /** The stored hash that was tried: a password that replaced it since is not disabled. */
+  readonly passwordHash: string;
+}
+
 /**
  * The hard action of the password's failure ladder (ADR-017 Decision 7,
  * #615). The engine calls it after the verdict is made, and a failure of it
@@ -305,7 +312,14 @@ export interface PasswordHardAction {
    * which the adapter checks at run time (the hosted reset is on and the
    * deployment can send the notices); unarmed, it changes nothing. Idempotent.
    */
-  ceilingReached(input: PasswordHardActionInput): Promise<void>;
+  ceilingReached(input: PasswordCeilingInput): Promise<void>;
+  /**
+   * A failure at or past the ceiling while the password is disabled already:
+   * send the owner's notice if the one of the disable never went out. The
+   * engine does not wait for it, so the answer takes no longer than one for
+   * an identifier with no account.
+   */
+  ceilingWhileDisabled(input: PasswordHardActionInput): Promise<void>;
   /**
    * The password proved the account while the lookup ignored its disabled
    * mark (the hard action unarmed): clear the mark, as the owner's reset
@@ -317,6 +331,7 @@ export interface PasswordHardAction {
 /** No hard action: a ceiling disables nothing and a mark stays. The default, for tests. */
 export const NO_HARD_ACTION: PasswordHardAction = Object.freeze({
   ceilingReached: async () => undefined,
+  ceilingWhileDisabled: async () => undefined,
   clearIgnoredMark: async () => undefined,
 });
 
@@ -420,14 +435,25 @@ export type NewPasswordCheck =
 
 /** What replacing a password found. */
 export type PasswordReplacement =
-  /** The new password is stored, and the account's `update_password` required action cleared. */
-  | { readonly kind: 'replaced' }
   /**
-   * Nothing was written: the account is disabled (`account_disabled`), or
-   * the identifier names no password credential of the subject
-   * (`subject_mismatch`). The transaction ends.
+   * The new password is stored, and the account's `update_password` required
+   * action cleared. `endedBefore` is the time the change left the account's
+   * other sign-ins ended at, in epoch milliseconds: the transaction that made
+   * the change keeps it, so it does not end itself. Absent when the change
+   * could leave none, and when another change since the transaction began
+   * already ended it.
    */
-  | { readonly kind: 'refused'; readonly reason: 'account_disabled' | 'subject_mismatch' };
+  | { readonly kind: 'replaced'; readonly endedBefore?: number }
+  /**
+   * Nothing was written: the account is disabled (`account_disabled`), the
+   * identifier names no password credential of the subject
+   * (`subject_mismatch`), or the password changed while the round ran
+   * (`reset_since`). The transaction ends.
+   */
+  | {
+      readonly kind: 'refused';
+      readonly reason: 'account_disabled' | 'subject_mismatch' | 'reset_since';
+    };
 
 /**
  * The forced password update (#635; ADR-017 Decisions 4 and 8): the realm's
@@ -449,6 +475,18 @@ export interface PasswordUpdates {
     readonly password: string;
   }): Promise<NewPasswordCheck>;
   /**
+   * Whether `password` (already in NFC) is the one the credential
+   * `identifier` names, of `userId` in the realm, holds now: a required
+   * update refuses it as `blocklisted`. `false` when that credential is not
+   * the user's, which {@link PasswordUpdates.replace} then refuses.
+   */
+  isCurrent(input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly identifier: string;
+    readonly password: string;
+  }): Promise<boolean>;
+  /**
    * Replace the password of the credential `identifier` names, of `userId`
    * in the realm, with an Argon2id hash of `password` (already in NFC) and
    * its normalisation marker; clear the failure ladder's disabled mark and the
@@ -463,6 +501,8 @@ export interface PasswordUpdates {
     readonly identifier: string;
     readonly password: string;
     readonly normalization: PasswordNormalization;
+    /** When the transaction began, in epoch milliseconds. */
+    readonly startedAt: number;
   }): Promise<PasswordReplacement>;
 }
 
@@ -538,11 +578,11 @@ export interface AccountRegistrations {
    * credential id the realm holds by then is a `conflict`, with nothing
    * written. Absent: the engine registers password accounts alone.
    */
-  createWithPasskey?(input: {
+  readonly createWithPasskey?: (input: {
     readonly realmId: string;
     readonly clientId: string;
     readonly registration: string;
-  }): Promise<AccountRegistration>;
+  }) => Promise<AccountRegistration>;
 }
 
 /** One end of an unclaimed account (#641): the account, and the address its mailbox proof proved. */
@@ -668,8 +708,16 @@ export interface SessionEpochReader {
    * account no longer counts: when its password was last reset, with the
    * transport's allowance for clock skew. `null` when it never was. A throw
    * refuses the round.
+   *
+   * `ownChange` is the `endedBefore` of the password change the transaction
+   * made itself ({@link PasswordReplacement}): that change does not count, and
+   * any other does.
    */
-  notBefore(input: { readonly realmId: string; readonly userId: string }): Promise<number | null>;
+  notBefore(input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly ownChange?: number;
+  }): Promise<number | null>;
 }
 
 /** One account of a realm, as the recovery-code port names it. */
@@ -722,9 +770,11 @@ export interface RecoveryCodes {
    * in their shown form and its id. The codes are returned once and never
    * kept: the engine hands them to the round's answer alone. `null` when the
    * account holds a set the person confirmed by now (another sign-in showed
-   * it): that set stays, and nothing is written.
+   * it): that set stays, and nothing is written. `'reset_since'` when a reset,
+   * a password change or a credential's removal ended the sign-in while its
+   * round ran: nothing is written, and the transaction ends.
    */
-  issue(input: RecoveryCodeAccount): Promise<RecoveryCodeSet | null>;
+  issue(input: RecoveryCodeAccount): Promise<RecoveryCodeSet | null | 'reset_since'>;
   /**
    * Take `code`, as the person typed it, if it is an unused code of the
    * account's set: it is marked used in the write that takes it, so it works
@@ -757,10 +807,10 @@ export interface RecoveryCodes {
    * engine read the account. The work costs the same for any answer.
    * Absent: no code is redeemed before a first factor.
    */
-  findAccount?(input: {
+  readonly findAccount?: (input: {
     readonly realmId: string;
     readonly code: string;
-  }): Promise<{ readonly userId: string } | null>;
+  }) => Promise<{ readonly userId: string } | null>;
 }
 
 /** How a realm or a client sets MFA (ADR-020): off, optional, required, or required for admins. */
@@ -986,6 +1036,8 @@ export const SIGN_IN_AUDIT_REASONS = [
    * and the transaction ends, so a fresh sign-in starts again.
    */
   'authentication_stale',
+  /** An upstream provider's answer showed no new sign-in where one is needed. */
+  'sign_in_not_fresh',
 ] as const;
 export type SignInAuditReason = (typeof SIGN_IN_AUDIT_REASONS)[number];
 
@@ -1123,8 +1175,9 @@ export type PasskeyBinding =
    * Nothing was bound: the realm holds the credential id already
    * (`credential_exists`, the step is offered again), or the account is
    * disabled or gone (`account_disabled`, `subject_mismatch`), or it is not
-   * verified (`account_unclaimed`, ADR-017 Decision 8, #641): the
-   * transaction ends.
+   * verified (`account_unclaimed`, ADR-017 Decision 8, #641), or a reset, a
+   * password change or a credential's removal ended the sign-in while its
+   * round ran (`reset_since`): the transaction ends.
    */
   | {
       readonly kind: 'refused';
@@ -1132,7 +1185,8 @@ export type PasskeyBinding =
         | 'credential_exists'
         | 'account_disabled'
         | 'subject_mismatch'
-        | 'account_unclaimed';
+        | 'account_unclaimed'
+        | 'reset_since';
     };
 
 /**
@@ -1288,11 +1342,17 @@ export type TotpBinding =
   /**
    * Nothing was bound: the account is disabled or gone (`account_disabled`,
    * `subject_mismatch`), or its address was never proved
-   * (`account_unclaimed`, ADR-017 Decision 8). The transaction ends.
+   * (`account_unclaimed`, ADR-017 Decision 8), or a reset, a password change
+   * or a credential's removal ended the sign-in while its round ran
+   * (`reset_since`). The transaction ends.
    */
   | {
       readonly kind: 'refused';
-      readonly reason: 'account_disabled' | 'subject_mismatch' | 'account_unclaimed';
+      readonly reason:
+        | 'account_disabled'
+        | 'subject_mismatch'
+        | 'account_unclaimed'
+        | 'reset_since';
     };
 
 /** The longest ciphertext of a new secret the engine keeps in a transaction. */

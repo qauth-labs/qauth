@@ -92,6 +92,7 @@ const EXPECTED: Record<string, readonly [string, string]> = {
   'account.deletion.get': ['none', 'accepted'],
   'account.deletion.create': ['strongest-factor', 'refused'],
   'account.notificationPreferences.get': ['none', 'accepted'],
+  'account.textOverrides.get': ['none', 'accepted'],
 };
 
 describe('the operations', () => {
@@ -111,6 +112,7 @@ describe('the operations', () => {
         'Security log',
         'Sessions',
         'Sign-in methods',
+        'Texts',
         'Wallets',
       ].sort()
     );

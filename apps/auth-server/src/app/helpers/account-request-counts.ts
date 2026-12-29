@@ -1,0 +1,96 @@
+import { JWTExpiredError, JWTInvalidError, TooManyRequestsError } from '@qauth-labs/shared-errors';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+
+import { env } from '../../config/env';
+import { realmRateLimitKey } from './realm-rate-limit';
+import { tokenRealm } from './realm-url';
+import { requestRealm } from './request-realm';
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    /**
+     * The route has `rateLimit: false` and a plugin counts its requests, so it
+     * answers 429 all the same, and its OpenAPI operation says so.
+     */
+    countedByPlugin?: boolean;
+  }
+}
+
+/**
+ * THE ACCOUNT API'S COUNTS: `RATE_LIMIT_MAX` requests per `RATE_LIMIT_WINDOW`.
+ *
+ * An account console calls for all of its users from one address, so the
+ * general limit, which counts an address, does not apply here
+ * ({@link ACCOUNT_ROUTE_CONFIG}). A request counts instead for
+ *
+ * - **the person, sign-in and client its access token names**, when the token
+ *   is one the realm signed and has not expired: each sign-in of each account
+ *   has a count of its own at each client, so no other application's token
+ *   uses up the console's;
+ * - **its address**, when it carries no such token. An address past that count
+ *   is refused before its body is read, and a request with a good token is
+ *   never refused for it.
+ *
+ * Only the token's signature, expiry and issuer are read here; the route's
+ * guard makes every check, and a revoked token still counts for its sign-in.
+ */
+
+/** The configuration of an account route: the plugin counts it, not the general limit. */
+export const ACCOUNT_ROUTE_CONFIG = {
+  surface: 'api',
+  rateLimit: false,
+  countedByPlugin: true,
+} as const;
+
+/** The count of the sign-in a verified token names, or the address's when `caller` is absent. */
+const callers = new WeakMap<FastifyRequest, string>();
+
+/** The sign-in the request's access token names, when the realm signed the token. */
+async function callerOf(request: FastifyRequest): Promise<string | undefined> {
+  const { jwtUtils } = request.server;
+  const credential = jwtUtils.extractCredentialFromHeader(request.headers.authorization);
+  if (!credential) return undefined;
+  const realm = requestRealm(request);
+  try {
+    const claims = await jwtUtils.verifyOwnAccessToken(tokenRealm(realm), credential.token);
+    if (typeof claims.sub !== 'string' || claims.sub === '') return undefined;
+    return `${realm.id}:${claims.sub}:${claims.sid ?? ''}:${claims.clientId}`;
+  } catch (err) {
+    if (err instanceof JWTInvalidError || err instanceof JWTExpiredError) return undefined;
+    throw err;
+  }
+}
+
+/** Count every request of the account API in `fastify`'s scope, before its body is read. */
+export function registerAccountRequestCounts(fastify: FastifyInstance): void {
+  // None where no rate limiter is registered (RATE_LIMIT_ENABLED=false).
+  if (typeof fastify.createRateLimit !== 'function') return;
+  /** The sign-in a verified token names, or the realm and the address. */
+  function accountCallerRateLimitKey(request: FastifyRequest): string {
+    const caller = callers.get(request);
+    return caller === undefined
+      ? `account:address:${realmRateLimitKey(request)}`
+      : `account:sign-in:${caller}`;
+  }
+  const counted = fastify.createRateLimit({
+    max: env.RATE_LIMIT_MAX,
+    timeWindow: env.RATE_LIMIT_WINDOW * 1000,
+    keyGenerator: accountCallerRateLimitKey,
+  });
+
+  fastify.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
+    // A route with a limit of its own (the realm's texts) counts there.
+    if (request.routeOptions.config.rateLimit !== false) return;
+    const caller = await callerOf(request);
+    if (caller !== undefined) callers.set(request, caller);
+    const count = await counted(request);
+    if (count.isAllowed) return;
+    reply
+      .header('x-ratelimit-limit', String(count.max))
+      .header('x-ratelimit-remaining', String(count.remaining))
+      .header('x-ratelimit-reset', String(count.ttlInSeconds));
+    if (!count.isExceeded) return;
+    reply.header('retry-after', String(count.ttlInSeconds));
+    throw new TooManyRequestsError();
+  });
+}

@@ -1,5 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, count, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, inArray, isNull, lt, sql } from 'drizzle-orm';
 
 import type {
   KeysetPage,
@@ -7,9 +7,14 @@ import type {
   OAuthConsent,
   OAuthConsentsRepository,
 } from '../../types/repository';
-import { DbClient } from '../db';
-import { oauthConsents } from '../schema/consents';
+import type { DbClient } from '../db';
+import {
+  CONSENT_MAX_RESOURCES,
+  CONSENT_RESOURCE_SCOPES_TARGET_BYTES,
+  oauthConsents,
+} from '../schema/consents';
 import { oauthClients } from '../schema/core';
+import { returnedRow } from './returned-row';
 
 /**
  * The active consent of one (user, client) pair in one realm. The realm is
@@ -47,6 +52,62 @@ const CONSENT_CLIENT_COLUMNS = {
   clientVerifiedDomain: oauthClients.verifiedDomain,
 };
 
+const { resourceScopes: _resourceScopes, ...CONSENT_SUMMARY_COLUMNS } =
+  getTableColumns(oauthConsents);
+
+/**
+ * The active record's `resource_scopes` as a grant for `resources` reads it:
+ * whole, or only those resources' entries when it is far past its bound, as a
+ * record of an earlier release may be, so that it is never loaded whole.
+ */
+function boundedResourceScopes(resources: readonly string[]) {
+  const column = oauthConsents.resourceScopes;
+  return sql<Record<string, string[]>>`
+    case when octet_length(${column}::text) <= ${2 * CONSENT_RESOURCE_SCOPES_TARGET_BYTES} then ${column}
+    else (
+      select coalesce(jsonb_object_agg("asked"."uri", ${column} -> "asked"."uri"), '{}'::jsonb)
+      from unnest(${sql.param([...new Set(resources)])}::text[]) as "asked"("uri")
+      where ${column} ? "asked"."uri"
+    ) end`;
+}
+
+const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+/**
+ * `prior` with `scopes` added at each of `resources` (RFC 8707: a union per
+ * resource, never across them), within the record's bounds. The resources
+ * granted now are always kept; the others stay while there is room, in the
+ * order the database holds them, which is not by age.
+ */
+function mergeResourceScopes(
+  prior: Readonly<Record<string, string[]>>,
+  resources: readonly string[],
+  scopes: readonly string[]
+): Record<string, string[]> {
+  const before = new Map(Object.entries(prior));
+  const merged = new Map<string, string[]>();
+  let bytes = 2;
+  const keep = (resource: string, granted: string[]) => {
+    merged.set(resource, granted);
+    bytes += jsonBytes(resource) + jsonBytes(granted) + 2;
+  };
+  for (const resource of new Set(resources)) {
+    keep(resource, [...new Set([...(before.get(resource) ?? []), ...scopes])].sort());
+  }
+  for (const [resource, granted] of before) {
+    if (merged.has(resource)) continue;
+    if (merged.size >= CONSENT_MAX_RESOURCES) break;
+    if (
+      bytes + jsonBytes(resource) + jsonBytes(granted) + 2 >
+      CONSENT_RESOURCE_SCOPES_TARGET_BYTES
+    ) {
+      continue;
+    }
+    keep(resource, granted);
+  }
+  return Object.fromEntries(merged);
+}
+
 /**
  * Factory for the oauth_consents repository.
  *
@@ -60,8 +121,8 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
   return {
     async create(data: NewOAuthConsent, tx?: DbClient): Promise<OAuthConsent> {
       const invoker = tx ?? defaultDb;
-      const [row] = await invoker.insert(oauthConsents).values(data).returning();
-      return row;
+      const rows = await invoker.insert(oauthConsents).values(data).returning();
+      return returnedRow(rows, 'oauthConsents.create');
     },
 
     async findActive(
@@ -187,6 +248,36 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
       return rows.map(({ consent, ...client }) => ({ ...consent, ...client }));
     },
 
+    async pageActiveSummariesForUser(
+      realmId: string,
+      userId: string,
+      page: KeysetPage,
+      tx?: DbClient
+    ) {
+      const after = page.after;
+      return (tx ?? defaultDb)
+        .select({ ...CONSENT_SUMMARY_COLUMNS, ...CONSENT_CLIENT_COLUMNS })
+        .from(oauthConsents)
+        .innerJoin(oauthClients, eq(oauthConsents.oauthClientId, oauthClients.id))
+        .where(
+          and(
+            activeConsentsOf(realmId, userId),
+            after === undefined ? undefined : lt(oauthConsents.id, after.id)
+          )
+        )
+        .orderBy(desc(oauthConsents.id))
+        .limit(page.limit);
+    },
+
+    async findActiveSummaryForUser(realmId: string, userId: string, id: string, tx?: DbClient) {
+      const [row] = await (tx ?? defaultDb)
+        .select({ ...CONSENT_SUMMARY_COLUMNS, ...CONSENT_CLIENT_COLUMNS })
+        .from(oauthConsents)
+        .innerJoin(oauthClients, eq(oauthConsents.oauthClientId, oauthClients.id))
+        .where(and(activeConsentsOf(realmId, userId), eq(oauthConsents.id, id)));
+      return row;
+    },
+
     async upsertGrant(
       realmId: string,
       userId: string,
@@ -203,7 +294,11 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
         const now = Date.now();
 
         const [existing] = await invoker
-          .select()
+          .select({
+            id: oauthConsents.id,
+            scopes: oauthConsents.scopes,
+            resourceScopes: boundedResourceScopes(resources),
+          })
           .from(oauthConsents)
           .where(activeConsentOf(realmId, userId, oauthClientId))
           .limit(1)
@@ -214,34 +309,27 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
           // remove previously-granted scopes. Callers rely on this to detect
           // "already consented" for scope-subset checks.
           const union = Array.from(new Set([...existing.scopes, ...scopes])).sort();
-          // RFC 8707: the same union, per resource and never across them —
-          // scopes approved for one resource server say nothing about another.
-          const merged = new Map(Object.entries(existing.resourceScopes));
-          for (const resource of resources) {
-            const prior = merged.get(resource) ?? [];
-            merged.set(resource, Array.from(new Set([...prior, ...scopes])).sort());
-          }
-          const resourceScopes = Object.fromEntries(merged);
-          const [updated] = await invoker
+          const resourceScopes = mergeResourceScopes(existing.resourceScopes, resources, scopes);
+          const updated = await invoker
             .update(oauthConsents)
             .set({ scopes: union, resourceScopes, grantedAt: now })
             .where(eq(oauthConsents.id, existing.id))
             .returning();
-          return updated;
+          return returnedRow(updated, 'oauthConsents.upsert');
         }
 
-        const [created] = await invoker
+        const created = await invoker
           .insert(oauthConsents)
           .values({
             userId,
             oauthClientId,
             realmId,
             scopes: [...scopes].sort(),
-            resourceScopes: Object.fromEntries(resources.map((r) => [r, [...scopes].sort()])),
+            resourceScopes: mergeResourceScopes({}, resources, scopes),
             grantedAt: now,
           })
           .returning();
-        return created;
+        return returnedRow(created, 'oauthConsents.upsert');
       };
 
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));

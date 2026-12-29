@@ -321,6 +321,24 @@ export function constantOf(text: string, type: string | undefined): unknown {
   }
 }
 
+/** A name QAuth takes for a mapper that Keycloak calls `name`: one line, and none of `taken`. */
+export function mapperNameFor(
+  name: string,
+  taken: ReadonlySet<string>,
+  secrets: readonly string[]
+): string {
+  const line = name.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
+  // As one line it may hold a secret that a line break parts in the export.
+  const isSecret = [name, line].some((text) => holdsSecret(text, secrets));
+  const base = line === '' || isSecret ? 'mapper' : line;
+  let unique = cut(base, MAX_NAME_LENGTH).trim();
+  for (let count = 2; taken.has(unique); count += 1) {
+    const suffix = ` (${count})`;
+    unique = `${cut(base, MAX_NAME_LENGTH - suffix.length).trim()}${suffix}`;
+  }
+  return unique;
+}
+
 /** The conversion of the mappers of one realm. */
 class MapperConversion {
   readonly #realm: KeycloakRealm;
@@ -468,7 +486,7 @@ class MapperConversion {
     }
     this.#names.set(key, names);
     for (const { definition, suffix } of checked) {
-      const name = this.#nameFor(`${mapper.name ?? ''}${suffix ?? ''}`, names);
+      const name = mapperNameFor(`${mapper.name ?? ''}${suffix ?? ''}`, names, this.#secrets);
       names.add(name);
       this.#entries.push({ ...attachment.to, name, definition });
       if (definition.type === 'attribute' && outcome.attribute !== undefined) {
@@ -482,20 +500,6 @@ class MapperConversion {
       isIntrospected((name) => filled(mapper.config?.[name])) &&
         'QAuth’s answer about a token (introspection) holds no claim of a mapper, so an API that asks there does not get it.',
     ]);
-  }
-
-  /** A name QAuth takes for a mapper that Keycloak calls `name`: one line, and none of `taken`. */
-  #nameFor(name: string, taken: ReadonlySet<string>): string {
-    const line = name.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
-    // As one line it may hold a secret that a line break parts in the export.
-    const isSecret = [name, line].some((text) => holdsSecret(text, this.#secrets));
-    const base = line === '' || isSecret ? 'mapper' : line;
-    let unique = cut(base, MAX_NAME_LENGTH).trim();
-    for (let count = 2; taken.has(unique); count += 1) {
-      const suffix = ` (${count})`;
-      unique = `${cut(base, MAX_NAME_LENGTH - suffix.length).trim()}${suffix}`;
-    }
-    return unique;
   }
 
   #outcomeOf(mapper: KeycloakProtocolMapper, attachment: Attachment): Outcome {

@@ -54,11 +54,115 @@ export const fieldOf = (issue: ImportPlanIssue): UnprocessableField => ({
 });
 
 /**
+ * The most entries a file may list, all its sections together, and the most
+ * changes a plan may hold, in one import request. A file is parsed and planned
+ * in one go on the thread that answers every other request, and the plan is
+ * kept whole in the audit log.
+ */
+export const MAX_IMPORT_ENTRIES = 5_000;
+
+/**
+ * The most items the lists inside a file's entries may hold, all together: a
+ * redirect URI, a scope, a role, and the texts of a scope by locale. Each is
+ * checked on its own, so a few entries with very long lists cost as much as
+ * many entries. Far more than an import
+ * of {@link MAX_IMPORT_ENTRIES} entries that fits in a request body holds.
+ */
+export const MAX_IMPORT_ITEMS = 20_000;
+
+/**
+ * More members than any object of the format has but one keyed by locale: an
+ * object with more is counted as a list of them.
+ */
+const MAX_FIXED_MEMBERS = 100;
+
+/**
+ * Whether the lists inside the entries of `file` hold more than
+ * {@link MAX_IMPORT_ITEMS} items. A loop, not a recursion, that stops there.
+ */
+function holdsTooManyItems(file: unknown): boolean {
+  if (typeof file !== 'object' || file === null) return false;
+  const pending: unknown[] = Object.values(file).flatMap((section): unknown[] =>
+    Array.isArray(section) ? section : [section]
+  );
+  let items = 0;
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value !== 'object' || value === null) continue;
+    if (Array.isArray(value)) {
+      items += value.length;
+    } else {
+      const members = Object.keys(value).length;
+      if (members > MAX_FIXED_MEMBERS) items += members;
+      const { text } = value as { readonly text?: unknown };
+      if (typeof text === 'object' && text !== null) items += Object.keys(text).length;
+    }
+    if (items > MAX_IMPORT_ITEMS) return true;
+    for (const member of Object.values(value)) pending.push(member);
+  }
+  return false;
+}
+
+/** How many entries the sections of `file` list together, before it is parsed. */
+function entriesOf(file: unknown): number {
+  if (typeof file !== 'object' || file === null) return 0;
+  return Object.values(file).reduce<number>(
+    (count, section) => count + (Array.isArray(section) ? section.length : 0),
+    0
+  );
+}
+
+/**
+ * `plan`, when it is no larger than one request may make.
+ *
+ * @throws UnprocessableContentError otherwise
+ */
+export function boundedPlan(plan: ImportPlan): ImportPlan {
+  if (plan.changes.length > MAX_IMPORT_ENTRIES) {
+    throw new UnprocessableContentError(
+      [
+        {
+          pointer: '',
+          message: `the import makes ${plan.changes.length} changes, more than the ${MAX_IMPORT_ENTRIES} one import makes: import it in smaller parts`,
+        },
+      ],
+      REALM_FILE_REFUSED_MESSAGE
+    );
+  }
+  return plan;
+}
+
+/**
  * The realm file of `body`, parsed.
  *
- * @throws UnprocessableContentError naming each member the format refuses
+ * @throws UnprocessableContentError naming the members the format refuses, or
+ *   for a file of more than {@link MAX_IMPORT_ENTRIES} entries, or of more
+ *   than {@link MAX_IMPORT_ITEMS} items in their lists
  */
 export function parsedFileOf(body: ImportRequestBody): RealmFile {
+  const entries = entriesOf(body.file);
+  if (entries > MAX_IMPORT_ENTRIES) {
+    throw new UnprocessableContentError(
+      [
+        {
+          pointer: '/file',
+          message: `the file lists ${entries} entries, more than the ${MAX_IMPORT_ENTRIES} one import takes: import it in smaller files`,
+        },
+      ],
+      REALM_FILE_REFUSED_MESSAGE
+    );
+  }
+  if (holdsTooManyItems(body.file)) {
+    throw new UnprocessableContentError(
+      [
+        {
+          pointer: '/file',
+          message: `the lists inside the file's entries hold more than the ${MAX_IMPORT_ITEMS} items one import takes: import it in smaller files`,
+        },
+      ],
+      REALM_FILE_REFUSED_MESSAGE
+    );
+  }
   const parsed = safeParseRealmFile(body.file);
   if (!parsed.success) {
     throw new UnprocessableContentError(parsed.issues.map(fieldOf), REALM_FILE_REFUSED_MESSAGE);
@@ -194,12 +298,14 @@ async function promotionPlanOf(
   const planned = withheldFile(state, file, withheld, { prune });
   const refusal = fileRefusal(planned);
   try {
-    const plan = planImport(state, file, {
-      prune,
-      permissions: request.server.adminApi.registry.permissions,
-      source: { type: SANDBOX_SOURCE, realmId: sandbox.id, select: selection.select },
-      withheld: selection.withheld,
-    });
+    const plan = boundedPlan(
+      planImport(state, file, {
+        prune,
+        permissions: request.server.adminApi.registry.permissions,
+        source: { type: SANDBOX_SOURCE, realmId: sandbox.id, select: selection.select },
+        withheld: selection.withheld,
+      })
+    );
     return { file: planned, state, plan, refusal };
   } catch (error) {
     throw refusal(error);
@@ -233,11 +339,13 @@ export async function planOfRequest(
   // The realm's fault, not the file's: the pointer names the whole request.
   const state = await stateOf(request, realm, await reservedClientIds(), options, '');
   try {
-    const plan = planImport(state, file, {
-      prune,
-      permissions: request.server.adminApi.registry.permissions,
-      source: FILE_SOURCE,
-    });
+    const plan = boundedPlan(
+      planImport(state, file, {
+        prune,
+        permissions: request.server.adminApi.registry.permissions,
+        source: FILE_SOURCE,
+      })
+    );
     return { file, state, plan, refusal: asItIs };
   } catch (error) {
     if (error instanceof ImportPlanError) {

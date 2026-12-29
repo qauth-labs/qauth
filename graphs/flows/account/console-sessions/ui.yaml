@@ -23,6 +23,7 @@ status: captured
 title: The account console's sessions page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Sessions.task }
 changes: { key: Sessions.changes }
 samples:
@@ -49,6 +50,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -71,6 +74,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -92,6 +97,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -114,6 +121,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -135,6 +144,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -157,6 +168,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -178,6 +191,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -199,6 +214,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -220,6 +237,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -241,6 +260,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -262,6 +283,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -283,6 +306,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -308,6 +333,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -344,7 +371,7 @@ nodes:
     tone: warning
     text: { key: Sessions.signedOut }
     in: [endSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:239
+    source: apps/account-console/src/components/account-action.tsx:347
   endRefusedAlert:
     type: alert
     component: Alert
@@ -352,7 +379,7 @@ nodes:
     tone: danger
     text: { key: Sessions.refused, params: { errorCode: errorCode } }
     in: [endRefused]
-    source: apps/account-console/src/components/account-action.tsx:244
+    source: apps/account-console/src/components/account-action.tsx:352
   endUndecidedAlert:
     type: alert
     component: Alert
@@ -360,7 +387,7 @@ nodes:
     tone: warning
     text: { key: Sessions.undecided, params: { errorCode: errorCode } }
     in: [endUndecided]
-    source: apps/account-console/src/components/account-action.tsx:242
+    source: apps/account-console/src/components/account-action.tsx:350
   everywhereHeading:
     type: text
     component: Heading
@@ -370,6 +397,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -391,6 +420,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -408,6 +439,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     tone: danger
     name: { key: Sessions.everywhere.open }
     text: { key: Sessions.everywhere.open }
@@ -416,6 +448,8 @@ nodes:
       [
         sessions_section.shown,
         confirming,
+        endingEverywhere,
+        endingOthers,
         sessionEnded,
         sessionAlreadyEnded,
         endSignedOut,
@@ -436,14 +470,22 @@ nodes:
     tone: success
     text: { key: Sessions.othersDone }
     in: [othersSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:202
+    source: apps/account-console/src/components/account-action.tsx:305
   dialog:
     type: page
     component: Page
     role: alertdialog
     name: { labelledBy: dialogTitle }
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
     source: apps/account-console/src/components/sessions.tsx:325
   dialogTitle:
     type: text
@@ -451,14 +493,30 @@ nodes:
     role: heading
     text: { key: Sessions.dialog.title }
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
     source: apps/account-console/src/components/sessions.tsx:327
   dialogBody:
     type: text
     component: Text
     text: { key: Sessions.dialog.body }
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
     source: apps/account-console/src/components/sessions.tsx:343
   keepBox:
     type: field
@@ -466,17 +524,34 @@ nodes:
     role: checkbox
     name: { key: Sessions.dialog.keep }
     text: { key: Sessions.dialog.keep }
-    checked: false
+    checked: keep
     emits: KEEP
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
+    disabledIn: [endingEverywhere, endingOthers, signedOutEverywhere]
     source: apps/account-console/src/components/sessions.tsx:344
   keepDescription:
     type: text
     component: Text
     text: { key: Sessions.dialog.keepDescription }
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
     source: apps/account-console/src/components/sessions.tsx:349
   cancelButton:
     type: action
@@ -487,7 +562,16 @@ nodes:
     text: { key: Sessions.dialog.cancel }
     emits: CANCEL
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
+    disabledIn: [endingEverywhere, endingOthers, signedOutEverywhere]
     source: apps/account-console/src/components/sessions.tsx:332
   confirmButton:
     type: action
@@ -499,7 +583,16 @@ nodes:
     text: { oneOf: [Sessions.dialog.confirm, Sessions.dialog.confirmOthers] }
     emits: CONFIRM
     in:
-      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+      [
+        confirming,
+        endingEverywhere,
+        endingOthers,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+      ]
+    disabledIn: [endingEverywhere, endingOthers, signedOutEverywhere]
     source: apps/account-console/src/components/sessions.tsx:335
   signingOutStatus:
     type: status
@@ -516,7 +609,7 @@ nodes:
     tone: warning
     text: { key: Sessions.signedOut }
     in: [everywhereSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:239
+    source: apps/account-console/src/components/account-action.tsx:347
   dialogRefusedAlert:
     type: alert
     component: Alert
@@ -524,7 +617,7 @@ nodes:
     tone: danger
     text: { key: Sessions.refused, params: { errorCode: errorCode } }
     in: [everywhereRefused]
-    source: apps/account-console/src/components/account-action.tsx:244
+    source: apps/account-console/src/components/account-action.tsx:352
   dialogUndecidedAlert:
     type: alert
     component: Alert
@@ -532,10 +625,11 @@ nodes:
     tone: warning
     text: { key: Sessions.undecided, params: { errorCode: errorCode } }
     in: [everywhereUndecided]
-    source: apps/account-console/src/components/account-action.tsx:242
+    source: apps/account-console/src/components/account-action.tsx:350
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
+  # By Cancel and Escape. After a confirm, the browser goes through the console's sign-in and the page opens anew.
   - { returnsFocus: [dialog, everywhereOpen] }
 
 rules:

@@ -72,8 +72,8 @@ export function createRepositorySignerKeyStore(db: DbClient): SignerKeyStore {
         return found === undefined ? undefined : { clientId: found.clientId };
       }
       const found = await plugins.listAssertionClients(realmId, providerId);
-      if (found.length !== 1) return undefined;
       const [client] = found;
+      if (client === undefined || found.length !== 1) return undefined;
       return client.assertionIssuer === undefined
         ? { clientId: client.clientId }
         : { clientId: client.clientId, assertionIssuer: client.assertionIssuer };

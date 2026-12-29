@@ -11,7 +11,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
 import { realms } from '../schema/core';
@@ -63,6 +64,7 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
 
   async function realm(name: string): Promise<string> {
     const [row] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -84,7 +86,7 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
        VALUES ($1, $2, 'h', 'App', '["https://app.example/cb"]', $3) RETURNING id::text AS id`,
       [realmId, `app-${randomUUID()}`, developerId]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   /**
@@ -107,7 +109,7 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
     );
     await pool().query(
       'INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)',
-      [session.rows[0].id, app]
+      [defined(session.rows[0]).id, app]
     );
     await pool().query(
       `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, expires_at)
@@ -277,10 +279,10 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
     await pool().query(
       `INSERT INTO service_accounts (realm_id, user_id, client_id, name)
        VALUES ($1, $2, $3, 'machine')`,
-      [realmId, machine.rows[0].id, bound]
+      [realmId, defined(machine.rows[0]).id, bound]
     );
 
-    for (const kept of [disabled, admin, developer, machine.rows[0].id]) {
+    for (const kept of [disabled, admin, developer, defined(machine.rows[0]).id]) {
       expect(await users.selfDeletionAllowed(realmId, kept), kept).toBe(false);
       expect(await remove(realmId, kept), kept).toBe(false);
       expect(await users.findById(realmId, kept), kept).toBeDefined();

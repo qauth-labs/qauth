@@ -77,11 +77,7 @@ export function storedGroupOf(entry: RealmFileGroup): StoredGroup {
     group: entry.group,
     description: entry.description ?? null,
     default: entry.default ?? false,
-    attributes: Object.fromEntries(
-      Object.keys(attributes)
-        .sort(byCodeUnit)
-        .map((name) => [name, attributes[name]])
-    ),
+    attributes: Object.fromEntries(Object.entries(attributes).sort(([a], [b]) => byCodeUnit(a, b))),
     roles: [...(entry.roles ?? [])]
       .map((role) => ({
         role: role.role,

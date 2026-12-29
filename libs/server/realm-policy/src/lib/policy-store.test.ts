@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { compareDirection } from './direction';
@@ -228,7 +228,7 @@ describe('createPolicyStore — reading', () => {
 
   it('reads a field the stored document lacks, added by a later release, as its seed', async () => {
     const document = structuredClone(SEEDS) as unknown as Record<string, Record<string, unknown>>;
-    delete document['password']['minScore'];
+    delete document['password']?.['minScore'];
     const { store } = storeOver([realmWithPolicies({ document })]);
 
     expect((await store.get('realm-a'))?.policies.password.minScore).toBe(3);
@@ -248,6 +248,51 @@ describe('createPolicyStore — reading', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it('checks a realm’s stored policies once, until what is stored changes', () => {
+    const { store } = storeOver([]);
+    const row = realmWithPolicies();
+    const first = store.ofRealm(row);
+
+    expect(store.ofRealm(structuredClone(row))).toBe(first);
+
+    // The same counter over other policies, as after an update that rolled
+    // back: never the snapshot of the first.
+    const document = structuredClone(SEEDS) as unknown as Record<string, Record<string, unknown>>;
+    document['tokens'] = { ...document['tokens'], accessTokenLifespanSeconds: 300 };
+    const other = store.ofRealm({ ...row, document });
+    expect(other.version).toBe(first.version);
+    expect(other.policies.tokens.accessTokenLifespanSeconds).toBe(300);
+    expect(store.ofRealm(row).policies.tokens.accessTokenLifespanSeconds).toBe(600);
+  });
+
+  it('refuses an update that makes the policies longer than their bound, and takes a shorter one', async () => {
+    const options = Array.from({ length: 64 }, (_, at) => ({
+      value: `o${at}`.padEnd(64, 'x'),
+      label: 'x'.repeat(64),
+    }));
+    const patch = (count: number) => ({
+      userProfile: { fields: fields(count) },
+    });
+    const fields = (count: number) =>
+      Array.from({ length: count }, (_, at) => ({
+        name: `field${at}`,
+        label: 'A field',
+        help: null,
+        type: 'choice',
+        required: false,
+        editor: 'admin',
+        validators: [{ kind: 'options', options }],
+      }));
+    const { store } = storeOver([realmWithPolicies()]);
+
+    expect(await refusedIssues(store.update('realm-a', patch(64), { expectedVersion: 3 }))).toEqual(
+      [expect.objectContaining({ path: '' })]
+    );
+    await expect(store.update('realm-a', patch(8), { expectedVersion: 3 })).resolves.toMatchObject({
+      version: 4,
+    });
+  });
+
   it('hands out frozen copies, so changing one changes neither the store nor the next read', async () => {
     const { store } = storeOver([realmWithPolicies()]);
     const first = await store.get('realm-a');
@@ -265,7 +310,10 @@ describe('createPolicyStore — reading', () => {
       string,
       Record<string, Record<string, unknown>>
     >;
-    document['mail']['smtp']['password'] = SECRET;
+    document['mail'] = {
+      ...document['mail'],
+      smtp: { ...document['mail']?.['smtp'], password: SECRET },
+    };
     const { store } = storeOver([realmWithPolicies({ document })]);
 
     const refused = await store.get('realm-a').catch((error: unknown) => error);
@@ -280,18 +328,18 @@ describe('createPolicyStore — reading', () => {
 
   it('refuses a stored value its field refuses', async () => {
     const document = structuredClone(SEEDS) as unknown as Record<string, Record<string, unknown>>;
-    document['password']['minScore'] = 9;
+    document['password'] = { ...document['password'], minScore: 9 };
     const { store } = storeOver([realmWithPolicies({ document })]);
 
     await expect(store.get('realm-a')).rejects.toBeInstanceOf(PolicyValidationError);
   });
 
   it('reads a document of a later schema version with this release’s schema, as a rolling upgrade has it', async () => {
-    const { store } = storeOver([realmWithPolicies({ schemaVersion: '1-rc.7' })]);
+    const { store } = storeOver([realmWithPolicies({ schemaVersion: '1-rc.99' })]);
 
     expect(await store.get('realm-a')).toMatchObject({
       version: 3,
-      schemaVersion: '1-rc.7',
+      schemaVersion: '1-rc.99',
       policies: SEEDS,
     });
   });
@@ -334,9 +382,9 @@ describe('createPolicyStore — update', () => {
       SEEDS.tokens.refreshTokenLifespanSeconds
     );
     expect(writes).toHaveLength(1);
-    expect(writes[0].write.expectedVersion).toBe(3);
-    expect(writes[0].write.schemaVersion).toBe(REALM_POLICY_REGISTRY.version);
-    expect(REALM_POLICY_REGISTRY.parse(writes[0].write.document)).toEqual(snapshot.policies);
+    expect(writes[0]?.write.expectedVersion).toBe(3);
+    expect(writes[0]?.write.schemaVersion).toBe(REALM_POLICY_REGISTRY.version);
+    expect(REALM_POLICY_REGISTRY.parse(writes[0]?.write.document)).toEqual(snapshot.policies);
     expect(rows.get('realm-a')?.version).toBe(4);
   });
 
@@ -445,6 +493,7 @@ describe('createPolicyStore — update', () => {
     const snapshot = await store.update('realm-a', representation, { expectedVersion: 3 });
 
     expect(snapshot.policies).toEqual(SEEDS);
+    assert.isDefined(writes[0]);
     expect(stringsIn(writes[0].write.document)).not.toContain('passwordSet');
   });
 
@@ -484,14 +533,14 @@ describe('createPolicyStore — update', () => {
   });
 
   it('refuses to write policies that follow a later schema version, changing nothing', async () => {
-    const { store, writes } = storeOver([realmWithPolicies({ schemaVersion: '1-rc.7' })]);
+    const { store, writes } = storeOver([realmWithPolicies({ schemaVersion: '1-rc.99' })]);
 
     const refused = await store
       .update('realm-a', { password: { minScore: 4 } }, { expectedVersion: 3 })
       .catch((error: unknown) => error);
 
     expect(refused).toBeInstanceOf(PolicySchemaVersionError);
-    expect(refused).toMatchObject({ storedVersion: '1-rc.7', reason: 'newer' });
+    expect(refused).toMatchObject({ storedVersion: '1-rc.99', reason: 'newer' });
     expect(writes).toEqual([]);
   });
 
@@ -522,8 +571,9 @@ describe('createPolicyStore — update', () => {
     );
 
     expect(transactions).toEqual([outer]);
-    expect(writes[0].tx?.outer).toBe(outer);
-    expect(puts[0].tx).toBe(writes[0].tx);
+    expect(writes[0]?.tx?.outer).toBe(outer);
+    assert.isDefined(puts[0]);
+    expect(puts[0].tx).toBe(writes[0]?.tx);
   });
 
   it('refuses an expected counter that is not a whole number, 0 or more', async () => {
@@ -577,10 +627,11 @@ describe('createPolicyStore — secrets never reach the stored document', () => 
       { realmId: 'realm-a', path: 'mail.resend.apiKey', value: null },
     ]);
     expect(snapshot.policies.mail.smtp.host).toBe('smtp.example.com');
-    for (const stored of [writes[0].write.document, rows.get('realm-a')?.document]) {
+    for (const stored of [writes[0]?.write.document, rows.get('realm-a')?.document]) {
       expect(stringsIn(stored)).not.toContain(SECRET);
       expect(JSON.stringify(stored)).not.toContain(SECRET);
       const mail = (stored as { mail: Record<string, Record<string, unknown>> }).mail;
+      assert.isDefined(mail['smtp']);
       expect(Object.keys(mail['smtp'])).not.toContain('password');
       expect(Object.keys(mail['resend'] ?? {})).not.toContain('apiKey');
     }
@@ -701,7 +752,7 @@ describe('createPolicyStore — seedRealms', () => {
 
     await store.seedRealms();
 
-    expect(memory.locks).toEqual([{ realmId: 'realm-old', tx: memory.writes[0].tx }]);
+    expect(memory.locks).toEqual([{ realmId: 'realm-old', tx: memory.writes[0]?.tx }]);
     expect(memory.rows.get('realm-old')?.document).toMatchObject({
       posture: { maxEnvironmentLaxity: 'production' },
     });
@@ -728,7 +779,7 @@ describe('createPolicyStore — seedRealms', () => {
   it('completes a realm that lacks fields of this release from the seeds, once', async () => {
     const document = structuredClone(SEEDS) as unknown as Record<string, Record<string, unknown>>;
     delete document['password'];
-    delete document['tokens']['developmentAccessTokenLifespanSeconds'];
+    delete document['tokens']?.['developmentAccessTokenLifespanSeconds'];
     const { store, rows, writes } = storeOver([realmWithPolicies({ document })]);
 
     const report = await store.seedRealms();
@@ -773,21 +824,23 @@ describe('createPolicyStore — seedRealms', () => {
   it('leaves a realm whose policies follow a later schema version as it is, and says so', async () => {
     const document = structuredClone(SEEDS) as unknown as Record<string, Record<string, unknown>>;
     delete document['password'];
-    const { store, writes } = storeOver([realmWithPolicies({ document, schemaVersion: '1-rc.7' })]);
+    const { store, writes } = storeOver([
+      realmWithPolicies({ document, schemaVersion: '1-rc.99' }),
+    ]);
 
     expect(await store.seedRealms()).toEqual({
       filled: [],
       completed: [],
       upgraded: [],
       skipped: [
-        { realmId: 'realm-a', realmName: 'master', schemaVersion: '1-rc.7', reason: 'newer' },
+        { realmId: 'realm-a', realmName: 'master', schemaVersion: '1-rc.99', reason: 'newer' },
       ],
     });
     expect(writes).toEqual([]);
   });
 
   it('passes over a realm of a later schema version that lacks no field of this release', async () => {
-    const { store, writes } = storeOver([realmWithPolicies({ schemaVersion: '1-rc.7' })]);
+    const { store, writes } = storeOver([realmWithPolicies({ schemaVersion: '1-rc.99' })]);
 
     expect(await store.seedRealms()).toEqual({
       filled: [],
@@ -800,7 +853,7 @@ describe('createPolicyStore — seedRealms', () => {
 
   it('does not read a realm that has every field, so a stored value it refuses does not stop the boot', async () => {
     const document = structuredClone(SEEDS) as unknown as Record<string, Record<string, unknown>>;
-    document['password']['minScore'] = 9;
+    document['password'] = { ...document['password'], minScore: 9 };
     const { store } = storeOver([realmWithPolicies({ document })]);
 
     expect(await store.seedRealms()).toEqual({
@@ -850,7 +903,7 @@ describe('createPolicyStore — seedRealms', () => {
     await store.seedRealms(outer);
 
     expect(transactions).toEqual([outer]);
-    expect(writes[0].tx?.outer).toBe(outer);
+    expect(writes[0]?.tx?.outer).toBe(outer);
   });
 
   it('completes a group another area registers after a realm got its policies', async () => {
@@ -1181,7 +1234,7 @@ describe('createPolicyStore — a document of an older schema version (#908)', (
     expect(writes).toHaveLength(1);
   });
 
-  it('of 1-rc.3 reads a brute-force value past the floor as the floor, and the boot stores it (#696)', async () => {
+  it('of 1-rc.3 reads a brute-force value past the floor as the ladder’s own, and the boot stores it (#696, #1603)', async () => {
     const document = {
       bruteForce: { enabled: true, maxAttempts: 1000, windowSeconds: 900, lockoutSeconds: 1 },
     };
@@ -1189,16 +1242,34 @@ describe('createPolicyStore — a document of an older schema version (#908)', (
     const store = createPolicyStore({ storage: memory.storage, seeds: defaultsFromEnv({}) });
 
     expect((await store.get('realm-a'))?.policies.bruteForce).toEqual({
-      enabled: true,
-      maxAttempts: 100,
-      windowSeconds: 900,
-      lockoutSeconds: 60,
+      maxAttempts: 5,
+      lockoutSeconds: 900,
     });
     await store.seedRealms();
-    expect(memory.rows.get('realm-a')).toMatchObject({
-      schemaVersion: REALM_POLICY_SCHEMA_VERSION,
-      document: { bruteForce: { maxAttempts: 100, lockoutSeconds: 60 } },
+    const row = memory.rows.get('realm-a');
+    expect(row?.schemaVersion).toBe(REALM_POLICY_SCHEMA_VERSION);
+    expect(row?.document['bruteForce']).toEqual({ maxAttempts: 5, lockoutSeconds: 900 });
+  });
+
+  it('of 1-rc.6 keeps the thresholds a realm saved, without the two that rule nothing, and takes an update (#1603)', async () => {
+    const document = structuredClone(defaultsFromEnv({})) as unknown as Record<string, unknown>;
+    document['bruteForce'] = {
+      enabled: false,
+      maxAttempts: 3,
+      windowSeconds: 600,
+      lockoutSeconds: 3_600,
+    };
+    const memory = memoryStorage([realmWithPolicies({ schemaVersion: '1-rc.6', document })]);
+    const store = createPolicyStore({ storage: memory.storage, seeds: defaultsFromEnv({}) });
+
+    expect((await store.get('realm-a'))?.policies.bruteForce).toEqual({
+      maxAttempts: 3,
+      lockoutSeconds: 3_600,
     });
+    await store.update('realm-a', { bruteForce: { maxAttempts: 4 } }, { expectedVersion: 3 });
+    const row = memory.rows.get('realm-a');
+    expect(row?.schemaVersion).toBe(REALM_POLICY_SCHEMA_VERSION);
+    expect(row?.document['bruteForce']).toEqual({ maxAttempts: 4, lockoutSeconds: 3_600 });
   });
 
   it('of 1-rc.4 reads a step-up window under a minute as a minute, and takes an update (#1504)', async () => {
@@ -1221,7 +1292,7 @@ describe('createPolicyStore — a document of an older schema version (#908)', (
       stepUp: { freshSignInSeconds: 60 },
     });
     expect(memory.rows.get('realm-a')).toMatchObject({
-      schemaVersion: '1-rc.5',
+      schemaVersion: REALM_POLICY_SCHEMA_VERSION,
       document: { signIn: { stepUp: { freshSignInSeconds: 60 } } },
     });
   });
@@ -1908,17 +1979,14 @@ describe('createPolicyStore — the brute-force bounds of 1-rc.1 (#517)', () => 
     return realmWithPolicies({ schemaVersion: '1-rc.0', document });
   }
 
-  it('reads a lockout or window 1-rc.0 stored above a day as a day, and the boot stores it so', async () => {
+  it('reads a lockout 1-rc.0 stored above a day as a day, and the boot stores it so', async () => {
     const { store, rows } = storeOver([
       realmOfRc0({ lockoutSeconds: 172_800, windowSeconds: 90_000 }),
     ]);
 
     const snapshot = await store.get('realm-a');
     expect(snapshot?.schemaVersion).toBe(REALM_POLICY_SCHEMA_VERSION);
-    expect(snapshot?.policies.bruteForce).toMatchObject({
-      lockoutSeconds: 86_400,
-      windowSeconds: 86_400,
-    });
+    expect(snapshot?.policies.bruteForce).toEqual({ maxAttempts: 5, lockoutSeconds: 86_400 });
 
     const report = await store.seedRealms();
     // Through 1-rc.1 to this release's version: 1-rc.2 fills the stored
@@ -1928,17 +1996,13 @@ describe('createPolicyStore — the brute-force bounds of 1-rc.1 (#517)', () => 
     ]);
     const row = rows.get('realm-a');
     expect(row?.schemaVersion).toBe(REALM_POLICY_SCHEMA_VERSION);
-    expect(row?.document['bruteForce']).toMatchObject({
-      lockoutSeconds: 86_400,
-      windowSeconds: 86_400,
-    });
+    expect(row?.document['bruteForce']).toEqual({ maxAttempts: 5, lockoutSeconds: 86_400 });
   });
 
   it('leaves a value within the bound as stored, and one the schema refuses refused', async () => {
-    const within = storeOver([realmOfRc0({ lockoutSeconds: 600, windowSeconds: 86_400 })]);
+    const within = storeOver([realmOfRc0({ lockoutSeconds: 1_800, windowSeconds: 86_400 })]);
     expect((await within.store.get('realm-a'))?.policies.bruteForce).toMatchObject({
-      lockoutSeconds: 600,
-      windowSeconds: 86_400,
+      lockoutSeconds: 1_800,
     });
 
     const refused = storeOver([realmOfRc0({ lockoutSeconds: 'a day' })]);
@@ -2106,7 +2170,9 @@ describe('createPolicyStore — the update guard (#517)', () => {
     });
 
     expect(seen).toHaveLength(1);
-    const [{ change, written, put }] = seen;
+    const [first] = seen;
+    assert.isDefined(first);
+    const { change, written, put } = first;
     expect([written, put]).toEqual([0, 0]);
     expect(change.realmId).toBe('realm-a');
     expect(change.version).toBe(3);
@@ -2225,11 +2291,11 @@ describe('createPolicyStore — check, the update without its write (#589)', () 
   });
 
   it('refuses policies of a later schema version, as the update does', async () => {
-    const { store } = storeOver([realmWithPolicies({ schemaVersion: '1-rc.7' })]);
+    const { store } = storeOver([realmWithPolicies({ schemaVersion: '1-rc.99' })]);
 
     await expect(store.check('realm-a', {})).rejects.toMatchObject({
       name: expect.any(String),
-      storedVersion: '1-rc.7',
+      storedVersion: '1-rc.99',
       reason: 'newer',
     });
     await expect(store.check('realm-a', {})).rejects.toBeInstanceOf(PolicySchemaVersionError);

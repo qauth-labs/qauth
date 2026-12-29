@@ -119,6 +119,9 @@ import {
 } from 'jose';
 
 import { SECURITY_LOG_KINDS } from '../components/security-log-data.ts';
+import { FAKE_PROFILE, type FakeProfile, type FakeProfileField } from './fake-profile.ts';
+
+export { FAKE_PROFILE, type FakeProfile, type FakeProfileField };
 
 /** The console's client id at the fake realm. */
 export const FAKE_CLIENT_ID = 'account-console';
@@ -214,10 +217,10 @@ export const FAKE_LISTED_PASSWORD = 'qwertyuiopasdfghjkl';
 /** The shortest new password the fake realm takes: QAuth's default policy. */
 export const FAKE_MIN_LENGTH = 15;
 
-/** When the person's password was set, until they change it: a fixed day, for the visual checks. */
+/** When the person's password was set, until they change it: a fixed day, so every run of the UI checks shows the same page. */
 export const FAKE_PASSWORD_SET_AT = '2026-08-14T17:02:45Z';
 
-/** When the browser's session at the fake realm started and was last used: fixed, for the visual checks. */
+/** When the browser's session at the fake realm started and was last used: fixed, so every run of the UI checks shows the same page. */
 export const FAKE_SESSION_STARTED_AT = '2026-12-21T08:14:05Z';
 export const FAKE_SESSION_LAST_SEEN_AT = '2026-12-21T08:31:40Z';
 
@@ -540,136 +543,6 @@ export interface FakePasskey {
 /** The address a person with a password signs in with, until a change: notices go there too. */
 export const FAKE_ADDRESS = 'person@example.com';
 
-/** One field of a person's profile, as the account API answers it (`ProfileField`). */
-export interface FakeProfileField {
-  readonly name: string;
-  readonly label: string;
-  readonly help?: string;
-  readonly type: string;
-  readonly required: boolean;
-  readonly editable: boolean;
-  readonly verified: boolean;
-  readonly minLength?: number;
-  readonly maxLength: number;
-  readonly format?: 'email' | 'url';
-  readonly min?: string;
-  readonly max?: string;
-  readonly options?: readonly { readonly value: string; readonly label: string }[];
-  readonly value: string | null;
-}
-
-/** A person's profile, as the account API answers it (`Profile`). */
-export interface FakeProfile {
-  readonly fields: readonly FakeProfileField[];
-  readonly groups: readonly { readonly id: string; readonly name: string }[];
-}
-
-/**
- * The profile a person has until a test or a change sets another: a field of
- * each type the person edits, two an admin edits, one the server verified,
- * and two groups.
- */
-export const FAKE_PROFILE: FakeProfile = {
-  fields: [
-    {
-      name: 'nickname',
-      label: 'Nickname',
-      help: 'What colleagues see beside your messages.',
-      type: 'text',
-      required: true,
-      editable: true,
-      verified: false,
-      maxLength: 40,
-      value: 'Ada',
-    },
-    {
-      name: 'pronunciation',
-      label: 'How to say your name',
-      type: 'text',
-      required: false,
-      editable: true,
-      verified: false,
-      minLength: 2,
-      maxLength: 60,
-      value: null,
-    },
-    {
-      name: 'website',
-      label: 'Website',
-      type: 'text',
-      required: false,
-      editable: true,
-      verified: false,
-      maxLength: 255,
-      format: 'url',
-      value: 'https://ada.example.com/',
-    },
-    {
-      name: 'birthdate',
-      label: 'Date of birth',
-      help: 'Only your administrators see it.',
-      type: 'date',
-      required: false,
-      editable: true,
-      verified: false,
-      maxLength: 255,
-      min: '1900-01-01',
-      max: '2012-12-31',
-      value: '1985-12-10',
-    },
-    {
-      name: 'office',
-      label: 'Office',
-      type: 'choice',
-      required: true,
-      editable: true,
-      verified: false,
-      maxLength: 255,
-      options: [
-        { value: 'london', label: 'London' },
-        { value: 'turin', label: 'Turin' },
-        { value: 'remote', label: 'Remote' },
-      ],
-      value: 'london',
-    },
-    {
-      name: 'department',
-      label: 'Department',
-      type: 'text',
-      required: false,
-      editable: false,
-      verified: false,
-      maxLength: 255,
-      value: 'Analytical engines',
-    },
-    {
-      name: 'costCenter',
-      label: 'Cost center',
-      help: 'Where your travel is booked to.',
-      type: 'text',
-      required: false,
-      editable: false,
-      verified: false,
-      maxLength: 255,
-      value: null,
-    },
-    {
-      name: 'nationality',
-      label: 'Nationality',
-      type: 'text',
-      required: false,
-      editable: false,
-      verified: true,
-      maxLength: 255,
-      value: 'British',
-    },
-  ],
-  groups: [
-    { id: '5b0c7f0e-1f7a-4a55-9d53-0c7f3d1b2a10', name: 'Engineering' },
-    { id: '5b0c7f0e-1f7a-4a55-9d53-0c7f3d1b2a11', name: 'Reading group' },
-  ],
-};
-
 /** The contact address of a person who signs in without a password, while their methods say they have one. */
 export const FAKE_CONTACT_ADDRESS = 'notices@example.com';
 
@@ -900,6 +773,9 @@ interface IssuedToken {
   readonly sid?: string;
 }
 
+/** A realm's own texts, by locale and message key. */
+export type FakeTextOverrides = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 export interface FakeAccountRealmOptions {
   /** The realm's issuer, its OpenID endpoints under it and the account API on its origin. */
   readonly issuer: string;
@@ -1014,6 +890,12 @@ export interface FakeAccountRealm {
   profileOf(subject: string): FakeProfile;
   /** Give `subject` this profile, from now on. */
   setProfile(subject: string, profile: FakeProfile): void;
+  /**
+   * The realm's own texts from now on (#1599), by locale and message key, as `/text-overrides`
+   * answers them; none at first. With `subject`, for that person's pages alone: the browser
+   * checks share the realm, and only the check of the texts is to see them.
+   */
+  setTextOverrides(overrides: FakeTextOverrides, subject?: string): void;
   /** `subject`'s addresses now, as `/addresses` answers them. */
   addressesOf(subject: string): {
     readonly signInAddress: string | null;
@@ -1193,6 +1075,8 @@ export async function createFakeAccountRealm(
   const codesSent = new Map<string, number>();
   const mail: FakeMail[] = [];
   let addressChangesBlocked = false;
+  let textOverrides: FakeTextOverrides = {};
+  const textOverridesOf = new Map<string, FakeTextOverrides>();
   /** `subject`'s addresses: as set, else as their sign-in methods say. */
   const addressesHeld = (subject: string) => {
     const set = addresses.get(subject);
@@ -2234,6 +2118,10 @@ document.getElementById('create').addEventListener('click', async () => {
     if (path === '/profile' && (request.method === 'GET' || request.method === 'PATCH')) {
       return profile(held, request, text);
     }
+    if (request.method === 'GET' && path === '/text-overrides') {
+      const overrides = textOverridesOf.get(held.subject) ?? textOverrides;
+      return json(200, { overrides }, { 'cache-control': 'no-store' });
+    }
     if (request.method === 'GET' && path === '/sign-in-methods') {
       return json(200, methodsAnswered(held.subject), { 'cache-control': 'no-store' });
     }
@@ -2519,7 +2407,7 @@ document.getElementById('create').addEventListener('click', async () => {
       return problem(400, 'invalid_current_password', 'Bad Request');
     }
     const reasons = [
-      ...([...newPassword].length < methods.password.minLength ? ['too_short'] : []),
+      ...(Array.from(newPassword).length < methods.password.minLength ? ['too_short'] : []),
       ...(newPassword === FAKE_LISTED_PASSWORD ? ['breached'] : []),
     ];
     if (reasons.length > 0) {
@@ -2666,6 +2554,10 @@ document.getElementById('create').addEventListener('click', async () => {
     addressesOf: addressesHeld,
     setAddresses(subject, set) {
       addresses.set(subject, { ...set });
+    },
+    setTextOverrides(overrides, subject) {
+      if (subject === undefined) textOverrides = overrides;
+      else textOverridesOf.set(subject, overrides);
     },
     blockAddressChanges(blocked) {
       addressChangesBlocked = blocked;

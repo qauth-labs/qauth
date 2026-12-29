@@ -22,7 +22,7 @@ export const defaultRealmPlugin = fp<DefaultRealmPluginOptions>(
       ['db', 'database'],
       ['repositories', 'database'],
       ['policyStore', 'realm policy'],
-    ]) {
+    ] as const) {
       if (!fastify.hasDecorator(decorator)) {
         throw new Error(
           `The default realm plugin needs \`fastify.${decorator}\`: register the ${plugin} plugin first`

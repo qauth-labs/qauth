@@ -2,7 +2,8 @@ import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
 
 import type { SignatureAlgorithm } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
-import { describe, expect, it, vi } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { isZeroed, recordPrivateKeyExports } from '../testing/key-exports';
@@ -62,6 +63,7 @@ describe('createKey', () => {
     const { factory, store } = setup();
 
     const [key, ...rest] = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
+    assert.isDefined(key);
 
     expect(rest).toEqual([]);
     expect(key).toMatchObject({
@@ -78,6 +80,7 @@ describe('createKey', () => {
 
     expect(store.rows).toHaveLength(1);
     const [row] = store.rows;
+    assert.isDefined(row);
     expect(row.key).toMatchObject({
       realmId: REALM,
       purpose: 'token_signing',
@@ -95,7 +98,7 @@ describe('createKey', () => {
   it('seals the material so it opens only with the KEK and the row identity, as PKCS#8', async () => {
     const { factory, store, kekProvider } = setup();
     await factory.createKey({ realmId: REALM, purpose: 'event_signing' });
-    const { key } = store.rows[0];
+    const { key } = defined(store.rows[0]);
 
     const material = await openKeyMaterial(kekProvider, key, key);
 
@@ -111,11 +114,12 @@ describe('createKey', () => {
     const { factory, store } = setup();
 
     const [key] = await factory.createKey({ realmId: REALM, purpose: 'cookie_hmac' });
+    assert.isDefined(key);
 
     expect(key).toMatchObject({ algorithm: 'HS256', publishAt: null, activateAt: NOW });
     expect(key.publicJwk).toBeUndefined();
-    expect(store.rows[0].publicJwk).toBeUndefined();
-    expect(store.rows[0].key.publishAt).toBeNull();
+    expect(defined(store.rows[0]).publicJwk).toBeUndefined();
+    expect(store.rows[0]?.key.publishAt).toBeNull();
   });
 
   it('creates a next key published ahead of activation', async () => {
@@ -128,7 +132,7 @@ describe('createKey', () => {
     });
 
     expect(key).toMatchObject({ status: 'next', publishAt: NOW, activateAt: null });
-    expect(store.rows[0].key).toMatchObject({ status: 'next', activateAt: null });
+    expect(store.rows[0]?.key).toMatchObject({ status: 'next', activateAt: null });
   });
 
   it('takes the algorithm the caller names, within the purpose', async () => {
@@ -139,6 +143,7 @@ describe('createKey', () => {
       purpose: 'token_signing',
       algorithm: 'RS256',
     });
+    assert.isDefined(key);
 
     expect(key.algorithm).toBe('RS256');
     expect(key.publicJwk).toMatchObject({ kty: 'RSA', alg: 'RS256' });
@@ -154,7 +159,7 @@ describe('createKey', () => {
     });
 
     expect(key).toMatchObject({ scopeId: 'subscription-1', algorithm: 'HS256' });
-    expect(store.rows[0].key.scopeId).toBe('subscription-1');
+    expect(store.rows[0]?.key.scopeId).toBe('subscription-1');
   });
 
   it('runs in the caller’s transaction when given one', async () => {
@@ -179,12 +184,13 @@ describe('createKey', () => {
       purpose,
       scopeId: scopeFor(purpose),
     });
+    assert.isDefined(key);
 
     const definition = KEY_PURPOSES[purpose];
     // The lead the enabled list names first, for a purpose with two (#1245).
     expect(key.algorithm).toBe(defaultAlgorithmOf(definition, ED25519_ONLY));
     expect(store.rows).toHaveLength(1);
-    expect(store.rows[0].publicJwk !== undefined).toBe(definition.published);
+    expect(defined(store.rows[0]).publicJwk !== undefined).toBe(definition.published);
   });
 
   describe('a key of plain ML-DSA tokens (#1241)', () => {
@@ -205,6 +211,7 @@ describe('createKey', () => {
           realmId: REALM,
           purpose: 'ml_dsa_token_signing',
         });
+        assert.isDefined(byDefault);
         expect(byDefault.algorithm).toBe('ML-DSA-65');
         for (const algorithm of ['ML-DSA-44', 'ML-DSA-87'] as const) {
           const created = await factory.createKey({
@@ -238,6 +245,8 @@ describe('createKey', () => {
 
       expect(keys.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
       const [ed25519, mlDsa] = keys;
+      assert.isDefined(ed25519);
+      assert.isDefined(mlDsa);
       expect(ed25519.pairId).toMatch(/^[0-9a-f-]{36}$/);
       expect(mlDsa.pairId).toBe(ed25519.pairId);
       expect(ed25519.kid).not.toBe(mlDsa.kid);
@@ -273,6 +282,8 @@ describe('createKey', () => {
 
       expect(keys.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-87']);
       const [ed25519, mlDsa] = keys;
+      assert.isDefined(ed25519);
+      assert.isDefined(mlDsa);
       expect(mlDsa.pairId).toBe(ed25519.pairId);
       expect(ed25519.pairId).not.toBeNull();
       expect(mlDsa.publicJwk).toMatchObject({
@@ -369,7 +380,7 @@ describe('createKey', () => {
       const keys = await factory.createKey({ realmId: REALM, purpose: 'cookie_hmac' });
 
       expect(keys).toHaveLength(1);
-      expect(keys[0].pairId).toBeNull();
+      expect(keys[0]?.pairId).toBeNull();
       expect(store.rows).toHaveLength(1);
     });
 
@@ -387,11 +398,11 @@ describe('createKey', () => {
         ['RS256', 'active'],
         ['ML-DSA-65', 'active'],
       ]);
-      expect(keys[0].pairId).not.toBeNull();
-      expect(keys[1].pairId).toBe(keys[0].pairId);
+      expect(defined(keys[0]).pairId).not.toBeNull();
+      expect(keys[1]?.pairId).toBe(defined(keys[0]).pairId);
       // Never the realm set's ML-DSA key: each classical key has its own.
-      expect(keys[0].pairId).not.toBe(realmSet[0].pairId);
-      expect(keys[1].kid).not.toBe(realmSet[1].kid);
+      expect(defined(keys[0]).pairId).not.toBe(defined(realmSet[0]).pairId);
+      expect(defined(keys[1]).kid).not.toBe(defined(realmSet[1]).kid);
       expect(store.rows.filter((row) => row.key.algorithm === 'ML-DSA-65')).toHaveLength(2);
     });
 
@@ -404,7 +415,7 @@ describe('createKey', () => {
         ['event_signing', 'EdDSA'],
         ['event_signing', 'ML-DSA-65'],
       ]);
-      expect(keys[1].pairId).toBe(keys[0].pairId);
+      expect(keys[1]?.pairId).toBe(defined(keys[0]).pairId);
     });
 
     it('still waits one next RS256 set at a time (#1235)', async () => {
@@ -561,9 +572,10 @@ describe('createKey', () => {
       realmId: REALM.toUpperCase(),
       purpose: 'event_signing',
     });
+    assert.isDefined(created);
 
     expect(created.realmId).toBe(REALM);
-    const { key } = store.rows[0];
+    const { key } = defined(store.rows[0]);
     expect(key.realmId).toBe(REALM);
     // Postgres returns the uuid column in lowercase.
     const material = await openKeyMaterial(kekProvider, key, { ...key, realmId: REALM });
@@ -619,11 +631,12 @@ describe('createKey', () => {
         purpose: 'webhook_signing',
         scopeId: 'subscription-1',
       });
+      assert.isDefined(key);
 
       expect(key.secret).toMatch(/^whsec_[A-Za-z0-9+/]{43}=$/);
       const secret = Buffer.from((key.secret as string).slice('whsec_'.length), 'base64');
       expect(secret).toHaveLength(32);
-      const { key: row } = store.rows[0];
+      const { key: row } = defined(store.rows[0]);
       expect(await openKeyMaterial(kekProvider, row, row)).toEqual(secret);
       expect(row).not.toHaveProperty('secret');
       expect(JSON.stringify(row)).not.toContain(secret.toString('base64'));
@@ -634,7 +647,9 @@ describe('createKey', () => {
       const input = { realmId: REALM, purpose: 'webhook_signing', scopeId: 'sub-1' } as const;
 
       const [first] = await factory.createKey(input);
+      assert.isDefined(first);
       const [next] = await factory.createKey({ ...input, status: 'next' });
+      assert.isDefined(next);
 
       expect(next.secret).toMatch(/^whsec_/);
       expect(next.secret).not.toBe(first.secret);
@@ -702,9 +717,10 @@ describe('createKey', () => {
     const { factory, store } = setup();
 
     const [key] = await factory.createKey({ realmId: REALM, purpose: 'cookie_hmac' });
+    assert.isDefined(key);
 
     expect(key.createdAt).toBe(NOW);
-    expect(store.rows[0].key.createdAt).toBe(NOW);
+    expect(store.rows[0]?.key.createdAt).toBe(NOW);
   });
 
   describe('a second active key', () => {
@@ -807,12 +823,12 @@ describe('provisionRealmKeys', () => {
       ['cookie_hmac', 'HS256'],
       ['data_at_rest', 'A256GCM'],
     ]);
-    expect(keys[0].pairId).not.toBeNull();
-    expect(keys[1].pairId).toBe(keys[0].pairId);
+    expect(defined(keys[0]).pairId).not.toBeNull();
+    expect(keys[1]?.pairId).toBe(defined(keys[0]).pairId);
     // The event key leads a set of its own (#1235).
-    expect(keys[2].pairId).not.toBeNull();
-    expect(keys[3].pairId).toBe(keys[2].pairId);
-    expect(keys[2].pairId).not.toBe(keys[0].pairId);
+    expect(defined(keys[2]).pairId).not.toBeNull();
+    expect(keys[3]?.pairId).toBe(defined(keys[2]).pairId);
+    expect(defined(keys[2]).pairId).not.toBe(defined(keys[0]).pairId);
   });
 
   it('leaves a complete hybrid pair alone when called again', async () => {
@@ -1000,8 +1016,8 @@ describe('activateNextKey', () => {
       statusCode: 409,
       notBefore: NOW + DAY_MS + 7 * DAY_MS,
     });
-    expect(statusOf(next.kid)?.status).toBe('next');
-    expect(statusOf(old.kid)?.status).toBe('active');
+    expect(statusOf(defined(next).kid)?.status).toBe('next');
+    expect(statusOf(defined(old).kid)?.status).toBe('active');
   });
 
   it('switches an upstream key after the window and keeps the old one published for the retention', async () => {
@@ -1014,13 +1030,13 @@ describe('activateNextKey', () => {
     const result = await factory.activateNextKey(scope);
 
     expect(result).toEqual({
-      activatedKid: next.kid,
-      retiredKid: old.kid,
+      activatedKid: defined(next).kid,
+      retiredKid: defined(old).kid,
       activateAt: switchAt,
       unpublishAt: switchAt + 14 * DAY_MS,
     });
-    expect(statusOf(next.kid)).toMatchObject({ status: 'active', activateAt: switchAt });
-    expect(statusOf(old.kid)).toMatchObject({
+    expect(statusOf(defined(next).kid)).toMatchObject({ status: 'active', activateAt: switchAt });
+    expect(statusOf(defined(old).kid)).toMatchObject({
       status: 'retired',
       retireAt: switchAt,
       unpublishAt: switchAt + 14 * DAY_MS,
@@ -1035,12 +1051,12 @@ describe('activateNextKey', () => {
     const result = await factory.activateNextKey(scope);
 
     expect(result).toMatchObject({
-      activatedKid: next.kid,
-      retiredKid: old.kid,
+      activatedKid: defined(next).kid,
+      retiredKid: defined(old).kid,
       unpublishAt: null,
     });
-    expect(statusOf(old.kid)).toMatchObject({ status: 'retired', unpublishAt: null });
-    expect(statusOf(next.kid)?.status).toBe('active');
+    expect(statusOf(defined(old).kid)).toMatchObject({ status: 'retired', unpublishAt: null });
+    expect(statusOf(defined(next).kid)?.status).toBe('active');
   });
 
   it('takes its windows from the options', async () => {
@@ -1052,7 +1068,7 @@ describe('activateNextKey', () => {
     const result = await factory.activateNextKey(scope);
 
     expect(result.unpublishAt).toBe(NOW + DAY_MS + 1_000);
-    expect(statusOf(old.kid)?.unpublishAt).toBe(NOW + DAY_MS + 1_000);
+    expect(statusOf(defined(old).kid)?.unpublishAt).toBe(NOW + DAY_MS + 1_000);
   });
 
   it.each([[{ prepublishMs: -1 }], [{ retiredRetentionMs: Number.NaN }], [{ prepublishMs: 1.5 }]])(
@@ -1068,6 +1084,7 @@ describe('activateNextKey', () => {
     await factory.activateNextKey(scope);
 
     const [third] = await factory.createKey({ ...scope, status: 'next' });
+    assert.isDefined(third);
 
     expect(third.secret).toMatch(/^whsec_/);
   });
@@ -1076,13 +1093,14 @@ describe('activateNextKey', () => {
     const { factory, store } = setup({ prepublishMs: 0 });
     const scope = { realmId: REALM, purpose: 'webhook_signing', scopeId: 'sub-1' } as const;
     const [next] = await factory.createKey({ ...scope, status: 'next' });
+    assert.isDefined(next);
 
     await expect(factory.activateNextKey(scope)).resolves.toMatchObject({
       activatedKid: next.kid,
       retiredKid: null,
       unpublishAt: null,
     });
-    expect(store.rows[0].key.status).toBe('active');
+    expect(store.rows[0]?.key.status).toBe('active');
   });
 
   it('refuses a scope with no next key, and another scope or algorithm does not count', async () => {
@@ -1107,11 +1125,11 @@ describe('activateNextKey', () => {
     });
     const updateStatus = store.updateStatus.bind(store);
     store.updateStatus = async (realmId, kid, change, tx) =>
-      kid === next.kid ? undefined : updateStatus(realmId, kid, change, tx);
+      kid === defined(next).kid ? undefined : updateStatus(realmId, kid, change, tx);
 
     await expect(refusalOf(factory.activateNextKey(scope))).resolves.toBe('KEY_CHANGED');
-    expect(statusOf(old.kid)?.status).toBe('active');
-    expect(statusOf(next.kid)?.status).toBe('next');
+    expect(statusOf(defined(old).kid)?.status).toBe('active');
+    expect(statusOf(defined(next).kid)?.status).toBe('next');
   });
 
   it('runs in the caller’s transaction when given one', async () => {
@@ -1149,7 +1167,9 @@ describe('deleteScopedKeys', () => {
     const { factory, store } = setup();
     const scope = { realmId: REALM, purpose: 'webhook_signing', scopeId: 'sub-1' } as const;
     const [active] = await factory.createKey(scope);
+    assert.isDefined(active);
     const [next] = await factory.createKey({ ...scope, status: 'next' });
+    assert.isDefined(next);
     await factory.createKey({ ...scope, scopeId: 'sub-2' });
     await factory.createKey({ ...scope, purpose: 'upstream_client_assertion' });
     await factory.provisionRealmKeys(REALM);
@@ -1262,6 +1282,7 @@ describe('importKey', () => {
 
     expect(store.rows).toHaveLength(1);
     const [row] = store.rows;
+    assert.isDefined(row);
     expect(row.publicJwk).not.toHaveProperty('d');
     // The sealed material opens to the same private key.
     const material = await openKeyMaterial(kekProvider, row.key, row.key);
@@ -1459,6 +1480,7 @@ describe('ES384 token and event keys (#1245)', () => {
     const { factory, store } = setup({ enabledSignatureAlgorithms: MODES['ecdsa-p384'] });
 
     const [key, ...rest] = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
+    assert.isDefined(key);
 
     expect(rest).toEqual([]);
     expect(key).toMatchObject({ algorithm: 'ES384', status: 'active', pairId: null });
@@ -1472,6 +1494,7 @@ describe('ES384 token and event keys (#1245)', () => {
     expect(key.publicJwk).not.toHaveProperty('d');
     // The stored material is a P-384 private key in PKCS#8.
     const [row] = store.rows;
+    assert.isDefined(row);
     const material = await openKeyMaterial(localProvider({ KEK: KEK_A }), row.key, {
       realmId: REALM,
       purpose: 'token_signing',
@@ -1487,6 +1510,7 @@ describe('ES384 token and event keys (#1245)', () => {
     for (const mode of ['ed25519', 'ed25519+ml-dsa-65'] as const) {
       const { factory } = setup({ enabledSignatureAlgorithms: MODES[mode] });
       const [key] = await factory.createKey({ realmId: REALM, purpose: 'event_signing' });
+      assert.isDefined(key);
       expect(key.algorithm).toBe('EdDSA');
     }
   });
@@ -1501,8 +1525,8 @@ describe('ES384 token and event keys (#1245)', () => {
       const keys = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
 
       expect(keys.map((key) => key.algorithm)).toEqual(['ES384', companion]);
-      expect(keys[0].pairId).not.toBeNull();
-      expect(keys[1].pairId).toBe(keys[0].pairId);
+      expect(defined(keys[0]).pairId).not.toBeNull();
+      expect(keys[1]?.pairId).toBe(defined(keys[0]).pairId);
     }
   });
 
@@ -1565,6 +1589,7 @@ describe('ES384 token and event keys (#1245)', () => {
       realmId: REALM,
       purpose: 'token_signing',
     });
+    assert.isDefined(es384);
     const { factory } = setup({
       store,
       enabledSignatureAlgorithms: MODES['ecdsa-p384+ml-dsa-65'],
@@ -1587,6 +1612,7 @@ describe('ES384 token and event keys (#1245)', () => {
       realmId: REALM,
       purpose: 'token_signing',
     });
+    assert.isDefined(ed25519);
     const rotation = createRotationKeyFactory({
       store,
       kekProvider: localProvider({ KEK: KEK_A }),
@@ -1615,7 +1641,7 @@ describe('ES384 token and event keys (#1245)', () => {
       const { factory, store } = setup({ enabledSignatureAlgorithms: MODES.ed25519 });
       const [ed25519] = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
       if (status === 'next') {
-        await retire(store, ed25519.kid);
+        await retire(store, defined(ed25519).kid);
         await factory.createKey({ realmId: REALM, purpose: 'token_signing', status: 'next' });
       }
 
@@ -1639,6 +1665,7 @@ describe('ES384 token and event keys (#1245)', () => {
   it('refuses an EdDSA event key beside an ES384 one, and takes it once the ES384 key is retired', async () => {
     const { factory, store } = setup({ enabledSignatureAlgorithms: MODES['ecdsa-p384'] });
     const [es384] = await factory.createKey({ realmId: REALM, purpose: 'event_signing' });
+    assert.isDefined(es384);
 
     await expect(
       factory.createKey({ realmId: REALM, purpose: 'event_signing', algorithm: 'EdDSA' })
@@ -1650,6 +1677,7 @@ describe('ES384 token and event keys (#1245)', () => {
       purpose: 'event_signing',
       algorithm: 'EdDSA',
     });
+    assert.isDefined(ed25519);
     expect(ed25519.algorithm).toBe('EdDSA');
   });
 
@@ -1662,6 +1690,7 @@ describe('ES384 token and event keys (#1245)', () => {
       purpose: 'token_signing',
       algorithm: 'RS256',
     });
+    assert.isDefined(rs256);
 
     expect(rs256.algorithm).toBe('RS256');
   });

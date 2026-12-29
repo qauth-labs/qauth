@@ -5,6 +5,7 @@ import {
   realmPolicyPlugin,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -134,7 +135,7 @@ describe('default realm boot step on a real Postgres', () => {
   function readyLine(node: Node): LogLine {
     const lines = node.lines.filter((line) => line.msg === 'default realm ready');
     expect(lines).toHaveLength(1);
-    return lines[0];
+    return defined(lines[0]);
   }
 
   async function hostsOf(realmId: string): Promise<{ host: string; kind: string }[]> {
@@ -149,7 +150,7 @@ describe('default realm boot step on a real Postgres', () => {
     const { rows } = await database().dbPool.query<{ count: string }>(
       'SELECT count(*) FROM realms'
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   describe('the realm and its issuer', () => {

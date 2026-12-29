@@ -27,7 +27,7 @@ const DOCS_OWNERS = new Set(['docs-site', 'docs-checks']);
 
 /**
  * The docs pages a project still names among its inputs, each because the
- * project writes or checks the page itself. An edit of one of them affects
+ * project writes, checks or runs the page itself. An edit of one of them affects
  * that project and its dependents; an edit of any other docs file does not.
  *
  * - The auth server generates two pages from its registries (`pnpm nx test
@@ -43,9 +43,12 @@ const DOCS_OWNERS = new Set(['docs-site', 'docs-checks']);
  * - The three contract libraries publish their page together with the JSON
  *   files under the docs site's `public/` and the stable-surface registry,
  *   all written by the library's export target and compared as one set.
+ * - The consoles' end-to-end suite runs the commands of operate/consoles as
+ *   the page shows them (#1601), so an edit of the page is an edit of the
+ *   suite. Nothing depends on that project.
  *
- * Every page and file here is generated or checked against the code, so an
- * edit that is not a code change fails that project's tests anyway.
+ * Every other page and file here is generated or checked against the code, so
+ * an edit that is not a code change fails that project's tests anyway.
  */
 const SOURCE_PAGES: Readonly<Record<string, readonly string[]>> = {
   'auth-server': [
@@ -57,6 +60,7 @@ const SOURCE_PAGES: Readonly<Record<string, readonly string[]>> = {
     'docs/api-baseline/openapi-developer.json',
   ],
   cli: ['apps/docs-site/src/content/docs/operate/keycloak-migration.md'],
+  'consoles-e2e': ['apps/docs-site/src/content/docs/operate/consoles.md'],
   'shared-account-contract': ['apps/docs-site/src/content/docs/reference/account-api.md'],
   'shared-events': [
     'apps/docs-site/src/content/docs/reference/events.md',

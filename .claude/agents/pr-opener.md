@@ -84,10 +84,10 @@ Closes #62
 ### Pre-PR Checklist
 
 1. `git status` — no unintended uncommitted changes
-2. `pnpm nx affected -t lint dependency-checks` — lint passes (Oxlint, and @nx/dependency-checks on package.json files)
+2. `pnpm nx affected -t lint` and `pnpm dependency-checks` — lint passes, and every package.json declares what its source imports
 3. `pnpm format:check` — Oxfmt finds nothing to reformat
 4. `pnpm nx affected -t test` — tests pass
-5. CI will run `nx affected -t lint dependency-checks typecheck test build` and `oxfmt --check` — ensure they will pass
+5. CI will run `nx affected -t lint typecheck test build`, `pnpm dependency-checks` and `oxfmt --check` — ensure they will pass
 
 ## Skills to Use
 

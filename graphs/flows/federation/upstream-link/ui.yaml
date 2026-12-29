@@ -2,8 +2,9 @@
 # (apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx): the `upstream_link` step, where the person says
 # whether they have an account, and the same step refused, which says why a link was not made.
 #
-# - The pages name the provider alone, as text: never the identity, an address or an account, so nobody learns here
-#   which account the identity could belong to.
+# - The server draws the provider's name alone, as text. The account at the provider, shortened, is personal data the
+#   sign-in script fills in for the browser that proved it. No account here is named, so nobody learns which one the
+#   identity could belong to.
 # - "I already have an account" and "Create a new account" are the two submit buttons of one plain form; the second is
 #   drawn only while the read offers a new account. "Cancel" ends the sign-in.
 # - A refused link's page offers one button, "Go back", which cancels the interaction: the step takes no answer then.
@@ -23,8 +24,10 @@ status: proposed
 title: The upstream link screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   provider: Example Workforce
+  account: a…@gmail.com
   traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
 task: { key: UpstreamLink.task }
 changes: { key: UpstreamLink.changes }
@@ -66,6 +69,18 @@ nodes:
     text: { key: UpstreamLink.leadExisting, params: { provider: provider } }
     in: [choosing]
     when: newAccountNotOffered
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  accountLine:
+    type: text
+    component: Text
+    text: { key: UpstreamLink.account, params: { provider: provider, account: account } }
+    in: [choosing]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  notYoursLine:
+    type: text
+    component: Text
+    text: { key: UpstreamLink.notYours, params: { provider: provider } }
+    in: [choosing]
     source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
   existingButton:
     type: action

@@ -29,24 +29,26 @@ export interface LadderPolicy {
    */
   readonly hardCeiling: number | null;
   /**
-   * How long a successful sign-in from an end-user IP makes that IP known to
-   * the account: a known IP skips the wait while fewer than
-   * `knownIpFreeFailures` of the run's counted failures came from known IPs,
-   * and every attempt of it still counts toward the hard ceiling. `0` for a
+   * How long a successful sign-in from an end-user IP makes that IP known in
+   * the realm: a known IP skips the wait of any identifier while fewer than
+   * `knownIpFreeFailures` of the run's counted failures came from known IPs
+   * and it has skips left (`knownIpDailySkips`), and every attempt of it still
+   * counts toward the hard ceiling. The rule never asks which account the
+   * sign-in was to, so an identifier with an account and one without get the
+   * same answers from one IP. `0` for a
    * ladder with no exemption (a second factor: only a holder of the first
    * factor reaches it).
    */
   readonly knownIpMs: number;
   /**
-   * The counted failures from IPs known to the account that a run lets skip
+   * The counted failures from known IPs that a run lets skip
    * the wait: once this many of its counted failures came from known IPs,
    * a known IP waits as any other address does (#968). Many clients can
    * share one address (a carrier or office NAT, a VPN exit, a reverse
    * proxy's own address while `TRUST_PROXY` is unset), so after one sign-in
    * of the owner an unbounded exemption let anyone behind it guess the
    * account's password with no wait, up to the hard ceiling within seconds.
-   * Failures from other addresses never use the bound up, so a guesser
-   * elsewhere cannot take the owner's exemption away. `0` makes the
+   * Failures from addresses no one signed in from never use the bound up. `0` makes the
    * exemption skip nothing, as `knownIpMs` 0 does. With a hard ceiling and
    * an exemption, the waits a run's known-IP failures can skip are at most
    * the bound's longest ones before it, and their time must be no more than
@@ -55,24 +57,38 @@ export interface LadderPolicy {
    */
   readonly knownIpFreeFailures: number;
   /**
-   * How long a run that has reached a wait (`freeFailures` counted failures
-   * or more) is kept after its last counted failure; each counted failure
+   * The waits one known IP may skip in {@link KNOWN_IP_SKIP_WINDOW_MS}, for
+   * every identifier of the realm together: it is known for all of them, so
+   * without this bound it could try many accounts with no wait. A success
+   * gives none back. ADR-017 Decision 7: 20.
+   */
+  readonly knownIpDailySkips: number;
+  /**
+   * The consecutive counted failures from which a run is kept `retentionMs`
+   * rather than `freeRetentionMs`: `freeFailures`, or more. A realm with fewer
+   * free failures keeps the 5 of ADR-017 Decision 7 here (#1603): were its
+   * runs kept long from their first wait, a spray that tries each made-up
+   * identifier once would leave every key for `retentionMs` (#969).
+   */
+  readonly longRetentionFrom: number;
+  /**
+   * How long a run of `longRetentionFrom` counted failures or more is kept
+   * after its last counted failure; each counted failure
    * starts it again. A run ends at a success, at the owner's reset, or after
    * its retention with no counted failure. ADR-017 Decision 7: 30 days.
    */
   readonly retentionMs: number;
   /**
-   * How long a run still within its free failures (fewer than `freeFailures`,
-   * so no wait yet) is kept after its last counted failure: short, so a spray
+   * How long a run of fewer than `longRetentionFrom` counted failures
+   * is kept after its last counted failure: short, so a spray
    * of made-up identifiers, each tried a few times, leaves no key for long
-   * (#969). From the failure that sets its first wait the run is kept
-   * `retentionMs`. Both retentions depend on the count alone, the same for
+   * (#969). Both retentions depend on the count alone, the same for
    * every identifier, held by an account or not, so the decay tells nothing
    * about who exists.
    *
-   * A guesser who stays below the ladder gets `freeFailures − 1` tries per
-   * `freeRetentionMs`, and never meets a wait or the hard ceiling. So it is
-   * at least `freeFailures − 1` longest waits (no faster than the ladder's
+   * A guesser who stays below that count gets `longRetentionFrom − 1` tries per
+   * `freeRetentionMs`, and never meets the longest waits or the hard ceiling. So it is
+   * at least `longRetentionFrom − 1` longest waits (no faster than the ladder's
    * steady pace) and, with a hard ceiling, long enough that those tries are
    * no more than the `hardCeiling − 1` a run can spend per `retentionMs`
    * without firing it; at most `retentionMs`. A counter only a holder of the
@@ -93,15 +109,22 @@ export interface LadderPolicy {
 /** One day, in milliseconds. */
 const DAY_MS = 86_400_000;
 
+/** The time a known IP's skipped waits are counted over: one day from the first. */
+export const KNOWN_IP_SKIP_WINDOW_MS = DAY_MS;
+
 /**
  * The password ladder (ADR-017 Decision 7): from 5 consecutive failures the
  * next attempt waits 2^(n−5) seconds, capped at 15 minutes; 100 consecutive
- * counted failures fire the hard action; an IP with a successful sign-in to
- * the account in the last 30 days skips the wait while fewer than 20 of
+ * counted failures fire the hard action; an IP with a successful sign-in in
+ * the realm in the last 30 days skips the wait, 20 times a day over every
+ * identifier, while fewer than 20 of
  * the run's counted failures came from such IPs, and from then on waits as
  * any other address does; a run is kept after its last counted failure 2 days while it has
  * fewer than 5, and 30 days once it has reached a wait. `development` may
  * relax these (ADR-008 §5); `staging` and `production` keep them.
+ *
+ * It is a realm's ladder until its admins make it stricter
+ * ({@link realmPasswordLadder}), and the floor no realm goes below.
  */
 export const PASSWORD_LADDER_POLICY: LadderPolicy = Object.freeze({
   freeFailures: 5,
@@ -110,6 +133,8 @@ export const PASSWORD_LADDER_POLICY: LadderPolicy = Object.freeze({
   hardCeiling: 100,
   knownIpMs: 30 * DAY_MS,
   knownIpFreeFailures: 20,
+  knownIpDailySkips: 20,
+  longRetentionFrom: 5,
   retentionMs: 30 * DAY_MS,
   freeRetentionMs: 2 * DAY_MS,
   onSuccess: 'clear',
@@ -119,16 +144,19 @@ export const PASSWORD_LADDER_POLICY: LadderPolicy = Object.freeze({
  * The email-code ladder (ADR-017 Decisions 5 and 7, #638): the password's
  * ladder from 5 consecutive wrong codes, keyed on the same identifier HMAC
  * with a counter of its own, for addresses with and without an account. It
- * has no hard stop, so it can never close the reset that the password's
- * disable relies on, and it never suppresses mail; a correct code outside a
- * wait is accepted and clears this counter alone.
+ * has no hard stop and never suppresses mail; a correct code outside a wait is
+ * accepted and clears this counter alone. A wait delays the reset that the
+ * password's disable relies on, by up to 15 minutes at a time, for an
+ * end-user IP not known in the realm: a known one skips 20 waits a day.
  *
- * The record leaves its known-IP bound to the ladder: 20, the password's. A
- * code has 10^6 or 10^8 values, so the 20 failures a run lets known IPs skip
- * the wait with are 4 burned codes. The engine hands this ladder no end-user
- * IP while it verifies an account's address: an account whose address is
- * not proved has no owner whose IPs are known (the send caps' exemption
- * needs a verified account too).
+ * It has no bound on a run's failures from known IPs together. That bound
+ * keeps the password's hard ceiling far off, and this ladder has none; here it
+ * would only let anybody who can sign in to the realm use it up, from an IP of
+ * their own, and hold the owner's reset behind the wait. Each IP's 20 a day
+ * stay few beside the 10^6 or 10^8 values of a code. The engine hands this ladder the end-user
+ * IP for a `recovery` code alone, and none while it verifies an address: an
+ * account whose address is not proved has no owner whose IPs are known (the
+ * send caps' exemption needs a verified account too).
  */
 export const EMAIL_CODE_LADDER_POLICY: LadderPolicy = Object.freeze({
   freeFailures: 5,
@@ -136,7 +164,9 @@ export const EMAIL_CODE_LADDER_POLICY: LadderPolicy = Object.freeze({
   maxWaitMs: 15 * 60_000,
   hardCeiling: null,
   knownIpMs: 30 * DAY_MS,
-  knownIpFreeFailures: 20,
+  knownIpFreeFailures: Number.MAX_SAFE_INTEGER,
+  knownIpDailySkips: 20,
+  longRetentionFrom: 5,
   retentionMs: 30 * DAY_MS,
   freeRetentionMs: 2 * DAY_MS,
   onSuccess: 'clear',
@@ -161,6 +191,8 @@ export const RECOVERY_CODE_LADDER_POLICY: LadderPolicy = Object.freeze({
   hardCeiling: 100,
   knownIpMs: 0,
   knownIpFreeFailures: 0,
+  knownIpDailySkips: 0,
+  longRetentionFrom: 5,
   retentionMs: 30 * DAY_MS,
   freeRetentionMs: 30 * DAY_MS,
   onSuccess: 'clear',
@@ -184,10 +216,51 @@ export const TOTP_LADDER_POLICY: LadderPolicy = Object.freeze({
   hardCeiling: 100,
   knownIpMs: 0,
   knownIpFreeFailures: 0,
+  knownIpDailySkips: 0,
+  longRetentionFrom: 5,
   retentionMs: 30 * DAY_MS,
   freeRetentionMs: 30 * DAY_MS,
   onSuccess: 'clear',
 });
+
+/** What a realm sets of its password ladder (#1603): the numbers its admins may make stricter. */
+export interface PasswordLadderThresholds {
+  /** {@link LadderPolicy.freeFailures}: at most the {@link PASSWORD_LADDER_POLICY}'s. */
+  readonly freeFailures: number;
+  /** {@link LadderPolicy.maxWaitMs}: at least the {@link PASSWORD_LADDER_POLICY}'s. */
+  readonly maxWaitMs: number;
+}
+
+/**
+ * The password ladder of a realm (#1603, ADR-017 Decision 7): the
+ * {@link PASSWORD_LADDER_POLICY} with the realm's free failures and longest
+ * wait. With the ladder's own numbers it is that policy exactly.
+ *
+ * Every other number stays: the first wait and its doubling, the hard ceiling
+ * (NIST SP 800-63B-4 §3.2.2), the known-IP exemption and the count from which
+ * a run is kept long, so fewer free failures cost the store nothing. The short
+ * retention alone follows the realm's longest wait, where it has to: a longer
+ * wait would otherwise let a guesser who never gets a run kept long try faster
+ * than one who climbs ({@link LadderPolicy.freeRetentionMs}).
+ *
+ * @throws Error for numbers looser than the {@link PASSWORD_LADDER_POLICY}'s,
+ *   or a ladder that cannot hold: the caller refuses the round
+ */
+export function realmPasswordLadder(thresholds: PasswordLadderThresholds): LadderPolicy {
+  const { freeFailures, maxWaitMs } = thresholds;
+  const floor = PASSWORD_LADDER_POLICY;
+  if (!(freeFailures <= floor.freeFailures) || !(maxWaitMs >= floor.maxWaitMs)) {
+    throw new Error('ladder policy: a realm’s password ladder is looser than the floor');
+  }
+  return Object.freeze(
+    checkLadderPolicy({
+      ...floor,
+      freeFailures,
+      maxWaitMs,
+      freeRetentionMs: Math.max(floor.freeRetentionMs, (floor.longRetentionFrom - 1) * maxWaitMs),
+    })
+  );
+}
 
 /** The largest doubling the wait is computed through: past it every wait is `maxWaitMs`. */
 const MAX_DOUBLINGS = 40;
@@ -235,6 +308,9 @@ export function checkLadderPolicy(policy: LadderPolicy): LadderPolicy {
   if (!whole(policy.knownIpFreeFailures, 0)) {
     throw new Error('ladder policy: knownIpFreeFailures is not a count');
   }
+  if (!whole(policy.knownIpDailySkips, 0)) {
+    throw new Error('ladder policy: knownIpDailySkips is not a count');
+  }
   // A known IP may be shared by many clients: it must not run free to the
   // hard ceiling (#968). Waits never shrink as a run climbs, so its
   // known-IP failures skip at most the `knownIpFreeFailures` waits just
@@ -256,9 +332,13 @@ export function checkLadderPolicy(policy: LadderPolicy): LadderPolicy {
   if (!whole(policy.retentionMs, policy.maxWaitMs)) {
     throw new Error('ladder policy: retentionMs shorter than the longest wait');
   }
-  // Staying below the ladder must not pay: its `freeFailures − 1` tries per
-  // `freeRetentionMs` are no faster than one try per longest wait on it...
-  const freeFloor = Math.max(policy.maxWaitMs, (policy.freeFailures - 1) * policy.maxWaitMs);
+  if (!whole(policy.longRetentionFrom, policy.freeFailures)) {
+    throw new Error('ladder policy: longRetentionFrom below freeFailures');
+  }
+  // Staying below the count a run is kept long from must not pay: its
+  // `longRetentionFrom − 1` tries per `freeRetentionMs` are no faster than one
+  // try per longest wait on the ladder...
+  const freeFloor = Math.max(policy.maxWaitMs, (policy.longRetentionFrom - 1) * policy.maxWaitMs);
   if (!whole(policy.freeRetentionMs, freeFloor)) {
     throw new Error('ladder policy: freeRetentionMs shorter than the free failures’ longest waits');
   }
@@ -266,7 +346,7 @@ export function checkLadderPolicy(policy: LadderPolicy): LadderPolicy {
   // run may spend per `retentionMs` without firing it.
   if (
     policy.hardCeiling !== null &&
-    (policy.freeFailures - 1) * policy.retentionMs >
+    (policy.longRetentionFrom - 1) * policy.retentionMs >
       (policy.hardCeiling - 1) * policy.freeRetentionMs
   ) {
     throw new Error('ladder policy: freeRetentionMs gives more tries below the hard ceiling');

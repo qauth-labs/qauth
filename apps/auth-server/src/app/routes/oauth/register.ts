@@ -1,8 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { ForbiddenError, MisdirectedRequestError } from '@qauth-labs/shared-errors';
+import { Argon2QueueFullError } from '@qauth-labs/fastify-plugin-password';
+import {
+  ForbiddenError,
+  MisdirectedRequestError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { assertRegistrableBackchannelLogoutDestination } from '../../helpers/backchannel-logout-destination';
@@ -26,6 +31,33 @@ import {
   type DynamicClientRegistrationResponse,
   dynamicClientRegistrationResponseSchema,
 } from '../../schemas/oauth';
+
+/** `Retry-After`, in seconds, of a registration refused because too many wait for a hash. */
+const SHED_REGISTRATION_RETRY_AFTER_SECONDS = 1;
+
+/**
+ * Hash the secret of a client that registers itself. Anyone may ask for one, so
+ * the hashes wait in a bounded queue of their own and a burst is refused.
+ *
+ * @throws TemporarilyUnavailableError when that queue is full
+ */
+async function hashRegisteredSecret(
+  fastify: FastifyInstance,
+  realmId: string,
+  secret: string
+): Promise<string> {
+  try {
+    return await fastify.passwordHasher.hashPassword(secret, { queue: 'registration' });
+  } catch (error) {
+    if (!(error instanceof Argon2QueueFullError)) throw error;
+    throw new TemporarilyUnavailableError(SHED_REGISTRATION_RETRY_AFTER_SECONDS, {
+      reason: 'argon2_queue_full',
+      realmId,
+      queued: error.queued,
+      queueLimit: error.queueLimit,
+    });
+  }
+}
 
 /**
  * POST /oauth/register
@@ -51,7 +83,7 @@ export default async function (fastify: FastifyInstance) {
           "OAuth 2.0 Dynamic Client Registration (RFC 7591). Open-mode — no initial_access_token required — while the realm takes dynamic registrations: one that switched them off (registration.dynamicRegistrationEnabled) refuses every registration with 403 access_denied, and its discovery documents leave registration_endpoint out. Scope requests are capped to the realm's dynamic_registration_allowed_scopes list, which never holds a scope in QAuth's reserved qauth: namespace. A registration with a developer's access token makes the developer the client's owner; an agent client (is_agent: true) so registered needs an owner whose account is verified, its primary identity proved, and is otherwise refused with 403 access_denied.",
         tags: ['OAuth', 'Registration'],
         'x-qauth-stability': 'stable',
-        'x-qauth-errors': [400, 401, 403],
+        'x-qauth-errors': [400, 401, 403, 503],
         body: dynamicClientRegistrationRequestSchema,
         response: {
           201: dynamicClientRegistrationResponseSchema,
@@ -173,16 +205,13 @@ export default async function (fastify: FastifyInstance) {
       let clientSecretHash: string;
       if (normalized.isPublic) {
         // Public client: no usable secret. DB column is NOT NULL, so we
-        // store a non-verifiable sentinel (a random hash of random bytes)
-        // so any accidental client_secret_post attempt fails cleanly.
-        // Length/format matches a real argon2id hash to avoid leaking
-        // client type via length-oracle.
-        clientSecretHash = await fastify.passwordHasher.hashPassword(
-          randomBytes(32).toString('hex')
-        );
+        // store a value of a real argon2id hash's form that no secret
+        // matches, so any accidental client_secret_post attempt fails
+        // cleanly. No hash is computed: anyone may register such a client.
+        clientSecretHash = fastify.passwordHasher.unmatchableHash();
       } else {
         plaintextSecret = randomBytes(32).toString('hex');
-        clientSecretHash = await fastify.passwordHasher.hashPassword(plaintextSecret);
+        clientSecretHash = await hashRegisteredSecret(fastify, realm.id, plaintextSecret);
       }
 
       const clientName = normalized.clientName ?? `dcr-${clientId.slice(0, 8)}`;

@@ -47,6 +47,7 @@ import {
 import {
   JWTExpiredError,
   JWTInvalidError,
+  JWTKeyUncheckedError,
   MissingAccessTokenError,
   PqcSignatureUnavailableError,
 } from '@qauth-labs/shared-errors';
@@ -309,7 +310,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         imported.catch(() => importedKeys.delete(cacheKey));
         if (importedKeys.size >= MAX_IMPORTED_KEYS) {
           const [oldest] = importedKeys.keys();
-          importedKeys.delete(oldest);
+          if (oldest !== undefined) importedKeys.delete(oldest);
         }
         importedKeys.set(cacheKey, imported);
       }
@@ -410,12 +411,13 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * copy of the denylist is not current. Checked after the signature, so
      * the `kid` is the verifying key's, a token without one included.
      *
-     * @throws JWTInvalidError
+     * @throws JWTInvalidError for a denied key
+     * @throws JWTKeyUncheckedError, one of those, when this node cannot tell
      */
     function refuseDeniedKey(realm: Pick<TokenRealm, 'id'>, kid: string): void {
       if (keyDenylist === undefined) return;
       if (!keyDenylist.isCurrent()) {
-        throw new JWTInvalidError('Invalid token: its signing key cannot be checked now');
+        throw new JWTKeyUncheckedError();
       }
       if (keyDenylist.isDenied(realm.id, kid)) {
         throw new JWTInvalidError('Invalid token: its signing key was retired');

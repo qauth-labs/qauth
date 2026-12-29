@@ -84,14 +84,13 @@ export function eventSchemaFor(definition: EventTypeDefinition) {
 
 /** An event refused by {@link parseEvent}. */
 export class EventValidationError extends Error {
+  /** Where and why, one line each. */
+  readonly problems: readonly string[];
   override readonly name = 'EventValidationError';
 
-  constructor(
-    message: string,
-    /** Where and why, one line each. */
-    readonly problems: readonly string[]
-  ) {
+  constructor(message: string, problems: readonly string[]) {
     super(`${message}: ${problems.join('; ')}`);
+    this.problems = problems;
   }
 }
 
@@ -286,7 +285,7 @@ export function validateRegistry(
     ordered.slice(0, -1).forEach((definition, index) => {
       const next = ordered[index + 1];
       // The same version twice is already reported as registered twice.
-      if (compareEventVersions(definition, next) === 0) return;
+      if (next === undefined || compareEventVersions(definition, next) === 0) return;
       if (definition.deprecated?.replacedBy !== next.type) {
         problems.push(`${definition.type}: must be deprecated with replacedBy ${next.type}`);
       }

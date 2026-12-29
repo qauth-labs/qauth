@@ -1,4 +1,4 @@
-import { Button, Card, CardContent, CardHeader, CardTitle } from '@qauth-labs/ui';
+import { Button, Card, CardHeader, CardTitle } from '@qauth-labs/ui';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
@@ -73,7 +73,7 @@ function ClientListPage() {
                       <CardTitle>{c.name}</CardTitle>
                       <code className="text-muted-foreground text-xs">{c.clientId}</code>
                     </div>
-                    <div className="text-muted-foreground text-right text-xs">
+                    <div className="text-muted-foreground text-end text-xs">
                       <span
                         className={
                           c.enabled && !c.suspended

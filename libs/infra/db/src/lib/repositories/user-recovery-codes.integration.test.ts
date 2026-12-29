@@ -12,7 +12,7 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms, userRecoveryCodes, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -56,7 +56,9 @@ describe('recovery codes (real Postgres, #649)', () => {
 
   async function seedUser(name: string) {
     const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(realm);
     const [user] = await db().insert(users).values({ realmId: realm.id }).returning();
+    assert.isDefined(user);
     return { realmId: realm.id, userId: user.id };
   }
 

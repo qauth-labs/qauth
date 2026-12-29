@@ -201,6 +201,10 @@ export function requiredRealmArgument(db: DbClient): void {
   void consents.listActiveForUserWithClient(ID);
   // @ts-expect-error a user's consents are those of a realm (#524)
   void consents.pageActiveForUserWithClient(ID, { limit: 1 });
+  // @ts-expect-error a user's consents are those of a realm
+  void consents.pageActiveSummariesForUser(ID, { limit: 1 });
+  // @ts-expect-error a consent id is looked up in a realm
+  void consents.findActiveSummaryForUser(ID, OTHER_ID);
   // @ts-expect-error a user's consents are those of a realm (#692)
   void consents.countActiveForUser(ID);
   // @ts-expect-error a consent id is looked up in a realm (#489)
@@ -550,6 +554,18 @@ const CALLS: readonly RealmScopedCall[] = [
         after: { at: 1, id: OTHER_ID },
       }),
   ],
+  [
+    'oauthConsents.pageActiveSummariesForUser',
+    (db) =>
+      createOAuthConsentsRepository(db).pageActiveSummariesForUser(REALM_ID, ID, {
+        limit: 2,
+        after: { at: 1, id: OTHER_ID },
+      }),
+  ],
+  [
+    'oauthConsents.findActiveSummaryForUser',
+    (db) => createOAuthConsentsRepository(db).findActiveSummaryForUser(REALM_ID, ID, OTHER_ID),
+  ],
   ['oauthConsents.revoke', (db) => createOAuthConsentsRepository(db).revoke(REALM_ID, ID)],
   [
     'oauthConsents.upsertGrant',
@@ -560,7 +576,11 @@ const CALLS: readonly RealmScopedCall[] = [
     (db) => createApiKeysRepository(db).findByPrefix(REALM_ID, 'qauth_0123456789abcdef'),
   ],
   ['apiKeys.findById', (db) => createApiKeysRepository(db).findById(REALM_ID, ID)],
-  ['apiKeys.listByClient', (db) => createApiKeysRepository(db).listByClient(REALM_ID, ID)],
+  ['apiKeys.listByClient', (db) => createApiKeysRepository(db).listByClient(REALM_ID, ID, 10)],
+  [
+    'apiKeys.countActiveByClient',
+    (db) => createApiKeysRepository(db).countActiveByClient(REALM_ID, ID),
+  ],
   [
     'apiKeys.countActiveByDeveloper',
     (db) => createApiKeysRepository(db).countActiveByDeveloper(REALM_ID, ID),
@@ -656,6 +676,10 @@ const CALLS: readonly RealmScopedCall[] = [
     (db) => createRefreshTokensRepository(db).findFamilySession(REALM_ID, ID),
   ],
   [
+    'refreshTokens.findLogoutOnlySessionLeftBy',
+    (db) => createRefreshTokensRepository(db).findLogoutOnlySessionLeftBy(REALM_ID, ID),
+  ],
+  [
     'authorizationCodes.findByCode',
     (db) => createAuthorizationCodesRepository(db).findByCode(REALM_ID, 'code'),
   ],
@@ -690,8 +714,11 @@ describe('realm-scoped repository methods (#489)', () => {
 
     // An INSERT carries the realm in its row (`upsertGrant` inserts when it
     // finds no active consent); every statement that reads, updates or
-    // deletes by id must filter on it.
-    const reads = queries.filter((query) => !/^insert /i.test(query.text));
+    // deletes by id must filter on it. A bulk statement's transaction and its
+    // raised time limits (#1548) touch no row.
+    const reads = queries.filter(
+      (query) => !/^(insert |begin$|commit$|select set_config\(name, )/i.test(query.text)
+    );
     expect(reads.length).toBeGreaterThan(0);
     for (const query of reads) {
       // `"realm_id" = $n`, with the realm as the n-th parameter: a table
@@ -715,8 +742,8 @@ describe('adminGrants.revoke (#489, #510)', () => {
     // an account that lives in the realm it is given (#1320): never one the
     // realm is merely the target of.
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toBe('select "id" from "admin_grants_revoke"($1::uuid, $2::uuid)');
-    expect(queries[0].values).toEqual([REALM_ID, ID]);
+    expect(queries[0]?.text).toBe('select "id" from "admin_grants_revoke"($1::uuid, $2::uuid)');
+    expect(queries[0]?.values).toEqual([REALM_ID, ID]);
   });
 
   it('reads from the realm a grant covers too', async () => {
@@ -724,6 +751,6 @@ describe('adminGrants.revoke (#489, #510)', () => {
 
     await createAdminGrantsRepository(db).findById(REALM_ID, ID);
 
-    expect(queries[0].text).toContain('"target_realm_id" =');
+    expect(queries[0]?.text).toContain('"target_realm_id" =');
   });
 });

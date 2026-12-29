@@ -2,6 +2,7 @@ import type { LadderHook, LadderReservation, LadderSubject, LadderVerdict } from
 import {
   checkLadderPolicy,
   EMAIL_CODE_LADDER_POLICY,
+  KNOWN_IP_SKIP_WINDOW_MS,
   type LadderPolicy,
   ladderWaitMs,
   PASSWORD_LADDER_POLICY,
@@ -41,7 +42,7 @@ export interface MemoryLadderRun {
   /**
    * When the run expires with no further counted failure, in epoch ms: its
    * last counted failure plus `freeRetentionMs` while it has fewer than
-   * `freeFailures`, plus `retentionMs` from then on, as the Redis script's
+   * `longRetentionFrom`, plus `retentionMs` from then on, as the Redis script's
    * `PEXPIRE` sets it.
    */
   readonly expiresAt: number;
@@ -95,6 +96,11 @@ export function createMemoryLadder(
   type Counter = MemoryLadderRun & { readonly knownIpFailures: number };
   const counters = new Map<string, Counter>();
   const known = new Map<string, Map<string, number>>();
+  /** The last successful sign-in from an end-user IP in a realm, and its skipped waits per counter. */
+  const networks = new Map<
+    string,
+    { seen: number; readonly skips: Map<LadderCounter, { since: number; count: number }> }
+  >();
   const reservations: MemoryLadder['reservations'] = [];
   let runs = 0;
   const counterKey = (realmId: string, hmac: string, factor: LadderCounter) =>
@@ -135,17 +141,26 @@ export function createMemoryLadder(
       const key = counterKey(realmId, identifierHmac, factor);
       const policy = policyOf(factor);
       const at = now();
-      const seen =
-        endUserIp === undefined
-          ? undefined
-          : known.get(knownKey(realmId, identifierHmac))?.get(endUserIp);
-      const knownIp = policy.knownIpMs > 0 && seen !== undefined && at - seen < policy.knownIpMs;
+      const network =
+        endUserIp === undefined ? undefined : networks.get(knownKey(realmId, endUserIp));
+      const knownIp =
+        policy.knownIpMs > 0 && network !== undefined && at - network.seen < policy.knownIpMs;
       const state = live(key);
       // A known IP skips the wait only while fewer than the bound of the run's
       // counted failures came from known IPs (#968), as the Redis script.
       const knownIpFailures = state?.knownIpFailures ?? 0;
-      const exempt = knownIp && knownIpFailures < policy.knownIpFreeFailures;
-      if (!exempt && state !== undefined && state.waitUntil > at) {
+      const skip = () => {
+        if (!knownIp || knownIpFailures >= policy.knownIpFreeFailures) return false;
+        const used = network.skips.get(factor);
+        const current =
+          used === undefined || at - used.since >= KNOWN_IP_SKIP_WINDOW_MS
+            ? { since: at, count: 0 }
+            : used;
+        if (current.count >= policy.knownIpDailySkips) return false;
+        network.skips.set(factor, { since: current.since, count: current.count + 1 });
+        return true;
+      };
+      if (state !== undefined && state.waitUntil > at && !skip()) {
         reservations.push({ factor, outcome: 'wait' });
         return { kind: 'wait', retryAfterSeconds: Math.ceil((state.waitUntil - at) / 1000) };
       }
@@ -155,7 +170,7 @@ export function createMemoryLadder(
       const waitUntil = Math.max(at + ladderWaitMs(failures, policy), state?.waitUntil ?? 0);
       // The retention follows the count alone, as the Redis script's PEXPIRE.
       const retention =
-        failures >= policy.freeFailures ? policy.retentionMs : policy.freeRetentionMs;
+        failures >= policy.longRetentionFrom ? policy.retentionMs : policy.freeRetentionMs;
       counters.set(key, {
         failures,
         waitUntil,
@@ -181,10 +196,21 @@ export function createMemoryLadder(
               const ips = known.get(knownKey(realmId, identifierHmac)) ?? new Map<string, number>();
               ips.set(endUserIp, now());
               known.set(knownKey(realmId, identifierHmac), ips);
+              const key = knownKey(realmId, endUserIp);
+              const before = networks.get(key);
+              if (before === undefined) networks.set(key, { seen: now(), skips: new Map() });
+              else before.seen = now();
             }
             return { ceilingReached: false };
           }
           const current = live(key);
+          if (outcome === 'withdrawn') {
+            if (current !== undefined && current.run === run) {
+              if (current.failures <= 1) counters.delete(key);
+              else counters.set(key, { ...current, failures: current.failures - 1 });
+            }
+            return { ceilingReached: false };
+          }
           return {
             ceilingReached:
               policy.hardCeiling !== null &&

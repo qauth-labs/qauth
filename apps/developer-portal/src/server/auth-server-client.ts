@@ -1,8 +1,5 @@
-import { isIP } from 'node:net';
-
-import { getRequestIP } from '@tanstack/react-start/server';
-
-import { env } from './config';
+import { type PortalConfig, portalConfig } from './config';
+import { forwardedFor } from './forwarded-for';
 
 export type Result<T> =
   | { ok: true; data: T }
@@ -302,8 +299,8 @@ export interface ClientListData {
 
 /**
  * Where a developer's resource server stands (#605): while the realm asks
- * for an administrator's approval it starts `pending`, and no token names it
- * until it is `approved`; an administrator may also reject or disable it.
+ * for an administrator's approval it starts `pending`, and its scopes are not
+ * granted for it until it is `approved`; an administrator may also reject or disable it.
  */
 export type ResourceServerStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
 
@@ -446,7 +443,8 @@ function mapCode(
   key: string | undefined,
   httpStatus: number
 ): string {
-  return key !== undefined && Object.hasOwn(map, key) ? map[key] : codeForStatus(httpStatus);
+  const code = key !== undefined && Object.hasOwn(map, key) ? map[key] : undefined;
+  return code ?? codeForStatus(httpStatus);
 }
 
 /**
@@ -500,7 +498,7 @@ async function readError(res: Response): Promise<ResultError> {
   }
   if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
     const body = parsed as Record<string, unknown>;
-    const mediaType = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const mediaType = (res.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
     if (mediaType === PROBLEM_MEDIA_TYPE) return problemError(body, res.status);
     const error = nonEmptyString(body['error']);
     if (error !== undefined) return oauthError(error, body, res.status);
@@ -508,12 +506,16 @@ async function readError(res: Response): Promise<ResultError> {
   return { code: codeForStatus(res.status), message: `HTTP ${res.status}`, status: res.status };
 }
 
+/** Where a call takes the deployment's configuration from, at the time it is made. */
+type ConfigSource = () => PortalConfig;
+
 /**
  * Variant of {@link apiRequest} for endpoints that return `204 No Content`
  * (notably a client delete). Calling `res.json()` on an empty body
  * would throw, so success is reported without parsing.
  */
 async function apiRequestNoContent(
+  config: ConfigSource,
   path: string,
   init: RequestInit & { skipContentType?: boolean }
 ): Promise<Result<null>> {
@@ -528,8 +530,9 @@ async function apiRequestNoContent(
   if (xff) {
     headers['X-Forwarded-For'] = xff;
   }
+  const url = `${config().AUTH_SERVER_URL}${path}`;
   try {
-    const res = await fetch(`${env.AUTH_SERVER_URL}${path}`, {
+    const res = await fetch(url, {
       ...fetchInit,
       headers,
     });
@@ -549,48 +552,13 @@ async function apiRequestNoContent(
   }
 }
 
-/** An IPv4 address in IPv6 form (`::ffff:a.b.c.d`), as a dual-stack socket reports it. */
-const IPV4_MAPPED = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
-
-/**
- * The `X-Forwarded-For` value to send upstream, or `undefined` when there is
- * no request being served (tests, build) or its client address is not a
- * single IP address.
- *
- * The portal calls the auth-server server-to-server, so without this every
- * developer reaches it from the portal's address: one shared bucket for the
- * per-IP login, registration and resend limits and the `ip:` failed-login
- * lockout, which one caller could fill to lock everyone out. The auth-server
- * reads the header only when its `TRUST_PROXY` lists the portal's address;
- * otherwise it keys every request on the portal's own address.
- *
- * The portal sends exactly one address: the TCP peer of this connection, or,
- * when that peer is a proxy listed in `PORTAL_TRUST_PROXY`, the client address
- * that proxy reports. `getRequestIP()` with no options is the srvx request's
- * `ip`, which srvx resolves from the peer and the listed proxies only (see
- * `node-entry.ts` and `trust-proxy.ts`); the request's own `X-Forwarded-For`
- * is never sent on. An IPv4-mapped address is sent in plain IPv4 form, so a
- * client has the same address whichever way it reaches the auth-server.
- * Anything that is not an IP address (for example `host:port`) is not sent:
- * the auth-server then keys the request on the portal's own address.
- */
-export function forwardedFor(): string | undefined {
-  try {
-    const client = getRequestIP();
-    if (!client) return undefined;
-    const address = IPV4_MAPPED.exec(client)?.[1] ?? client;
-    return isIP(address) === 0 ? undefined : address;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * One call to the auth-server: the parsed JSON body of a success with the
  * answer's `ETag`, or the error. A caller that names its own `Content-Type`
  * keeps it (a merge patch); any other body is sent as JSON.
  */
 async function apiExchange<T>(
+  config: ConfigSource,
   path: string,
   init: RequestInit & { skipContentType?: boolean }
 ): Promise<Result<{ body: T; etag: string | undefined }>> {
@@ -606,8 +574,9 @@ async function apiExchange<T>(
     headers['X-Forwarded-For'] = xff;
   }
 
+  const url = `${config().AUTH_SERVER_URL}${path}`;
   try {
-    const res = await fetch(`${env.AUTH_SERVER_URL}${path}`, {
+    const res = await fetch(url, {
       ...fetchInit,
       headers,
     });
@@ -631,10 +600,11 @@ async function apiExchange<T>(
 }
 
 async function apiRequest<T>(
+  config: ConfigSource,
   path: string,
   init: RequestInit & { skipContentType?: boolean }
 ): Promise<Result<T>> {
-  const result = await apiExchange<T>(path, init);
+  const result = await apiExchange<T>(config, path, init);
   return result.ok ? { ok: true, data: result.data.body } : result;
 }
 
@@ -817,6 +787,7 @@ const SESSIONS_PAGE_LIMIT = 50;
 
 /** One page of a developer API list, from `cursor` when given. */
 async function readOnePage<Wire, Item>(
+  config: ConfigSource,
   path: string,
   accessToken: string,
   cursor: string | undefined,
@@ -824,7 +795,7 @@ async function readOnePage<Wire, Item>(
 ): Promise<Result<ClientSessionsPage<Item>>> {
   const query = new URLSearchParams({ limit: String(SESSIONS_PAGE_LIMIT) });
   if (cursor !== undefined) query.set('cursor', cursor);
-  const result = await apiRequest<WirePage<Wire>>(`${path}?${query.toString()}`, {
+  const result = await apiRequest<WirePage<Wire>>(config, `${path}?${query.toString()}`, {
     method: 'GET',
     headers: { Authorization: `Bearer ${accessToken}` },
     skipContentType: true,
@@ -876,13 +847,18 @@ function toWireClientPatch(input: UpdateClientInput): Record<string, unknown> {
  * The lists the portal shows are short (a developer's clients, a client's
  * keys), so it reads them whole, as it did before lists were paged.
  */
-async function listAll<Item>(path: string, accessToken: string): Promise<Result<Item[]>> {
+async function listAll<Item>(
+  config: ConfigSource,
+  path: string,
+  accessToken: string
+): Promise<Result<Item[]>> {
   const items: Item[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
     const query = new URLSearchParams({ limit: String(PAGE_LIMIT) });
     if (cursor !== null) query.set('cursor', cursor);
     const result: Result<WirePage<Item>> = await apiRequest<WirePage<Item>>(
+      config,
       `${path}?${query.toString()}`,
       {
         method: 'GET',
@@ -927,24 +903,34 @@ function clientPath(id: string): string {
   return `${DEVELOPER_API}/clients/${encodeURIComponent(id)}`;
 }
 
-export const authServerClient = {
+/**
+ * The auth-server's API, as the portal's server functions call it with a
+ * developer's access token. `config` names the auth-server.
+ */
+export class AuthServerClient {
+  readonly #config: ConfigSource;
+
+  constructor(config: ConfigSource) {
+    this.#config = config;
+  }
+
   userinfo(accessToken: string): Promise<Result<UserInfoData>> {
     // The OIDC userinfo endpoint is served under `/oauth` (its discovery
     // `userinfo_endpoint`); a bare `/userinfo` is a 404, which signed every
     // portal user out on their first page.
-    return apiRequest<UserInfoData>('/oauth/userinfo', {
+    return apiRequest<UserInfoData>(this.#config, '/oauth/userinfo', {
       method: 'GET',
       headers: { Authorization: `Bearer ${accessToken}` },
       skipContentType: true,
     });
-  },
+  }
 
   async listClients(accessToken: string): Promise<Result<ClientListData>> {
-    const result = await listAll<WireClient>(`${DEVELOPER_API}/clients`, accessToken);
+    const result = await listAll<WireClient>(this.#config, `${DEVELOPER_API}/clients`, accessToken);
     return result.ok
       ? { ok: true, data: { clients: result.data.map((wire) => fromWireClient(wire)) } }
       : result;
-  },
+  }
 
   /**
    * Validate the Client ID Metadata Document at `url` against the developer's
@@ -952,12 +938,12 @@ export const authServerClient = {
    * the document back.
    */
   validateCimd(accessToken: string, url: string): Promise<Result<CimdValidation>> {
-    return apiRequest<CimdValidation>(`${DEVELOPER_API}/cimd/validate`, {
+    return apiRequest<CimdValidation>(this.#config, `${DEVELOPER_API}/cimd/validate`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ url }),
     });
-  },
+  }
 
   /**
    * Search the developer's own clients, the live sessions that signed in to
@@ -973,6 +959,7 @@ export const authServerClient = {
     const params = new URLSearchParams({ q: query });
     if (limit !== undefined) params.set('limit', String(limit));
     const result = await apiRequest<Partial<SearchResults>>(
+      this.#config,
       `${DEVELOPER_API}/search?${params.toString()}`,
       {
         method: 'GET',
@@ -990,7 +977,7 @@ export const authServerClient = {
           },
         }
       : result;
-  },
+  }
 
   /**
    * Read a token the realm issued to one of the developer's clients (#607).
@@ -1000,50 +987,55 @@ export const authServerClient = {
    * string that is no token are one `NOT_FOUND`.
    */
   inspectToken(accessToken: string, token: string): Promise<Result<TokenInspection>> {
-    return apiRequest<TokenInspection>(`${DEVELOPER_API}/tokens/inspect`, {
+    return apiRequest<TokenInspection>(this.#config, `${DEVELOPER_API}/tokens/inspect`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ token }),
     });
-  },
+  }
 
   /** The developer's resource servers (#605), newest first. */
   async listResourceServers(accessToken: string): Promise<Result<ResourceServerListData>> {
     const result = await listAll<WireResourceServer>(
+      this.#config,
       `${DEVELOPER_API}/resource-servers`,
       accessToken
     );
     return result.ok
       ? { ok: true, data: { resourceServers: result.data.map(fromWireResourceServer) } }
       : result;
-  },
+  }
 
   /** One of the developer's resource servers; another developer's is `NOT_FOUND`. */
   async getResourceServer(accessToken: string, id: string): Promise<Result<ResourceServer>> {
-    const result = await apiRequest<WireResourceServer>(resourceServerPath(id), {
+    const result = await apiRequest<WireResourceServer>(this.#config, resourceServerPath(id), {
       method: 'GET',
       headers: { Authorization: `Bearer ${accessToken}` },
       skipContentType: true,
     });
     return result.ok ? { ok: true, data: fromWireResourceServer(result.data) } : result;
-  },
+  }
 
   /** Register a resource server: pending while the realm asks for an approval. */
   async createResourceServer(
     accessToken: string,
     input: CreateResourceServerInput
   ): Promise<Result<ResourceServer>> {
-    const result = await apiRequest<WireResourceServer>(`${DEVELOPER_API}/resource-servers`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify(input),
-    });
+    const result = await apiRequest<WireResourceServer>(
+      this.#config,
+      `${DEVELOPER_API}/resource-servers`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify(input),
+      }
+    );
     return result.ok ? { ok: true, data: fromWireResourceServer(result.data) } : result;
-  },
+  }
 
   /** One client, with its `ETag` for a later update. */
   async getClient(accessToken: string, id: string): Promise<Result<OAuthClient>> {
-    const result = await apiExchange<WireClient>(clientPath(id), {
+    const result = await apiExchange<WireClient>(this.#config, clientPath(id), {
       method: 'GET',
       headers: { Authorization: `Bearer ${accessToken}` },
       skipContentType: true,
@@ -1051,13 +1043,13 @@ export const authServerClient = {
     return result.ok
       ? { ok: true, data: fromWireClient(result.data.body, result.data.etag) }
       : result;
-  },
+  }
 
   async createClient(
     accessToken: string,
     input: CreateClientInput
   ): Promise<Result<ClientWithSecret>> {
-    const result = await apiExchange<WireClient>(`${DEVELOPER_API}/clients`, {
+    const result = await apiExchange<WireClient>(this.#config, `${DEVELOPER_API}/clients`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(toWireNewClient(input)),
@@ -1065,7 +1057,7 @@ export const authServerClient = {
     return result.ok
       ? { ok: true, data: fromWireClient(result.data.body, result.data.etag) }
       : result;
-  },
+  }
 
   /**
    * Change a client with a JSON Merge Patch. `ifMatch` is the `ETag` of the
@@ -1081,11 +1073,11 @@ export const authServerClient = {
   ): Promise<Result<OAuthClient>> {
     let version = ifMatch;
     if (version === undefined) {
-      const current = await authServerClient.getClient(accessToken, id);
+      const current = await this.getClient(accessToken, id);
       if (!current.ok) return current;
       version = current.data.etag;
     }
-    const result = await apiExchange<WireClient>(clientPath(id), {
+    const result = await apiExchange<WireClient>(this.#config, clientPath(id), {
       method: 'PATCH',
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -1097,15 +1089,15 @@ export const authServerClient = {
     return result.ok
       ? { ok: true, data: fromWireClient(result.data.body, result.data.etag) }
       : result;
-  },
+  }
 
   deleteClient(accessToken: string, id: string): Promise<Result<null>> {
-    return apiRequestNoContent(clientPath(id), {
+    return apiRequestNoContent(this.#config, clientPath(id), {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${accessToken}` },
       skipContentType: true,
     });
-  },
+  }
 
   // ── Client secrets (#606): one or two per confidential client ───────────
 
@@ -1113,22 +1105,30 @@ export const authServerClient = {
     accessToken: string,
     clientId: string
   ): Promise<Result<ClientSecretListData>> {
-    const result = await listAll<WireClientSecret>(`${clientPath(clientId)}/secrets`, accessToken);
+    const result = await listAll<WireClientSecret>(
+      this.#config,
+      `${clientPath(clientId)}/secrets`,
+      accessToken
+    );
     return result.ok
       ? { ok: true, data: { secrets: result.data.map(fromWireClientSecret) } }
       : result;
-  },
+  }
 
   async addClientSecret(
     accessToken: string,
     clientId: string,
     input: AddClientSecretInput
   ): Promise<Result<ClientSecretWithValue>> {
-    const result = await apiRequest<WireClientSecret>(`${clientPath(clientId)}/secrets`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify(input.label === undefined ? {} : { label: input.label }),
-    });
+    const result = await apiRequest<WireClientSecret>(
+      this.#config,
+      `${clientPath(clientId)}/secrets`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify(input.label === undefined ? {} : { label: input.label }),
+      }
+    );
     if (!result.ok) return result;
     if (typeof result.data.client_secret !== 'string') {
       return {
@@ -1140,19 +1140,23 @@ export const authServerClient = {
       ok: true,
       data: { ...fromWireClientSecret(result.data), clientSecret: result.data.client_secret },
     };
-  },
+  }
 
   retireClientSecret(
     accessToken: string,
     clientId: string,
     secretId: string
   ): Promise<Result<null>> {
-    return apiRequestNoContent(`${clientPath(clientId)}/secrets/${encodeURIComponent(secretId)}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${accessToken}` },
-      skipContentType: true,
-    });
-  },
+    return apiRequestNoContent(
+      this.#config,
+      `${clientPath(clientId)}/secrets/${encodeURIComponent(secretId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        skipContentType: true,
+      }
+    );
+  }
 
   // ── A client's sessions and refresh families (#625) ─────────────────────
 
@@ -1162,12 +1166,13 @@ export const authServerClient = {
     cursor?: string
   ): Promise<Result<ClientSessionsPage<ClientRefreshFamily>>> {
     return readOnePage(
+      this.#config,
       `${clientPath(clientId)}/refresh-families`,
       accessToken,
       cursor,
       fromWireClientRefreshFamily
     );
-  },
+  }
 
   revokeClientRefreshFamily(
     accessToken: string,
@@ -1175,6 +1180,7 @@ export const authServerClient = {
     familyId: string
   ): Promise<Result<null>> {
     return apiRequestNoContent(
+      this.#config,
       `${clientPath(clientId)}/refresh-families/${encodeURIComponent(familyId)}`,
       {
         method: 'DELETE',
@@ -1182,7 +1188,7 @@ export const authServerClient = {
         skipContentType: true,
       }
     );
-  },
+  }
 
   listClientSessions(
     accessToken: string,
@@ -1190,12 +1196,13 @@ export const authServerClient = {
     cursor?: string
   ): Promise<Result<ClientSessionsPage<ClientSession>>> {
     return readOnePage(
+      this.#config,
       `${clientPath(clientId)}/sessions`,
       accessToken,
       cursor,
       fromWireClientSession
     );
-  },
+  }
 
   endClientSession(
     accessToken: string,
@@ -1203,6 +1210,7 @@ export const authServerClient = {
     sessionId: string
   ): Promise<Result<null>> {
     return apiRequestNoContent(
+      this.#config,
       `${clientPath(clientId)}/sessions/${encodeURIComponent(sessionId)}`,
       {
         method: 'DELETE',
@@ -1210,7 +1218,7 @@ export const authServerClient = {
         skipContentType: true,
       }
     );
-  },
+  }
 
   /** Revoke all of the client's access; `confirm` is its `client_id`, as the developer typed it. */
   revokeAllClientAccess(
@@ -1218,32 +1226,40 @@ export const authServerClient = {
     clientId: string,
     confirm: string
   ): Promise<Result<ClientAccessRevocation>> {
-    return apiRequest<ClientAccessRevocation>(`${clientPath(clientId)}/sessions/revoke-all`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ confirm }),
-    });
-  },
+    return apiRequest<ClientAccessRevocation>(
+      this.#config,
+      `${clientPath(clientId)}/sessions/revoke-all`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ confirm }),
+      }
+    );
+  }
 
   // ── Static developer API keys (#97 backend, consumed by #98) ──────────────
 
   async listApiKeys(accessToken: string, clientId: string): Promise<Result<ApiKeyListData>> {
-    const result = await listAll<WireApiKey>(`${clientPath(clientId)}/api-keys`, accessToken);
+    const result = await listAll<WireApiKey>(
+      this.#config,
+      `${clientPath(clientId)}/api-keys`,
+      accessToken
+    );
     return result.ok ? { ok: true, data: { apiKeys: result.data.map(fromWireApiKey) } } : result;
-  },
+  }
 
   async createApiKey(
     accessToken: string,
     clientId: string,
     input: CreateApiKeyInput
   ): Promise<Result<ApiKeyWithSecret>> {
-    const result = await apiRequest<WireApiKey>(`${clientPath(clientId)}/api-keys`, {
+    const result = await apiRequest<WireApiKey>(this.#config, `${clientPath(clientId)}/api-keys`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(input),
     });
     return result.ok ? { ok: true, data: fromWireApiKey(result.data) as ApiKeyWithSecret } : result;
-  },
+  }
 
   // Revoke returns the masked key as a 200 JSON body (idempotent soft-delete),
   // so this parses the response rather than using the no-content variant.
@@ -1253,6 +1269,7 @@ export const authServerClient = {
     keyId: string
   ): Promise<Result<ApiKey>> {
     const result = await apiRequest<WireApiKey>(
+      this.#config,
       `${clientPath(clientId)}/api-keys/${encodeURIComponent(keyId)}`,
       {
         method: 'DELETE',
@@ -1261,5 +1278,8 @@ export const authServerClient = {
       }
     );
     return result.ok ? { ok: true, data: fromWireApiKey(result.data) } : result;
-  },
-};
+  }
+}
+
+/** The client of this deployment's auth-server. */
+export const authServerClient = new AuthServerClient(portalConfig);

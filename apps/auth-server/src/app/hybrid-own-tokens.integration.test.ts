@@ -8,6 +8,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { ensureTokenClient, signTestAccessToken } from '../testing/access-tokens';
 import {
   allowConsentStep,
   baseEnvironment,
@@ -329,12 +330,14 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
     // Imported after the boot, so the helper reads the configuration the app
     // was booted with.
     const { issueAccessToken } = await import('./helpers/hybrid-token');
-    return issueAccessToken(app(), await realm(), claims);
+    const issuer = await realm();
+    await ensureTokenClient(app(), issuer.id, claims.clientId);
+    return issueAccessToken(app(), issuer, claims);
   }
 
   /** A token with `claims`, signed with the realm's classical key alone. */
   async function ed25519Only(claims: AccessTokenClaims): Promise<string> {
-    const token = await app().jwtUtils.signAccessToken(await realm(), claims);
+    const token = await signTestAccessToken(app(), await realm(), claims);
     expect(decodeProtectedHeader(token)).not.toHaveProperty('pqc_alg');
     expect(await app().redis.get(pqcSignatureKey(token))).toBeNull();
     return token;

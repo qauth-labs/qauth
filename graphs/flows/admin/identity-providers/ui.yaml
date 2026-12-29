@@ -17,6 +17,7 @@ status: captured
 title: The identity provider list of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Providers.task }
 changes: { key: Providers.changes }
 samples:

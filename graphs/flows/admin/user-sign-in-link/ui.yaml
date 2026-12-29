@@ -20,6 +20,7 @@ status: captured
 title: The set-up or reset link on an account's Credentials tab of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserSignInLink.task }
 changes: { key: UserSignInLink.changes }
 samples:

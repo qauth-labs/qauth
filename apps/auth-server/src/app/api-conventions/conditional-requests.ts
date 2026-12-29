@@ -54,7 +54,7 @@ export const MERGE_PATCH_MEDIA_TYPE = 'application/merge-patch+json';
  * says which semantics it means.
  */
 export async function requireMergePatch(request: FastifyRequest): Promise<void> {
-  const mediaType = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  const mediaType = (request.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase();
   if (mediaType !== MERGE_PATCH_MEDIA_TYPE) {
     throw new UnsupportedMediaTypeError();
   }

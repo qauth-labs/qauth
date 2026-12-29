@@ -42,7 +42,7 @@ import {
 describe('createPasswordValidator — l33t substitution bound', () => {
   const validator = createPasswordValidator();
   // The 20 distinct substitute characters of zxcvbn's L33T_TABLE, repeated to
-  // ZXCVBN_MAX_INPUT_LENGTH.
+  // at least ZXCVBN_MAX_INPUT_LENGTH.
   const everyL33tCharacter = '4@8({[<369!|1+7%2$50'.repeat(5);
 
   it('gives the l33t matcher at most 16 substitution maps', () => {
@@ -109,7 +109,7 @@ describe('createPasswordValidator — input bounds', () => {
     validator.validatePasswordStrength(password);
 
     expect(zxcvbnSpy).toHaveBeenCalledTimes(1);
-    expect((zxcvbnSpy.mock.calls[0][0] as string).length).toBe(ZXCVBN_MAX_INPUT_LENGTH);
+    expect(String(zxcvbnSpy.mock.calls[0]?.[0]).length).toBe(ZXCVBN_MAX_INPUT_LENGTH);
   });
 
   it('scores a short password in full', () => {
@@ -341,6 +341,12 @@ describe('createPasswordPolicyValidator (#634)', () => {
     expect(policy.check(`${STRONG_14}4\u{1F600}`).valid).toBe(true);
   });
 
+  it('does not score a password with an unpaired surrogate', () => {
+    zxcvbnSpy.mockClear();
+    expect(policy.check(`${'4@8({[<3'.repeat(12)}\uD83D`)).toMatchObject({ reasons: ['too_weak'] });
+    expect(zxcvbnSpy).not.toHaveBeenCalled();
+  });
+
   it('counts the minimum in code points, not code units', () => {
     // 14 code points in 15 code units: still too short.
     expect(policy.check('Kx9#mQ2$vL7!p\u{1F512}')).toMatchObject({ reasons: ['too_short'] });
@@ -351,7 +357,7 @@ describe('createPasswordPolicyValidator (#634)', () => {
   it('counts the minimum after NFC normalisation', () => {
     // 15 code points as typed (e + U+0301), 14 once NFC composes them into é.
     const decomposed = 'Kx9#mQ2$vL7!pe\u0301';
-    expect([...decomposed]).toHaveLength(15);
+    expect(Array.from(decomposed)).toHaveLength(15);
 
     expect(policy.check(decomposed)).toMatchObject({ reasons: ['too_short'] });
   });

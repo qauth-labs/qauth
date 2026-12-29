@@ -9,6 +9,9 @@ export const REGISTRY = 'ghcr.io/qauth-labs/qauth/';
 /** The jobs of the workflow whose matrix lists every image. */
 export const MATRIX_JOBS = ['dry-run', 'publish', 'verify'];
 
+/** The jobs that check the pushed digests, which the tag job waits for. */
+export const CHECK_JOBS = ['verify', 'deployment', 'scan'];
+
 /** The part of `workflow` that is the job `name`, or `undefined`. */
 function jobOf(workflow, name) {
   const lines = workflow.split('\n');
@@ -38,6 +41,20 @@ export function publishedOutputs(workflow) {
     name,
     value,
   }));
+}
+
+/** The jobs a job waits for: its `needs`, a list on one line. */
+export function neededJobs(workflow, job) {
+  const needs = /^ {4}needs: \[(.*)\]$/m.exec(jobOf(workflow, job) ?? '');
+  return (needs?.[1] ?? '').split(',').map((name) => name.trim());
+}
+
+/** A job's `if`, on one line; empty when it has none. */
+export function jobCondition(workflow, job) {
+  const condition = /^ {4}if: (?:>-\n((?: {6}.*\n)+)|(.*)\n)/m.exec(
+    `${jobOf(workflow, job) ?? ''}\n`
+  );
+  return (condition?.[1] ?? condition?.[2] ?? '').trim().replace(/\s+/g, ' ');
 }
 
 /** The images of the docs page's table: each row that starts with an image's name. */
@@ -71,7 +88,8 @@ export function documentedCommands(page) {
     );
 }
 
-const sameNames = (one, other) => [...one].sort().join() === [...other].sort().join();
+const sameNames = (one, other) =>
+  Array.from(one, String).sort().join() === Array.from(other, String).sort().join();
 const listed = (names) => (names.length === 0 ? 'none' : names.join(', '));
 
 /**
@@ -110,6 +128,11 @@ export function releaseImageProblems(workflow, page) {
     if (value !== `\${{ steps.digest.outputs.${name} }}`) {
       problems.push(`the publish job's output ${name} is not that image's digest: ${value}`);
     }
+  }
+
+  const needed = neededJobs(workflow, 'tag');
+  for (const job of CHECK_JOBS) {
+    if (!needed.includes(job)) problems.push(`the tag job does not wait for the ${job} job`);
   }
 
   const commands = documentedCommands(page);

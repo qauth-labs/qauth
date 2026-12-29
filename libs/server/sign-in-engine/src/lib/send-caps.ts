@@ -27,7 +27,11 @@
  * Three things skip tiers:
  *
  * - an end-user IP known to a verified account (a successful sign-in from it
- *   in the last 30 days, ADR-017 Decision 7) skips every per-address tier;
+ *   in the last 30 days, ADR-017 Decision 7) gets its mail past every full
+ *   per-address tier. The answer never says so: from an IP known to any
+ *   account of the realm, a full tier answers every address as a send does,
+ *   and only drops the mail of the others. A drop at a tier that answers 429
+ *   elsewhere mails the owner the pass of the send-ceiling notice;
  * - a pass, mailed with the send-ceiling or password-disabled notice and
  *   bound to its address, takes one reset or registration start past every
  *   per-address tier: every code that start mails to the address, a new code
@@ -115,13 +119,15 @@ export type MailPassFlow = 'reset' | 'register';
 
 /**
  * The notices an address gets at most once per `noticeIntervalMs`: the
- * send-ceiling and password-disabled notices, and, keyed on the account's
+ * send-ceiling and password-disabled notices, the notice that somebody asked
+ * to change their address to it, and, keyed on the account's
  * own HMAC, the recovery codes' 100-failures notice (#649) and the notice of
  * a wrong second factor after a correct password (#653).
  */
 export type OnceANoticeKind =
   | 'send_ceiling'
   | 'password_disabled'
+  | 'address_change_taken'
   | 'recovery_codes_failed'
   | 'second_factor_failed';
 
@@ -134,8 +140,19 @@ export interface SendCapRequest {
   readonly endUserIpHmac?: string;
   /** A key of the authenticated FiPA client; absent on the hosted pages, which have no per-client tier. */
   readonly clientKey?: string;
-  /** The end-user IP is a known IP of a verified account: every per-address tier is skipped. */
+  /**
+   * The end-user IP is a known IP of the address's verified account: its mail
+   * goes past every full per-address tier. Never without `knownNetwork`.
+   */
   readonly knownIp: boolean;
+  /**
+   * The end-user IP is known to some account of the realm, whichever: a full
+   * per-address tier then drops the mail quietly and never answers 429, and
+   * a drop counts on the per-IP and per-client tiers as a send does, so the
+   * answers are those of `knownIp`. A code after a first factor is refused
+   * as from any IP: only the account's own holder gets that far.
+   */
+  readonly knownNetwork: boolean;
   /** The code follows a correct first factor in the same transaction: the ceiling is skipped. */
   readonly afterFirstFactor: boolean;
   /**
@@ -144,6 +161,11 @@ export interface SendCapRequest {
    * start it carries does, once it finishes (`SendCapStore.spendPass`).
    */
   readonly passHash?: string;
+  /**
+   * A quietly dropped send still counts on the per-IP tier: for a caller that
+   * keys it on the account that asks, so its limit holds whatever the address.
+   */
+  readonly countQuiet?: boolean;
 }
 
 /** What the caps decided about one send. */
@@ -152,6 +174,15 @@ export type SendCapDecision =
   | { readonly kind: 'send'; readonly passUsed: boolean }
   /** The address-and-IP tier is full: answer the same step, drop the mail. */
   | { readonly kind: 'quiet' }
+  /**
+   * A tier that refuses elsewhere is full, for an IP known in the realm:
+   * answer the same step, drop the mail. `alert` as for a refusal.
+   */
+  | {
+      readonly kind: 'quiet';
+      readonly tier: 'ceiling' | 'address_client';
+      readonly alert: boolean;
+    }
   /**
    * A tier that answers 429 is full: every address gets the same answer.
    * `alert`: this is the address's first ceiling refusal in the notice

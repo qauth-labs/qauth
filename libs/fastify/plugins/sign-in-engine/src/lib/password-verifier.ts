@@ -1,17 +1,24 @@
 import { randomBytes } from 'node:crypto';
 
-import type { PasswordVerifier } from '@qauth-labs/server-sign-in-engine';
+import { PasswordCheckBusyError, type PasswordVerifier } from '@qauth-labs/server-sign-in-engine';
 
 /** The Argon2id hasher of `@qauth-labs/server-password`, by shape. */
 export interface Argon2Hasher {
   hashPassword(password: string): Promise<string>;
-  verifyPassword(hashedPassword: string, plainPassword: string): Promise<boolean>;
+  verifyPassword(
+    hashedPassword: string,
+    plainPassword: string,
+    options: { readonly queue: 'sign_in' }
+  ): Promise<boolean>;
 }
 
 /** Where a failed dummy verification is reported. */
 export interface PasswordVerifierLog {
   error(details: Record<string, unknown>, message: string): void;
 }
+
+/** The name of the error the hasher refuses a check with when its queue is full. */
+const QUEUE_FULL = 'Argon2QueueFullError';
 
 /**
  * The sign-in engine's password verifier over the auth server's Argon2id
@@ -20,8 +27,9 @@ export interface PasswordVerifierLog {
  * The dummy verification (ADR-017 Decision 7) runs against the hash of a
  * random secret nobody holds, made once by the hasher itself, so its cost
  * parameters are the ones real hashes are stored with. Argon2id runs on the
- * libuv thread pool, one queue for the whole process, so a miss must queue
- * for and cost what a hit does. The dummy hash is made when the verifier is
+ * libuv thread pool, and both paths wait in the hasher's one bounded queue of
+ * sign-in checks, so a miss must queue for and cost what a hit does; while that
+ * queue is full, both fail at once with a `PasswordCheckBusyError`. The dummy hash is made when the verifier is
  * built, so the first miss after a start costs no more than a hit.
  *
  * The two paths fail alike, so a failure tells no account from another: the
@@ -46,8 +54,18 @@ export function createArgon2PasswordVerifier(
   // Made now, so the first miss after the server starts costs one
   // verification, as every other miss does, and not a hash on top.
   let dummyHash: Promise<string> | undefined = makeDummyHash();
+  const check = async (hash: string, presented: string): Promise<boolean> => {
+    try {
+      return await hasher.verifyPassword(hash, presented, { queue: 'sign_in' });
+    } catch (error) {
+      if (error instanceof Error && error.name === QUEUE_FULL) {
+        throw new PasswordCheckBusyError(error);
+      }
+      throw error;
+    }
+  };
   return Object.freeze({
-    verify: (hash: string, presented: string) => hasher.verifyPassword(hash, presented),
+    verify: check,
     async verifyDecoy(presented: string): Promise<void> {
       let hash: string;
       try {
@@ -66,7 +84,7 @@ export function createArgon2PasswordVerifier(
         }
         return;
       }
-      await hasher.verifyPassword(hash, presented);
+      await check(hash, presented);
     },
   });
 }

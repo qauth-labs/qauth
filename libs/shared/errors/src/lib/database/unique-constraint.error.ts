@@ -5,13 +5,12 @@
 export class UniqueConstraintError extends Error {
   public readonly statusCode = 409;
   public readonly code = 'ALREADY_EXISTS';
+  public readonly constraint: string;
 
-  constructor(
-    public readonly constraint: string,
-    cause?: unknown
-  ) {
+  constructor(constraint: string, cause?: unknown) {
     super(`Unique constraint violated: ${constraint}`);
     this.name = 'UniqueConstraintError';
+    this.constraint = constraint;
     // Ensure proper prototype chain for instanceof checks
     Object.setPrototypeOf(this, UniqueConstraintError.prototype);
     if (cause !== undefined) {

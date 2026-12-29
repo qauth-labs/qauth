@@ -10,7 +10,17 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -99,13 +109,17 @@ interface StepRead {
 
 /** A browser without JavaScript: a cookie jar and plain HTTP form posts on a real socket. */
 class Browser {
+  private readonly port: number;
   readonly cookies = new Map<string, string>();
 
-  constructor(private readonly port: number) {}
+  constructor(port: number) {
+    this.port = port;
+  }
 
   absorb(header: string | string[] | undefined): void {
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       if (/Max-Age=0/i.test(line)) this.cookies.delete(pair.slice(0, eq));
       else this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
@@ -307,7 +321,7 @@ describe('the inline verification of an account (#638, real containers)', () => 
     expect(identified.status, identified.body).toBe(303);
     const password = await browser.answer(id, PASSWORD, { password: E2E_PASSWORD });
     expect(password.status, password.body).toBe(303);
-    expect(password.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(password.headers['location']).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
     return { id, code: await mailedCode(EMAIL, mailed) };
   }
 

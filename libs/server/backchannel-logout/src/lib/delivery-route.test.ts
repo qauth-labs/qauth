@@ -1,7 +1,7 @@
 import { EgressError, type EgressRequest } from '@qauth-labs/server-egress';
 import type { Delivery, DeliverySigner } from '@qauth-labs/server-event-delivery';
 import { type EventEnvelope, getEventType } from '@qauth-labs/shared-events';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import {
   BACKCHANNEL_LOGOUT_DELIVERY_KIND,
@@ -79,7 +79,7 @@ function setup(
 ) {
   const found = 'found' in options ? options.found : client();
   const clients: BackchannelLogoutClientSource = {
-    listDestinations: vi.fn(async () => [{ id: CLIENT_ROW, realmId: REALM, clientId: 'rp' }]),
+    listRealms: vi.fn(async () => [REALM]),
     findForDelivery: vi.fn(async () => found),
   };
   const request = vi.fn(async (call: EgressRequest) => {
@@ -107,7 +107,7 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
     expect(getEventType(CLIENT_SESSION_ENDED_EVENT)?.name).toBe('user.client_session_ended');
   });
 
-  it('lists each client with a URI, taking only the events that name it', async () => {
+  it('lists each realm with a client that has a URI, and leaves the client to the event that names it', async () => {
     const { route } = setup();
 
     expect(route.kind).toBe('backchannel_logout');
@@ -115,10 +115,10 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
     expect(route.backfillMs).toBe(24 * 60 * 60 * 1000);
     expect(await route.destinations()).toEqual([
       {
-        id: CLIENT_ROW,
+        id: REALM,
         realmId: REALM,
         types: [CLIENT_SESSION_ENDED_EVENT],
-        typeRules: { [CLIENT_SESSION_ENDED_EVENT]: { clientId: 'rp' } },
+        eachClient: 'backchannel_logout',
       },
     ]);
   });
@@ -177,7 +177,7 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
 
     await route.deliver(delivery, ended(), context);
 
-    const body = new URLSearchParams(request.mock.calls[0][0].body as string);
+    const body = new URLSearchParams(request.mock.calls[0]?.[0].body as string);
     expect(Object.fromEntries(body)).toEqual({
       logout_token: 'h.p.s',
       logout_token_pqc_signature: 'ml-dsa_signature',
@@ -198,8 +198,8 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
 
     await route.deliver(delivery, ended(), context);
 
-    expect(request.mock.calls[0][0].url).toBe(uri);
-    expect(request.mock.calls[0][0].body).toBe('logout_token=signed.logout.token');
+    expect(request.mock.calls[0]?.[0].url).toBe(uri);
+    expect(request.mock.calls[0]?.[0].body).toBe('logout_token=signed.logout.token');
   });
 
   it('lets only a URI an admin set use the egress allowlist (ADR-019 Decision 8)', async () => {
@@ -207,13 +207,13 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
 
     await route.deliver(delivery, ended(), context);
 
-    expect(request.mock.calls[0][0].source).toBe('admin');
+    expect(request.mock.calls[0]?.[0].source).toBe('admin');
   });
 
   it('keeps the jti of a delivery across its retries, and signs a fresh iat and exp each time (§2.4 jti)', async () => {
     let now = NOW;
     const clients: BackchannelLogoutClientSource = {
-      listDestinations: vi.fn(async () => []),
+      listRealms: vi.fn(async () => []),
       findForDelivery: vi.fn(async () => client()),
     };
     const signEventToken = vi.fn(async () => ({ token: 't' }));
@@ -243,6 +243,8 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
       (call) =>
         (call as unknown as [{ claims: { jti: string; iat: number; exp: number } }])[0].claims
     );
+    assert.isDefined(first);
+    assert.isDefined(second);
     expect(second.jti).toBe(first.jti);
     expect(second.iat).toBe(first.iat + 3_600);
     expect(second.exp - second.iat).toBe(120);
@@ -385,7 +387,8 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
       context
     );
 
-    const claims = vi.mocked(signer.signEventToken).mock.calls[0][0].claims;
+    const claims = vi.mocked(signer.signEventToken).mock.calls[0]?.[0].claims;
+    assert.isDefined(claims);
     expect(claims['sub']).toBe(USER);
     expect(claims).not.toHaveProperty('sid');
   });

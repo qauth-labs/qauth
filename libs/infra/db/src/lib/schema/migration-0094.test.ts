@@ -17,6 +17,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
@@ -91,7 +92,7 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
   });
 
   it('runs the function as its owner, with a pinned search path, writing only the sender’s columns', () => {
-    const fn = statements[4];
+    const fn = defined(statements[4]);
     expect(fn).toContain('SECURITY DEFINER');
     expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
     const written = [...fn.matchAll(/"([a-z_]+)" = /g)].map((match) => match[1]);
@@ -114,7 +115,7 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
   });
 
   it('moves only a finished webhook delivery of the named realm and subscription back to pending', () => {
-    const fn = statements[6];
+    const fn = defined(statements[6]);
     expect(fn).toContain('SECURITY DEFINER');
     expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
     expect(fn).toContain(`d."destination_kind" = 'webhook'`);

@@ -45,31 +45,31 @@
       "scriptBytes": 2912,
       "requests": 11
     },
-    "ceremony-app/consent": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/consent": { "transferBytes": 128000, "scriptBytes": 2960, "requests": 9 },
     "ceremony-app/consent/agent": {
       "transferBytes": 128000,
-      "scriptBytes": 2120,
-      "requests": 8
+      "scriptBytes": 2960,
+      "requests": 9
     },
     "ceremony-app/consent/federation": {
       "transferBytes": 128000,
-      "scriptBytes": 2120,
-      "requests": 8
+      "scriptBytes": 2960,
+      "requests": 9
     },
     "ceremony-app/consent/pseudo-locale": {
       "transferBytes": 163840,
-      "scriptBytes": 2120,
-      "requests": 9
+      "scriptBytes": 2960,
+      "requests": 10
     },
     "ceremony-app/consent/shared-hosting": {
       "transferBytes": 128000,
-      "scriptBytes": 2120,
-      "requests": 8
+      "scriptBytes": 2960,
+      "requests": 9
     },
     "ceremony-app/consent/unverified": {
       "transferBytes": 128000,
-      "scriptBytes": 2120,
-      "requests": 8
+      "scriptBytes": 2960,
+      "requests": 9
     },
     "ceremony-app/error": { "transferBytes": 128000, "scriptBytes": 1440, "requests": 7 },
     "ceremony-app/error/pseudo-locale": {
@@ -213,7 +213,7 @@
       "requests": 9
     },
     "ceremony-app/device-code": { "transferBytes": 65382, "scriptBytes": 3232, "requests": 11 },
-    "ceremony-app/device-confirm": { "transferBytes": 66340, "scriptBytes": 3454, "requests": 11 },
+    "ceremony-app/device-confirm": { "transferBytes": 67400, "scriptBytes": 4190, "requests": 12 },
     "ceremony-app/select-account": { "transferBytes": 64304, "scriptBytes": 2166, "requests": 9 },
     "ceremony-app/setup": { "transferBytes": 128000, "scriptBytes": 5000, "requests": 10 },
     "ceremony-app/setup/passkey-only": {
@@ -283,25 +283,25 @@
     },
     "ceremony-app/unknown-step": { "transferBytes": 128000, "scriptBytes": 1440, "requests": 7 },
     "ceremony-app/upstream": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 10 },
-    "ceremony-app/upstream-link": { "transferBytes": 128000, "scriptBytes": 840, "requests": 7 },
+    "ceremony-app/upstream-link": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 7 },
     "ceremony-app/upstream-link/account-unavailable": {
       "transferBytes": 128000,
-      "scriptBytes": 840,
+      "scriptBytes": 2120,
       "requests": 9
     },
     "ceremony-app/upstream-link/already-linked": {
       "transferBytes": 128000,
-      "scriptBytes": 840,
+      "scriptBytes": 2120,
       "requests": 9
     },
     "ceremony-app/upstream-link/provider-linked": {
       "transferBytes": 128000,
-      "scriptBytes": 840,
+      "scriptBytes": 2120,
       "requests": 9
     },
     "ceremony-app/upstream-link/pseudo-locale": {
       "transferBytes": 163840,
-      "scriptBytes": 840,
+      "scriptBytes": 2120,
       "requests": 8
     },
     "ceremony-app/upstream/pseudo-locale": {

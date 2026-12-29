@@ -23,6 +23,7 @@ status: captured
 title: An account's profile form in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserProfileValues.task }
 changes: { key: UserProfileValues.changes }
 samples:

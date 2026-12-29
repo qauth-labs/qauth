@@ -22,6 +22,7 @@ const ENTRIES: Record<string, string> = {
   '@qauth-labs/node': 'src/index.ts',
   '@qauth-labs/node/fastify': 'src/fastify.ts',
   '@qauth-labs/node/express': 'src/express.ts',
+  '@qauth-labs/node/first-party': 'src/first-party.ts',
 };
 
 /** The names an entry exports, each marked `(type)` when it has no run-time value. */
@@ -57,12 +58,12 @@ function reportedNames(): Record<string, string[]> {
   for (const line of readFileSync(REPORT, 'utf8').split('\n')) {
     const heading = /^## `([^`]+)`/.exec(line);
     if (heading) {
-      entry = heading[1];
+      entry = heading[1] ?? '';
       report[entry] = [];
       continue;
     }
     const item = /^- `([^`]+)`( \(type\))?$/.exec(line);
-    if (item && entry !== undefined) report[entry].push(`${item[1]}${item[2] ?? ''}`);
+    if (item && entry !== undefined) report[entry]?.push(`${item[1]}${item[2] ?? ''}`);
   }
   for (const names of Object.values(report)) names.sort();
   return report;

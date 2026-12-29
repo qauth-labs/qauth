@@ -17,6 +17,7 @@ import {
   InvalidTokenError,
   JWTExpiredError,
   JWTInvalidError,
+  JWTKeyUncheckedError,
   MisdirectedRequestError,
   MissingAccessTokenError,
   NotFoundError,
@@ -234,6 +235,7 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
   },
   { errorClass: JWTExpiredError, code: 'access_token_expired', oauthError: 'invalid_token' },
   { errorClass: JWTInvalidError, code: 'invalid_access_token', oauthError: 'invalid_token' },
+  { errorClass: JWTKeyUncheckedError, code: 'invalid_access_token', oauthError: 'invalid_token' },
   // No credentials (RFC 6750 §3.1): `unauthorized`, not `invalid_access_token`.
   // An OAuth resource's body still needs an `error`, and userinfo's has
   // always been `invalid_token`.
@@ -360,7 +362,7 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // A realm-file import whose plan moved since the dry run, or that names
   // another plan than the realm's (#531): nothing was applied.
   { errorClass: PlanChangedError, code: 'plan_changed', oauthError: 'invalid_request' },
-  // An admin deletion of a service account's client (#522).
+  // An admin change or deletion of a service account's client (#522).
   {
     errorClass: ClientOfServiceAccountError,
     code: 'conflict',

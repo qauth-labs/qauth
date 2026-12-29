@@ -16,7 +16,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { EmitEvent, EventsRepository } from '../../types';
 import { realms, userDevices, users } from '../schema';
@@ -95,7 +95,9 @@ describe('device records and the security log reads (real Postgres, #689)', () =
 
   async function seedUser(name: string) {
     const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(realm);
     const [user] = await db().insert(users).values({ realmId: realm.id }).returning();
+    assert.isDefined(user);
     return { realmId: realm.id, userId: user.id };
   }
 
@@ -120,6 +122,7 @@ describe('device records and the security log reads (real Postgres, #689)', () =
     it('keeps one browser apart per account: the same browser is new to a second account', async () => {
       const first = await seedUser('realm-first');
       const [second] = await db().insert(users).values({ realmId: first.realmId }).returning();
+      assert.isDefined(second);
       const deviceHash = hashOf(randomUUID());
       await devices.recordSignIn({ ...first, deviceHash, at: 1_000 });
       await expect(
@@ -261,6 +264,80 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       await expect(
         store.readSecurityLog(realm, userId, { matches: [], fromTime: 0, limit: 2 })
       ).resolves.toEqual([]);
+    });
+
+    it('reads a page without the account’s many events of other types', async () => {
+      const realm = randomUUID();
+      const userId = randomUUID();
+      let at = 1_000;
+      const store = storeAt(() => at);
+      const listed = await store.emitInOwnTransaction(signedIn(realm, userId, SID_1));
+      at = 2_000;
+      await store.emitInOwnTransaction({
+        type: SIGNED_OUT,
+        realm,
+        actor: { type: 'user', id: userId },
+        subject: { type: 'user', id: userId },
+        data: { sid: SID_1 },
+      });
+      const pool = ctx?.database.pool;
+      assert.isDefined(pool);
+      const { rows: columns } = await pool.query<{ name: string }>(
+        `SELECT quote_ident(attname) AS name FROM pg_attribute
+          WHERE attrelid = 'events'::regclass AND attnum > 0 AND NOT attisdropped
+            AND attname NOT IN ('id', 'xid') AND attgenerated = '' AND attidentity = ''`
+      );
+      const names = columns.map(({ name }) => name).join(', ');
+      await pool.query(
+        `INSERT INTO events (id, ${names})
+         SELECT (left(id::text, 24) || lpad(to_hex(n), 12, '0'))::uuid, ${names}
+           FROM events, generate_series(1, 50000) AS n
+          WHERE type = $1 AND realm_id = $2`,
+        [SIGNED_OUT, realm]
+      );
+      await pool.query('VACUUM ANALYZE events');
+
+      const matches = [{ type: SIGNED_IN }];
+      const read = await store.readSecurityLog(realm, userId, { matches, fromTime: 0, limit: 50 });
+      expect(read.map((event) => event.id)).toEqual([listed]);
+      // Pages the database touched for it: a handful, not the account's events.
+      // On one connection, whose first call also reads the catalog.
+      const explain = `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+        SELECT * FROM events_security_log_page($1, $2, $3, 0, NULL, NULL, 50)`;
+      const values = [realm, userId, JSON.stringify(matches)];
+      const client = await pool.connect();
+      const { rows: plan } = await (async () => {
+        try {
+          await client.query(explain, values);
+          return await client.query<{ 'QUERY PLAN': [{ Plan: Record<string, number> }] }>(
+            explain,
+            values
+          );
+        } finally {
+          client.release();
+        }
+      })();
+      const root = plan[0]?.['QUERY PLAN'][0].Plan ?? {};
+      const touched = (root['Shared Hit Blocks'] ?? 0) + (root['Shared Read Blocks'] ?? 0);
+      expect(touched).toBeGreaterThan(0);
+      expect(touched).toBeLessThan(100);
+    }, 60_000);
+
+    it('lists an event once when two elements of its type match it', async () => {
+      const realm = randomUUID();
+      const userId = randomUUID();
+      const store = storeAt(() => 1_000);
+      const id = await store.emitInOwnTransaction(signedIn(realm, userId, SID_1));
+      const read = await store.readSecurityLog(realm, userId, {
+        matches: [
+          { type: SIGNED_IN },
+          { type: SIGNED_IN, data: { method: 'password' } },
+          { type: SIGNED_IN, data: { method: 'passkey' } },
+        ],
+        fromTime: 0,
+        limit: 10,
+      });
+      expect(read.map((event) => event.id)).toEqual([id]);
     });
 
     it('finds an entry only among the account’s own events', async () => {

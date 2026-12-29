@@ -1,5 +1,10 @@
 import type { Interaction } from '@qauth-labs/shared-interaction-client';
-import { resolveLocale, type Translator, translatorFor } from '@qauth-labs/ui/i18n';
+import {
+  type MessageOverrides,
+  resolveLocale,
+  type Translator,
+  translatorFor,
+} from '@qauth-labs/ui/i18n';
 
 import { type PageBrand, pageBrand } from '../brand';
 import type { CeremonyErrorKind } from '../components/ceremony-error';
@@ -12,6 +17,7 @@ import {
 import { screenFor } from '../screens/registry';
 import { CAPTCHA_STEP } from '../screens/sign-up/steps';
 import { withProviderIcons } from '../screens/upstream/provider-icons';
+import { pageTextOverrides } from '../text-overrides';
 import { challengeFrameUrl, isHostedChallengeProvider } from './challenge-frame';
 import { challengeOrigin, interactionApiUrl } from './config';
 import { createStepReader, type StepRead } from './interaction-api';
@@ -31,6 +37,8 @@ export interface ErrorPageData {
   readonly traceId: string;
   /** The app a sign-out did not send the browser back to, as text (`/ui/error` alone). */
   readonly host?: string;
+  /** The page's own path, for the link that opens it again (`other-site` alone). */
+  readonly continueTo?: string;
 }
 
 /** What the start page renders from a step read. */
@@ -50,6 +58,8 @@ export interface StepPageData {
    * take it.
    */
   readonly locale: string;
+  /** The realm's own texts for the page's messages in `locale`, when it has any (#1599). */
+  readonly overrides?: MessageOverrides;
   /** The locales the app has installed, which the language picker offers. */
   readonly locales: readonly string[];
   /**
@@ -97,10 +107,12 @@ export function loadRoot(): { readonly traceId: string; readonly locale: string 
 /**
  * The translator of the request's locale, for a route's `head` (its page
  * title), which renders outside the page's components: on a step page, the
- * locale its step read chose, which the loader set before the head renders.
+ * locale its step read chose with the realm's texts for it, which the loader
+ * set before the head renders.
  */
 export function requestTranslator(): Translator {
-  return translatorFor(currentRequest().locale);
+  const { locale, overrides } = currentRequest();
+  return translatorFor(locale, overrides);
 }
 
 /**
@@ -135,7 +147,8 @@ function errorPage(error: CeremonyErrorKind, status: number, apiTraceId?: string
  *
  * Each read the app sends is counted against the browser's step-read limit
  * first (`step-read-limit.ts`); a browser past it gets the rate-limited page,
- * with `Retry-After`, and no read. A step the app has no screen for is logged,
+ * with `Retry-After`, and no read. Past the count of the pages other sites
+ * opened, the page links to itself instead: the person goes on with a click. A step the app has no screen for is logged,
  * once per page, so an operator sees an app older than its auth server.
  */
 export async function loadStartPage(
@@ -155,7 +168,9 @@ export async function loadStartPage(
         });
       }
       request.headers = { ...request.headers, 'retry-after': String(decision.retryAfterSeconds) };
-      return errorPage('rate-limited', 429);
+      return request.fromAnotherSite
+        ? { ...errorPage('other-site', 429), continueTo: `/ui/interaction/${interactionId}` }
+        : errorPage('rate-limited', 429);
     }
   }
   const result = await read(interactionId);
@@ -177,11 +192,14 @@ export async function loadStartPage(
         installed: request.locales,
       });
       request.locale = locale;
+      const overrides = pageTextOverrides(interaction, locale);
+      if (overrides !== undefined) request.overrides = overrides;
       return {
         kind: 'step',
         interactionId,
         interaction: withProviderIcons(interaction, request.host),
         locale,
+        ...(overrides === undefined ? {} : { overrides }),
         locales: request.locales,
         brand: pageBrand(interaction.brand, {
           locale,

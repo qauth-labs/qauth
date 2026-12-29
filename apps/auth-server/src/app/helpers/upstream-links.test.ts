@@ -1,15 +1,16 @@
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { testSignInPolicy } from '../../testing/realm-policies';
 import type { EngineMailer } from './engine-mail';
 import {
   finishHeldUpstreamLink,
+  labelsVerifiedAddress,
   linkUpstreamIdentity,
+  shortenedAccount,
   unlinkUpstreamIdentity,
   upstreamAccountLabel,
-  type UpstreamLinkServer,
 } from './upstream-links';
 import { upstreamProviderTrustOf } from './upstream-provider-trust';
 import { emitUserEvent } from './user-events';
@@ -96,7 +97,17 @@ function recordingServer(given: Record<string, (...args: never[]) => unknown>) {
     db: { transaction: async (work: (tx: unknown) => Promise<unknown>) => work(TX) },
     log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
     metrics: { securityNotices: { inc: vi.fn() } },
-  } as unknown as UpstreamLinkServer;
+    redis: {
+      time: async () => ['1798000000', '0'],
+      set: async () => void calls.push({ name: 'cutoff', args: [] }),
+    },
+    sessionService: {
+      revoke: async (input: unknown) => {
+        calls.push({ name: 'session', args: [input] });
+        return { outcome: 'not_found' };
+      },
+    },
+  } as unknown as FastifyInstance;
   return { server, calls };
 }
 
@@ -182,6 +193,41 @@ describe('linkUpstreamIdentity (#670)', () => {
       { provider: 'oidc_corp', credentialId: 'cred-upstream' },
       expect.objectContaining({ tx: TX, realmId: REALM_ID, userId: OWNER, actor: 'user' })
     );
+  });
+
+  it.each([
+    ['an address the provider verified', { labelVerified: true }, 'a…@example.com'],
+    ['any other', {}, 'a…'],
+  ])('names the account at the provider in the notice, shortened: %s', async (_, how, account) => {
+    const { server } = recordingServer({
+      'userCredentials.lockUser': async () => true,
+      'users.findById': async (_realm: string, id: string) => ({
+        id,
+        enabled: true,
+        notValidBefore: null,
+      }),
+      'userCredentials.findByRealmProviderSub': async () => undefined,
+      'userCredentials.findAllByUserIdAndType': async () => [],
+      'userCredentials.create': async (data: Record<string, unknown>) => ({
+        id: 'cred-upstream',
+        ...data,
+      }),
+      'users.ownContactAddress': contactAddress,
+    });
+    const { mailer: notices, sendUncounted } = mailer();
+    await linkUpstreamIdentity(server, request, {
+      realm: REALM,
+      userId: OWNER,
+      identity: { ...IDENTITY, label: 'ada.byron@example.com', ...how },
+      providerName: 'Corp',
+      clientId: 'portal',
+      mailer: notices,
+    });
+    expect(sendUncounted).toHaveBeenCalledWith(REALM, EMAIL, {
+      template: 'upstream_linked',
+      providerName: 'Corp',
+      account,
+    });
   });
 
   /** The answers a refused link differs in, by what it is refused for. */
@@ -550,14 +596,22 @@ describe('unlinkUpstreamIdentity (#670)', () => {
     vi.mocked(emitUserEvent).mockClear();
   });
 
-  function unlink(server: UpstreamLinkServer, credentialId: string, notices: EngineMailer) {
+  function unlink(server: FastifyInstance, credentialId: string, notices: EngineMailer) {
     return unlinkUpstreamIdentity(server, request, {
       realm: REALM,
       userId: OWNER,
       credentialId,
+      exceptSid: 'the-callers-session',
       mailer: notices,
     });
   }
+
+  /** What the endings of a removal read and write, with nothing to end. */
+  const endings = {
+    'authorizationCodes.invalidateForUserAndUpstream': async () => 0,
+    'refreshTokens.revokeAllForUserAndUpstream': async () => 0,
+    'sessions.listActiveForUser': async () => [],
+  };
 
   it('removes the identity under the lock, records it with the delete, and tells the owner', async () => {
     const { server, calls } = recordingServer({
@@ -565,6 +619,13 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.findAllByUserId': async () => [password, upstream],
       'userCredentials.deleteById': async () => upstream,
       'users.ownContactAddress': contactAddress,
+      ...endings,
+      'sessions.listActiveForUser': async () => [
+        { id: 'through-it', upstream: 'oidc_corp' },
+        { id: 'the-callers-session', upstream: 'oidc_corp' },
+        { id: 'by-password', upstream: null },
+        { id: 'through-another', upstream: 'oidc_other' },
+      ],
     });
     const { mailer: notices, sendUncounted } = mailer();
 
@@ -574,9 +635,28 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.lockUser',
       'userCredentials.findAllByUserId',
       'userCredentials.deleteById',
+      'authorizationCodes.invalidateForUserAndUpstream',
+      'refreshTokens.revokeAllForUserAndUpstream',
+      // In the removal's transaction, and after it.
+      'cutoff',
+      'cutoff',
+      'sessions.listActiveForUser',
+      'session',
+      'authorizationCodes.invalidateForUserAndUpstream',
+      'refreshTokens.revokeAllForUserAndUpstream',
       'users.ownContactAddress',
     ]);
     expect(calls[2]?.args).toEqual([REALM_ID, upstream.id, TX]);
+    expect(calls[3]?.args).toEqual([OWNER, 'oidc_corp', TX]);
+    expect(calls[8]?.args).toEqual([
+      {
+        realmId: REALM_ID,
+        sid: 'through-it',
+        reason: 'reset',
+        userId: OWNER,
+        actor: { type: 'user', id: OWNER },
+      },
+    ]);
     expect(vi.mocked(emitUserEvent)).toHaveBeenCalledWith(
       request,
       'urn:qauth:event:user.upstream_unlinked:v1-rc.0',
@@ -641,6 +721,7 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.findAllByUserId': async () => [upstream, gone],
       'userCredentials.deleteById': async () => gone,
       'users.ownContactAddress': async () => null,
+      ...endings,
     });
     expect(await unlink(kept.server, gone.id, mailer().mailer)).toEqual({ kind: 'unlinked' });
   });
@@ -662,5 +743,65 @@ describe('unlinkUpstreamIdentity (#670)', () => {
     const { server } = recordingServer({ 'userCredentials.lockUser': async () => false });
 
     expect(await unlink(server, upstream.id, mailer().mailer)).toEqual({ kind: 'not_found' });
+  });
+});
+
+describe('shortenedAccount', () => {
+  it.each([
+    ['ada@example.com', 'a…@example.com'],
+    ['a@example.com', 'a…@example.com'],
+    // Whatever the provider says it verified, only a domain is shown after the `@`.
+    ['Ali @ Acme, Ankara office', 'A…'],
+    ['x@ verify at https://evil.example', 'x…'],
+    ['x@evil.example/verify', 'x…'],
+    ['@handle', '@…'],
+    ['😀smile@example.com', '😀…@example.com'],
+  ])('shows the verified address %j as %j', (label, account) => {
+    expect(shortenedAccount(label, true)).toEqual({ account });
+  });
+
+  it.each([
+    ['ada@example.com', 'a…'],
+    ['Grace Hopper', 'G…'],
+    ['😀smile@example.com', '😀…'],
+  ])('shows no domain of %j, which the provider did not verify: %j', (label, account) => {
+    expect(shortenedAccount(label, false)).toEqual({ account });
+  });
+
+  it('shows nothing for an identity with no label', () => {
+    expect(shortenedAccount(undefined, false)).toEqual({});
+  });
+
+  it('never grows past what the page and the notice take', () => {
+    expect(shortenedAccount(`a@${'x'.repeat(248)}.com`, true)).toEqual({});
+  });
+});
+
+describe('labelsVerifiedAddress', () => {
+  const attribute = (attrKey: string, attrValue: string, verified: boolean) => ({
+    attrKey,
+    attrValue,
+    verified,
+  });
+
+  it.each([
+    ['a verified email', [attribute('email', 'ada@example.com', true)], true],
+    ['an email the provider did not verify', [attribute('email', 'ada@example.com', false)], false],
+    [
+      'a user name shaped as an address',
+      [attribute('preferred_username', 'a@example.com', true)],
+      false,
+    ],
+    [
+      'a user name beside an email no label can show',
+      [
+        attribute('email', 'a\u202e@example.com', true),
+        attribute('preferred_username', 'a@example.com', true),
+      ],
+      false,
+    ],
+    ['no attribute', [], false],
+  ])('says of %s: %j', (_, attributes, verified) => {
+    expect(labelsVerifiedAddress(attributes)).toBe(verified);
   });
 });

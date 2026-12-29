@@ -14,7 +14,7 @@
           "fields": ["compilerOptions"]
         },
         {
-          "externalDependencies": ["vitest", "oxlint", "@nx/oxlint", "nx", "typescript"]
+          "externalDependencies": ["vitest", "oxlint", "@nx/js", "nx", "typescript"]
         },
         {
           "env": "CI"
@@ -24,11 +24,12 @@
           "transitive": true
         },
         "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/tools/oxlint/*.mjs",
         "{workspaceRoot}/libs/**/package.json",
         "{workspaceRoot}/apps/*/package.json"
       ],
       "metadata": {
-        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `key-isolation.test.ts` runs Nx's module-boundaries rule through Oxlint with the options of `.oxlintrc.json` and resolves workspace packages through their package.json files, so a change to `.oxlintrc.json`, to Oxlint, @nx/oxlint, Nx or TypeScript, or to a package's entry points must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared."
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `key-isolation.test.ts` runs the module-boundaries rule of `tools/oxlint` through Oxlint with the options of `.oxlintrc.json` and resolves workspace packages through their package.json files, so a change to either, to Oxlint, @nx/js, Nx or TypeScript, or to a package's entry points must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared."
       }
     }
   },

@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
 import {
-  type EncryptionKey,
   exportEncryptionPublicJwk,
   exportPublicSigningJwk,
   generateSigningKeyPair,
@@ -10,7 +9,6 @@ import {
   type JwsAlgorithm,
   type MlDsaAlgorithm,
   type SignatureAlgorithm,
-  type SigningKey,
   type SlhDsaAlgorithm,
 } from '@qauth-labs/core-crypto';
 import { calculateJwkThumbprint, generateKeyPair, type JWK } from 'jose';
@@ -271,7 +269,7 @@ async function withThumbprintKid(
  * is a view of its memory, not a copy: zeroing the result clears the export
  * itself (#1112).
  */
-async function exportPkcs8(privateKey: SigningKey | EncryptionKey): Promise<Buffer> {
+async function exportPkcs8(privateKey: CryptoKey): Promise<Buffer> {
   return Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey));
 }
 

@@ -25,7 +25,8 @@
 #         --manifest="$PWD/apps/wire-suite/seed/clients.json"
 #   - Make an account with that client and prompt=create, in the requests below:
 #     the steps take "login_hint", then "otp", the mailed code, then
-#     "new_password". The mock mail provider prints the start of each mail in
+#     "new_password", then the profile step's "values", such as
+#     {"name":"Ada"}, or nothing. The mock mail provider prints the start of each mail in
 #     $STATE_DIR/auth-server.log, the code included.
 #   - Open /oauth/authorize with a cookie jar, and take <id> from its Location:
 #       curl -si -c jar -b jar 'http://localhost:3000/oauth/authorize?...'

@@ -9,7 +9,7 @@ import {
 } from '../src/ceremony.js';
 import { loadPages, type PageTarget, selectApps, targetsOf } from '../src/registry.js';
 
-const PAGES = loadPages();
+export const PAGES = loadPages();
 
 /** The apps this run checks (`UI_CHECKS_APP`; see playwright.config.ts). */
 export const APPS = selectApps(PAGES, process.env['UI_CHECKS_APP']);

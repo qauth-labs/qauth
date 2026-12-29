@@ -187,7 +187,7 @@ describe('address checks (local test servers)', () => {
     expect(res.body.toString()).toBe('ok');
     expect(serverA.requests).toHaveLength(1);
     expect(serverA.requests[0]).toMatchObject({ method: 'GET', url: '/doc?x=1' });
-    expect(serverA.requests[0].headers.host).toBe('api.egress.test');
+    expect(serverA.requests[0]?.headers.host).toBe('api.egress.test');
   });
 
   it('reaches a public IPv6 address', async () => {
@@ -265,7 +265,7 @@ describe('redirects (local test servers)', () => {
     const res = await get('https://api.egress.test/start');
     expect(res).toMatchObject({ status: 200, redirects: 1, url: 'https://other.egress.test/next' });
     expect(net.lookups).toEqual(['api.egress.test', 'other.egress.test']);
-    expect(serverB.requests[0].url).toBe('/next');
+    expect(serverB.requests[0]?.url).toBe('/next');
   });
 
   it('resolves a relative Location against the current URL', async () => {
@@ -347,10 +347,10 @@ describe('redirects (local test servers)', () => {
     await get('https://api.egress.test/', {
       headers: { Authorization: 'Bearer secret', Cookie: 'sid=1', 'X-Trace': 't' },
     });
-    expect(serverA.requests[0].headers.authorization).toBe('Bearer secret');
-    expect(serverB.requests[0].headers.authorization).toBeUndefined();
-    expect(serverB.requests[0].headers.cookie).toBeUndefined();
-    expect(serverB.requests[0].headers['x-trace']).toBe('t');
+    expect(serverA.requests[0]?.headers.authorization).toBe('Bearer secret');
+    expect(serverB.requests[0]?.headers).not.toHaveProperty('authorization');
+    expect(serverB.requests[0]?.headers).not.toHaveProperty('cookie');
+    expect(serverB.requests[0]?.headers['x-trace']).toBe('t');
   });
 
   it('treats another port of the same host as another origin', async () => {
@@ -366,8 +366,8 @@ describe('redirects (local test servers)', () => {
     await get('https://api.egress.test/', { headers: { authorization: 'Bearer secret' } });
     // The fixture routes by address, so the second hop lands on server A too.
     expect(serverA.requests).toHaveLength(2);
-    expect(serverA.requests[1].headers.host).toBe('api.egress.test:8443');
-    expect(serverA.requests[1].headers.authorization).toBeUndefined();
+    expect(serverA.requests[1]?.headers.host).toBe('api.egress.test:8443');
+    expect(serverA.requests[1]?.headers).not.toHaveProperty('authorization');
   });
 
   it('keeps Authorization on a redirect within the same origin', async () => {
@@ -381,7 +381,7 @@ describe('redirects (local test servers)', () => {
       res.end();
     };
     await get('https://api.egress.test/', { headers: { authorization: 'Bearer secret' } });
-    expect(serverA.requests[1].headers.authorization).toBe('Bearer secret');
+    expect(serverA.requests[1]?.headers.authorization).toBe('Bearer secret');
   });
 
   it('keeps the method and body on 307 and 308', async () => {
@@ -403,7 +403,7 @@ describe('redirects (local test servers)', () => {
       source: 'client',
     });
     expect(serverA.requests[1]).toMatchObject({ method: 'PUT' });
-    expect(serverA.requests[1].body.toString()).toBe('{"a":1}');
+    expect(serverA.requests[1]?.body.toString()).toBe('{"a":1}');
   });
 
   it('turns a POST into a GET without a body on 303', async () => {
@@ -417,9 +417,9 @@ describe('redirects (local test servers)', () => {
       source: 'client',
     });
     expect(serverB.requests[0]).toMatchObject({ method: 'GET' });
-    expect(serverB.requests[0].body.length).toBe(0);
-    expect(serverB.requests[0].headers['content-type']).toBeUndefined();
-    expect(serverB.requests[0].headers['content-length']).toBeUndefined();
+    expect(serverB.requests[0]?.body.length).toBe(0);
+    expect(serverB.requests[0]?.headers).not.toHaveProperty('content-type');
+    expect(serverB.requests[0]?.headers).not.toHaveProperty('content-length');
   });
 });
 
@@ -434,7 +434,7 @@ describe('methods and bodies (local test servers)', () => {
         source: 'client',
       });
       expect(res.status).toBe(200);
-      expect(serverA.requests[0].method).toBe(method);
+      expect(serverA.requests[0]?.method).toBe(method);
       expect(res.body.toString()).toBe(method === 'HEAD' ? '' : 'ok');
     }
   );
@@ -455,7 +455,7 @@ describe('methods and bodies (local test servers)', () => {
     expect(res.status).toBe(201);
     expect(res.headers['content-type']).toBe('application/json');
     expect(JSON.parse(res.body.toString())).toEqual({ got: '{"event":"x"}' });
-    expect(serverA.requests[0].headers['content-length']).toBe('13');
+    expect(serverA.requests[0]?.headers['content-length']).toBe('13');
   });
 
   it('accepts a body at the request cap', async () => {
@@ -518,7 +518,7 @@ describe('methods and bodies (local test servers)', () => {
       limits: { maxRequestBytes: 64 },
     });
     expect(res.status).toBe(200);
-    expect(serverA.requests[0].body.length).toBe(64);
+    expect(serverA.requests[0]?.body.length).toBe(64);
   });
 
   it('counts a multi-byte body in bytes, not characters', async () => {

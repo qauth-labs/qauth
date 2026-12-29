@@ -38,6 +38,12 @@ scope:
       flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
     - "the admin API's own checks (flows/admin/webhook-subscriptions): the permission webhooks.security and the approval"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/webhooks
+  admin-console:
+    - /webhooks/new
+
 context:
   entry:
     values: [valid, invalid]

@@ -205,6 +205,16 @@ describe('the redirect sign-in (#710)', () => {
     expect(s.logged).toContain('warn: a sign-in was refused');
   });
 
+  it('starts again when the realm ended the session before the sign-in finished', async () => {
+    const store: SessionStore = { ...createMemorySessionStore(), endedAt: () => 9_999_999_999 };
+    const s = await setup({ store });
+    const { done, sessionCookie } = await signIn(s);
+    expect(done.status).toBe(303);
+    expect(done.headers.get('location')).toBe('/login?failed=true');
+    expect(sessionCookie).toBeUndefined();
+    expect(s.logged).toContain('warn: a sign-in started no session');
+  });
+
   it('refuses an answer from another issuer', async () => {
     const s = await setup();
     const started = await s.send('login', `${PORTAL}${LOGIN_PATH}`);
@@ -214,6 +224,17 @@ describe('the redirect sign-in (#710)', () => {
       headers: { cookie: pairsOf(started).join('; ') },
     });
     expect(done.headers.get('location')).toBe('/login?failed=true');
+  });
+
+  it('limits the sign-ins one browser finishes, before it asks the realm', async () => {
+    const s = await setup();
+    const callback = `${PORTAL}${CALLBACK_PATH}?code=x&state=y`;
+    for (let i = 0; i < 20; i += 1) expect((await s.send('callback', callback)).status).toBe(303);
+    const asked = s.realm.requests.length;
+    const refused = await s.send('callback', callback);
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('retry-after')).toMatch(/^\d+$/);
+    expect(s.realm.requests).toHaveLength(asked);
   });
 
   it('limits the sign-ins one browser starts', async () => {
@@ -567,7 +588,7 @@ describe('the sign-out (#710)', () => {
           headers: { origin: PORTAL, cookie: `${s.auth.cookieName}=${'x'.repeat(43)}` },
         })
       )
-    ).rejects.toThrow('the store is down');
+    ).rejects.toThrow('the session store failed');
   });
 });
 

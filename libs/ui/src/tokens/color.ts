@@ -23,9 +23,9 @@ const HEX = /^#([0-9a-f]{6})$/i;
 
 /** Parses `#rrggbb`. Returns `null` for anything else, including the short and alpha forms. */
 export function parseHex(value: string): Rgb | null {
-  const match = HEX.exec(value);
-  if (!match) return null;
-  const n = Number.parseInt(match[1], 16);
+  const [, digits] = HEX.exec(value) ?? [];
+  if (digits === undefined) return null;
+  const n = Number.parseInt(digits, 16);
   return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, alpha: 1 };
 }
 

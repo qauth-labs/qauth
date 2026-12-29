@@ -9,7 +9,7 @@ import {
   type VerifiedIdentity,
 } from '@qauth-labs/server-federation';
 import { decodeProtectedHeader } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { createFakeProvider, type FakeSignIn } from '../testing/fake-provider';
@@ -148,11 +148,13 @@ describe('a signed client secret (#671)', () => {
       }),
     ]);
     const form = provider.tokenRequests[0];
+    assert.isDefined(form);
     expect(form.get('client_id')).toBe(CLIENT_ID);
     expect(form.get('client_secret')).toBe(host.signedAssertions[0]);
     expect(form.has('client_assertion')).toBe(false);
-    expect(decodeProtectedHeader(host.signedAssertions[0]).alg).toBe('ES256');
+    expect(decodeProtectedHeader(host.signedAssertions[0] ?? '').alg).toBe('ES256');
     const [claims] = provider.assertions;
+    assert.isDefined(claims);
     expect(claims).toMatchObject({ iss: 'TEAM123456', sub: CLIENT_ID, aud: ORIGIN });
     expect(typeof claims['jti']).toBe('string');
     // Sixty seconds: the client sets `exp`, and the signer stamps `iat` a moment later.
@@ -290,6 +292,36 @@ describe('a multi-tenant issuer template (#671)', () => {
   });
 });
 
+describe('a provider that takes no prompt=login', () => {
+  it('is asked for a new sign-in by max_age and the claim alone', async () => {
+    const provider = await createFakeProvider({ issuer: ORIGIN });
+    const sent = async (options: { loginPrompt?: false }) => {
+      const method = preset({
+        configSchema: plainSchema,
+        upstreamConfig: (config: PlainConfig) => ({
+          issuer: ORIGIN,
+          clientId: config.clientId,
+          clientAuthentication: {
+            method: 'client_secret_basic',
+            clientSecret: config.clientSecret,
+          },
+        }),
+        ...options,
+      });
+      const host = await testHost(method, PLAIN_CONFIG, provider);
+      const start = await startUpstreamStep(
+        method,
+        { uiLocales: [], freshSignIn: true },
+        host.context
+      );
+      const { searchParams } = new URL(start.redirectTo);
+      return [searchParams.get('prompt'), searchParams.get('max_age')];
+    };
+    expect(await sent({})).toEqual(['login', '0']);
+    expect(await sent({ loginPrompt: false })).toEqual([null, '0']);
+  });
+});
+
 describe('response members and identity claims (#671)', () => {
   const memberPreset = (
     identityClaims?: UpstreamOidcPresetOptions<PlainConfig>['identityClaims'],
@@ -379,6 +411,16 @@ describe('response members and identity claims (#671)', () => {
     expect(method.extractAttributes(identity).map((attribute) => attribute.attrKey)).toEqual([
       'nickname',
     ]);
+  });
+
+  it("calls identityClaims as the preset's own method, so it may read `this`", async () => {
+    const { provider, method, host } = await memberHost(function (this: {
+      readonly origins: readonly string[];
+    }) {
+      return { nickname: this.origins[0] };
+    });
+    const { completion } = await signIn(method, host, provider, { sub: 'user-1' });
+    expect(identityOf(completion).rawClaims).toMatchObject({ nickname: ORIGIN });
   });
 
   it('never sets a claim the provider vouches for, or its flag, from the preset', async () => {

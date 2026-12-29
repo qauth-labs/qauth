@@ -247,7 +247,7 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
         const re = new RegExp(MD_LINK_RE.source, MD_LINK_RE.flags);
         let match: RegExpExecArray | null;
         while ((match = re.exec(content))) {
-          links.push({ file, url: match[1] });
+          links.push({ file, url: match[1] ?? '' });
         }
       }
     }
@@ -454,7 +454,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // (an ADR's link to the upgrade note, the review's 2026-12-08 note to the
     // PQC Operator Runbook) and two → ROUTE (ADR-005 → ADR-022, ADR-022 →
     // ADR-005).
-    expect(extractAllLinks()).toHaveLength(663);
+    //
+    // 663 → 664 with the 2026-12-28 note in ADR-022: one external link, to the
+    // PQC Operator Runbook.
+    expect(extractAllLinks()).toHaveLength(664);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -604,7 +607,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // OpenID Foundation's post, OIDC DCR 1.0 §2, RFC 9964, RFC 9864).
     // Hybrid signing on by default (#1195): 332 → 334 external (the upgrade
     // note, and the review's note → the PQC Operator Runbook).
-    expect(untouchedExternalOrAnchor).toBe(334 + 40);
+    // The 2026-12-28 note in ADR-022: 334 → 335 external (the PQC Operator
+    // Runbook).
+    expect(untouchedExternalOrAnchor).toBe(335 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.

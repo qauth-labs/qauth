@@ -16,11 +16,11 @@ export class UsageError extends Error {
  * {@link EXIT.error} unless the failure has a code of its own.
  */
 export class CliError extends Error {
-  constructor(
-    message: string,
-    readonly exitCode: ExitCode = EXIT.error
-  ) {
+  readonly exitCode: ExitCode;
+
+  constructor(message: string, exitCode: ExitCode = EXIT.error) {
     super(message);
+    this.exitCode = exitCode;
     this.name = 'CliError';
   }
 }

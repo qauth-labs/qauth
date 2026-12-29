@@ -167,6 +167,11 @@ export interface CredentialStatusCheckerConfig {
   readonly requestTimeoutMs?: number;
   /** Ceiling on cache reuse in seconds; see {@link DEFAULT_MAX_CACHE_TTL_SECONDS}. */
   readonly maxCacheTtlSeconds?: number;
+  /**
+   * The oldest a Status List Token without `exp` may be, in seconds from its
+   * `iat`; see `DEFAULT_STATUS_LIST_MAX_AGE_SECONDS`.
+   */
+  readonly maxTokenAgeSeconds?: number;
   /** Clock skew tolerance in seconds applied to the token's `exp`. */
   readonly clockToleranceSeconds?: number;
   /** Epoch-millisecond clock; injectable for deterministic tests. */
@@ -354,6 +359,9 @@ export function createCredentialStatusChecker(
       expectedUri: reference.uri,
       anchors,
       now: new Date(now()),
+      ...(config.maxTokenAgeSeconds !== undefined
+        ? { maxAgeSeconds: config.maxTokenAgeSeconds }
+        : {}),
       ...(config.clockToleranceSeconds !== undefined
         ? { clockToleranceSeconds: config.clockToleranceSeconds }
         : {}),

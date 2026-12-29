@@ -182,7 +182,13 @@ export async function registerClient(
 }
 
 /** A ceremony page the browser was shown, by the step it asks for. */
-export type Page = 'identifier' | 'password' | 'email_code' | 'new_password' | 'consent';
+export type Page =
+  | 'identifier'
+  | 'password'
+  | 'email_code'
+  | 'new_password'
+  | 'profile'
+  | 'consent';
 
 /** What the authorization endpoint sent the client, and what the browser saw on the way. */
 export interface Authorization {
@@ -257,6 +263,10 @@ function pageOf(html: string): { readonly page: Page; readonly form: HtmlForm } 
   if (code) return { page: 'email_code', form: code };
   const newPassword = stepForm(forms, 'new_password', hasField('new_password'));
   if (newPassword) return { page: 'new_password', form: newPassword };
+  const profile = stepForm(forms, 'profile', (form) =>
+    form.inputs.some((input) => input.name.startsWith('values.'))
+  );
+  if (profile) return { page: 'profile', form: profile };
   const consent = stepForm(forms, 'consent', (form) =>
     form.buttons.some((button) => button.name === 'decision' && button.value === 'allow')
   );
@@ -265,9 +275,10 @@ function pageOf(html: string): { readonly page: Page; readonly form: HtmlForm } 
 
 /**
  * The most pages one authorization may show: the identifier, the mailed code,
- * the new password and the consent of a sign-up; one fewer for a sign-in.
+ * the new password, the profile details and the consent of a sign-up; fewer
+ * for a sign-in.
  */
-const MAX_PAGES = 4;
+const MAX_PAGES = 5;
 
 /** What `account` types on a page that asks who the person is or signs them up. */
 async function answerOf(
@@ -278,6 +289,8 @@ async function answerOf(
   if (page === 'identifier') return { login_hint: account.email };
   if (page === 'password') return { password: account.password };
   if (mailedCode === undefined) throw new Error(`A sign-in was asked for the ${page} page`);
+  // A new realm asks for a display name, which may stay empty.
+  if (page === 'profile') return {};
   return page === 'email_code' ? { otp: await mailedCode() } : { new_password: account.password };
 }
 

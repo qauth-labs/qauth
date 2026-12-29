@@ -3,7 +3,7 @@ title: Docker Guide
 description: Running QAuth with Docker Compose — production and development, service details, and troubleshooting.
 sidebar:
   order: 1
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-25'
 ---
 
 This guide covers the Docker setup for QAuth: **production** (prod build, no watch) and **development** (dev image, Compose Watch + `nx serve --watch`).
@@ -22,10 +22,20 @@ QAuth uses Docker Compose to orchestrate the following services:
 | **realm-origin**     | `nginx:1.30-alpine`  | `http://localhost:3000`: `/ui/*` to the ceremony app, the rest to the auth server |
 | **developer-portal** | Custom               | TanStack Start web UI for sign-in and OAuth clients                               |
 
+The admin console and the account console are services too, behind the
+`consoles` profile: [Consoles](/operate/consoles/) turns them on.
+
 Compose builds the custom images from source. Each release from 0.4.0 on also
 publishes every one of them, signed and attested, and the account and admin
 consoles' images too, so a deployment can pin their digests instead of
 building them: see [Published images](/operate/images/).
+
+The Compose files and the Dockerfiles name every other image by its tag and its
+digest, `postgres:18-alpine@sha256:…`, so a checkout always runs and builds on the
+same bytes. `docker compose pull` therefore brings no newer PostgreSQL, Redis or
+nginx build: updating the checkout does, since its digests are moved as the images
+are built again. To run a newer build before that, name it for the service in an
+override file (`docker-compose.override.yml`).
 
 ### Production vs development
 
@@ -41,7 +51,7 @@ Both `auth-server` and `developer-portal` follow this convention: a multi-stage
 
 - Docker **23.0+** (BuildKit on by default) or earlier Docker with `DOCKER_BUILDKIT=1` set. The auth-server and migration-runner Dockerfiles use `# syntax=docker/dockerfile:1.7` and a `--mount=type=cache` pnpm-store mount, both of which require BuildKit.
 - Docker Compose 2.0+
-- Docker Compose **2.24.4+** for development (`docker-compose.dev.yml` uses the `!reset` merge tag; `--watch` needs 2.22+)
+- Docker Compose **2.24.4+** for development and for the [consoles](/operate/consoles/) (`docker-compose.dev.yml` and `docker-compose.consoles.yml` use the `!reset` merge tag; `--watch` needs 2.22+)
 - OpenSSL (for generating the KEK)
 
 ## Quick Start
@@ -60,13 +70,15 @@ and for RS256 keys.
 # Copy the example environment file
 cp .env.docker.example .env
 
-# Edit .env: set DB_PASSWORD, JWT_ISSUER and KEK
+# Edit .env: set DB_PASSWORD, REDIS_PASSWORD, JWT_ISSUER and KEK
 ```
 
 Example `.env` content:
 
 ```bash
-DB_PASSWORD=your_secure_password
+# One password each for PostgreSQL and Redis: openssl rand -hex 24
+DB_PASSWORD=...
+REDIS_PASSWORD=...
 
 JWT_ISSUER=http://localhost:3000
 
@@ -75,6 +87,10 @@ JWT_ISSUER=http://localhost:3000
 KEK=...
 ```
 
+> **Set both passwords.** `docker compose` stops while `DB_PASSWORD` or
+> `REDIS_PASSWORD` is unset or empty. `DB_PASSWORD` is part of a URL, so keep it
+> to letters and digits.
+>
 > **Set a KEK.** At its first boot the server imports the JWT keys and
 > `SESSION_COOKIE_SECRET`, when set, into the realm's encrypted key store,
 > wrapped with `KEK`, and refuses to start without one. See
@@ -191,7 +207,8 @@ docker compose ps developer-portal
 ### PostgreSQL
 
 - **Image**: `postgres:18-alpine`
-- **Port**: 5432 (mapped to host)
+- **Port**: 5432, published on the host's loopback address (`127.0.0.1`) alone
+- **Password**: `DB_PASSWORD`
 - **Database**: `qauth`
 - **User**: `qauth`
 - **Features**: `uuidv7()` native support (PostgreSQL 18+)
@@ -202,10 +219,24 @@ Connect via psql:
 docker exec -it qauth-postgres psql -U qauth -d qauth
 ```
 
+PostgreSQL keeps the password its volume was made with, so a new `DB_PASSWORD`
+in `.env` alone locks the services out. Change both. `\password` asks for the
+new one and keeps it out of the logs:
+
+```bash
+docker compose exec postgres psql -U qauth -d qauth -c '\password qauth'
+# Set the same password as DB_PASSWORD in .env, then:
+docker compose up -d
+```
+
+Keep both ports on the loopback address. A program on another machine that needs
+the database reaches it through a tunnel, such as SSH's.
+
 ### Redis
 
 - **Image**: `redis:7-alpine` (Redis 7)
-- **Port**: 6379 (mapped to host)
+- **Port**: 6379, published on the host's loopback address (`127.0.0.1`) alone
+- **Password**: `REDIS_PASSWORD`; `redis-cli` in the container signs in with it by itself
 
 Connect via redis-cli:
 
@@ -220,7 +251,8 @@ auth-server starts.
 
 - The image holds Node and one bundled program with the migrations beside it:
   no pnpm, nx or drizzle-kit. It reads `DATABASE_URL`, and the optional
-  system-client and database-user variables below.
+  system-client and database-user variables below, and the
+  [`DB_MIGRATION_*` time limits](/operate/database-limits/#the-migration-runners-limits).
 - It takes a Postgres advisory lock, so a second runner waits, then finds
   nothing to do. It logs each migration it applies with its duration.
 - It exits `0` when the database is current, whether it applied migrations or
@@ -337,7 +369,8 @@ applied:
 
 The seed manifest can write the same row as a `clients` entry instead, with
 these members, the `name` every entry has, `first_party_profile: web_redirect`
-and the `first_party_reason` a profile requires.
+and the `first_party_reason` a profile requires. [Consoles](/operate/consoles/)
+does it that way, with a script that makes the console's key too.
 
 #### The roles' database users
 
@@ -387,9 +420,10 @@ The main authentication API server.
 - **Metrics**: `GET /internal/metrics` on the internal listener,
   `127.0.0.1`, port `3443`, inside the container, never on port 3000 (see
   [Observability](/operate/observability/#who-can-read-the-metrics)).
-- **Production**: `Dockerfile` → a `pnpm deploy --prod` bundle, started by
-  `docker-entrypoint.sh` via `exec tsx src/main.ts`
-  (`apps/auth-server/docker-entrypoint.sh:5`).
+- **Production**: `Dockerfile` → the output of `auth-server:build` on `node:26-trixie-slim`,
+  started by `node /app/main.js`. The image holds no TypeScript and no development tool.
+  Each operator command is a program beside it, such as
+  `docker compose exec auth-server node keys-create.js`.
 - **Development**: `Dockerfile.dev` → `pnpm nx serve auth-server --watch`; use with `docker-compose.dev.yml` and `--watch`.
 
 ### Realm Origin
@@ -409,11 +443,11 @@ other path to the auth server, so a browser sign-in works after
 Three defaults of `docker-compose.yml` go with it. Each address is a fixed one on
 the Compose network, where `<prefix>` is `QAUTH_NETWORK_PREFIX`:
 
-| Variable                       | Default                    | What it does                                                                                                                                                                                        |
-| ------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CEREMONY_INTERACTION_API_URL` | `http://realm-origin:3001` | Where the ceremony app reads each step: a listener of this service that passes on step reads only, as `localhost`. With a `JWT_ISSUER` whose host is not `localhost`, set the realm's public origin |
-| `TRUST_PROXY`                  | `<prefix>.30`              | The proxies whose forwarded headers the auth server believes: this service's address. A list of your own names it too while the service runs                                                        |
-| `CEREMONY_APP_PEERS`           | `<prefix>.40`              | The ceremony app's address: its step reads count per interaction (`CEREMONY_APP_PEER_RATE_LIMIT`, 60 a minute), not against one address                                                             |
+| Variable                       | Default                           | What it does                                                                                                                                                                                                             |
+| ------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CEREMONY_INTERACTION_API_URL` | `http://realm-origin:3001`        | Where the ceremony app reads each step: a listener of this service that passes on step reads only, as `localhost`. With a `JWT_ISSUER` whose host is not `localhost`, set the realm's public origin                      |
+| `TRUST_PROXY`                  | `<prefix>.10,.30,.50,.60` in full | The proxies whose forwarded headers the auth server believes: this service, the developer portal and the consoles, which report the visitor each request is for. A list of your own names each of them too while it runs |
+| `CEREMONY_APP_PEERS`           | `<prefix>.40`                     | The ceremony app's address: its step reads count per interaction (`CEREMONY_APP_PEER_RATE_LIMIT`, 60 a minute), not against one address                                                                                  |
 
 **With a reverse proxy of your own,** do not put it in front of port 3000. This
 service replaces `X-Forwarded-For` with the address that connected to it, and
@@ -423,9 +457,13 @@ limits. Let your proxy take this service's place:
 1. Run it on `qauth-network`, at a fixed address below `<prefix>.128`, and send
    `/ui/*` to `ceremony-app:3000` and every other path to `auth-server:3000`, by
    [the proxy's rules](/operate/reverse-proxy/#the-rules).
-2. Name its address in `TRUST_PROXY`, beside the portal's, and in
-   `CEREMONY_TRUST_PROXY`.
-3. Set `CEREMONY_INTERACTION_API_URL` to the realm's public origin.
+2. Name its address in `TRUST_PROXY`, beside the portal's and the consoles', and
+   in `CEREMONY_TRUST_PROXY`.
+3. Set `CEREMONY_INTERACTION_API_URL` to the realm's public origin, and make the
+   realm's host lead to your proxy on `qauth-network` (a network alias), so the
+   ceremony app's step reads reach it from the address `CEREMONY_APP_PEERS`
+   names. By another way they arrive from the network's gateway, and every
+   browser shares one limit of step reads.
 4. Take away the published ports of `realm-origin` and `ceremony-app`
    (`ports: !reset []` in an override file).
 
@@ -553,6 +591,14 @@ docker exec -it qauth-postgres sh
 docker exec -it qauth-redis sh
 ```
 
+The production images of the migration runner, the ceremony app, the consoles and the developer
+portal have no shell ([What the images are built on](/operate/images/#what-the-images-are-built-on)).
+Run `node` in them instead:
+
+```bash
+docker exec qauth-developer-portal node -p process.version
+```
+
 ## Environment Variables
 
 > **The Compose `environment:` map is an allowlist.** The `auth-server` service
@@ -564,8 +610,11 @@ docker exec -it qauth-redis sh
 > to its schema default inside the container no matter what `.env` says,
 > silently.
 >
-> Every variable documented on this page is on that map, so `.env` works for all
-> of them. Entries take one of two forms: `VAR: ${VAR:-default}` restates a
+> Every setting of the auth server is on that map, so `.env` works for all of
+> them, but for a few the file sets itself, such as `DATABASE_URL`, and the
+> ones that belong to a test or to another service. A test in
+> `libs/server/config` lists those with the reason, and fails when a new
+> setting is neither on the map nor on its list. Entries take one of two forms: `VAR: ${VAR:-default}` restates a
 > default in the file, while a bare `VAR:` is a null value that Compose resolves
 > from `.env` (or the shell) and omits entirely when unset, letting the schema
 > default apply without this file having to track it. Prefer the bare form when
@@ -577,6 +626,7 @@ See `.env.docker.example` for all available variables. Key variables:
 | Variable                       | Required | Description                                                                                                                                                      |
 | ------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DB_PASSWORD`                  | Yes      | PostgreSQL password                                                                                                                                              |
+| `REDIS_PASSWORD`               | Yes      | Redis password                                                                                                                                                   |
 | `JWT_PRIVATE_KEY`              | No       | EdDSA private key (PEM format), imported into the realm key store; unset, the first boot generates the signing keys                                              |
 | `JWT_PUBLIC_KEY`               | No       | EdDSA public key (PEM format); derived from the private key when unset                                                                                           |
 | `KEK`                          | Yes      | Key-encryption key, the base64 of 32 random bytes; wraps every key in the realm key store (or `KEK_PATH`, a file holding it, mounted into the container)         |
@@ -597,7 +647,9 @@ See `.env.docker.example` for all available variables. Key variables:
 > code too. It seeds the default realm's `accounts.requireVerifiedAccount`
 > when the realm is created: on a stack that already started once, the realm
 > keeps its stored value, so remove the volumes (`docker-compose down -v`,
-> which deletes all data) to start over with it.
+> which deletes all data) to start over with it. The server logs a mail's text
+> only with `NODE_ENV=development`; in production it logs that a mail was not
+> delivered, and names each realm on `mock` at boot.
 
 #### Developer Portal
 
@@ -639,7 +691,7 @@ Whether a realm accepts CIMD clients, and from which hosts, is the realm's own p
 
 A fetched document is cached per URL, for every realm. Each realm's switch and trust policy are checked before the cache is read, so a document one realm resolved never lets its client into a realm that refuses the host.
 
-A fetch that fails for a reason that may pass, a timeout, a network error, an egress client too busy to make the call (`busy`), a `429` or a `5xx`, does not refuse the client ([#1178](https://github.com/qauth-labs/qauth/issues/1178), CIMD `-03` §6.1). The server serves the document's last valid copy, which it keeps for `CIMD_CACHE_MAX_TTL` past the copy's own lifetime and never for a response the client marked not to be cached (`no-store`, `no-cache`, `max-age=0` or an `Expires` in the past; such a response also drops any copy an earlier one left), and logs `CIMD document fetch failed transiently; serving the last valid copy`. With no copy, the authorization and token endpoints answer `503` with `Retry-After: 10`, and the client's refresh tokens stay valid. Every other failure is terminal: the copies are dropped and the client is refused with `invalid_client` until its document is right again. When the document at a client's URL names another `client_id`, the server also revokes the refresh tokens of the client it had stored under that URL, and logs `CIMD document names another client_id: the client refresh tokens were revoked`. A revocation whose database write fails stays marked in Redis, and the client is refused until a later one goes through, even once its document is right again.
+A fetch that fails for a reason that may pass, a timeout, a network error, an egress client too busy to make the call (`busy`), a `429` or a `5xx`, does not refuse the client ([#1178](https://github.com/qauth-labs/qauth/issues/1178), CIMD `-03` §6.1). The server serves the document's last valid copy, which it keeps for `CIMD_CACHE_MAX_TTL` past the copy's own lifetime and never for a response the client marked not to be cached (`no-store`, `no-cache`, `max-age=0` or an `Expires` in the past; such a response also drops any copy an earlier one left), and logs `CIMD document fetch failed transiently; serving the last valid copy`. With no copy, the authorization and token endpoints answer `503` with `Retry-After: 10`, and the client's refresh tokens stay valid. A host whose address is not public is answered exactly as one that does not resolve, the last valid copy included; the event's `reason` is `cimd_document_blocked`. A `client_id` that is such an address itself, not a name, is refused with `invalid_client`. Every other failure is terminal: the copies are dropped and the client is refused with `invalid_client` until its document is right again. When the document at a client's URL names another `client_id`, the server also revokes the refresh tokens of the client it had stored under that URL, and logs `CIMD document names another client_id: the client refresh tokens were revoked`. A revocation whose database write fails stays marked in Redis, and the client is refused until a later one goes through, even once its document is right again.
 
 A metadata document and a client's `jwks_uri` are fetched through the egress client and never reach a private, loopback or link-local address, whatever the configuration: the client named them, and the [egress allowlist](#outbound-calls-and-the-egress-allowlist) applies only to destinations the operator or an admin set.
 
@@ -665,6 +717,21 @@ UPDATE realms
 
 The update raises the realm's `policies_version`, and every node applies it within the realm resolver's cache time (30 s by default), with no restart; a client may hold the realm's discovery documents for up to an hour (`max-age=3600`). Write a domain in lower case, with at least two labels and no IP address: a value the [policy schema](/reference/realm-policies/#registration) refuses fails the realm's token, authorization and discovery requests until it is corrected. `policies_version > 0` leaves alone a realm that has no policies yet, which runs on the environment until a boot fills it.
 
+#### New clients of one domain
+
+A CIMD client is stored in the realm when its document first resolves there. Under `accept-any-https`,
+one registrable domain (`example.com`, whatever the host names under it) adds at most 50 new clients to
+a realm in an hour; all IP addresses count as one domain. Past that, a new client of the domain is
+answered `503` with `Retry-After`, and the event of the refusal has the reason `cimd_new_client_limit`.
+Clients the realm already has are not counted, and neither is any client under the `allowlist` policy.
+A realm caches at most 1,000 documents an hour of clients that never obtained a token; past that such
+a client still resolves, from a fetch at each use until the hour ends.
+
+A client that obtains no token within a day of being stored is deleted by the hourly `purge-expired`
+job, unless something refers to it (a consent, a code, a session, a role) or an operator configured,
+disabled or suspended it. It is stored again when its document next resolves. Clients of dynamic
+registration are not deleted.
+
 #### Hostile document hosts
 
 Under `accept-any-https`, anyone can make the server fetch a document from a host they choose, by
@@ -672,21 +739,25 @@ sending its URL as a `client_id`. The fetch includes a TLS handshake with that h
 host can keep the TLS library busy for seconds per handshake, in one call nothing interrupts. QAuth
 never runs that handshake on the thread that serves requests:
 
-- The CIMD and `jwks_uri` fetches run on worker threads, at most 8 at a time and 2 per host name. A
-  thread a host keeps busy holds its slot until the handshake ends, so a caller with many host names
-  can fill all 8. Other documents that are not cached then fail to load, and their clients are
-  refused, until the slots free.
-- The SSRF-safe egress client, which these fetches move to (#481), runs each exchange in a fetch
-  process of its own instead. A process is killed at its deadline and a fresh one takes its place,
+- The SSRF-safe egress client, which makes the CIMD and `jwks_uri` fetches and every other call to a
+  configured or named host, runs each exchange in a fetch process of its own. A process is killed at its deadline and a fresh one takes its place,
   so a hostile host holds a slot for no longer than the deadline. At most 8 processes run, and the
   host names under one registrable domain (`a.example.com`, `b.example.com`) share 2 of them. A
   process starts with an empty environment and, on Linux, none of the server's open files (on
   other systems, a descriptor the server inherited without close-on-exec reaches it). Each takes about
   70 MB, so a full pool needs about 600 MB beside the server; Linux ends a fetch process first
   when memory runs out.
+- The fetches of hosts a client names (CIMD documents and `jwks_uri` key sets) hold at most 4 of the 8
+  processes, and at most 32 of the 64 places in the queue. They count per registrable domain apart
+  from the other calls, and all IP addresses among them count as one domain. So sign-in at an
+  upstream provider, webhooks, back-channel logout and event deliveries keep the other 4 processes
+  however many hosts clients name.
+- SMTP mail is sent the same way, each mail in a process of its own that is killed after 60 seconds:
+  at most 12 at a time, about 60 MB each, and 4 for the hosts under one registrable domain.
 
-Neither makes a hostile host free: a caller who names enough domains still keeps fetches busy until
-their deadlines. The mitigation is the `allowlist` trust policy, in every realm that accepts CIMD
+This does not make a hostile host free: a caller who names enough domains still keeps the 4 processes
+of the client fetches busy until their deadlines. CIMD documents and key sets that are not cached then
+load late or not at all, and their clients are asked to try again. The mitigation is the `allowlist` trust policy, in every realm that accepts CIMD
 clients: the server then fetches a Client ID Metadata Document only from the realm's trusted
 domains, so an unauthenticated caller can no longer pick the host. `CIMD_TRUST_POLICY=allowlist`
 and `CIMD_TRUSTED_DOMAINS` seed it for a new realm; set an existing realm's as in
@@ -750,7 +821,7 @@ An MCP server, or any resource server, whose clients are whoever its users bring
 - The token endpoint applies the rule again when it redeems a code and on every refresh: a `resource` that narrows the audience drops the scopes of the resources it leaves out, and closing a resource to a client drops its scopes from the client's next token. Removing a scope from the resource, or the resource itself, makes a refresh that still carries the scope fail with `invalid_scope`, as taking a scope off a client's own list does: the client goes on by narrowing `scope`, or asks the user again.
 - Register a resource only once every node runs a release that has this section: during a rolling upgrade, a node of an earlier release grants a scope by the client's own list alone, with any `resource` or none.
 - `access_token_signing_alg: "RS256"` has the resource's access tokens signed with the realm's RS256 key, for a resource server that verifies RSA signatures only; `"ML-DSA-44"`, `"ML-DSA-65"` or `"ML-DSA-87"` has them signed as plain ML-DSA tokens with the realm's key of that set ([Keys for plain ML-DSA tokens](/operate/keys/#keys-for-plain-ml-dsa-tokens)); left out, they take the realm's own algorithm, EdDSA or ES384. Such a token is issued only to a client whose `audience` lists the resource, whatever `clients` says, and a request whose audiences take different algorithms is refused with `invalid_target`: ask for a token per resource. See [Access tokens for a resource that verifies RSA only](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only). Set it only once every node runs a release that reads it: a node of an earlier release signs the resource's tokens with the realm's own algorithm.
-- `name` is what the consoles call the resource server, and `status` where it stands (#605): `approved`, or `pending`, `rejected` or `disabled`, in which it binds no scope and no token names it (`invalid_target`). The seed registers an entry without a `status` approved, and a run leaves the stored name and status as they are unless the entry states them, so a resource an admin disabled stays disabled. The seed refuses an entry whose indicator a developer registered through the developer API.
+- `name` is what the consoles call the resource server, and `status` where it stands (#605): `approved`, or `pending`, `rejected` or `disabled`, in which it binds no scope and no token names it (`invalid_target`); one a developer registered that no admin has ever approved binds no scope either, and refuses no request unless it is `disabled`. The seed registers an entry without a `status` approved, and a run leaves the stored name and status as they are unless the entry states them, so a resource an admin disabled stays disabled. The seed refuses an entry whose indicator a developer registered through the developer API.
 
 #### Granting scopes to a CIMD client
 
@@ -1005,13 +1076,13 @@ client on `/oauth/authorize`. Set the profile on the client's entry in the
 }
 ```
 
-| Manifest field             | Meaning                                                                                                                                                                                                                                                                                                 |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `first_party_profile`      | `web_redirect`: a web front-end on the redirect flow; it earns only the consent waiver at `/oauth/authorize`. `native_backend`: the backend of a native app, for the authorization challenge endpoint; at `/oauth/authorize` it gets the same waiver, and every request of it counts as `prompt=login`. |
-| `first_party_policy`       | `native_backend` only: `flows` (a non-empty set of `login`, `register`, `reset`; default `["login"]`), `email_code_after_password` (default `false`) and `pkce_required` (default `true`). No other member is accepted.                                                                                 |
-| `dpop_bound_access_tokens` | Whether the client's access tokens are DPoP-bound while `DPOP_ENABLED` is on. Default `true` for `native_backend`, `false` for every other client.                                                                                                                                                      |
-| `first_party_reason`       | Required with a profile, refused without one: why the app is first party. It is stored with the client and recorded in the change's event.                                                                                                                                                              |
-| `system_client`            | The developer portal's system client, as the migration runner provisions it: `redirect_uris`, `jwks` or `jwks_uri`, and optionally `client_id` (by default the seed's `SYSTEM_CLIENT_ID` when it is set, else `system`: the auth server's id) and `first_party_reason`. It always converges.            |
+| Manifest field             | Meaning                                                                                                                                                                                                                                                                                                         |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `first_party_profile`      | `web_redirect`: a web front-end on the redirect flow; it earns only the consent waiver at `/oauth/authorize`. `native_backend`: the backend of a native app, for the authorization challenge endpoint; at `/oauth/authorize` it gets the same waiver, and every request of it counts as `prompt=login`.         |
+| `first_party_policy`       | `native_backend` only: `flows` (a non-empty set of `login`, `register`, `reset`; default `["login"]`), `email_code_after_password` (only `false`: the check is not available yet, and a client whose policy holds `true` is not first party) and `pkce_required` (default `true`). No other member is accepted. |
+| `dpop_bound_access_tokens` | Whether the client's access tokens are DPoP-bound while `DPOP_ENABLED` is on. Default `true` for `native_backend`, `false` for every other client.                                                                                                                                                              |
+| `first_party_reason`       | Required with a profile, refused without one: why the app is first party. It is stored with the client and recorded in the change's event.                                                                                                                                                                      |
+| `system_client`            | The developer portal's system client, as the migration runner provisions it: `redirect_uris`, `jwks` or `jwks_uri`, and optionally `client_id` (by default the seed's `SYSTEM_CLIENT_ID` when it is set, else `system`: the auth server's id) and `first_party_reason`. It always converges.                    |
 
 - A profile needs `token_endpoint_auth_method: "private_key_jwt"` and is refused
   on an agent. `native_backend` also needs `jwks` or `jwks_uri`, the
@@ -1275,6 +1346,7 @@ for the resolution model.
 | `OID4VP_ISSUER_ASSURANCE`           | No                | _(unset)_      | Per-issuer eIDAS level of assurance, mapped to the OIDC `acr` claim ([ADR-010](/reference/records/adr/010-acr-assurance-mapping/)). Listing an issuer here does **not** make it trusted. |
 | `OID4VP_STATUS_LIST_TRUST_ANCHORS`  | No                | _(empty)_      | Trust anchors for Token Status List revocation checking (or `_PATH` to read them from a file).                                                                                           |
 | `OID4VP_STATUS_LIST_URI_ALLOWLIST`  | No                | _(empty)_      | Permitted status-list URIs.                                                                                                                                                              |
+| `OID4VP_STATUS_LIST_MAX_AGE`        | No                | `172800`       | The oldest a status list whose token has no `exp` may be, in seconds since it was issued.                                                                                                |
 | `OID4VP_STATUS_LIST_SIGNERS`        | No                | _(unset)_      | Which status issuer may sign the lists under a URI prefix on another host (a CDN), as JSON. Unset: the signer's certificate must name the list host.                                     |
 | `OID4VP_WALLET_INVOCATION_ENDPOINT` | No                | `openid4vp://` | The wallet deep-link / QR target. Script-capable schemes (`javascript:`, `data:`) are refused at boot.                                                                                   |
 
@@ -1321,7 +1393,7 @@ lsof -i :3000
 
 # Modify port mappings in docker-compose.yml
 ports:
-  - '5433:5432'  # Map to different host port
+  - '127.0.0.1:5433:5432'  # Map to different host port
 ```
 
 Port 3000 is the `realm-origin` service's, and part of the issuer: with another
@@ -1417,16 +1489,18 @@ This Docker setup is designed for **local development**. For production:
    per-IP rate limit, the sign-in's round limits among them, keys on the client
    address. With a proxy that `TRUST_PROXY` does not name, the auth-server sees
    every request as coming from the proxy, so all users share one bucket and one
-   caller can lock everyone out. The developer portal counts as a proxy too: it
-   forwards one address, the client of the connection it is serving. List only
+   caller can lock everyone out. The developer portal and the consoles count as
+   proxies too: each forwards one address, the client of the connection it is
+   serving. List only
    the addresses of the proxies in front of the auth-server and of the developer
    portal, never a range that clients can connect from. A broad private range
    such as `uniquelocal`, or the whole Docker network, also covers the bridge
    gateway, which host-local and published-port clients appear from. In this
-   Compose stack the portal has a fixed address, `172.30.80.10`, and the
-   `realm-origin` service has `172.30.80.30`, the default. Name the portal and
-   the proxy in front of the auth-server, such as
-   `TRUST_PROXY=172.30.80.10,172.30.80.20`. `TRUST_PROXY=true` and hop counts
+   Compose stack the portal has a fixed address, `172.30.80.10`, as have the
+   `realm-origin` service, `172.30.80.30`, the account console, `172.30.80.50`,
+   and the admin console, `172.30.80.60`: the default names all four. With a
+   proxy of your own, name it in place of `realm-origin`, such as
+   `TRUST_PROXY=172.30.80.10,172.30.80.20,172.30.80.50,172.30.80.60`. `TRUST_PROXY=true` and hop counts
    are rejected, because they would let any caller choose its own address. With
    a TLS proxy in front of the portal, set `PORTAL_TRUST_PROXY` on the portal to
    that proxy's address, so the portal forwards each visitor's address rather
@@ -1477,7 +1551,10 @@ This Docker setup is designed for **local development**. For production:
    concurrent check holds `PASSWORD_MEMORY_COST` (64 MiB by default), so raise
    the memory limit with it.
 
-   Checks beyond the running ones wait in a queue. A client-secret check
+   Checks beyond the running ones wait in queues: one for client secrets, one
+   for sign-ins, one for the secrets of dynamic registrations and one for the
+   rest, such as the hash of a new password. A
+   free thread goes to each in turn. A client-secret check
    (`/oauth/token`, `/oauth/introspect`, `/oauth/revoke`) that would wait
    behind `PASSWORD_HASH_QUEUE_LIMIT` others (32 by default) is refused at
    once, before any hash, with `503 Service Unavailable`,
@@ -1485,10 +1562,15 @@ This Docker setup is designed for **local development**. For production:
    waiting until its caller times out. Each refusal is logged at `warn` with
    the client and the queue length, and counted in
    `qauth_client_secret_checks_shed_total` (see
-   [Observability](/operate/observability/#metrics-get-internalmetrics)). Sign-ins and
-   registrations are not refused: they wait their turn, and count toward the
-   queue while they wait. Raise the limit if legitimate clients see these
-   refusals while the host has CPU to spare; lower it to fail faster.
+   [Observability](/operate/observability/#metrics-get-internalmetrics)). A
+   sign-in that would wait behind `PASSWORD_SIGN_IN_QUEUE_LIMIT` others (64 by
+   default) is refused with `503` and `Retry-After` too, whether or not its
+   address has an account, and logged at `error` as
+   `sign-in engine store unavailable` with `The Argon2 queue is full`. A
+   confidential client's `POST /oauth/register` is refused the same way behind
+   `PASSWORD_HASH_QUEUE_LIMIT` other registrations. Raise a
+   limit if legitimate clients or people see these refusals while the host has
+   CPU to spare; lower it to fail faster.
 
 7. **Set up monitoring** (Prometheus, Grafana)
 8. **Enable logging aggregation** (ELK, Loki)
@@ -1502,6 +1584,17 @@ A comprehensive test script is available:
 ```bash
 ./scripts/test-docker.sh
 ```
+
+:::caution[Run it on a machine with no QAuth install.]
+The test starts the stack as a Compose project of its own, `qauth-docker-test`,
+with its own volumes, and leaves it running. It uses the same container names
+and ports as an install, so it stops without changing anything when the machine
+has QAuth containers. It also stops when an earlier run left data;
+`./scripts/test-docker.sh --reset` deletes that data, and no other. The
+script of earlier releases, 0.3.1 among them, runs `docker-compose down -v` on
+the installed project, which deletes its database: never run that one beside an
+install.
+:::
 
 This verifies:
 

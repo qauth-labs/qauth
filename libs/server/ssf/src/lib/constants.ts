@@ -70,6 +70,15 @@ export const SSF_DESCRIPTION_MAX = 1024;
 /** The most entries of `events_requested`. */
 export const SSF_EVENTS_REQUESTED_MAX = 64;
 
+/** The most entries of an `events_supported` or `events_delivered` a receiver sends back. */
+export const SSF_EVENTS_LISTED_MAX = 256;
+
+/** The longest `iss` a receiver sends back, in characters. */
+export const SSF_ISSUER_MAX = 2048;
+
+/** The most entries of an `aud` list a receiver sends back. */
+export const SSF_AUDIENCES_MAX = 64;
+
 /** The longest `endpoint_url`, in characters. */
 export const SSF_ENDPOINT_URL_MAX = 2048;
 

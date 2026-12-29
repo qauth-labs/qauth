@@ -2,10 +2,8 @@ import {
   MAX_ACCESS_TOKEN_LIFESPAN_SECONDS,
   MAX_FAILED_LOGIN_ATTEMPTS,
   MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
-  MAX_FAILED_LOGIN_WINDOW_SECONDS,
   MAX_REFRESH_TOKEN_LIFESPAN_SECONDS,
   MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
-  MIN_FAILED_LOGIN_WINDOW_SECONDS,
 } from '@qauth-labs/server-config';
 import type { ProfileField } from '@qauth-labs/shared-user-profile';
 import {
@@ -15,7 +13,6 @@ import {
 } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
-import { isPublicAddress } from '../../cimd/public-address';
 import type { KeycloakRealm } from './export-model';
 import { elementOf } from './report';
 import {
@@ -28,7 +25,14 @@ import {
   UNKNOWN_MEMBER,
   whenSet,
 } from './rules';
-import { clearSecrets, filled, holdsSecret, SECRET_PLACE, secretState } from './values';
+import {
+  clearSecrets,
+  filled,
+  holdsSecret,
+  needsAllowedHost,
+  SECRET_PLACE,
+  secretState,
+} from './values';
 
 /**
  * The realm policies an export sets (#1337): token lifetimes, sign-up and
@@ -41,12 +45,7 @@ import { clearSecrets, filled, holdsSecret, SECRET_PLACE, secretState } from './
 export interface PoliciesInput {
   tokens?: { accessTokenLifespanSeconds?: number; refreshTokenLifespanSeconds?: number };
   accounts?: { allowSignUp?: boolean; requireVerifiedAccount?: boolean };
-  bruteForce?: {
-    enabled?: boolean;
-    maxAttempts?: number;
-    windowSeconds?: number;
-    lockoutSeconds?: number;
-  };
+  bruteForce?: { maxAttempts?: number; lockoutSeconds?: number };
   password?: { minLength?: number };
   mail?: {
     provider?: 'smtp';
@@ -63,7 +62,6 @@ type NumberMember =
   | 'accessTokenLifespan'
   | 'ssoSessionMaxLifespan'
   | 'failureFactor'
-  | 'maxDeltaTimeSeconds'
   | 'maxFailureWaitSeconds';
 
 /**
@@ -154,17 +152,19 @@ function accounts(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['accounts
 }
 
 /**
- * What a carried-over lockout number is worth. The `bruteForce` policies have
- * no reader since #711: every sign-in counts on the per-account failure ladder.
+ * What differs in a carried-over lockout number: QAuth's failure ladder starts
+ * with a wait of one second that doubles with each further wrong password, and
+ * Keycloak's wait grows by `waitIncrementSeconds` (ADR-017 Decision 7, #1603).
  */
-const NO_EFFECT =
-  'Carried over, but the `bruteForce` policies have no effect now: QAuth’s own delays apply, which no setting changes.';
+const LADDER_NUMBERS = {
+  failureFactor:
+    'After this many wrong passwords in a row QAuth’s first wait is one second, and each further one doubles it.',
+  maxFailureWaitSeconds: 'QAuth’s wait doubles from one second up to this.',
+} as const;
 
-const BRUTE_FORCE_NUMBERS = [
-  'failureFactor',
-  'maxDeltaTimeSeconds',
-  'maxFailureWaitSeconds',
-] as const;
+/** Keycloak's memory of a failure, which the ladder has no number for. */
+const NO_WINDOW =
+  'QAuth counts wrong passwords in a row, and forgets them after a right one or once none came for some days, which no setting changes.';
 
 function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteForce'] {
   if (realm.bruteForceProtected !== true) {
@@ -172,9 +172,13 @@ function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteF
       status: 'changed',
       value: false,
       detail:
-        'Off in the export. QAuth’s sign-in slows wrong passwords down in every realm, which no setting changes.',
+        'Off in the export. QAuth slows wrong passwords down in every realm, which no setting turns off; the `bruteForce` policies can only make it stricter.',
     });
-    for (const member of BRUTE_FORCE_NUMBERS) {
+    for (const member of [
+      'failureFactor',
+      'maxDeltaTimeSeconds',
+      'maxFailureWaitSeconds',
+    ] as const) {
       const value = realm[member];
       if (value === null || value === undefined) continue;
       ledger.add(member, {
@@ -186,31 +190,26 @@ function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteF
     return undefined;
   }
   ledger.add('bruteForceProtected', {
-    status: 'changed',
+    status: 'mapped',
     value: true,
-    target: 'policies.bruteForce.enabled',
-    detail:
-      'QAuth’s sign-in slows wrong passwords down by itself, which no setting changes. The `bruteForce` policies are carried over, but have no effect now.',
+    detail: 'QAuth slows wrong passwords down in every realm, so there is nothing to turn on.',
   });
+  const window = realm.maxDeltaTimeSeconds;
+  if (window !== null && window !== undefined) {
+    ledger.add('maxDeltaTimeSeconds', { status: 'dropped', value: window, detail: NO_WINDOW });
+  }
   return {
-    enabled: true,
     maxAttempts: boundedNumber(realm, ledger, 'failureFactor', {
       target: 'bruteForce.maxAttempts',
       min: 1,
       max: MAX_FAILED_LOGIN_ATTEMPTS,
-      changed: NO_EFFECT,
-    }),
-    windowSeconds: boundedNumber(realm, ledger, 'maxDeltaTimeSeconds', {
-      target: 'bruteForce.windowSeconds',
-      min: MIN_FAILED_LOGIN_WINDOW_SECONDS,
-      max: MAX_FAILED_LOGIN_WINDOW_SECONDS,
-      changed: NO_EFFECT,
+      changed: LADDER_NUMBERS.failureFactor,
     }),
     lockoutSeconds: boundedNumber(realm, ledger, 'maxFailureWaitSeconds', {
       target: 'bruteForce.lockoutSeconds',
       min: MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
       max: MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
-      changed: NO_EFFECT,
+      changed: LADDER_NUMBERS.maxFailureWaitSeconds,
     }),
   };
 }
@@ -358,17 +357,6 @@ const senderNameSchema = z
   .string()
   .max(100)
   .regex(/^[^\r\n]+$/);
-
-/** Whether QAuth refuses `host` as a mail server unless the deployment allows it. */
-function needsAllowedHost(host: string): boolean {
-  const name = host
-    .toLowerCase()
-    .replace(/\.$/, '')
-    .replace(/^\[(.*)\]$/, '$1');
-  if (name === 'localhost' || name.endsWith('.localhost')) return true;
-  // A name is resolved, and its addresses checked, when QAuth connects.
-  return (/^[\d.]+$/.test(name) || name.includes(':')) && !isPublicAddress(name);
-}
 
 /** The settings of `smtpServer` QAuth's transport is made of. */
 const TRANSPORT_MEMBERS = ['host', 'port', 'from', 'fromDisplayName', 'user', 'ssl', 'starttls'];

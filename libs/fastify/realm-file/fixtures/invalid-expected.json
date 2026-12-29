@@ -61,6 +61,14 @@
       "path": ["policies", "tokens", "accessTokenLifespanSeconds"],
       "message": "Too big"
     },
+    "policy-below-the-ladder-floor.json": {
+      "path": ["policies", "bruteForce", "maxAttempts"],
+      "message": "Too big"
+    },
+    "policy-short-longest-wait.json": {
+      "path": ["policies", "bruteForce", "lockoutSeconds"],
+      "message": "Too small"
+    },
     "cimd-client-secret.json": {
       "path": ["cimd_clients", 0, "client_secret"],
       "message": "is a secret"

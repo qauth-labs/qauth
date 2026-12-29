@@ -19,7 +19,7 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const realRoot = findRepositoryRoot();
 mkdirSync(join(scratch, 'test-vectors', 'schema'), { recursive: true });
 for (const id of ['pkce/s256', 'agent/act-chain']) {
-  mkdirSync(join(scratch, 'test-vectors', id.split('/')[0]), { recursive: true });
+  mkdirSync(join(scratch, 'test-vectors', id.split('/')[0] ?? ''), { recursive: true });
   cpSync(join(realRoot, 'test-vectors', `${id}.json`), join(scratch, 'test-vectors', `${id}.json`));
 }
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   arrayDisclosure,
@@ -155,7 +155,7 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
     // The holder reveals only the first Disclosure.
     const presentation = await presentSdJwtVc(issued, {
       nonce: NONCE,
-      disclosures: [issued.disclosures[0]],
+      disclosures: issued.disclosures.slice(0, 1),
     });
 
     const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
@@ -280,6 +280,7 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
     const issued = await issueSdJwtVc();
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
     const [header, payload, signature] = issued.issuerSignedJwt.split('.');
+    assert.isDefined(signature);
     const forgedSignature = `${signature.slice(0, -2)}${signature.endsWith('AA') ? 'BB' : 'AA'}`;
     const forged = presentation.replace(
       issued.issuerSignedJwt,
@@ -610,11 +611,61 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
     );
   });
 
+  /** Raise by 0x100 each character of `encoded` that does not spell `target`, in order. */
+  function raiseAllBut(encoded: string, target: string): string {
+    let next = 0;
+    const raised = Array.from(encoded, (character) => {
+      if (next < target.length && character === target[next]) {
+        next += 1;
+        return character;
+      }
+      return String.fromCharCode(character.charCodeAt(0) + 0x100);
+    }).join('');
+    assert(next === target.length, 'the Disclosure is too short to spell the target');
+    return raised;
+  }
+
+  it('rejects a signed Disclosure whose characters were raised out of the alphabet', async () => {
+    // Long and varied enough to spell any short text.
+    const portrait = Buffer.from(
+      Array.from({ length: 9000 }, (_, index) => (index * 7919 + (index >> 3) * 31) & 255)
+    ).toString('base64');
+    const issued = await issueSdJwtVc({ selectiveClaims: { portrait } });
+    const raised = raiseAllBut(
+      issued.disclosures[0] as string,
+      encodeDisclosure(['', 'given_name', 'Mallory'])
+    );
+    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, disclosures: [raised] });
+
+    await expectRejection(
+      validate(presentation, fixtureValidationContext(issued, NONCE)),
+      'malformed-presentation'
+    );
+  });
+
+  it.each([
+    ['padding', (encoded: string) => `${encoded}=`],
+    ['a line break', (encoded: string) => `${encoded}\n`],
+  ])('rejects a Disclosure with %s, though its digest is signed', async (_label, spell) => {
+    const respelled = spell(encodeDisclosure([randomSalt(), 'given_name', 'Alice']));
+    const issued = await issueSdJwtVc({
+      selectiveClaims: {},
+      extraDisclosures: [respelled],
+      payloadOverrides: { _sd: [digestDisclosure(respelled)] },
+    });
+    const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
+
+    await expectRejection(
+      validate(presentation, fixtureValidationContext(issued, NONCE)),
+      'malformed-presentation'
+    );
+  });
+
   it('rejects the same Disclosure presented twice', async () => {
     const issued = await issueSdJwtVc({ selectiveClaims: { given_name: 'Alice' } });
     const presentation = await presentSdJwtVc(issued, {
       nonce: NONCE,
-      disclosures: [issued.disclosures[0], issued.disclosures[0]],
+      disclosures: [...issued.disclosures.slice(0, 1), ...issued.disclosures.slice(0, 1)],
     });
 
     await expectRejection(
@@ -1064,12 +1115,42 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
       () => ({ status_list: { idx: 1, uri: 'https://issuer.example.com/statuslists/1' } }),
     ],
     ['vct#integrity', () => 'sha256-Ag2yQ0kMBBHRJvRqQ8dJlUqSlYd0e0dGz3xj0FZ0v5U='],
+    ['key_storage', () => ['iso_18045_basic']],
   ])('refuses a credential whose %s arrives as a Disclosure', async (claim, value) => {
     const issued = await issueSdJwtVc({ selectiveClaims: { [claim]: value() } });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
+      'forbidden-selective-disclosure'
+    );
+  });
+
+  it.each([
+    ['a digest in a key_storage list', { key_storage: ['iso_18045_high', { '...': 'withheld' }] }],
+    ['a digest beside status_list', { status: { _sd: ['withheld'] } }],
+  ])('refuses %s, whose value the holder may keep back', async (_label, payloadOverrides) => {
+    const issued = await issueSdJwtVc({ payloadOverrides });
+    await expectRejection(
+      validate(
+        await presentSdJwtVc(issued, { nonce: NONCE }),
+        fixtureValidationContext(issued, NONCE)
+      ),
+      'forbidden-selective-disclosure'
+    );
+  });
+
+  it('refuses a cnf that may hold more than it shows', async () => {
+    const { holderKeys } = await issueSdJwtVc();
+    const issued = await issueSdJwtVc({
+      holderKeys,
+      cnf: { jwk: holderKeys.jwk, _sd: ['withheld'] },
+    });
+    await expectRejection(
+      validate(
+        await presentSdJwtVc(issued, { nonce: NONCE }),
+        fixtureValidationContext(issued, NONCE)
+      ),
       'forbidden-selective-disclosure'
     );
   });
@@ -1113,7 +1194,7 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
     // `disclosures` is in `selectiveClaims` order, so index 1 is `status`.
     const presentation = await presentSdJwtVc(issued, {
       nonce: NONCE,
-      disclosures: [issued.disclosures[1]],
+      disclosures: issued.disclosures.slice(1, 2),
     });
 
     await expectRejection(
@@ -1122,14 +1203,15 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
     );
   });
 
-  it('enforces the six claims §3.2.2.2 names, plus vct#integrity and nothing else', () => {
-    // Pinned because the set is the whole security property and one entry is
+  it('enforces the six claims §3.2.2.2 names, plus vct#integrity and key_storage', () => {
+    // Pinned because the set is the whole security property and two entries are
     // deliberately NOT the draft's: a later reader reconciling this list against
     // §3.2.2.2 must change the documented rationale, not just the array.
     expect([...NON_SELECTIVELY_DISCLOSABLE_CLAIMS].sort()).toEqual([
       'cnf',
       'exp',
       'iss',
+      'key_storage',
       'nbf',
       'status',
       'vct',

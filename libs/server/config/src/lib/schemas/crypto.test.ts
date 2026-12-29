@@ -414,6 +414,7 @@ describe('signingModeWarnings (#1195)', () => {
           ),
         },
       ]);
+      expect(warnings[0]?.message).toContain('A realm whose set has one keeps it');
       expect(warnings[0]?.message).toContain(`Use '${mode}+slh-dsa-sha2-128f'`);
       expect(warnings[0]?.message).toContain(
         'https://docs.qauth.dev/reference/records/adr/022-pqc-signature-delivery/'

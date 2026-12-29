@@ -1,4 +1,5 @@
 import {
+  DEFAULT_DISPLAY_NAME_FIELD,
   PROFILE_DATE_PATTERN,
   PROFILE_DISPLAY_TEXT_PATTERN,
   PROFILE_EDITORS,
@@ -88,11 +89,20 @@ export const USER_PROFILE_FIELD_SCHEMA = z.strictObject({
  * admin console runs too, so the console and the server refuse the same
  * schema.
  *
- * It changes no token and no sign-in: claim resolution reads only verified
- * attributes, and profile values are written unverified, so a field reaches
- * a token only through a mapper, a security operation of its own (ADR-020
- * fork E, ADM-18). Neither way is stricter (`opaque`), and every change is a
- * write (`qauth:admin:write`). Removing a field keeps its stored values: the
+ * A new realm starts with one field, the person's display name (#1094): the
+ * person gives it, and need not. Its value is the `name` claim, which the
+ * server releases under the `profile` scope as it does the first and last name
+ * an admin gave the account; making it required asks each account that has no
+ * name for one. A realm from before the default keeps the schema it had, with
+ * no field (`DISPLAY_NAME_FIELD_UPGRADE`).
+ *
+ * No other field reaches a token by itself: claim resolution reads only
+ * verified attributes, and profile values are written unverified, so another
+ * field reaches a token only through a mapper, a security operation of its own
+ * (ADR-020 fork E, ADM-18). Neither way is stricter (`opaque`), and every
+ * change is a write (`qauth:admin:write`), as an admin's change of an account's
+ * first and last name is: a name is what a person is called, and nothing is
+ * decided by it. Removing a field keeps its stored values: the
  * `user_attributes` rows stay until the account goes, and a field added again
  * under the name reads them.
  */
@@ -108,7 +118,12 @@ export const USER_PROFILE_POLICY_GROUP = {
       }),
     {
       seedEnv: null,
-      default: [],
+      default: [
+        {
+          ...DEFAULT_DISPLAY_NAME_FIELD,
+          validators: DEFAULT_DISPLAY_NAME_FIELD.validators.map((validator) => ({ ...validator })),
+        },
+      ],
       direction: 'opaque',
       securityWhen: 'never',
       effects: [],

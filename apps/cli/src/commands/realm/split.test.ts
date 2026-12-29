@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { runCli } from '../../cli';
 import { EXIT } from '../../exit-codes';
@@ -127,6 +127,7 @@ describe('qauth realm split', () => {
     );
     expect(result.code).toBe(EXIT.approvalRequired);
     const [split] = result.admin('/split');
+    assert.isDefined(split);
     expect(bodyOf(split)).toEqual({
       name: 'operator',
       issuer: 'https://ops.example.test',
@@ -161,6 +162,7 @@ describe('qauth realm split', () => {
     expect(result.code).toBe(EXIT.ok);
     expect(result.admin('/approvals')).toEqual([]);
     const [split] = result.admin('/split');
+    assert.isDefined(split);
     expect(split.headers['qauth-approval']).toBe(APPROVAL_ID);
     const stdout = result.stdout();
     expect(stdout).toContain(
@@ -200,7 +202,7 @@ describe('qauth realm split', () => {
     expect(result.admin(`/approvals/${APPROVAL_ID}`)).toHaveLength(2);
     const splits = result.admin('/split');
     expect(splits).toHaveLength(2);
-    expect(splits[1].headers['qauth-approval']).toBe(APPROVAL_ID);
+    expect(splits[1]?.headers['qauth-approval']).toBe(APPROVAL_ID);
     expect(bodyOf(splits[1])).toEqual(bodyOf(splits[0]));
     expect(result.stderr()).toContain(`Waiting for the approval ${APPROVAL_ID}`);
     expect(result.stdout()).toContain('BEGIN QAUTH ADMIN ENROLMENT');

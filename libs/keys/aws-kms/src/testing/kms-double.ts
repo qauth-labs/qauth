@@ -117,7 +117,7 @@ function parse(blob: Uint8Array) {
   if (bytes.length < 4 || bytes[0] !== FORMAT) return undefined;
   const arnEnd = 3 + bytes.readUInt16BE(1);
   if (bytes.length < arnEnd + 1) return undefined;
-  const materialEnd = arnEnd + 1 + bytes[arnEnd];
+  const materialEnd = arnEnd + 1 + bytes.readUInt8(arnEnd);
   if (bytes.length < materialEnd + IV_BYTES + TAG_BYTES) return undefined;
   return {
     header: bytes.subarray(0, materialEnd),
@@ -166,8 +166,10 @@ export function createKmsDouble(options: KmsDoubleOptions = {}): KmsDouble {
   }
 
   function injectedFailure(operation: 'encrypt' | 'decrypt'): void {
-    const index = failures.findIndex((failure) => failure.operation === operation);
-    if (index !== -1) throw failures.splice(index, 1)[0].error;
+    const failure = failures.find((injected) => injected.operation === operation);
+    if (failure === undefined) return;
+    failures.splice(failures.indexOf(failure), 1);
+    throw failure.error;
   }
 
   function checkAlgorithm(algorithm: string | undefined): void {

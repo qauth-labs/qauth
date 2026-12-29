@@ -24,6 +24,7 @@ export {
 } from './lib/backend-registry';
 export { deriveMlDsaPublicKey, deriveMlDsaPublicKeyAndZeroize } from './lib/backends/ml-dsa';
 export { deriveSlhDsaPublicKey } from './lib/backends/slh-dsa';
+export { decodeCanonicalBase64url } from './lib/base64url';
 export {
   type EncryptionKey,
   EPHEMERAL_ENCRYPTION_KEY_MAX_AGE_SECONDS,
@@ -116,6 +117,7 @@ export {
   type DecryptJweOptions,
   encryptJwe,
   type EncryptJweOptions,
+  MAX_JWE_PROTECTED_HEADER_LENGTH,
   RESERVED_JWE_PROTECTED_HEADER_MEMBERS,
 } from './lib/jwe';
 export {
@@ -179,6 +181,7 @@ export {
   type SlhDsaPublicJwk,
 } from './lib/slh-dsa-jwk';
 export {
+  createTlsGroupRecorder,
   createTlsKeyExchangeRecorder,
   describeTlsKeyExchange,
   HYBRID_TLS_GROUP,

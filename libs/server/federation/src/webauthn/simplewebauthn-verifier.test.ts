@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
+import { SettingsService } from '@simplewebauthn/server';
+import { decodeAttestationObject } from '@simplewebauthn/server/helpers';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { certifiedRegistration } from '../../testing/webauthn-certified-registration.fixture';
 import {
   hexToBase64Url,
   W3C_VECTOR_ORIGIN,
   W3C_VECTOR_RP_ID,
   W3C_WEBAUTHN_VECTORS,
   w3cAuthenticationResponse,
+  w3cPrintedRegistrationResponse,
   w3cRegistrationResponse,
   type W3cWebAuthnVector,
 } from '../../testing/webauthn-w3c-vectors.fixture';
@@ -72,11 +76,11 @@ function withClientData(encoded: string, patch: Record<string, unknown>): string
 describe('createSimpleWebAuthnVerifier against the WebAuthn Level 3 test vectors', () => {
   describe('registration (§16)', () => {
     it.each([
-      ['ES256', 'packedEs256', -7, 'packed'],
+      ['ES256', 'packedEs256', -7, 'none'],
       ['ES256', 'noneEs256', -7, 'none'],
       ['ES256', 'packedSelfEs256', -7, 'packed'],
-      ['RS256', 'packedRs256', -257, 'packed'],
-      ['EdDSA', 'packedEd25519', -8, 'packed'],
+      ['RS256', 'packedRs256', -257, 'none'],
+      ['EdDSA', 'packedEd25519', -8, 'none'],
     ] as const)('verifies an %s credential (%s)', async (_name, vectorName, alg, fmt) => {
       const vector = W3C_WEBAUTHN_VECTORS[vectorName];
 
@@ -164,12 +168,76 @@ describe('createSimpleWebAuthnVerifier against the WebAuthn Level 3 test vectors
       ).toBe('malformed-response');
     });
 
+    describe('attestation formats', () => {
+      afterEach(() => {
+        vi.unstubAllGlobals();
+      });
+
+      it.each(['packedEs256', 'packedRs256', 'packedEd25519'] as const)(
+        'refuses a packed statement with a certificate (%s), which "none" never returns',
+        async (vectorName) => {
+          const vector = W3C_WEBAUTHN_VECTORS[vectorName];
+          const response = w3cPrintedRegistrationResponse(vector) as RegistrationResponseJSON;
+          expect(
+            decodeAttestationObject(Buffer.from(vector.registration.attestationObject, 'hex')).get(
+              'fmt'
+            )
+          ).toBe('packed');
+          expect(
+            await rejectionOf(verifier.verifyRegistration(registrationCheck(vector, { response })))
+          ).toBe('attestation-invalid');
+        }
+      );
+
+      it.each(['android-key', 'android-safetynet'] as const)(
+        'makes no outbound request for an %s registration under a trusted root',
+        async (format) => {
+          const roots = SettingsService.getRootCertificates({ identifier: format });
+          const fetched = vi.fn().mockRejectedValue(new Error('no network in tests'));
+          vi.stubGlobal('fetch', fetched);
+          try {
+            const { check, root } = certifiedRegistration(format);
+            SettingsService.setRootCertificates({ identifier: format, certificates: [root] });
+            expect(await rejectionOf(verifier.verifyRegistration(check))).toBe(
+              'attestation-invalid'
+            );
+            expect(fetched).not.toHaveBeenCalled();
+          } finally {
+            SettingsService.setRootCertificates({ identifier: format, certificates: roots });
+          }
+        }
+      );
+
+      it.each(['tpm', 'apple', 'fido-u2f', 'made-up'])('refuses the format %s', async (format) => {
+        const vector = W3C_WEBAUTHN_VECTORS.noneEs256;
+        const response = w3cRegistrationResponse(vector) as RegistrationResponseJSON;
+        // `fmt` is the first member: text of the new format in the place of "none".
+        const attestationObject = Buffer.concat([
+          Buffer.from('a363666d74', 'hex'),
+          Buffer.from([0x60 + format.length]),
+          Buffer.from(format),
+          Buffer.from(response.response.attestationObject, 'base64url').subarray(10),
+        ]).toString('base64url');
+        const error = await verifier
+          .verifyRegistration(
+            registrationCheck(vector, {
+              response: { ...response, response: { ...response.response, attestationObject } },
+            })
+          )
+          .catch((caught: unknown) => caught);
+        expect(error).toMatchObject({
+          reason: 'attestation-invalid',
+          cause: expect.objectContaining({ message: expect.stringContaining('not accepted') }),
+        });
+      });
+    });
+
     it('refuses an attestation statement whose signature does not verify', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedSelfEs256;
       const attestationObject = Buffer.from(vector.registration.attestationObject, 'hex');
       // The packed statement's `sig` is a DER ECDSA signature: flip a byte of it.
       const sig = attestationObject.indexOf(Buffer.from('63736967', 'hex')) + 6;
-      attestationObject[sig + 10] ^= 0x01;
+      attestationObject[sig + 10] = (attestationObject[sig + 10] ?? 0) ^ 0x01;
       const response = w3cRegistrationResponse(vector) as RegistrationResponseJSON;
       expect(
         await rejectionOf(
@@ -322,7 +390,7 @@ describe('createSimpleWebAuthnVerifier against the WebAuthn Level 3 test vectors
     it('refuses a signature that does not verify', async () => {
       const check = await assertionCheck(W3C_WEBAUTHN_VECTORS.packedEd25519);
       const signature = Buffer.from(check.response.response.signature, 'base64url');
-      signature[5] ^= 0x01;
+      signature[5] = (signature[5] ?? 0) ^ 0x01;
       const response = {
         ...check.response,
         response: { ...check.response.response, signature: signature.toString('base64url') },
@@ -365,7 +433,7 @@ describe('createSimpleWebAuthnVerifier against the WebAuthn Level 3 test vectors
     it('refuses authenticator data without the UP flag', async () => {
       const check = await assertionCheck(W3C_WEBAUTHN_VECTORS.packedEs256);
       const authenticatorData = Buffer.from(check.response.response.authenticatorData, 'base64url');
-      authenticatorData[32] &= ~0x01;
+      authenticatorData[32] = (authenticatorData[32] ?? 0) & ~0x01;
       const response = {
         ...check.response,
         response: {
@@ -381,7 +449,7 @@ describe('createSimpleWebAuthnVerifier against the WebAuthn Level 3 test vectors
     it('refuses BS without BE', async () => {
       const check = await assertionCheck(W3C_WEBAUTHN_VECTORS.packedEd25519);
       const authenticatorData = Buffer.from(check.response.response.authenticatorData, 'base64url');
-      authenticatorData[32] |= 0x10;
+      authenticatorData[32] = (authenticatorData[32] ?? 0) | 0x10;
       const response = {
         ...check.response,
         response: {

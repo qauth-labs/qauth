@@ -69,9 +69,10 @@ export function parseSpecPinTable(markdown: string): SpecPinRow[] {
   const headerIndex = lines.findIndex(
     (line) => line.includes('|') && line.includes('Pin basis') && line.includes('Re-check by')
   );
-  if (headerIndex === -1) return [];
+  const header = lines[headerIndex];
+  if (header === undefined) return [];
 
-  const columns = lines[headerIndex]
+  const columns = header
     .split('|')
     .slice(1, -1)
     .map((cell) => cell.trim().toLowerCase());
@@ -90,25 +91,25 @@ export function parseSpecPinTable(markdown: string): SpecPinRow[] {
 
   const rows: SpecPinRow[] = [];
   // +2 skips the header and the `|---|---|` separator.
-  for (let i = headerIndex + 2; i < lines.length; i += 1) {
-    const line = lines[i];
+  for (const [offset, line] of lines.slice(headerIndex + 2).entries()) {
     if (!line.trim().startsWith('|')) break; // the table ended
     const cells = line.split('|').slice(1, -1);
     if (cells.length < columns.length) continue;
+    const cell = (index: number) => cells[index] ?? '';
 
     rows.push({
-      spec: stripCode(cells[at.spec]),
-      revision: stripCode(cells[at.revision]),
-      basis: stripCode(cells[at.basis]),
-      lastVerified: stripCode(cells[at.lastVerified]),
-      recheckBy: stripCode(cells[at.recheckBy]),
-      verdict: cells[at.verdict].trim(),
-      consumers: cells[at.consumers]
+      spec: stripCode(cell(at.spec)),
+      revision: stripCode(cell(at.revision)),
+      basis: stripCode(cell(at.basis)),
+      lastVerified: stripCode(cell(at.lastVerified)),
+      recheckBy: stripCode(cell(at.recheckBy)),
+      verdict: cell(at.verdict).trim(),
+      consumers: cell(at.consumers)
         .split(',')
         .map((consumer) => stripCode(consumer))
         // Drop markdown links and prose fragments — a consumer is a path.
         .filter((consumer) => consumer.length > 0 && !consumer.startsWith('[')),
-      line: i + 1,
+      line: headerIndex + 2 + offset + 1,
     });
   }
 

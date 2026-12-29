@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -145,7 +146,13 @@ function stub(
 function rowOf(grant: BrowserAuthorizationCodeGrant) {
   const { session, ...binding } = grant;
   const sid = session !== null && 'sid' in session ? session.sid : null;
-  return { ...binding, challengeRedirectUri: null, codeChallengeMethod: 'S256', sessionId: sid };
+  return {
+    ...binding,
+    silentSignIn: null,
+    challengeRedirectUri: null,
+    codeChallengeMethod: 'S256',
+    sessionId: sid,
+  };
 }
 
 afterEach(() => {
@@ -179,6 +186,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     expect(create.mock.calls[0]).toEqual([
       {
         ...binding,
+        silentSignIn: null,
         code,
         redirectUri: null,
         challengeRedirectUri: null,
@@ -213,7 +221,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     const minted = await mintAuthorizationCode(fastify, PKCE_LESS_GRANT);
 
-    expect(minted).toEqual({ code: expect.any(String) });
+    expect(minted).toMatchObject({ code: expect.any(String) });
     expect(findClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'client-row-1', tx);
     // No challenge, and so no method: the row never reads as PKCE-bound.
     expect(create.mock.calls[0]?.[0]).toMatchObject({
@@ -375,6 +383,27 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     expect(timeless.create.mock.calls[0]?.[0]).toMatchObject({ authTime: null, upstream: null });
   });
 
+  it('writes whether the provider’s answer showed no sign-in, beside the auth_time', async () => {
+    for (const silentSignIn of [true, false]) {
+      const upstream = stub();
+      await mintAuthorizationCode(upstream.fastify, {
+        ...GRANT,
+        amr: null,
+        upstream: 'oidc_corp',
+        silentSignIn,
+      });
+      expect(upstream.create.mock.calls[0]?.[0]).toMatchObject({
+        authTime: GRANT.authTime,
+        upstream: 'oidc_corp',
+        silentSignIn,
+      });
+    }
+    // Only a provider's sign-in says it.
+    const password = stub();
+    await mintAuthorizationCode(password.fastify, { ...GRANT, silentSignIn: true });
+    expect(password.create.mock.calls[0]?.[0]).toMatchObject({ silentSignIn: null });
+  });
+
   it('opens its own READ COMMITTED transaction when the caller has none', async () => {
     const { fastify, transaction } = stub();
 
@@ -389,7 +418,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     await mintAuthorizationCode(fastify, { ...GRANT, codeChallenge: challenge });
 
-    expect(create.mock.calls[0][0]).toMatchObject({ codeChallenge: challenge });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ codeChallenge: challenge });
   });
 
   it.each([
@@ -422,7 +451,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     expect(transaction).not.toHaveBeenCalled();
     expect(tx.transaction).toHaveBeenCalledOnce();
-    expect(create.mock.calls[0][1]).toBe(savepoint);
+    expect(create.mock.calls[0]?.[1]).toBe(savepoint);
   });
 
   it('records the client against the session, then stores the session’s sid on the code (#549)', async () => {
@@ -430,12 +459,12 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     const minted = await mintAuthorizationCode(fastify, SESSION_GRANT);
 
-    expect(minted).toEqual({ code: expect.any(String) });
+    expect(minted).toMatchObject({ code: expect.any(String) });
     expect(recordClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'sid-1', 'client-row-1', tx);
-    expect(create.mock.calls[0][0]).toMatchObject({ sessionId: 'sid-1' });
-    expect(create.mock.calls[0][1]).toBe(tx);
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId: 'sid-1' });
+    expect(create.mock.calls[0]?.[1]).toBe(tx);
     expect(recordClient.mock.invocationCallOrder[0]).toBeLessThan(
-      create.mock.invocationCallOrder[0]
+      defined(create.mock.invocationCallOrder[0])
     );
   });
 
@@ -481,7 +510,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       },
     });
 
-    expect(minted).toEqual({ code: expect.any(String) });
+    expect(minted).toMatchObject({ code: expect.any(String) });
     expect(sessionCreate).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         realmId: 'realm-1',
@@ -501,8 +530,9 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       'client-row-1',
       tx
     );
+    expect(minted).toMatchObject({ sid: 'logout-only-sid' });
     // No authentication on the code: only the session's `sid` and end.
-    expect(create.mock.calls[0][0]).toMatchObject({
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
       sessionId: 'logout-only-sid',
       authTime: null,
       amr: null,
@@ -535,7 +565,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       },
     });
 
-    expect(minted).toEqual({ code: expect.any(String) });
+    expect(minted).toMatchObject({ code: expect.any(String) });
     expect(sessionCreate).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         realmId: 'realm-1',
@@ -560,7 +590,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       'client-row-1',
       tx
     );
-    expect(create.mock.calls[0][0]).toMatchObject({
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
       sessionId: 'app-sign-in-sid',
       authTime: 1_700_000_000_000,
       amr: ['pwd'],
@@ -602,7 +632,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     await mintAuthorizationCode(fastify, GRANT);
 
     expect(recordClient).not.toHaveBeenCalled();
-    expect(create.mock.calls[0][0]).toMatchObject({ sessionId: null });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId: null });
   });
 
   it('records the client once however many times the code collides (#549)', async () => {
@@ -630,7 +660,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     expect(create).toHaveBeenCalledTimes(2);
     const [first, second] = create.mock.calls.map(([row]) => row.code);
     expect(first).not.toBe(second);
-    expect(minted).toEqual({ code: second });
+    expect(minted).toMatchObject({ code: second });
   });
 
   it('gives up after three collisions', async () => {

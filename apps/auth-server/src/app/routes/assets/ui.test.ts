@@ -1,4 +1,5 @@
 import rateLimit from '@fastify/rate-limit';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -52,9 +53,9 @@ describe('GET /assets/ui/:file (#472)', () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers['content-type']).toBe('text/css; charset=utf-8');
     expect(response.headers['cache-control']).toBe('public, max-age=31536000, immutable');
-    expect(response.rawPayload.equals(uiAsset(UI_ASSET_FILES[0])?.body ?? Buffer.alloc(0))).toBe(
-      true
-    );
+    expect(
+      response.rawPayload.equals(uiAsset(defined(UI_ASSET_FILES[0]))?.body ?? Buffer.alloc(0))
+    ).toBe(true);
   });
 
   it('serves every font the stylesheet names, as woff2', async () => {

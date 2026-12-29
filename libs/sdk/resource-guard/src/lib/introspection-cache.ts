@@ -20,10 +20,12 @@
  *   keeping it can refuse for longer but never accept.
  * - A failed call is no answer and is never kept: the next request asks again.
  *
- * Tokens are keyed by the SHA-256 digest of the whole compact token, its
- * signature included, so the cache holds no bearer token, and a token whose
- * signature differs from a kept one's is never answered from that one's
- * entry.
+ * Tokens are keyed by a SHA-256 digest, so the cache holds no bearer token.
+ * Of a token nobody checked first, the digest is of the whole compact token,
+ * its signature included, so one whose signature differs from a kept one's is
+ * never answered from that one's entry. Of a token whose signature the guard
+ * verified itself, it is of the signing input alone: a signature may be
+ * written in more than one way that verifies, and each names the same token.
  */
 
 import { base64url } from 'jose';
@@ -46,6 +48,15 @@ export type IntrospectionAnswer = Readonly<Record<string, unknown>>;
 export async function introspectionCacheKey(token: string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
   return base64url.encode(new Uint8Array(digest));
+}
+
+/**
+ * The key of a token whose signature the caller has verified: the digest of
+ * its signing input, header and payload, prefixed so that it never meets a
+ * whole token's key.
+ */
+export async function verifiedTokenCacheKey(token: string): Promise<string> {
+  return `verified:${await introspectionCacheKey(token.slice(0, token.lastIndexOf('.')))}`;
 }
 
 interface KeptAnswer {

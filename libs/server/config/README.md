@@ -103,13 +103,17 @@ no longer than this value.
 
 PostgreSQL database configuration.
 
-| Variable                     | Type   | Default | Description               |
-| ---------------------------- | ------ | ------- | ------------------------- |
-| `DATABASE_URL`               | url    | -       | PostgreSQL connection URL |
-| `DB_POOL_MAX`                | number | `20`    | Max connections in pool   |
-| `DB_POOL_MIN`                | number | `2`     | Min connections in pool   |
-| `DB_POOL_IDLE_TIMEOUT`       | number | `10000` | Idle timeout (ms)         |
-| `DB_POOL_CONNECTION_TIMEOUT` | number | `2000`  | Connection timeout (ms)   |
+| Variable                                 | Type   | Default             | Description                                          |
+| ---------------------------------------- | ------ | ------------------- | ---------------------------------------------------- |
+| `DATABASE_URL`                           | url    | -                   | PostgreSQL connection URL                            |
+| `DB_POOL_MAX`                            | number | `20`                | Max connections in pool                              |
+| `DB_POOL_MIN`                            | number | `2`                 | Min connections in pool                              |
+| `DB_POOL_IDLE_TIMEOUT`                   | number | `10000`             | Idle timeout (ms)                                    |
+| `DB_POOL_CONNECTION_TIMEOUT`             | number | `2000`              | Connection timeout (ms)                              |
+| `DB_STATEMENT_TIMEOUT`                   | number | `30000`             | Limit on one statement (ms), `0` for none            |
+| `DB_LOCK_TIMEOUT`                        | number | `10000`             | Limit on one wait for a lock (ms), `0` for none      |
+| `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT` | number | `60000`             | Limit on an idle open transaction (ms), `0` for none |
+| `DB_APPLICATION_NAME`                    | string | `qauth-auth-server` | The connections' name in `pg_stat_activity`          |
 
 ### redisEnvSchema
 
@@ -197,10 +201,10 @@ Email provider selection and credentials (`EMAIL_PROVIDER` — `mock`, `resend` 
 ### observabilityEnvSchema
 
 Log presentation, request-id propagation, the Prometheus `/metrics` surface, and
-failed-login throttling: `LOG_PRETTY`, `REQUEST_ID_HEADER`, `METRICS_ENABLED`,
-`FAILED_LOGIN_TRACKING_ENABLED`, `FAILED_LOGIN_MAX_ATTEMPTS`,
-`FAILED_LOGIN_WINDOW`, `FAILED_LOGIN_LOCKOUT_DURATION`. (`LOG_LEVEL` itself lives
-in `baseEnvSchema`.) The four `FAILED_LOGIN_*` keys, `PASSWORD_MIN_LENGTH`,
+the seeds of the password failure ladder: `LOG_PRETTY`, `REQUEST_ID_HEADER`,
+`METRICS_ENABLED`, `FAILED_LOGIN_MAX_ATTEMPTS`,
+`FAILED_LOGIN_LOCKOUT_DURATION`. (`LOG_LEVEL` itself lives
+in `baseEnvSchema`.) The two `FAILED_LOGIN_*` keys, `PASSWORD_MIN_LENGTH`,
 `PASSWORD_MIN_SCORE`, `PASSWORD_BREACH_LIST_SOURCE`,
 `REQUIRE_VERIFIED_ACCOUNT` and `ALLOW_SIGN_UP` are `realm-seed` keys: they seed a new realm's
 `bruteForce`, `password` and `accounts` policies, and the auth server reads a

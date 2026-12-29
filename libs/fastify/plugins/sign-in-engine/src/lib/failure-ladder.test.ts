@@ -5,6 +5,7 @@ import {
   type LadderReservation,
   type LadderVerdict,
   PASSWORD_LADDER_POLICY,
+  realmPasswordLadder,
   RECOVERY_CODE_LADDER_POLICY,
   TOTP_LADDER_POLICY,
 } from '@qauth-labs/server-sign-in-engine';
@@ -12,16 +13,19 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createRedisFailureLadder,
-  isKnownEndUserIp,
+  knownEndUserIp,
   LADDER_MAX_KNOWN_IPS,
   ladderAccountCounterKey,
   ladderCounterKey,
   ladderKnownIpsKey,
+  ladderNetworkKey,
   type LadderRedis,
+  REMEMBER_IP_SCRIPT_SHA,
   RESERVE_SCRIPT,
   RESERVE_SCRIPT_SHA,
   SETTLE_SUCCESS_SCRIPT,
   SETTLE_SUCCESS_SCRIPT_SHA,
+  SKIP_WAIT_SCRIPT_SHA,
 } from './failure-ladder';
 
 const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
@@ -43,12 +47,13 @@ const ipDigest = vi.fn(async ({ identifier }: { realmId: string; identifier: str
 );
 
 /**
- * Redis in memory, for the two scripts and the two plain commands the ladder
+ * Redis in memory, for the four scripts and the two plain commands the ladder
  * sends. The scripts are modelled on their Lua (Redis runs Lua 5.1): every
  * value is stored as a string, every number a script returns is an integer
  * reply. The container suite runs the Lua itself.
  */
 class FakeRedis implements LadderRedis {
+  private readonly now: () => number;
   readonly hashes = new Map<string, Map<string, string>>();
   readonly sets = new Map<string, Map<string, number>>();
   readonly expiries = new Map<string, number>();
@@ -56,7 +61,13 @@ class FakeRedis implements LadderRedis {
   readonly sent: string[] = [];
   readonly loaded = new Set<string>();
 
-  constructor(private readonly now: () => number) {}
+  constructor(now: () => number) {
+    this.now = now;
+  }
+
+  clock(): number {
+    return this.now();
+  }
 
   /** Drop `key` once its expiry passed, as Redis does on access. */
   expire(key: string) {
@@ -106,25 +117,58 @@ class FakeRedis implements LadderRedis {
     for (const key of keys) this.expire(key);
     if (sha === RESERVE_SCRIPT_SHA) return this.reserve(keys, argv);
     if (sha === SETTLE_SUCCESS_SCRIPT_SHA) return this.settleSuccess(keys, argv);
+    if (sha === REMEMBER_IP_SCRIPT_SHA) return this.remember(keys, argv);
+    if (sha === SKIP_WAIT_SCRIPT_SHA) return this.skipWait(keys, argv);
     throw new Error('ERR unknown script');
   }
 
-  private reserve([counter, known]: string[], argv: string[]): unknown {
-    const [now, free, first, longest, retention, freeRetention, knownMs, knownFree] = argv
-      .slice(0, 8)
-      .map(Number);
-    const ip = argv[8];
-    let knownIp = false;
-    if (knownMs > 0 && ip !== '') {
-      const seen = this.sets.get(known)?.get(ip);
-      if (seen !== undefined && now - seen < knownMs) knownIp = true;
+  private remember([key = '']: string[], argv: string[]): unknown {
+    const hash = this.hashes.get(key) ?? new Map<string, string>();
+    hash.set('seen', argv[0] ?? '');
+    this.hashes.set(key, hash);
+    this.expiries.set(key, this.now() + Number(argv[1]));
+    return 1;
+  }
+
+  private skipWait([key = '']: string[], argv: string[]): unknown {
+    const [now = 0, knownMs = 0, limit = 0, window = 0] = argv.slice(0, 4).map(Number);
+    const hash = this.hashes.get(key);
+    if (hash === undefined || now - Number(hash.get('seen')) >= knownMs) return 0;
+    let n = Number(hash.get(`${argv[4]}:n`) ?? 0);
+    let since = Number(hash.get(`${argv[4]}:since`) ?? Number.NEGATIVE_INFINITY);
+    if (now - since >= window) {
+      n = 0;
+      since = now;
     }
+    if (n >= limit) return 0;
+    hash.set(`${argv[4]}:n`, String(n + 1));
+    hash.set(`${argv[4]}:since`, String(since));
+    return 1;
+  }
+
+  private reserve([counter = '']: string[], argv: string[]): unknown {
+    const [
+      now = 0,
+      free = 0,
+      first = 0,
+      longest = 0,
+      retention = 0,
+      freeRetention = 0,
+      known = 0,
+      knownFree = 0,
+    ] = argv.slice(0, 8).map(Number);
+    const knownIp = known === 1;
+    const longFrom = Number(argv[10]);
     const state = this.hashes.get(counter);
     let n = Number(state?.get('n') ?? 0);
-    const waitUntil = Number(state?.get('until') ?? 0);
-    const run = state?.get('run') ?? argv[9];
+    const excess = Number(state?.get('w') ?? 0) - longest;
+    const waitUntil = Number(state?.get('until') ?? 0) - Math.max(excess, 0);
+    const run = state?.get('run') ?? argv[9] ?? '';
     const k = Number(state?.get('k') ?? 0);
-    if (waitUntil > now && !(knownIp && k < knownFree)) return [0, Math.trunc(waitUntil - now)];
+    if (waitUntil > now) {
+      if (!(knownIp && k < knownFree)) return [0, Math.trunc(waitUntil - now)];
+      if (argv[8] !== '1') return [2, Math.trunc(waitUntil - now)];
+    }
     n += 1;
     let wait = 0;
     if (n >= free) {
@@ -136,15 +180,16 @@ class FakeRedis implements LadderRedis {
       ['n', String(n)],
       ['until', String(nextUntil)],
       ['run', run],
+      ['w', String(nextUntil - now)],
     ]);
     // HSET leaves `k` as it was; HINCRBY adds this attempt when its IP is known.
     if (state?.has('k') || knownIp) hash.set('k', String(k + (knownIp ? 1 : 0)));
     this.hashes.set(counter, hash);
-    this.expiries.set(counter, now + (n >= free ? retention : freeRetention));
+    this.expiries.set(counter, now + (n >= longFrom ? retention : freeRetention));
     return [1, n, run];
   }
 
-  private settleSuccess([counter, known]: string[], argv: string[]): unknown {
+  private settleSuccess([counter = '', known = '']: string[], argv: string[]): unknown {
     const now = Number(argv[0]);
     if (this.hashes.get(counter)?.get('run') !== argv[2]) {
       // Another run: nothing to settle on it.
@@ -163,7 +208,7 @@ class FakeRedis implements LadderRedis {
     const knownMs = Number(argv[3]);
     if (knownMs > 0 && argv[4] !== '') {
       const set = this.sets.get(known) ?? new Map<string, number>();
-      set.set(argv[4], now);
+      set.set(argv[4] ?? '', now);
       for (const [member, score] of set) if (score <= now - knownMs) set.delete(member);
       const excess = set.size - Number(argv[5]);
       if (excess > 0) {
@@ -279,6 +324,15 @@ describe('the Redis failure ladder', () => {
     expect([...redis.sets.keys()]).toEqual([ladderKnownIpsKey(REALM, IDENTIFIER_HMAC)]);
   });
 
+  it('takes back an attempt whose credential was never checked, and makes no IP known', async () => {
+    const { redis, fail, reserved, counter } = setup();
+    await fail(2);
+    const before = counter()?.get('n');
+    await (await reserved(IP)).settle('withdrawn');
+    expect(counter()?.get('n')).toBe(before);
+    expect([...redis.sets.keys()]).toEqual([]);
+  });
+
   it('lets a known IP skip the wait below 20 counted failures, every one counted (#968)', async () => {
     const { attempt, fail, reserved, counter } = setup();
     await (await reserved(IP)).settle('success');
@@ -359,8 +413,46 @@ describe('the Redis failure ladder', () => {
     advance(15 * 60_000);
     await (await reserved(IP)).settle('success');
     expect(counter()).toBeUndefined();
+    // Its 20 skipped waits a day are counted over every run.
+    advance(DAY);
     await fail(20, IP);
     expect(counter()?.get('n')).toBe('20');
+  });
+
+  it('gives an identifier the IP never signed in to the same verdicts as the one it did, 20 skipped waits a day over all of them', async () => {
+    const { redis, ladder, reserved, now, advance } = setup();
+    await (await reserved(IP)).settle('success');
+    const kinds = async (identifierHmac: string, times: number, factor = 'password' as const) => {
+      const seen: string[] = [];
+      for (let i = 0; i < times; i += 1) {
+        const verdict = await ladder.reserve({
+          realmId: REALM,
+          identifierHmac,
+          factor,
+          endUserIp: IP,
+        });
+        seen.push(verdict.kind);
+      }
+      return seen;
+    };
+    const held = await kinds(IDENTIFIER_HMAC, 10);
+    expect(held).toEqual(Array.from({ length: 10 }, () => 'reserved'));
+    expect(await kinds('nobody', 10)).toEqual(held);
+    // 5 waits skipped by each: 10 are left, 5 of them for each of the next two.
+    await kinds('third', 10);
+    await kinds('fourth', 10);
+    const last = await kinds('fifth', 6);
+    expect(last).toEqual(['reserved', 'reserved', 'reserved', 'reserved', 'reserved', 'wait']);
+    expect(await kinds(IDENTIFIER_HMAC, 1)).toEqual(['wait']);
+    const network = redis.hashes.get(ladderNetworkKey(REALM, hmacOf('ip', IP)));
+    expect(network?.get('password:n')).toBe('20');
+    expect(network?.get('seen')).toBe(String(now()));
+    // A success gives none back; a day does.
+    advance(16 * 60_000);
+    await (await reserved(IP)).settle('success');
+    expect(network?.get('password:n')).toBe('20');
+    advance(DAY);
+    expect((await kinds('sixth', 6)).at(-1)).toBe('reserved');
   });
 
   it('forgets a known IP after 30 days', async () => {
@@ -458,6 +550,7 @@ describe('the Redis failure ladder', () => {
       new Map([
         ['n', '5'],
         ['until', String(now() + 1_000)],
+        ['w', '1000'],
         ['run', run],
       ])
     );
@@ -484,26 +577,28 @@ describe('the Redis failure ladder', () => {
 
   it('sends both retentions and the known-IP bound to the script, in its argument order', async () => {
     // Every time and count a distinct value, so no two arguments can trade places unseen.
-    const { redis, attempt, now } = setup({
+    const { redis, attempt, reserved, now } = setup({
       ...PASSWORD_LADDER_POLICY,
+      longRetentionFrom: 6,
       knownIpMs: 7 * DAY,
       knownIpFreeFailures: 17,
     });
+    await (await reserved(IP)).settle('success');
     await attempt();
     const sent = redis.sent.slice(-12);
     expect(sent).toEqual([
       COUNTER,
-      KNOWN_IPS,
       String(now()),
       '5',
       '1000',
       String(15 * 60_000),
       String(30 * DAY),
       String(2 * DAY),
-      String(7 * DAY),
+      '1',
       '17',
-      hmacOf('ip', IP),
+      '0',
       expect.stringMatching(/^[A-Za-z0-9_-]{16}$/),
+      '6',
     ]);
   });
 
@@ -540,7 +635,7 @@ describe('the Redis failure ladder', () => {
     await attempt();
     await attempt();
     expect(evalSpy).toHaveBeenCalledTimes(1);
-    expect(evalSpy.mock.calls[0][0]).toBe(RESERVE_SCRIPT);
+    expect(evalSpy.mock.calls[0]?.[0]).toBe(RESERVE_SCRIPT);
     expect(SETTLE_SUCCESS_SCRIPT).toContain("redis.call('ZADD'");
   });
 
@@ -781,59 +876,217 @@ describe('the Redis failure ladder', () => {
   });
 });
 
-describe('isKnownEndUserIp (#637)', () => {
-  const REALM = '9a1f6a1e-5a5b-4c1a-9a7e-3d1c1c2b0a01';
-  const NOW = Date.UTC(2026, 10, 4);
-  const query = (scores: Map<string, string>) => ({
-    redis: {
-      zscore: vi.fn(async (key: string, member: string) => scores.get(`${key} ${member}`) ?? null),
-    },
-    key: ladderKnownIpsKey(REALM, 'id-hmac'),
+describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
+  const STRICT_REALM = '0199fa20-0000-7000-8000-00000000bbbb';
+  const MINUTE = 60_000;
+
+  function setupRealms() {
+    let clock = Date.UTC(2026, 11, 25);
+    const redis = new FakeRedis(() => clock);
+    const strict = realmPasswordLadder({ freeFailures: 3, maxWaitMs: 60 * MINUTE });
+    const realmLadderPolicyOf = vi.fn(async (realmId: string) =>
+      realmId === STRICT_REALM ? strict : PASSWORD_LADDER_POLICY
+    );
+    const ladder = createRedisFailureLadder(redis, {
+      ipDigest,
+      now: () => clock,
+      realmLadderPolicyOf,
+    });
+    /** `times` wrong passwords, or email codes, with each wait let pass; how long the next attempt waits. */
+    const waitsAfter = async (
+      realmId: string,
+      times: number,
+      factor: 'password' | 'email_code' = 'password'
+    ) => {
+      const input = { realmId, identifierHmac: IDENTIFIER_HMAC, factor };
+      for (let i = 0; i < times; i += 1) {
+        const verdict = await ladder.reserve(input);
+        if (verdict.kind === 'wait') {
+          clock += verdict.retryAfterSeconds * 1_000;
+          i -= 1;
+          continue;
+        }
+        await verdict.settle('failure');
+      }
+      const next = await ladder.reserve(input);
+      return next.kind === 'wait' ? next.retryAfterSeconds : 0;
+    };
+    return { redis, ladder, realmLadderPolicyOf, waitsAfter };
+  }
+
+  it('starts to wait at each realm’s own number, up to its own longest wait', async () => {
+    const { waitsAfter } = setupRealms();
+    expect(await waitsAfter(STRICT_REALM, 3)).toBe(1);
+    expect(await waitsAfter(STRICT_REALM, 17)).toBe(60 * 60);
+    expect(await waitsAfter(REALM, 4)).toBe(0);
+    // The attempt that met no wait was the fifth: it counted, and set one.
+    expect(await waitsAfter(REALM, 0)).toBe(1);
+    expect(await waitsAfter(REALM, 15)).toBe(15 * 60);
   });
 
-  it('knows an IP a sign-in came from within the password ladder’s 30 days', async () => {
-    const scores = new Map<string, string>();
-    const { redis, key } = query(scores);
-    scores.set(`${key} ip-hmac`, String(NOW - PASSWORD_LADDER_POLICY.knownIpMs + 1));
-    scores.set(`${key} old-ip`, String(NOW - PASSWORD_LADDER_POLICY.knownIpMs));
-    const ask = (endUserIpHmac: string) =>
-      isKnownEndUserIp(redis, {
-        realmId: REALM,
-        identifierHmac: 'id-hmac',
-        endUserIpHmac,
-        now: () => NOW,
+  it('asks for the bot challenge at the realm’s own number too', async () => {
+    const { ladder, waitsAfter } = setupRealms();
+    const soft = (realmId: string) =>
+      ladder.softThreshold?.({
+        realmId,
+        identifierHmac: IDENTIFIER_HMAC,
+        counters: ['password', 'email_code'],
       });
+    for (const realmId of [REALM, STRICT_REALM]) {
+      await waitsAfter(realmId, 2);
+    }
+    // Three counted failures each: two, and the attempt that met no wait.
+    expect(await soft(STRICT_REALM)).toBe(true);
+    expect(await soft(REALM)).toBe(false);
+  });
 
-    expect(await ask('ip-hmac')).toBe(true);
-    expect(await ask('old-ip')).toBe(false);
-    expect(await ask('other-ip')).toBe(false);
+  it('keeps a strict realm’s run short until its 5th failure, so a spray leaves no key for long (#969)', async () => {
+    const { redis, waitsAfter } = setupRealms();
+    const key = ladderCounterKey(STRICT_REALM, IDENTIFIER_HMAC, 'password');
+    const keptFor = async (times: number) => {
+      const before = redis.expiries.get(key);
+      await waitsAfter(STRICT_REALM, times);
+      const n = Number(redis.hashes.get(key)?.get('n'));
+      expect(redis.expiries.get(key)).not.toBe(before);
+      return { n, days: Math.round(((redis.expiries.get(key) ?? 0) - redis.clock()) / DAY) };
+    };
+    // Its first wait is set at 3 failures, and the run is still kept 2 days.
+    expect(await keptFor(3)).toEqual({ n: 3, days: 2 });
+    expect(await keptFor(1)).toEqual({ n: 4, days: 2 });
+    expect(await keptFor(1)).toEqual({ n: 5, days: 30 });
+  });
+
+  it('leaves the email codes’ counter on its own ladder', async () => {
+    const { realmLadderPolicyOf, waitsAfter } = setupRealms();
+    expect(await waitsAfter(STRICT_REALM, 4, 'email_code')).toBe(0);
+    expect(await waitsAfter(STRICT_REALM, 0, 'email_code')).toBe(1);
+    expect(realmLadderPolicyOf).not.toHaveBeenCalled();
+  });
+
+  it('is asked about the realm alone, for every attempt, so a saved change reaches the next one', async () => {
+    const { realmLadderPolicyOf, waitsAfter } = setupRealms();
+    expect(await waitsAfter(REALM, 2)).toBe(0);
+    realmLadderPolicyOf.mockResolvedValue(
+      realmPasswordLadder({ freeFailures: 3, maxWaitMs: 15 * MINUTE })
+    );
+    // Three are counted already; the fourth is let through, and is past the new number.
+    expect(await waitsAfter(REALM, 1)).toBe(2);
+    expect(realmLadderPolicyOf.mock.calls.every((call) => call.length === 1)).toBe(true);
+    expect(new Set(realmLadderPolicyOf.mock.calls.flat())).toEqual(new Set([REALM]));
+  });
+
+  it('shortens a wait that runs when the realm shortens its longest one, and lengthens none', async () => {
+    let clock = Date.UTC(2026, 11, 25);
+    const redis = new FakeRedis(() => clock);
+    let maxWaitMs = DAY;
+    const ladder = createRedisFailureLadder(redis, {
+      ipDigest,
+      now: () => clock,
+      realmLadderPolicyOf: async () => realmPasswordLadder({ freeFailures: 5, maxWaitMs }),
+    });
+    const input = { realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'password' } as const;
+    const waitNow = async () => {
+      const verdict = await ladder.reserve(input);
+      if (verdict.kind === 'wait') return verdict.retryAfterSeconds;
+      await verdict.settle('failure');
+      return 0;
+    };
+    // Up to a wait of a day, one attempt at a time.
+    for (let wait = 0; wait < DAY / 1_000; wait = await waitNow()) clock += wait * 1_000;
+    clock += 60_000;
+    expect(await waitNow()).toBe(DAY / 1_000 - 60);
+
+    // The admin goes back to 15 minutes: they count from the failure that set the wait.
+    maxWaitMs = 15 * MINUTE;
+    expect(await waitNow()).toBe(14 * 60);
+    clock += 14 * MINUTE;
+    expect(await waitNow()).toBe(0);
+    expect(await waitNow()).toBe(15 * 60);
+
+    // A longer one again leaves the wait that runs as it was set.
+    maxWaitMs = DAY;
+    expect(await waitNow()).toBe(15 * 60);
+
+    // A run of the previous release stored no length: it runs as it was set.
+    redis.hashes.get(COUNTER)?.delete('w');
+    maxWaitMs = 15 * MINUTE;
+    expect(await waitNow()).toBe(15 * 60);
+  });
+
+  it('refuses the attempt, counting nothing, when the realm’s ladder cannot be read or cannot hold', async () => {
+    const redis = new FakeRedis(() => 0);
+    const over = (realmLadderPolicyOf: (realmId: string) => Promise<LadderPolicy>) =>
+      createRedisFailureLadder(redis, { ipDigest, realmLadderPolicyOf });
+    const attempt = {
+      realmId: REALM,
+      identifierHmac: IDENTIFIER_HMAC,
+      factor: 'password',
+    } as const;
+    const unread = over(async () => {
+      throw new Error('database down');
+    });
+    await expect(unread.reserve(attempt)).rejects.toThrow('database down');
+    await expect(unread.softThreshold?.({ ...attempt, counters: ['password'] })).rejects.toThrow(
+      'database down'
+    );
+    const broken = over(async () => ({ ...PASSWORD_LADDER_POLICY, freeFailures: 0 }));
+    await expect(broken.reserve(attempt)).rejects.toThrow(/freeFailures below 1/);
+    expect(redis.hashes.size).toBe(0);
+  });
+});
+
+describe('knownEndUserIp (#637)', () => {
+  const REALM = '9a1f6a1e-5a5b-4c1a-9a7e-3d1c1c2b0a01';
+  const NOW = Date.UTC(2026, 10, 4);
+  const LATELY = String(NOW - PASSWORD_LADDER_POLICY.knownIpMs + 1);
+  const LONG_AGO = String(NOW - PASSWORD_LADDER_POLICY.knownIpMs);
+  /** Redis with the last sign-ins of `realm` and of the account, by IP HMAC. */
+  const redisWith = (realm: Record<string, string>, account: Record<string, string>) => ({
+    hget: vi.fn(async (key: string, field: string) => {
+      const ip = Object.keys(realm).find((name) => key === ladderNetworkKey(REALM, name));
+      return ip === undefined || field !== 'seen' ? null : (realm[ip] ?? null);
+    }),
+    zscore: vi.fn(async (key: string, member: string) =>
+      key === ladderKnownIpsKey(REALM, 'id-hmac') ? (account[member] ?? null) : null
+    ),
+  });
+  const query = { realmId: REALM, identifierHmac: 'id-hmac', now: () => NOW };
+
+  it('tells an IP the account signed in from in 30 days, one somebody of the realm did, and neither', async () => {
+    const redis = redisWith(
+      { 'own-ip': LATELY, 'shared-ip': LATELY, 'old-ip': LONG_AGO },
+      { 'own-ip': LATELY, 'old-ip': LONG_AGO, 'unrecorded-ip': LATELY }
+    );
+    const ask = (endUserIpHmac: string) => knownEndUserIp(redis, { ...query, endUserIpHmac });
+
+    expect(await ask('own-ip')).toEqual({ inRealm: true, toAccount: true });
+    expect(await ask('shared-ip')).toEqual({ inRealm: true, toAccount: false });
+    expect(await ask('old-ip')).toEqual({ inRealm: false, toAccount: false });
+    expect(await ask('other-ip')).toEqual({ inRealm: false, toAccount: false });
+    // Recorded for the account alone, by a release before the realm's record.
+    expect(await ask('unrecorded-ip')).toEqual({ inRealm: false, toAccount: false });
   });
 
   it('knows no IP when the exemption is off, and refuses a key part out of shape', async () => {
-    const { redis } = query(new Map());
-    expect(
-      await isKnownEndUserIp(redis, {
-        realmId: REALM,
-        identifierHmac: 'id-hmac',
-        endUserIpHmac: 'ip',
-        knownIpMs: 0,
-      })
-    ).toBe(false);
+    const redis = redisWith({}, {});
+    expect(await knownEndUserIp(redis, { ...query, endUserIpHmac: 'ip', knownIpMs: 0 })).toEqual({
+      inRealm: false,
+      toAccount: false,
+    });
     expect(redis.zscore).not.toHaveBeenCalled();
+    expect(redis.hget).not.toHaveBeenCalled();
     await expect(
-      isKnownEndUserIp(redis, { realmId: REALM, identifierHmac: 'a:b', endUserIpHmac: 'ip' })
+      knownEndUserIp(redis, { ...query, identifierHmac: 'a:b', endUserIpHmac: 'ip' })
     ).rejects.toThrow(/out of shape/);
   });
 
   it('rejects when Redis does not answer in time, so the caller fails closed', async () => {
-    const redis = { zscore: vi.fn(() => new Promise<never>(() => undefined)) };
+    const redis = {
+      zscore: vi.fn(() => new Promise<never>(() => undefined)),
+      hget: vi.fn(async () => null),
+    };
     await expect(
-      isKnownEndUserIp(redis, {
-        realmId: REALM,
-        identifierHmac: 'id-hmac',
-        endUserIpHmac: 'ip',
-        timeoutMs: 5,
-      })
+      knownEndUserIp(redis, { ...query, endUserIpHmac: 'ip', timeoutMs: 5 })
     ).rejects.toThrow(/timed out/);
   });
 });

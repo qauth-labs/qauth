@@ -15,9 +15,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type {
   Database,
@@ -29,9 +30,11 @@ import type {
 import { FUNCTION_GRANTS, TABLE_GRANTS } from '../database-users/grants-map';
 import { eventDeliveryGrantStatements } from '../events/delivery-grants';
 import { decodeEventPosition } from '../events/position';
+import { createBackchannelLogoutClientsRepository } from './backchannel-logout-clients.repository';
 import {
   ATTEMPT_INTERRUPTED,
   createEventDeliveriesRepository,
+  offeredPosition,
 } from './event-deliveries.repository';
 import { createEventsRepository } from './events.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -46,6 +49,7 @@ const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const NOW = 1_800_000_000_000;
 const LEASE = 60_000;
+const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
 /** The route kinds the suite's fan-outs serve. */
 const KINDS = ['test', 'other'];
 
@@ -202,7 +206,7 @@ describe('event deliveries integration (real Postgres)', () => {
       const early = await createEventsRepository(db(), {
         now: () => now - 30_000,
       }).emitInOwnTransaction(signedIn(realm));
-      const backfillMs = { [KINDS[0]]: 60_000 };
+      const backfillMs = { [defined(KINDS[0])]: 60_000 };
 
       // The first fan-out starts the position before `early`, which is inside
       // the window; `old` is not.
@@ -329,10 +333,10 @@ describe('event deliveries integration (real Postgres)', () => {
       expect((await positions()).map((row) => row.destination_kind)).toEqual(['other']);
 
       // A node that serves only `test` moves the `test` position, never the other one.
-      await queue.fanOut({ kinds: ['test'], destinations: [both[0]], now: NOW });
+      await queue.fanOut({ kinds: ['test'], destinations: [defined(both[0])], now: NOW });
       const before = await positions();
       const signIn = await store.emitInOwnTransaction(signedIn(realm));
-      await queue.fanOut({ kinds: ['test'], destinations: [both[0]], now: NOW });
+      await queue.fanOut({ kinds: ['test'], destinations: [defined(both[0])], now: NOW });
       const after = await positions();
       expect(after.find((row) => row.destination_kind === 'other')).toEqual(
         before.find((row) => row.destination_kind === 'other')
@@ -341,7 +345,7 @@ describe('event deliveries integration (real Postgres)', () => {
         { destination_id: 'w', event_id: signIn, status: 'pending', attempt_count: 0 },
       ]);
       // The other kind's node still delivers the event to its destination.
-      await queue.fanOut({ kinds: ['other'], destinations: [both[1]], now: NOW });
+      await queue.fanOut({ kinds: ['other'], destinations: [defined(both[1])], now: NOW });
       expect((await rows()).map((row) => row.destination_id).sort()).toEqual(['s', 'w']);
     });
 
@@ -427,6 +431,7 @@ describe('event deliveries integration (real Postgres)', () => {
         leaseMs: LEASE,
         maxAttempts: 5,
       });
+      assert.isDefined(claim);
       expect(claim.event).toMatchObject({ id: claim.eventId, realm, type: SIGNED_IN });
       expect(claim.realmId).toBe(realm);
     });
@@ -435,10 +440,12 @@ describe('event deliveries integration (real Postgres)', () => {
       await queued(['a'], 1);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
       const [first] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       expect(await queue.claim({ ...pick, now: NOW + LEASE - 1 })).toEqual([]);
       expect(await queue.dueDestinations(['test'], NOW + LEASE - 1)).toEqual([]);
 
       const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
+      assert.isDefined(second);
       expect(second).toMatchObject({ id: first.id, eventId: first.eventId, attempt: 2 });
 
       expect(await queue.record(first, { result: 'delivered', statusCode: 200 }, NOW + LEASE)).toBe(
@@ -462,7 +469,9 @@ describe('event deliveries integration (real Postgres)', () => {
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
       // Attempt 1 stalls past its lease; attempt 2 delivers.
       const [stalled] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(stalled);
       const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
+      assert.isDefined(second);
       expect(
         await queue.record(second, { result: 'delivered', statusCode: 204 }, NOW + LEASE)
       ).toBe(true);
@@ -475,6 +484,7 @@ describe('event deliveries integration (real Postgres)', () => {
         [stalled.id, NOW + LEASE + 1]
       );
       const [fresh] = await queue.claim({ ...pick, now: NOW + LEASE + 1 });
+      assert.isDefined(fresh);
       expect(fresh).toMatchObject({ id: stalled.id, attempt: 1 });
       expect(fresh.lockedUntil).not.toBe(stalled.lockedUntil);
 
@@ -506,6 +516,7 @@ describe('event deliveries integration (real Postgres)', () => {
       await queued(['a'], 1);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
       const [first] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       await queue.record(
         first,
         {
@@ -518,6 +529,7 @@ describe('event deliveries integration (real Postgres)', () => {
       );
       expect(await queue.claim({ ...pick, now: NOW + 29_999 })).toEqual([]);
       const [second] = await queue.claim({ ...pick, now: NOW + 30_000 });
+      assert.isDefined(second);
       await queue.record(
         second,
         { result: 'failed', errorClass: 'destination_gone' },
@@ -538,6 +550,7 @@ describe('event deliveries integration (real Postgres)', () => {
       await queued(['a'], 1);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 2 };
       const [first] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       await queue.record(
         first,
         { result: 'retry', nextAttemptAt: NOW + 10, statusCode: 503, errorClass: 'http_status' },
@@ -547,6 +560,7 @@ describe('event deliveries integration (real Postgres)', () => {
       let at = NOW + 10;
       for (let hold = 0; hold < 3; hold += 1) {
         const [claim] = await queue.claim({ ...pick, now: at });
+        assert.isDefined(claim);
         expect(claim.attempt).toBe(2);
         expect(await queue.record(claim, { result: 'hold', nextAttemptAt: at + 30_000 }, at)).toBe(
           true
@@ -566,6 +580,7 @@ describe('event deliveries integration (real Postgres)', () => {
       }
 
       const [last] = await queue.claim({ ...pick, now: at });
+      assert.isDefined(last);
       expect(last.attempt).toBe(2);
       await queue.record(last, { result: 'delivered', statusCode: 202 }, at);
       expect((await queue.listForEvent(first.eventId))[0]).toMatchObject({
@@ -579,12 +594,16 @@ describe('event deliveries integration (real Postgres)', () => {
       await queued(['a'], 1);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
       const [first] = await queue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       expect(await queue.release([first], NOW + 5)).toBe(1);
       expect(await queue.record(first, { result: 'delivered' }, NOW + 6)).toBe(false);
 
       const [second] = await queue.claim({ ...pick, now: NOW + 5 });
+      assert.isDefined(second);
       expect(second.attempt).toBe(2);
-      expect((await queue.listForEvent(first.eventId))[0].lastErrorClass).toBe(ATTEMPT_INTERRUPTED);
+      expect((await queue.listForEvent(first.eventId))[0]?.lastErrorClass).toBe(
+        ATTEMPT_INTERRUPTED
+      );
     });
 
     it('ends a row failed when its last attempt was interrupted', async () => {
@@ -592,6 +611,7 @@ describe('event deliveries integration (real Postgres)', () => {
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 2 };
       await queue.claim({ ...pick, now: NOW });
       const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
+      assert.isDefined(second);
       expect(second.attempt).toBe(2);
 
       expect(await queue.claim({ ...pick, now: NOW + 2 * LEASE })).toEqual([]);
@@ -784,7 +804,7 @@ describe('event deliveries integration (real Postgres)', () => {
          RETURNING id::text`,
         [subscriptionId, eventId, status, at]
       );
-      return { id: written[0].id, eventId };
+      return { id: defined(written[0]).id, eventId };
     }
 
     it('answers each event’s type, newest first, and narrows by result and by type', async () => {
@@ -891,6 +911,213 @@ describe('event deliveries integration (real Postgres)', () => {
     });
   });
 
+  describe('destinations that stand for every client (back-channel logout)', () => {
+    async function realmRow(): Promise<string> {
+      const realm = randomUUID();
+      await pool().query(`INSERT INTO realms (id, name) VALUES ($1, $2)`, [realm, `r-${realm}`]);
+      return realm;
+    }
+
+    /** `count` clients `<prefix>1`…, as a registration writes them. */
+    async function clients(
+      realm: string,
+      prefix: string,
+      count = 1,
+      state: { uri?: boolean; enabled?: boolean; suspended?: boolean } = {}
+    ): Promise<void> {
+      await pool().query(
+        `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris,
+           backchannel_logout_uri, backchannel_logout_uri_source, enabled, suspended)
+         SELECT $1::uuid, $2 || i, 'unused', 'c', '["https://a.example/cb"]'::jsonb,
+           CASE WHEN $4 THEN 'https://rp.example/logout' END, CASE WHEN $4 THEN 'client' END, $5, $6
+         FROM generate_series(1, $3::int) i`,
+        [realm, prefix, count, state.uri ?? true, state.enabled ?? true, state.suspended ?? false]
+      );
+    }
+
+    async function rowId(realm: string, clientId: string): Promise<string> {
+      const { rows: found } = await pool().query(
+        `SELECT id::text FROM oauth_clients WHERE realm_id = $1 AND client_id = $2`,
+        [realm, clientId]
+      );
+      return found[0].id;
+    }
+
+    const ended = (
+      realm: string,
+      clientId: string
+    ): EmitEvent<'urn:qauth:event:user.client_session_ended:v1-rc.0'> => {
+      const userId = randomUUID();
+      return {
+        type: CLIENT_SESSION_ENDED,
+        realm,
+        actor: { type: 'user', id: userId },
+        subject: { type: 'user', id: userId },
+        client: { id: clientId },
+        data: { sid: randomUUID(), reason: 'sign_out' },
+      };
+    };
+
+    const eachClient = (realm: string): EventDeliveryDestination =>
+      destination(realm, realm, {
+        types: [CLIENT_SESSION_ENDED],
+        eachClient: 'backchannel_logout',
+      });
+
+    it('names the owner of a due notice whose client set its own URI, and none for an admin’s', async () => {
+      const realm = await realmRow();
+      await clients(realm, 'own');
+      await clients(realm, 'admin');
+      await pool().query(
+        `UPDATE oauth_clients SET backchannel_logout_uri_source = 'admin'
+         WHERE realm_id = $1 AND client_id = 'admin1'`,
+        [realm]
+      );
+      const kinds = ['backchannel_logout'];
+      const destinations = [{ ...eachClient(realm), kind: 'backchannel_logout' }];
+      await queue.fanOut({ kinds, destinations, now: NOW });
+      const notice = ended(realm, 'own1');
+      await store.emitInOwnTransaction(notice);
+      await store.emitInOwnTransaction(ended(realm, 'admin1'));
+      await queue.fanOut({ kinds, destinations, now: NOW });
+
+      const due = await queue.dueDestinations(kinds, NOW);
+      expect(new Set(due)).toEqual(
+        new Set([
+          {
+            kind: 'backchannel_logout',
+            id: await rowId(realm, 'own1'),
+            owner: notice.subject?.id,
+          },
+          { kind: 'backchannel_logout', id: await rowId(realm, 'admin1') },
+        ])
+      );
+    });
+
+    it('lists a client once for each user with a notice due there, and claims by user', async () => {
+      const realm = await realmRow();
+      await clients(realm, 'own');
+      const id = await rowId(realm, 'own1');
+      const kinds = ['backchannel_logout'];
+      const kind = 'backchannel_logout';
+      const destinations = [{ ...eachClient(realm), kind }];
+      await queue.fanOut({ kinds, destinations, now: NOW });
+      const [first, second] = [ended(realm, 'own1'), ended(realm, 'own1')];
+      const about = (notice: typeof first): string => notice.subject?.id as string;
+      await store.emitInOwnTransaction(first);
+      await store.emitInOwnTransaction(first);
+      await store.emitInOwnTransaction(second);
+      await queue.fanOut({ kinds, destinations, now: NOW });
+
+      expect(new Set(await queue.dueDestinations(kinds, NOW))).toEqual(
+        new Set([
+          { kind, id, owner: about(first) },
+          { kind, id, owner: about(second) },
+        ])
+      );
+      const claims = await queue.claim({
+        picks: [
+          { kind, id, limit: 1, owner: about(second) },
+          { kind, id, limit: 1, owner: about(first) },
+        ],
+        now: NOW,
+        leaseMs: 60_000,
+        maxAttempts: 3,
+      });
+      expect(claims.map((claim) => [claim.owner, claim.event?.subject?.id]).sort()).toEqual(
+        [about(first), about(second)].sort().map((user) => [user, user])
+      );
+    });
+
+    it('lists a realm once, however many of its clients have a URI', async () => {
+      const source = createBackchannelLogoutClientsRepository(db());
+      const [many, one, none, off] = [
+        await realmRow(),
+        await realmRow(),
+        await realmRow(),
+        await realmRow(),
+      ];
+      await clients(many, 'rp', 500);
+      await clients(one, 'rp');
+      await clients(none, 'rp', 3, { uri: false });
+      await clients(off, 'disabled', 1, { enabled: false });
+      await clients(off, 'suspended', 1, { suspended: true });
+
+      expect(await source.listRealms()).toEqual([many, one].sort());
+    });
+
+    it('reads one entry of the partial index per realm', async () => {
+      await clients(await realmRow(), 'rp', 5_000);
+      await clients(await realmRow(), 'plain', 5_000, { uri: false });
+      await clients(await realmRow(), 'rp', 5_000);
+      await pool().query('ANALYZE oauth_clients');
+      const queries: string[] = [];
+      const recording = drizzle(pool(), {
+        logger: { logQuery: (query) => void queries.push(query) },
+      }) as unknown as Database;
+      await createBackchannelLogoutClientsRepository(recording).listRealms();
+
+      const { rows: plan } = await pool().query(`EXPLAIN (ANALYZE) ${defined(queries[0])}`);
+      const text = plan.map((row) => row['QUERY PLAN']).join('\n');
+      expect(text).toContain('idx_oauth_clients_backchannel_logout_realm');
+      expect(text).not.toContain('Seq Scan on oauth_clients');
+      // The first realm, then one descent after each of the two found.
+      const read = [
+        ...text.matchAll(
+          /backchannel_logout_realm on .*actual time=\S+ rows=([\d.]+) loops=(\d+)/g
+        ),
+      ];
+      expect(read).toHaveLength(2);
+      for (const [, perLoop] of read) expect(Number(perLoop)).toBeLessThanOrEqual(1);
+    });
+
+    it('writes one delivery, to the client the event names, and none to the others', async () => {
+      const [realm, other] = [await realmRow(), await realmRow()];
+      await clients(realm, 'rp', 300);
+      await clients(realm, 'plain', 1, { uri: false });
+      await clients(realm, 'disabled', 1, { enabled: false });
+      await clients(realm, 'suspended', 1, { suspended: true });
+      await clients(other, 'elsewhere');
+      const destinations = [eachClient(realm)];
+      await start(destinations);
+
+      const first = await store.emitInOwnTransaction(ended(realm, 'rp7'));
+      const second = await store.emitInOwnTransaction(ended(realm, 'rp7'));
+      for (const name of ['plain1', 'disabled1', 'suspended1', 'elsewhere1', 'unknown']) {
+        await store.emitInOwnTransaction(ended(realm, name));
+      }
+      await store.emitInOwnTransaction(signedIn(realm));
+
+      expect(await queue.fanOut({ kinds: KINDS, destinations, now: NOW })).toMatchObject({
+        events: 8,
+        deliveries: 2,
+      });
+      const target = await rowId(realm, 'rp7');
+      expect((await rows()).map((row) => [row.destination_id, row.event_id])).toEqual([
+        [target, first],
+        [target, second],
+      ]);
+    });
+
+    it('holds an event back for retention while its client has not finished it', async () => {
+      const realm = await realmRow();
+      await clients(realm, 'rp');
+      const destinations = [eachClient(realm)];
+      await start(destinations);
+      const event = await store.emitInOwnTransaction(ended(realm, 'rp1'));
+      await queue.fanOut({ kinds: KINDS, destinations, now: NOW });
+      const served = { kinds: ['test'], destinations };
+
+      const held = decodeEventPosition(await queue.minOffered(realm));
+      expect(await offeredPosition(db(), realm, served)).toEqual(held);
+      const { rows: at } = await pool().query(
+        `SELECT xid::text, seq::text FROM events WHERE id = $1`,
+        [event]
+      );
+      expect(held).toMatchObject({ xid: BigInt(at[0].xid), seq: BigInt(at[0].seq) - 1n });
+    });
+  });
+
   describe('a role holding only the delivery grants', () => {
     const ROLE = 'qauth_event_delivery';
     let delivery: Pool | undefined;
@@ -928,14 +1155,41 @@ describe('event deliveries integration (real Postgres)', () => {
       ]);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 1 }], leaseMs: LEASE, maxAttempts: 5 };
       const [first] = await deliveryQueue.claim({ ...pick, now: NOW });
+      assert.isDefined(first);
       expect(await deliveryQueue.release([first], NOW)).toBe(1);
       const [second] = await deliveryQueue.claim({ ...pick, now: NOW });
+      assert.isDefined(second);
       expect(await deliveryQueue.record(second, { result: 'delivered' }, NOW)).toBe(true);
 
       expect(await deliveryQueue.pendingByKind()).toEqual({});
       expect(await deliveryQueue.deliveryLagSeconds(NOW)).toBeGreaterThanOrEqual(0);
       expect(decodeEventPosition(await deliveryQueue.minOffered(realm)).realmId).toBe(realm);
       expect(await deliveryQueue.listForEvent(first.eventId)).toHaveLength(1);
+
+      // The clients an event names, and the realms that have such a client.
+      await deliveryQueue.fanOut({
+        kinds: KINDS,
+        destinations: [
+          ...destinations,
+          { kind: 'other', id: realm, realmId: realm, eachClient: 'backchannel_logout' },
+        ],
+        now: NOW,
+      });
+      await store.emitInOwnTransaction({ ...signedIn(realm), client: { id: 'rp' } });
+      expect(
+        await deliveryQueue.fanOut({
+          kinds: KINDS,
+          destinations: [
+            { kind: 'other', id: realm, realmId: realm, eachClient: 'backchannel_logout' },
+          ],
+          now: NOW,
+        })
+      ).toMatchObject({ events: 1, deliveries: 0 });
+      expect(
+        await createBackchannelLogoutClientsRepository(
+          drizzle(defined(delivery)) as unknown as Database
+        ).listRealms()
+      ).toEqual([]);
       await deliveryQueue.fanOut({ kinds: KINDS, destinations: [], now: NOW });
     });
 

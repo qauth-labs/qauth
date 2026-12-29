@@ -16,7 +16,7 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest 
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { ifMatchAllows } from '../../api-conventions/conditional-requests';
+import { ifMatchAllows, ifMatchHeadersSchema } from '../../api-conventions/conditional-requests';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { InvalidCursorError } from '../../helpers/api-request-errors';
@@ -26,6 +26,7 @@ import {
   authMethodPluginStateBinding,
   authMethodPluginStateMismatch,
 } from '../../helpers/auth-method-plugins';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -74,8 +75,9 @@ import {
  * acts on in its body (`version`), so the approval binds it and the approver
  * sees it, and a write over a state that moved since is refused with 412:
  * two approved configures never overwrite each other unseen, and an approved
- * enable never runs against a config its approver never saw. Each may carry
- * `If-Match` too. Every write is conditional on the version it read in its
+ * enable never runs against a config its approver never saw. A configure and an
+ * enable name the state's `ETag` in `If-Match` too (428 without it), since the
+ * approver is shown what they change in it; a disable may. Every write is conditional on the version it read in its
  * transaction.
  *
  * SECRETS. A plugin's config schema marks its secret members
@@ -146,8 +148,8 @@ const pluginNameSchema = z
   .regex(/^[a-z][a-z0-9_-]{0,62}$/)
   .meta({ description: "The plugin's name: its AuthMethod id, such as `corp-sso`." });
 
-const realmParams = z.object({ realmId: z.uuid() });
-const pluginParams = z.object({ realmId: z.uuid(), plugin: pluginNameSchema });
+const realmParams = z.object({ realmId: pathIdSchema });
+const pluginParams = z.object({ realmId: pathIdSchema, plugin: pluginNameSchema });
 
 /**
  * The path parameters of a configure: a plugin this process loaded, so an
@@ -157,7 +159,7 @@ const pluginParams = z.object({ realmId: z.uuid(), plugin: pluginNameSchema });
 export function installedPluginParams(installed: readonly DescribedAuthMethodPlugin[]) {
   const names = new Set(installed.map((plugin) => plugin.id));
   return z.object({
-    realmId: z.uuid(),
+    realmId: pathIdSchema,
     plugin: pluginNameSchema.refine((name) => names.has(name), {
       message: 'names no plugin this server loaded',
     }),
@@ -357,7 +359,13 @@ function urlOriginOf(value: unknown): string | undefined {
   return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : undefined;
 }
 
-/** The origin of each http(s) URL among a plain config's members, by member path. */
+/** A member name the paths of {@link urlMemberOrigins} write as it is. */
+const PLAIN_NAME = /^[\w-]+$/;
+
+/**
+ * The origin of each http(s) URL among a plain config's members, by member
+ * path. A name that is not plain is quoted, so no two members share a path.
+ */
 function urlMemberOrigins(config: unknown): Map<string, string> {
   const origins = new Map<string, string>();
   const walk = (value: unknown, path: string, depth: number): void => {
@@ -368,7 +376,12 @@ function urlMemberOrigins(config: unknown): Map<string, string> {
     }
     if (typeof value !== 'object' || value === null || depth > 32) return;
     for (const [key, item] of Object.entries(value)) {
-      walk(item, Array.isArray(value) ? `${path}[${key}]` : `${path}.${key}`, depth + 1);
+      const step = Array.isArray(value)
+        ? `[${key}]`
+        : PLAIN_NAME.test(key)
+          ? `.${key}`
+          : `[${JSON.stringify(key)}]`;
+      walk(item, `${path}${step}`, depth + 1);
     }
   };
   walk(config, '', 0);
@@ -390,7 +403,7 @@ export function newUrlDestinations(
   const old = urlMemberOrigins(before);
   return [...urlMemberOrigins(after)]
     .filter(([path, origin]) => old.get(path) !== origin)
-    .map(([path]) => path.slice(1));
+    .map(([path]) => path.replace(/^\./, ''));
 }
 
 /**
@@ -782,9 +795,10 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: "Replace an AuthMethod plugin's configuration in the realm",
         description:
-          'Names the version of the state it replaces in its body (412 when the state moved). Secret members are named under secrets with values secrets.seal sealed for plugins.update, the member /secrets/<path> (the path escaped as a JSON Pointer token) and the params { plugin }, never in the clear.',
-        'x-qauth-errors': [400, 401, 403, 404, 412],
+          'Names the version of the state it replaces in its body (412 when the state moved), and its ETag in If-Match (428 without it). An approver is shown every member it adds, changes or removes, whole, so a configuration too large to show is refused (422). Secret members are named under secrets with values secrets.seal sealed for plugins.update, the member /secrets/<path> (the path escaped as a JSON Pointer token) and the params { plugin }, never in the clear.',
+        'x-qauth-errors': [400, 401, 403, 404, 412, 422, 428],
         params: configParams,
+        headers: ifMatchHeadersSchema,
         body: configBody,
         response: { 200: pluginSchema },
       },
@@ -826,7 +840,8 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       const plaintexts = await storedSecrets(fastify, plugin, realmId, stored, new Set(named));
       const ciphertexts: Record<string, string> = {};
       for (const path of plugin.secretPaths) {
-        if (plaintexts.has(path)) ciphertexts[path] = stored[path];
+        const ciphertext = plaintexts.has(path) ? stored[path] : undefined;
+        if (ciphertext !== undefined) ciphertexts[path] = ciphertext;
       }
       const opened = new Map<string, string>();
       for (const [path, change] of Object.entries(changes)) {
@@ -870,9 +885,10 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Enable an AuthMethod plugin in the realm',
         description:
-          'Names the version of the state it enables in its body (412 when the state moved), so an approved enable never runs against a config its approver never saw.',
-        'x-qauth-errors': [400, 401, 403, 404, 412],
+          'Names the version of the state it enables in its body (412 when the state moved), and its ETag in If-Match (428 without it), so an approved enable never runs against a config its approver never saw. An approver is shown the whole config it turns on, so one too large to show is refused (422).',
+        'x-qauth-errors': [400, 401, 403, 404, 412, 422, 428],
         params: pluginParams,
+        headers: ifMatchHeadersSchema,
         body: pluginStateBodySchema('enable'),
         response: { 200: pluginSchema },
       },

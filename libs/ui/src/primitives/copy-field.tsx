@@ -7,7 +7,7 @@ import { Button } from './button';
 export interface CopyFieldProps {
   /** The value to display and copy. */
   value: string;
-  /** The field's heading, and the name of its copy button ("Copy <label>", from the catalog). */
+  /** The field's heading, and the name of its copy button ("Copy <label>"). */
   label: string;
   /** Render the value in the monospace font (default). */
   mono?: boolean;
@@ -52,7 +52,7 @@ function useScrollsSideways<T extends HTMLElement>(value: string): [RefObject<T 
  * them the value stays selectable for a manual copy.
  *
  * **Role:** a `group` named by the label, holding the value (`code`) and a `button` named
- * "Copy <label>". A copy is announced through a `status` region.
+ * "Copy <label>", for two seconds after a copy "Copied <label>". A copy is announced through a `status` region.
  *
  * **Keyboard:** Tab reaches the value when it is too wide for its box, so the arrow keys scroll
  * it, then the button; Enter or Space copies.
@@ -63,6 +63,7 @@ export function CopyField({ value, label, mono = true, multiline = false }: Copy
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const labelId = useId();
+  const copyId = useId();
   const { t } = useTranslator();
   const [block, blockScrolls] = useScrollsSideways<HTMLPreElement>(value);
   const [line, lineScrolls] = useScrollsSideways<HTMLElement>(value);
@@ -121,7 +122,10 @@ export function CopyField({ value, label, mono = true, multiline = false }: Copy
           type="button"
           variant="outline"
           onClick={() => void copy()}
-          aria-label={t('ui.copy-field.copy-label', { label })}
+          id={copyId}
+          // Its name is its visible text, then the label ("Copy Client ID", "Copied Client ID"):
+          // the visible text leads the name in every state and language (WCAG 2.5.3).
+          aria-labelledby={`${copyId} ${labelId}`}
         >
           {copied ? t('ui.copy-field.copied') : t('ui.copy-field.copy')}
         </Button>

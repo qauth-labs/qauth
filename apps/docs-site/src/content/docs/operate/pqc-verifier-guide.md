@@ -424,7 +424,7 @@ since 0.2.11 (#1195).
 - **The key.** An RFC 9964 `AKP` JWK with `alg` `SLH-DSA-SHA2-128f` and `pub`
   the 32-byte public key (`PK.seed` followed by `PK.root`), 43 characters, with
   the same members as an ML-DSA key. The algorithm name is FIPS 205's set in the
-  spelling of `draft-ietf-cose-sphincs-plus-11`, which registers only the small
+  spelling of `draft-ietf-cose-sphincs-plus-13`, which registers only the small
   sets; it stays unregistered until IANA registers it.
 - **Delivery.** Introspection and the reference endpoint hand a verifier the
   hash-based signature as `pqc_hbs_signature` (#1248). No request header and
@@ -639,7 +639,15 @@ its signature; while the guard cannot read the issuer's metadata, a `404` from
 cannot be reached, a `5xx` or a timeout (5 seconds) is an outage of the
 authorization server: the guard throws an `IntrospectionError`, as for an
 introspection call that fails, which the Fastify plugin's host answers with
-`503`, never a `401`. With `introspectionClient`,
+`503`, never a `401`.
+
+The endpoint answers 600 requests a minute for each realm and client address,
+and the guard asks once for each new hybrid token. A resource server that sees
+more new tokens than that from one address uses an `introspectionClient`. The
+JWKS and the discovery documents have limits of their own, 300 requests a minute
+each, so signature requests never use them up.
+
+With `introspectionClient`,
 size the resource server's introspection budget (`INTROSPECT_CLIENT_RATE_LIMIT`,
 600 per minute per client by default, or the client's own
 `introspectionRateLimit`) for the distinct hybrid tokens the resource server

@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process';
 import { Socket } from 'node:net';
 import { getPriority, platform } from 'node:os';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import {
   type ExchangeJob,
@@ -266,6 +266,7 @@ describe(
         fetches.exchange(job('over.hostile.test'), AbortSignal.timeout(CALL_MS))
       ).resolves.toEqual(refused('over.hostile.test', OVERSIZED));
       const [child] = hostile.children;
+      assert.isDefined(child);
       // The process sent the header and no payload: the refusal came from the
       // header, without waiting for a byte of the frame.
       expect(channelOf(child).bytesRead).toBe(OPENING_BYTES + FRAME_HEADER_BYTES);
@@ -282,6 +283,7 @@ describe(
       ).resolves.toEqual(refused('huge.hostile.test', OVERSIZED));
       await until(() => fetches.stats().processes === 0);
       const [child] = hostile.children;
+      assert.isDefined(child);
       expectKilledByPool(child);
       // What the pool read from the process: the frames before the header and,
       // at most, the rest of the one read (64 KiB) the header arrived in. The
@@ -307,7 +309,9 @@ describe(
         refused(host, what)
       );
       await until(() => fetches.stats().processes === 0);
-      expectKilledByPool(hostile.children[0]);
+      const [child] = hostile.children;
+      assert.isDefined(child);
+      expectKilledByPool(child);
     });
 
     it("takes the key exchange a process names, as the response's", async () => {
@@ -350,7 +354,11 @@ describe(
         handedTo.set(pid, handed);
       };
       // One after another, the same origin twice in a row, then in turns.
-      for (const i of [0, 0, 1, 2, 1, 3, 0, 2]) await run(targets[i]);
+      for (const i of [0, 0, 1, 2, 1, 3, 0, 2]) {
+        const target = targets[i];
+        assert.isDefined(target);
+        await run(target);
+      }
       // Then all at once, a few times over.
       for (let round = 0; round < 3; round += 1) await Promise.all(targets.map(run));
 
@@ -445,6 +453,7 @@ describe(
         const outcome = await fetches.exchange(job('a.one.test'), AbortSignal.timeout(CALL_MS));
         expect(outcome.kind).toBe('response');
         const [child] = hostile.children;
+        assert.isDefined(child);
         expect(getPriority(child.pid)).toBe(19);
       }
     );
@@ -458,7 +467,9 @@ describe(
       ).resolves.toEqual(refused('idle.hostile.test', 'refused'));
       // Then it speaks out of turn, and is killed long before its idle minute.
       await until(() => fetches.stats().processes === 0);
-      expectKilledByPool(hostile.children[0]);
+      const [child] = hostile.children;
+      assert.isDefined(child);
+      expectKilledByPool(child);
       expect(fetches.stats().deadlineKills).toBe(0);
     });
   }

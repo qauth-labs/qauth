@@ -9,6 +9,7 @@ import { type AdminOperation, operationSchemaExtensions } from '../../helpers/ad
 import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
 import { asksProfileOfPeople } from '../../helpers/profile-step';
 import { passkeysAllowed } from '../../helpers/sign-in-policy';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -61,10 +62,10 @@ import {
 const ACCOUNT_PATH = '/admin/v1-rc.0/realms/:realmId/users/:userId';
 const GROUP_PATH = '/admin/v1-rc.0/realms/:realmId/groups/:groupId';
 
-const accountParams = z.object({ realmId: z.uuid(), userId: z.uuid() });
+const accountParams = z.object({ realmId: pathIdSchema, userId: pathIdSchema });
 const actionParams = accountParams.extend({ action: requiredActionSchema });
-const groupParams = z.object({ realmId: z.uuid(), groupId: z.uuid() });
-const jobParams = groupParams.extend({ jobId: z.uuid() });
+const groupParams = z.object({ realmId: pathIdSchema, groupId: pathIdSchema });
+const jobParams = groupParams.extend({ jobId: pathIdSchema });
 
 const emptyBody = (id: string) =>
   z
@@ -284,8 +285,23 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         throw new AccountAdministrationConflictError('required_action_reported');
       }
       if (
-        !(await request.server.repositories.userRequiredActions.remove(realmId, userId, action, tx))
+        !(await request.server.repositories.userRequiredActions.remove(
+          realmId,
+          userId,
+          action,
+          tx,
+          'admin'
+        ))
       ) {
+        // The person reported it, or did it, since the list was read.
+        const now = await request.server.repositories.userRequiredActions.listForUser(
+          realmId,
+          userId,
+          tx
+        );
+        if (now.some((candidate) => candidate.action === action)) {
+          throw new AccountAdministrationConflictError('required_action_reported');
+        }
         throw new NotFoundError('RequiredAction', action);
       }
       recordAdminChange(request, {

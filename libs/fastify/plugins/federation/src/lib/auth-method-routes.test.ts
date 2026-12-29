@@ -10,10 +10,11 @@ import {
   UPSTREAM_STEP_URN,
 } from '@qauth-labs/server-federation';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import {
   type AuthMethodRouteHost,
+  type AuthMethodRouteMountOptions,
   authMethodRoutesPlugin,
   mountAuthMethodFamilyRoutes,
   mountAuthMethodRoutes,
@@ -201,7 +202,8 @@ describe('AuthMethod routes', () => {
 
     expect(response.statusCode).toBe(200);
     expect(routeHost.takeTransaction).toHaveBeenCalledTimes(1);
-    const [request] = callbackHandle.mock.calls[0];
+    const [request] = callbackHandle.mock.calls[0] ?? [];
+    assert.isDefined(request);
     // The method sees parameters only: no header, no cookie.
     expect(Object.keys(request).sort()).toEqual(['form', 'method', 'query', 'transaction']);
     expect(request).toEqual({
@@ -346,7 +348,8 @@ describe('AuthMethod routes', () => {
       method: 'GET',
       url: `/upstream/oidc_corp/callback?state=${BINDING}&long=${'x'.repeat(8193)}&${many}`,
     });
-    const [request] = callbackHandle.mock.calls[0];
+    const [request] = callbackHandle.mock.calls[0] ?? [];
+    assert.isDefined(request);
     const query = (request as { query: Record<string, unknown> }).query;
     expect(query['long']).toBeUndefined();
     expect(Object.keys(query)).toHaveLength(64);
@@ -393,7 +396,7 @@ describe('AuthMethod routes', () => {
     const response = await booted.app.inject({ method: 'POST', url: '/upstream/oidc_corp/start' });
     expect(response.headers['location']).toBeUndefined();
     expect(routeHost.complete).toHaveBeenCalledTimes(1);
-    const [, outcome] = routeHost.complete.mock.calls[0];
+    const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
     expect(outcome).toBeInstanceOf(AuthMethodFaultError);
     expect((outcome as AuthMethodFaultError).methodType).toBe('oidc_corp');
     expect(routeHost.takeTransaction).not.toHaveBeenCalled();
@@ -419,7 +422,7 @@ describe('AuthMethod routes', () => {
       url: '/upstream/oidc_corp/callback',
     });
     expect(response.statusCode).toBe(200);
-    const [, outcome] = routeHost.complete.mock.calls[0];
+    const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
     expect(outcome).toBeInstanceOf(AuthMethodFaultError);
     expect((outcome as Error).cause).toBe(thrown);
   });
@@ -446,7 +449,7 @@ describe('AuthMethod routes', () => {
     // The host's completion answers, not a raw 500.
     expect(response.statusCode).toBe(200);
     expect(routeHost.takeTransaction).toHaveBeenCalledTimes(1);
-    const [, outcome] = routeHost.complete.mock.calls[0];
+    const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
     expect(outcome).toBeInstanceOf(AuthMethodFaultError);
     expect((outcome as Error).message).toBe('AuthMethod oidc_corp: the callback route threw');
     expect((outcome as Error).cause).toBe(thrown);
@@ -465,7 +468,7 @@ describe('AuthMethod routes', () => {
     });
     expect(response.statusCode).toBe(200);
     expect(callbackHandle).not.toHaveBeenCalled();
-    const [, outcome] = routeHost.complete.mock.calls[0];
+    const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
     expect(outcome).toBeInstanceOf(AuthMethodFaultError);
     expect((outcome as Error).message).toBe(
       "AuthMethod oidc_corp: the method's context could not be built"
@@ -479,7 +482,8 @@ describe('AuthMethod routes', () => {
       method: 'GET',
       url: `/upstream/oidc_corp/callback?__proto__=x&state=${BINDING}`,
     });
-    const [request] = callbackHandle.mock.calls[0];
+    const [request] = callbackHandle.mock.calls[0] ?? [];
+    assert.isDefined(request);
     expect(Object.getPrototypeOf(request.query)).toBeNull();
     // An own member named __proto__, as the query the handler sees holds it;
     // compared as entries, so the test never builds such an object itself.
@@ -501,7 +505,7 @@ describe('AuthMethod routes', () => {
     });
     expect(providers.map((provider) => provider.type)).toEqual(['password', 'oidc_corp']);
     expect(providers[1]).toBe(corp);
-    expect(createPasswordProvider().type).toBe(providers[0].type);
+    expect(createPasswordProvider().type).toBe(providers[0]?.type);
   });
 });
 
@@ -516,7 +520,11 @@ describe('the routes of an AuthMethod family (#639)', () => {
   async function bootFamily(
     members: Record<string, AuthMethod>,
     routeHost: AuthMethodRouteHost = host(),
-    fixed: readonly AuthMethod[] = []
+    fixed: readonly AuthMethod[] = [],
+    config: AuthMethodRouteMountOptions['config'] = {
+      rateLimit: { max: 5 },
+      surface: 'service',
+    }
   ): Promise<{ app: FastifyInstance; urls: string[]; resolved: string[] }> {
     const urls: string[] = [];
     const resolved: string[] = [];
@@ -541,7 +549,7 @@ describe('the routes of an AuthMethod family (#639)', () => {
         notFound: async (_request, reply) => reply.code(404).send({ notFound: true }),
       },
       routeHost,
-      { config: { rateLimit: { max: 5 }, surface: 'service' } }
+      { config }
     );
     await app.ready();
     return { app, urls, resolved };
@@ -552,6 +560,17 @@ describe('the routes of an AuthMethod family (#639)', () => {
     expect(booted.urls).toEqual([
       'GET /upstream/:type/callback {"rateLimit":{"max":5},"surface":"browser"}',
       'POST /upstream/:type/callback {"rateLimit":{"max":5},"surface":"browser"}',
+    ]);
+  });
+
+  it('takes a config per declared route, still on the browser surface', async () => {
+    const booted = await bootFamily({}, host(), [], (route) => ({
+      rateLimit: { max: route.method === 'GET' ? 5 : 100 },
+      surface: 'service',
+    }));
+    expect(booted.urls).toEqual([
+      'GET /upstream/:type/callback {"rateLimit":{"max":5},"surface":"browser"}',
+      'POST /upstream/:type/callback {"rateLimit":{"max":100},"surface":"browser"}',
     ]);
   });
 

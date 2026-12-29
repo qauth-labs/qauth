@@ -23,6 +23,7 @@ status: captured
 title: The account console's email address
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Address.task }
 changes: { key: Address.changes }
 samples:

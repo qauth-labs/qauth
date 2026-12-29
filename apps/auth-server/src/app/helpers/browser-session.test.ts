@@ -1,6 +1,6 @@
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
   env: {
@@ -8,6 +8,8 @@ vi.mock('../../config/env', () => ({
     SESSION_COOKIE_SECURE: false,
   },
 }));
+
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import {
   type BrowserSessionFixture,
@@ -70,7 +72,7 @@ describe('createBrowserSession', () => {
     });
 
     expect(sessions.service.create).toHaveBeenCalledOnce();
-    const input = sessions.service.create.mock.calls[0][0];
+    const input = defined(sessions.service.create.mock.calls[0])[0];
     expect(input).toMatchObject({
       realmId: REALM.id,
       userId: USER_ID,
@@ -95,7 +97,7 @@ describe('createBrowserSession', () => {
       issuedAt,
     });
 
-    expect(sessions.service.create.mock.calls[0][0].issuedAt).toBe(issuedAt);
+    expect(sessions.service.create.mock.calls[0]?.[0].issuedAt).toBe(issuedAt);
   });
 
   it('carries the assurance level the authentication established', async () => {
@@ -105,7 +107,7 @@ describe('createBrowserSession', () => {
       assuranceLevel: 'high',
     });
 
-    expect(sessions.service.create.mock.calls[0][0].assuranceLevel).toBe('high');
+    expect(sessions.service.create.mock.calls[0]?.[0].assuranceLevel).toBe('high');
   });
 
   it('stores no address that is not one, and cuts the user agent as events do', async () => {
@@ -117,7 +119,7 @@ describe('createBrowserSession', () => {
 
     await createBrowserSession(fastify, request, { realmId: REALM.id, userId: USER_ID });
 
-    const input = sessions.service.create.mock.calls[0][0];
+    const input = defined(sessions.service.create.mock.calls[0])[0];
     expect(input.ipAddress).toBeNull();
     expect(input.userAgent).toHaveLength(1024);
   });
@@ -169,6 +171,7 @@ describe('resolveBrowserSession', () => {
     const { session, cookie } = await sessions.signIn({ realmId: REALM.id, userId: USER_ID });
     const value = cookie.slice(cookie.indexOf('=') + 1);
     const [kid, payload, mac] = value.split('.');
+    assert.isDefined(mac);
 
     for (const bad of [
       'sess-1.bad',

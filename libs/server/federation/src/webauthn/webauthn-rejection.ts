@@ -29,7 +29,8 @@
  *   UV flag is not set. Sign-in always requires it.
  * - `unsupported-algorithm` — the credential's key is not ES256, EdDSA or
  *   RS256.
- * - `attestation-invalid` — the attestation statement does not verify.
+ * - `attestation-invalid` — the attestation statement does not verify,
+ *   or is not one a client returns for `attestation: "none"`.
  * - `signature-invalid` — the assertion signature does not verify under the
  *   stored public key.
  * - `credential-mismatch` — the response names a credential the transaction
@@ -63,13 +64,12 @@ export type WebAuthnRejectionReason =
 export class WebAuthnRejection extends Error {
   readonly statusCode = 401;
   readonly code = 'WEBAUTHN_REJECTED';
+  readonly reason: WebAuthnRejectionReason;
 
-  constructor(
-    public readonly reason: WebAuthnRejectionReason,
-    options?: { cause?: unknown }
-  ) {
+  constructor(reason: WebAuthnRejectionReason, options?: { cause?: unknown }) {
     super('The passkey response was refused', options);
     this.name = 'WebAuthnRejection';
+    this.reason = reason;
     Object.setPrototypeOf(this, WebAuthnRejection.prototype);
   }
 }

@@ -156,7 +156,7 @@ describe('adding a realm-local admin', () => {
       kind: 'person',
       credentials: [],
     });
-    expect(created.enrolment.url).toMatch(new RegExp(`^${TEST_ISSUER}/enrol#token=`));
+    expect(created.enrolment['url']).toMatch(new RegExp(`^${TEST_ISSUER}/enrol#token=`));
     // A new security admin approves 7 days after it was added.
     const approvesFrom = Date.parse(String(created.admin['approvesFrom']));
     expect(approvesFrom - Date.now()).toBeGreaterThan(6.9 * 24 * 3600_000);
@@ -164,7 +164,7 @@ describe('adding a realm-local admin', () => {
     // The list now holds it; the link is nowhere on the page.
     const html = await page(`/admins?realm=${TENANT_REALM_ID}`);
     expect(html).toContain(String(created.admin['id']));
-    expect(html).not.toContain(created.enrolment.url);
+    expect(html).not.toContain(created.enrolment['url']);
   });
 
   it('removes a role, and deletes the account once it holds none', async () => {

@@ -14,8 +14,8 @@ const rootData = createServerOnlyFn(loadRoot);
 
 export const Route = createRootRoute({
   loader: () => rootData(),
-  // Loaded once, on the server: the browser keeps the trace id and the locale
-  // of the request that rendered the page and never calls the server-only
+  // Loaded once, on the server: the browser keeps the trace id, the locale and
+  // the realm's texts of the request that rendered the page and never calls the server-only
   // loader.
   shouldReload: false,
   head: ({ matches }) => {
@@ -47,19 +47,23 @@ export const Route = createRootRoute({
  * The document of every page. It hydrates: `<Scripts />` loads the client
  * build from `/assets/` and writes the router's state, each inline script
  * with the answer's nonce (`router.tsx`). It is written in the request's
- * locale, which its `lang` and `dir` name. The theme script may set
+ * locale, which its `lang` and `dir` name, with the realm's own texts where
+ * it has any. The theme script may set
  * `data-theme` on the root before the page hydrates, which React is told to
  * expect (`suppressHydrationWarning`, for the root element alone).
  */
 function RootDocument({ children }: { children: ReactNode }) {
   const locale = useLocale();
+  const overrides = Route.useMatch({ select: (match) => match.loaderData?.overrides });
   return (
     <html lang={locale} dir={textDirection(locale)} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body>
-        <I18nProvider locale={locale}>{children}</I18nProvider>
+        <I18nProvider locale={locale} {...(overrides === undefined ? {} : { overrides })}>
+          {children}
+        </I18nProvider>
         <Scripts />
       </body>
     </html>

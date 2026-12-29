@@ -8,13 +8,13 @@ import {
   type PasswordAttempt,
   SignInStoreUnavailableError,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import type { PasswordRejectionReason } from '@qauth-labs/shared-validation';
+import { normalizePassword, type PasswordRejectionReason } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
-import { endBrowserSessions } from './browser-session';
 import type { EngineMailer } from './engine-mail';
-import { recordPasswordChange } from './password-reset';
+import { endSignInsInProgress } from './password-change-cutoff';
+import { endAfterPasswordChange, endCodesAndFamiliesOf } from './password-change-endings';
 import { requestRealm } from './request-realm';
 import { emitUserEvent } from './user-events';
 
@@ -57,6 +57,9 @@ export type PasswordChangeResult =
 export const BREACHED_PASSWORD_MESSAGE =
   'This password appears in a list of passwords exposed in data breaches';
 
+/** The message for a new password that is the current one. */
+export const SAME_PASSWORD_MESSAGE = 'This is the password you have now';
+
 /** Whose password changes, and where the change was made. */
 export interface PasswordChanger {
   /** The account whose password changes. */
@@ -78,14 +81,16 @@ export interface PasswordChanger {
  *
  * The current password is checked as a sign-in checks it, reserved on the
  * account's failure ladder first, so a wrong one counts. The new one meets
- * the realm's one password policy (#634) and its breach list. In one
+ * the realm's one password policy (#634) and its breach list, and is not the
+ * current one. In one
  * transaction the new hash is written, over the hash just checked only (a
  * reset that committed meanwhile replaced it, and the change writes
- * nothing), the account's `update_password` action cleared, its unredeemed
+ * nothing), the account's `update_password` action cleared, its unused
+ * reset link deleted, its unredeemed
  * codes and refresh tokens ended (a refresh family names no session, so none
  * of them is the changing session's to keep) and `user.password_changed`
  * recorded. Then every sign-in in progress that began before ends at its next
- * round (`recordPasswordChange`), every other browser session ends, the
+ * round, every other browser session ends, the
  * changing session ({@link PasswordChanger.sid}) stays, and the "password
  * changed" notice goes out.
  */
@@ -125,7 +130,7 @@ export async function changePassword(
     return { kind: 'wait', retryAfterSeconds: attempt.retryAfterSeconds };
   const marked = credential.disabledAt !== null && credential.disabledAt !== undefined;
   if (marked && (await fastify.passwordAttempts.hardActionArmed(realm.id))) {
-    await attempt.failed(async () => null);
+    await attempt.failed(async () => ({ userId, passwordHash: null }));
     return { kind: 'wrong_password' };
   }
   const valid = await fastify.passwordHasher.verifyPassword(
@@ -133,7 +138,7 @@ export async function changePassword(
     presentedPasswordFor(stored.data, input.current)
   );
   if (!valid) {
-    await attempt.failed(async () => ({ userId }));
+    await attempt.failed(async () => ({ userId, passwordHash: stored.data.password_hash }));
     return { kind: 'wrong_password' };
   }
   await attempt.succeeded({ userId, ignoredMark: marked });
@@ -148,6 +153,11 @@ export async function changePassword(
     });
   if (!checked.valid) {
     return { kind: 'rejected', messages: [...checked.feedback], reasons: [...checked.reasons] };
+  }
+  // The current password again changes nothing, so it clears no required
+  // update. It was verified above, so the two are compared as text.
+  if (checked.password === normalizePassword(input.current)) {
+    return { kind: 'rejected', messages: [SAME_PASSWORD_MESSAGE], reasons: ['blocklisted'] };
   }
   const breach = await fastify.breachedPasswords.check(realm, checked.password);
   if (breach.kind === 'listed') {
@@ -176,40 +186,22 @@ export async function changePassword(
     if (updated === undefined) return false;
     if (updated.userId !== userId) throw new Error('the password credential changed hands');
     await fastify.repositories.userRequiredActions.remove(realm.id, userId, 'update_password', tx);
-    await fastify.repositories.authorizationCodes.invalidateForUser(userId, tx);
-    await fastify.repositories.refreshTokens.revokeAllForUser(userId, 'password_changed', tx);
+    await fastify.repositories.users.endSetupLink(realm.id, userId, tx);
+    await endCodesAndFamiliesOf(fastify, userId, tx);
     await emitUserEvent(
       request,
       'urn:qauth:event:user.password_changed:v1-rc.0',
       {},
       { tx, realmId: realm.id, userId, clientId, actor: 'user' }
     );
+    // Before the commit too: a sign-in's forced update reads the new password
+    // only with the cutoff that ends it.
+    await endSignInsInProgress(fastify, realm.id, userId);
     return true;
   });
   if (!written) return { kind: 'wrong_password' };
 
-  // None of these can undo the change, and none may fail it: each is logged.
-  // The cutoff first: a sign-in that proved the old password and finishes
-  // after it gets no session, and one that finished before is ended below.
-  try {
-    await recordPasswordChange(fastify, realm.id, userId, Date.now());
-  } catch (error) {
-    fastify.log.error(
-      { err: error, realmId: realm.id },
-      'a password changed, but the sign-ins in progress could not be ended'
-    );
-  }
-  try {
-    await endBrowserSessions(fastify, realm.id, userId, {
-      reason: 'reset',
-      ...(changer.sid === undefined ? {} : { exceptSid: changer.sid }),
-    });
-  } catch (error) {
-    fastify.log.error(
-      { err: error, realmId: realm.id },
-      'a password changed, but the other sessions could not be ended'
-    );
-  }
+  await endAfterPasswordChange(fastify, { realmId: realm.id, userId }, changer.sid);
   input.mailer.sendUncounted(realm, credential.externalSub, { template: 'password_changed' });
   return { kind: 'changed' };
 }

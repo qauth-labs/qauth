@@ -98,7 +98,7 @@ describe('the state a realm deletion is judged against (#694)', () => {
 
   function realms(
     realm: Record<string, unknown> | undefined,
-    sandbox: Record<string, unknown> | undefined = undefined,
+    sandbox?: Record<string, unknown>,
     all: Record<string, unknown>[] = [OPERATOR_ROW, ...(realm ? [realm] : []), OTHER_ROW]
   ) {
     return {

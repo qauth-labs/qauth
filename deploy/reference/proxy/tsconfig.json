@@ -3,9 +3,7 @@
   "compilerOptions": {
     "outDir": "../../../dist/out-tsc",
     "types": ["node"],
-    "noEmit": true,
-    "noPropertyAccessFromIndexSignature": true,
-    "noImplicitReturns": true
+    "noEmit": true
   },
   "include": ["test/**/*.ts"]
 }

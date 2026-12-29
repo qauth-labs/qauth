@@ -54,7 +54,7 @@ export function createMemorySendCaps(
   const retry = (times: readonly number[], window: SendWindow, at: number) => {
     const inWindow = within(times, window, at);
     const leaving = inWindow[inWindow.length - window.limit];
-    return Math.max(1, leaving + window.windowMs - at);
+    return leaving === undefined ? 1 : Math.max(1, leaving + window.windowMs - at);
   };
   /** Claim a mark for `ttl`: `true` when none was live. */
   const claim = (key: string, ttl: number, at: number) => {
@@ -92,26 +92,46 @@ export function createMemorySendCaps(
     const passKey = request.passHash === undefined ? undefined : `${realmId}:${request.passHash}`;
     const pass = passKey === undefined ? undefined : passes.get(passKey);
     const passOk = pass !== undefined && pass.expiresAt > at && pass.addressHmac === address;
-    const exempt = request.knownIp || passOk;
-
     const ceilingKey = key(request.afterFirstFactor ? 'after-first-factor' : 'ceiling', address);
     const ceilingWindow = request.afterFirstFactor ? policy.afterFirstFactor : policy.ceiling;
     const addressClientKey =
       client === undefined ? undefined : key('address-client', address, client);
     const addressIpKey = ip === undefined ? undefined : key('address-ip', address, ip);
-    if (!exempt) {
+    const countShared = () => {
+      ipLog?.push(at);
+      clientLog?.push(at);
+    };
+    if (!passOk) {
+      /** What a full tier answers: `refusal`, or for a known IP or network what a send answers. */
+      const full = (
+        tier: 'ceiling' | 'after_first_factor' | 'address_client',
+        times: readonly number[],
+        window: SendWindow
+      ): SendCapDecision => {
+        if (request.knownIp) {
+          countShared();
+          return { kind: 'send', passUsed: false };
+        }
+        const alert =
+          tier === 'ceiling' && claim(key('alert', address), policy.noticeIntervalMs, at);
+        if (request.knownNetwork && !request.afterFirstFactor && tier !== 'after_first_factor') {
+          countShared();
+          return { kind: 'quiet', tier, alert };
+        }
+        return refused(tier, times, window, alert);
+      };
       const ceilingLog = log(ceilingKey, ceilingWindow.windowMs, at);
       if (ceilingLog.length >= ceilingWindow.limit) {
-        if (request.afterFirstFactor) {
-          return refused('after_first_factor', ceilingLog, ceilingWindow);
-        }
-        const alert = claim(key('alert', address), policy.noticeIntervalMs, at);
-        return refused('ceiling', ceilingLog, ceilingWindow, alert);
+        return full(
+          request.afterFirstFactor ? 'after_first_factor' : 'ceiling',
+          ceilingLog,
+          ceilingWindow
+        );
       }
       if (addressClientKey !== undefined) {
         const times = log(addressClientKey, policy.addressClient.windowMs, at);
         if (times.length >= policy.addressClient.limit) {
-          return refused('address_client', times, policy.addressClient);
+          return full('address_client', times, policy.addressClient);
         }
       }
       if (addressIpKey !== undefined) {
@@ -120,14 +140,19 @@ export function createMemorySendCaps(
           within(times, policy.addressIpShort, at).length >= policy.addressIpShort.limit ||
           times.length >= policy.addressIpLong.limit
         ) {
+          if (request.knownIp) {
+            countShared();
+            return { kind: 'send', passUsed: false };
+          }
+          if (request.knownNetwork) countShared();
+          else if (request.countQuiet === true) ipLog?.push(at);
           return { kind: 'quiet' };
         }
       }
     }
 
-    ipLog?.push(at);
-    clientLog?.push(at);
-    if (!exempt) {
+    countShared();
+    if (!passOk) {
       logs.get(ceilingKey)?.push(at);
       if (addressClientKey !== undefined) logs.get(addressClientKey)?.push(at);
       if (addressIpKey !== undefined) logs.get(addressIpKey)?.push(at);

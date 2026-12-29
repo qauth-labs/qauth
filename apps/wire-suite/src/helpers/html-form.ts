@@ -57,7 +57,7 @@ export function decodeEntities(text: string): string {
 function attributes(source: string): Map<string, string> {
   const result = new Map<string, string>();
   for (const match of source.matchAll(ATTRIBUTE)) {
-    const name = match[1].toLowerCase();
+    const name = (match[1] ?? '').toLowerCase();
     if (result.has(name)) continue;
     result.set(name, decodeEntities(match[2] ?? match[3] ?? match[4] ?? ''));
   }
@@ -67,10 +67,10 @@ function attributes(source: string): Map<string, string> {
 /** Every form in a page, in document order. */
 export function readForms(html: string): HtmlForm[] {
   const forms: HtmlForm[] = [];
-  for (const [, formAttributes, content] of html.matchAll(FORM)) {
+  for (const [, formAttributes = '', content = ''] of html.matchAll(FORM)) {
     const form = attributes(formAttributes);
     const fields: FormField[] = [];
-    for (const [, inputAttributes] of content.matchAll(INPUT)) {
+    for (const [, inputAttributes = ''] of content.matchAll(INPUT)) {
       const input = attributes(inputAttributes);
       const name = input.get('name');
       if (!name || input.has('disabled')) continue;
@@ -82,7 +82,7 @@ export function readForms(html: string): HtmlForm[] {
       }
     }
     const buttons: FormField[] = [];
-    for (const [, buttonAttributes] of content.matchAll(BUTTON)) {
+    for (const [, buttonAttributes = ''] of content.matchAll(BUTTON)) {
       const button = attributes(buttonAttributes);
       const name = button.get('name');
       const type = (button.get('type') ?? 'submit').toLowerCase();

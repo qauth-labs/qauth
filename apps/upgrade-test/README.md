@@ -26,7 +26,7 @@ CI runs it as the `upgrade-test` job of the `Upgrade test` workflow, once per re
 
 The results go to the state file (`QAUTH_UPGRADE_STATE`), mode `0600`, never uploaded.
 
-**Verify**, against the new build after the upgrade (`verify` target):
+**Verify**, against the new build after the upgrade (`verify-upgrade` target):
 
 - the old access token introspects as active, with its subject, client and expiry, until it expires;
 - both old passwords sign in;

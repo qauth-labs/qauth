@@ -15,6 +15,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -117,6 +118,8 @@ describe('the account API’s sessions (#1110, real containers)', () => {
   let signCookie: ((session: { sid: string; realmId: string }) => Promise<string>) | undefined;
   /** Sign-ins so far: each one's `auth_time` is its own, as its refresh families find it. */
   let signIns = 0;
+  /** One base for them all: a clock read per sign-in could give two the same `auth_time`. */
+  const firstSignInAt = Date.now();
   /** Where the suite's location database lives. */
   let locationDir: string | undefined;
 
@@ -210,7 +213,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     const session = await app().sessionService.create({
       realmId,
       userId,
-      authTime: Date.now() - 1_000 - ++signIns * 10,
+      authTime: firstSignInAt - ++signIns * 1_000,
       amr: ['pwd'],
       ipAddress,
       userAgent,
@@ -226,7 +229,8 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     browser: Browser | null,
     claims: { scope?: string; act?: { sub: string } } = {}
   ): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

@@ -52,3 +52,5 @@ vitest.config.*.timestamp*
 # reports to <graph dir>/replay/ (graphs/README.md). Both are build output.
 graphs/**/viz/
 graphs/**/replay/
+# `delurio replay` run by hand keeps its reports here, with pictures of failed steps.
+.delurio/

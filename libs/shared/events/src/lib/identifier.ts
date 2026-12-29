@@ -52,12 +52,10 @@ export interface ParsedEventType extends EventVersion {
  * @returns the parts, or `null` when `type` is not a well-formed identifier
  */
 export function parseEventType(type: string): ParsedEventType | null {
-  const match = EVENT_TYPE_PATTERN.exec(type);
-  if (!match) return null;
-  const version = Number(match[2]);
-  return match[3] === undefined
-    ? { name: match[1], version }
-    : { name: match[1], version, rc: Number(match[3]) };
+  const [, name, major, rc] = EVENT_TYPE_PATTERN.exec(type) ?? [];
+  if (name === undefined || major === undefined) return null;
+  const version = Number(major);
+  return rc === undefined ? { name, version } : { name, version, rc: Number(rc) };
 }
 
 /** The version as an identifier ends with it: `v1`, or `v1-rc.0` for a candidate. */

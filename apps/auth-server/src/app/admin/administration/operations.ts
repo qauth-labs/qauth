@@ -302,6 +302,42 @@ export async function refuseGrantBeyondGranter(
 }
 
 /**
+ * The permissions over a realm's own accounts a first grant needs: what
+ * `admins.credentials.update` and `admins.delete` do to an admin account,
+ * these do to any other.
+ */
+const ACCOUNT_AUTHORITY: readonly string[] = ['users.security', 'users.delete'];
+
+/**
+ * Refuse to make an admin of a person's account that holds no live grant
+ * unless `granter` holds, on the account's realm, the authority over it that
+ * the grant brings: from then on the administration of admins reaches the
+ * account's credentials and its deletion. An account that is an admin
+ * already, and a service account, whose credentials and deletion that
+ * administration refuses, need nothing more.
+ *
+ * @throws ForbiddenError naming what the caller lacks
+ */
+export async function refuseFirstGrantBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Realm,
+  state: GrantCreationState,
+  tx?: Transaction
+): Promise<void> {
+  if (state.account.kind === 'service_account') return;
+  const grants = await server.repositories.adminGrants.listByUser(realm.id, state.account.id, tx);
+  if (grants.some((grant) => grant.revokedAt === null)) return;
+  const held = await heldPermissions(server, granter, realm, tx);
+  const lacking = ACCOUNT_AUTHORITY.filter((id) => !held.has(id));
+  if (lacking.length > 0) {
+    throw new ForbiddenError(
+      `Making an admin of an account that is not one needs permissions the caller does not hold on its realm: ${lacking.join(', ')}`
+    );
+  }
+}
+
+/**
  * Refuse a change of the credentials of an admin that holds more than
  * `granter`: whoever replaces an admin's passkey can sign in as that admin,
  * so the caller holds, on the realm each live grant of the account covers,
@@ -312,7 +348,8 @@ export async function refuseCredentialsBeyondGranter(
   granter: Granter,
   realm: Realm,
   accountId: string,
-  tx?: Transaction
+  tx?: Transaction,
+  what = "A change of this admin's credentials"
 ): Promise<void> {
   const live = await server.repositories.adminGrants.listLive(realm.id, accountId, tx);
   for (const grant of live) {
@@ -325,7 +362,139 @@ export async function refuseCredentialsBeyondGranter(
       grantedPermissionIds(grant),
       target,
       tx,
-      "A change of this admin's credentials"
+      what
+    );
+  }
+}
+
+/**
+ * Refuse a change of a client that obtains admin tokens when an admin of the
+ * realm holds more than `granter`: the realm's admins sign in through such a
+ * client, so the caller holds, on the realm each of their live grants covers,
+ * everything that grant gives, as for a change of their credentials
+ * ({@link refuseCredentialsBeyondGranter}). A service account signs in
+ * through no client but its own, so its grants count for nothing here.
+ */
+export async function refuseAdminClientBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Realm,
+  tx?: Transaction
+): Promise<void> {
+  const held = await server.repositories.adminGrants.listHeldInRealm(realm.id, tx);
+  // One check per realm covered, whatever the number of admins.
+  const given = new Map<string | null, Set<string>>();
+  for (const grant of held) {
+    if (grant.account.isServiceAccount || !grantFitsRealmRule(grant, realm)) continue;
+    const { targetRealmId } = grant.grant;
+    const permissions = given.get(targetRealmId) ?? new Set<string>();
+    for (const id of grantedPermissionIds(grant)) permissions.add(id);
+    given.set(targetRealmId, permissions);
+  }
+  for (const [targetRealmId, permissions] of given) {
+    await refuseBeyondGranter(
+      server,
+      granter,
+      realm,
+      [...permissions],
+      await grantTargetOf(server, realm, targetRealmId, tx),
+      tx,
+      'A change of a client the admins of this realm sign in through'
+    );
+  }
+}
+
+/**
+ * The authority a change of a client that obtains admin tokens needs over the
+ * realm's admins: `admins.security`, and no less than any of them holds
+ * ({@link refuseAdminClientBeyondGranter}). A caller whose roles hold the
+ * permission and whose token's scopes do not is left to the classification,
+ * which names the scope to ask for.
+ *
+ * @throws ForbiddenError
+ */
+export async function refuseAdminClientAuthority(
+  server: StateServer,
+  caller: Granter & Pick<AdminCaller, 'permissions' | 'rolePermissions'>,
+  realm: Realm,
+  tx?: Transaction
+): Promise<void> {
+  if (!caller.rolePermissions.has('admins.security')) {
+    throw new ForbiddenError(
+      'A change of a client that obtains admin tokens needs the permission admins.security'
+    );
+  }
+  if (!caller.permissions.has('admins.security')) return;
+  await refuseAdminClientBeyondGranter(server, caller, realm, tx);
+}
+
+/** The realm policy that lets a workload token act as a service account (#526). */
+export const WORKLOAD_ISSUERS_POLICY = 'admin.workloadIssuers';
+
+/** A change of one realm policy: its path, and the value before and after. */
+type PolicyValueChange = Readonly<{ path: string; before?: unknown; after?: unknown }>;
+
+/** The entries of a value of {@link WORKLOAD_ISSUERS_POLICY}, each by its canonical text. */
+function workloadIssuerEntries(value: unknown): Map<string, string> {
+  const entries = Array.isArray(value) ? (value as { serviceAccount: string }[]) : [];
+  return new Map(entries.map((entry) => [canonicalizeJson(entry), entry.serviceAccount]));
+}
+
+/**
+ * Refuse a change of the operator realm's policies that trusts a workload
+ * issuer for a service account that holds more than `granter`: whoever signs
+ * that issuer's tokens acts as the account, so an entry is a credential of it,
+ * and the caller holds, on the realm each live grant of the account covers,
+ * everything that grant gives ({@link refuseCredentialsBeyondGranter}). An
+ * entry that names no account of the realm yet, or one with no live grant,
+ * waits for one that may be given anything, so it needs what `security-admin`
+ * gives on every realm. An entry
+ * that stays as it was, or goes, gives nothing.
+ *
+ * @throws ForbiddenError naming what the caller lacks
+ */
+export async function refuseWorkloadIssuersBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Realm,
+  changes: readonly PolicyValueChange[],
+  tx?: Transaction
+): Promise<void> {
+  // Service accounts live in the operator realm, and only its entries are read.
+  if (!realm.isOperator) return;
+  const names = new Set<string>();
+  for (const change of changes) {
+    if (change.path !== WORKLOAD_ISSUERS_POLICY) continue;
+    const before = workloadIssuerEntries(change.before);
+    for (const [entry, name] of workloadIssuerEntries(change.after)) {
+      if (!before.has(entry)) names.add(name);
+    }
+  }
+  for (const name of names) {
+    const account = await server.repositories.serviceAccounts.findByName(realm.id, name, tx);
+    const grants =
+      account === undefined
+        ? []
+        : await server.repositories.adminGrants.listLive(realm.id, account.userId, tx);
+    if (account !== undefined && grants.some((grant) => grantFitsRealmRule(grant, realm))) {
+      await refuseCredentialsBeyondGranter(
+        server,
+        granter,
+        realm,
+        account.userId,
+        tx,
+        'A workload issuer trusted for this service account'
+      );
+      continue;
+    }
+    await refuseBeyondGranter(
+      server,
+      granter,
+      realm,
+      BUILT_IN_ROLES['security-admin'].permissionIds,
+      EVERY_REALM,
+      tx,
+      'A workload issuer trusted for a service account that holds no grant yet'
     );
   }
 }
@@ -556,9 +725,10 @@ export interface AdminCredentialsState {
   readonly accountId: string;
   readonly createdAt: number;
   readonly credentials: Awaited<ReturnType<typeof readMaskedCredentials>>;
+  /** Whether it holds recovery codes, which the change deletes. */
+  readonly recoveryCodes: boolean;
 }
 
-/** The body of `admins.credentials.update`. */
 /**
  * The credentials `admins.credentials.update` removes: an admin's passkeys
  * and authenticator apps, the ones migration 0096's `admin_credentials_remove`
@@ -566,6 +736,7 @@ export interface AdminCredentialsState {
  */
 const REMOVABLE_CREDENTIAL_TYPES: readonly string[] = [WEBAUTHN_PROVIDER_TYPE, TOTP_PROVIDER_TYPE];
 
+/** The body of `admins.credentials.update`. */
 export interface AdminCredentialsBody {
   /** The ids of credentials to remove. */
   readonly remove?: readonly string[];
@@ -630,7 +801,13 @@ export async function readAdminCredentialsState(
       'The request removes a credential other than a passkey or an authenticator app.'
     );
   }
-  return { accountId: user.id, createdAt: user.createdAt, credentials };
+  const codes = await server.repositories.userRecoveryCodes.currentSet(realm.id, user.id, tx);
+  return {
+    accountId: user.id,
+    createdAt: user.createdAt,
+    credentials,
+    recoveryCodes: codes !== undefined,
+  };
 }
 
 /** An admin account `admins.delete` deletes: its credentials and every grant it held. */
@@ -923,6 +1100,7 @@ const loadGrantCreation = async (request: FastifyRequest, input: ClassifyInput) 
     tx
   );
   await refuseGrantBeyondGranter(request.server, caller, caller.targetRealm, state, tx);
+  await refuseFirstGrantBeyondGranter(request.server, caller, caller.targetRealm, state, tx);
   return state;
 };
 
@@ -975,6 +1153,40 @@ const loadServiceAccount = (operation: string) => (request: FastifyRequest, inpu
     request.adminPipeline?.transaction
   );
 
+/**
+ * Refuse to delete a service account an entry of the realm's
+ * `admin.workloadIssuers` still names: an entry holds the account's name, not
+ * its id, so it would act as a later account of that name.
+ *
+ * @throws AdministrationConflictError (`409`)
+ */
+export async function refuseTrustedServiceAccountDeletion(
+  server: Pick<FastifyInstance, 'policyStore'>,
+  realm: Realm,
+  state: ServiceAccountOperationState,
+  tx?: Transaction
+): Promise<void> {
+  if (state.account === null) return;
+  const { name } = state.account;
+  const snapshot = await server.policyStore.get(realm.id, tx);
+  const entries = snapshot?.policies.admin.workloadIssuers ?? [];
+  if (entries.some((entry) => entry.serviceAccount === name)) {
+    throw new AdministrationConflictError('workload_trusted');
+  }
+}
+
+const loadServiceAccountDeletion = async (request: FastifyRequest, input: ClassifyInput) => {
+  const { targetRealm } = callerOf(request, IDS.deleteServiceAccount);
+  const state = await loadServiceAccount(IDS.deleteServiceAccount)(request, input);
+  await refuseTrustedServiceAccountDeletion(
+    request.server,
+    targetRealm,
+    state,
+    request.adminPipeline?.transaction
+  );
+  return state;
+};
+
 // What an approver is shown of each request (#512), from the state read at
 // filing. Never a key's material, never an enrolment link.
 
@@ -986,10 +1198,36 @@ function fit(text: string): string {
   return text.length <= MAX_VALUE ? text : `${text.slice(0, MAX_VALUE - 1)}…`;
 }
 
+/** The members an RFC 7638 thumbprint is taken over, by key type (AKP: RFC 9964 §6). */
+const THUMBPRINT_MEMBERS: Readonly<Record<string, readonly string[]>> = {
+  AKP: ['alg', 'kty', 'pub'],
+  EC: ['crv', 'kty', 'x', 'y'],
+  OKP: ['crv', 'kty', 'x'],
+  RSA: ['e', 'kty', 'n'],
+};
+
+/**
+ * What tells a public key apart for an approver, on one line: its RFC 7638
+ * SHA-256 thumbprint, or, for a key type without one here, the SHA-256 of the
+ * whole key as canonical JSON. Its `kid` comes last, as the requester chose it.
+ */
+function publicKeyText(key: Readonly<Record<string, unknown>>): string {
+  const text = (value: unknown): string =>
+    typeof value === 'string' ? value : JSON.stringify(value);
+  const kty = text(key['kty'] ?? '?');
+  const members = Object.hasOwn(THUMBPRINT_MEMBERS, kty) ? THUMBPRINT_MEMBERS[kty] : undefined;
+  const known = members?.every((member) => typeof key[member] === 'string') === true;
+  const hashed = known ? Object.fromEntries(members.map((name) => [name, key[name]])) : key;
+  const digest = createHash('sha256').update(canonicalizeJson(hashed), 'utf8').digest('base64url');
+  const kid = key['kid'] === undefined ? '' : `, kid ${text(key['kid'])}`;
+  return fit(`${known ? 'thumbprint' : 'SHA-256 of the key'} ${digest}, ${kty}${kid}`);
+}
+
 /** The fields that show a set of permissions, one per class, strictest first. */
 function permissionFields(permissions: readonly string[], prefix = ''): RenderedField[] {
   const byClass = new Map<string, string[]>();
-  for (const id of permissions) {
+  // Each once: an id a request repeats would push the others off the line.
+  for (const id of new Set(permissions)) {
     const permissionClass = PERMISSION_REGISTRY.get(id)?.class ?? 'unknown';
     byClass.set(permissionClass, [...(byClass.get(permissionClass) ?? []), id]);
   }
@@ -1135,6 +1373,10 @@ function renderCredentialsUpdate(input: RenderInput): RenderedOperation {
     });
   }
   if (state.credentials.length === 0) fields.push({ label: 'credentials', value: 'none' });
+  fields.push({
+    label: 'recovery codes',
+    value: state.recoveryCodes ? 'deleted; the next sign-in shows new ones' : 'none',
+  });
   if (body.enrolment !== undefined) {
     fields.push({
       label: 'new enrolment link',
@@ -1144,7 +1386,7 @@ function renderCredentialsUpdate(input: RenderInput): RenderedOperation {
   fields.push({
     label: 'effect',
     value:
-      'Each removed credential no longer signs the account in; a new link lets its person enrol a new passkey. The account cannot approve another admin’s request for 7 days from now.',
+      'Each removed credential no longer signs the account in, and with one removed every session and refresh token of the account ends. A link issued before and not used stops working; a new link lets its person enrol a new passkey. The account cannot approve another admin’s request for 7 days from now.',
   });
   return { title: "Change an admin account's credentials", fields };
 }
@@ -1268,14 +1510,9 @@ function renderServiceAccountCreation(input: RenderInput): RenderedOperation {
     fields: [
       { label: 'name', value: String(body.name ?? '') },
       { label: 'client_id', value: String(body.client_id ?? '') },
-      body.jwksUri === undefined
-        ? {
-            label: 'public keys',
-            value: fit(
-              `${keys.length}: ${keys.map((key) => `${String(key['kty'] ?? '?')}${key['kid'] === undefined ? '' : ` ${String(key['kid'])}`}`).join(', ')}`
-            ),
-          }
-        : { label: 'public keys at', value: fit(body.jwksUri) },
+      ...(body.jwksUri === undefined
+        ? keys.map((key) => ({ label: 'public key', value: publicKeyText(key) }))
+        : [{ label: 'public keys at', value: body.jwksUri }]),
       {
         label: 'effect',
         value:
@@ -1375,7 +1612,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       permissions: ['admins.security'],
       selfProtecting: true,
       description:
-        'Grant an admin role to an account of the realm, on the realm or, for an account of the operator realm, on another realm or every realm. The approval binds the account and the role as they stood when it was filed.',
+        'Grant an admin role to an account of the realm, on the realm or, for an account of the operator realm, on another realm or every realm. For a person’s account that holds no admin role yet, the caller also holds users.security and users.delete on the realm. The approval binds the account and the role as they stood when it was filed.',
       loadState: loadGrantCreation,
       stateVersion,
       render: renderGrantCreation,
@@ -1455,7 +1692,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       permissions: ['serviceAccounts.security'],
       description:
         'Delete a service account, its client and its account, with its admin grants. Idempotent by id.',
-      loadState: loadServiceAccount(IDS.deleteServiceAccount),
+      loadState: loadServiceAccountDeletion,
       stateVersion,
       render: renderServiceAccount(
         'Delete a service account',

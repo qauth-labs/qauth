@@ -16,6 +16,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -286,7 +287,7 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       expect(ended.map((row) => row.id)).toEqual([second.id]);
       const before = await sessions().listEndedForRealm(realm, {
         limit: 10,
-        after: { revokedAt: ended[0].revokedAt as number, id: ended[0].id },
+        after: { revokedAt: defined(ended[0]).revokedAt as number, id: defined(ended[0]).id },
       });
       expect(before.map((row) => row.id)).toEqual([first.id]);
 
@@ -347,6 +348,39 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       expect(rows[0].used).toBe(true);
       expect(await codes().invalidateForRealm(realm, null)).toBe(1);
       expect(await codes().invalidateForRealm(other, null)).toBe(1);
+    });
+
+    it('finds the logout-only session a family leaves with no live token, never a browser’s', async () => {
+      const realm = await seedRealm();
+      const other = await seedRealm();
+      const user = await seedUser(realm);
+      const client = await seedClient(realm);
+      const now = Date.now();
+      const linkedTo = async (sessionId: string) => {
+        const row = await family(client, user, { familyCreatedAt: now, authTime: null });
+        await database().pool.query(
+          `INSERT INTO session_refresh_families (session_id, family_id) VALUES ($1, $2)`,
+          [sessionId, row.familyId]
+        );
+        return row.familyId;
+      };
+      const appSignIn = await sessions().create(session(realm, user, { kind: 'app_sign_in' }));
+      const first = await linkedTo(appSignIn.id);
+      const second = await linkedTo(appSignIn.id);
+      const browser = await sessions().create(session(realm, user));
+      const ofBrowser = await linkedTo(browser.id);
+      const leftBy = (familyId: string, realmId = realm) =>
+        tokens().findLogoutOnlySessionLeftBy(realmId, familyId);
+
+      await tokens().revokeFamily(first, 'client_revocation');
+      await expect(leftBy(first)).resolves.toBeUndefined();
+      await tokens().revokeFamily(second, 'client_revocation');
+      await tokens().revokeFamily(ofBrowser, 'client_revocation');
+      await expect(leftBy(first)).resolves.toEqual({ id: appSignIn.id, userId: user });
+      await expect(leftBy(first, other)).resolves.toBeUndefined();
+      await expect(leftBy(ofBrowser)).resolves.toBeUndefined();
+      await sessions().revoke(realm, appSignIn.id, 'sign_out');
+      await expect(leftBy(first)).resolves.toBeUndefined();
     });
 
     it('ends what an earlier sign-in opened while it ran, and nothing else', async () => {

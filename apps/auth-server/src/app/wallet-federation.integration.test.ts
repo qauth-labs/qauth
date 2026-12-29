@@ -1,3 +1,5 @@
+import { createHmac, randomBytes } from 'node:crypto';
+
 import {
   ACCOUNT_API_AUDIENCE,
   ACCOUNT_API_PREFIX,
@@ -13,12 +15,14 @@ import {
   WALLET_RETURN_PATH,
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   advanceWallet,
   answerInteractionStep,
+  answerLinkConfirmation,
   answerPasswordSignIn,
   backdateWalletPresentationSignal,
   baseEnvironment,
@@ -29,7 +33,9 @@ import {
   CookieJar,
   decodeHtmlEntities,
   decodeJwtClaims,
+  E2E_PASSWORD,
   type E2eInfrastructure,
+  followAndLink,
   followRedirect,
   generateJwtPem,
   interactionIdOf,
@@ -41,11 +47,13 @@ import {
   registerPasswordAccount,
   REQUIRED_TEST_ENVIRONMENT,
   resetE2eState,
+  signedInSession,
   signInWithPassword,
   startE2eInfrastructure,
   type StartedWalletLogin,
   startWalletLink,
   startWalletLogin,
+  WALLET_LINK_CONFIRM_TITLE,
   withoutNonces,
 } from '../testing/e2e-harness';
 import {
@@ -701,6 +709,63 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         }
       );
     }, 180_000);
+
+    it('refuses a genuine credential whose Disclosure was respelled into another claim', async () => {
+      const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+      const portrait = Buffer.from(
+        Array.from({ length: 9000 }, (_, index) => (index * 7919 + (index >> 3) * 31) & 255)
+      ).toString('base64');
+      const alice = await issuer.issue({
+        claims: {
+          personal_administrative_number: 'VICTIM-4711',
+          given_name: 'Alice',
+          email: 'alice@example.com',
+          email_verified: true,
+        },
+      });
+      const mallory = await issuer.issue({
+        claims: {
+          personal_administrative_number: 'MALLORY-0001',
+          given_name: 'Mallory',
+          portrait,
+        },
+      });
+
+      // Each character that does not spell the target is raised by 0x100, out of
+      // the base64url alphabet and with its low byte kept.
+      const target = Buffer.from(
+        JSON.stringify(['', 'personal_administrative_number', 'VICTIM-4711'])
+      ).toString('base64url');
+      let next = 0;
+      const respelled = Array.from(mallory.disclosures[2] as string, (character) => {
+        if (next < target.length && character === target[next]) {
+          next += 1;
+          return character;
+        }
+        return String.fromCharCode(character.charCodeAt(0) + 0x100);
+      }).join('');
+      expect(next).toBe(target.length);
+
+      await withDeployment(
+        walletEnabledEnv({
+          OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
+          OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+          OID4VP_SUBJECT_BINDING_CLAIMS: 'personal_administrative_number',
+        }),
+        async ({ app }) => {
+          const victim = 'victim@example.com';
+          await linkedAccount(app, createMockWallet([alice]), victim);
+
+          const attempt = await signInWithWallet(
+            app,
+            createMockWallet([{ ...mallory, disclosures: [respelled] }]),
+            victim
+          );
+          expect(attempt.status).toBe('rejected');
+          expect(attempt.jar.get(SESSION_COOKIE)).toBeUndefined();
+        }
+      );
+    }, 180_000);
   });
 
   describe('untrusted issuer (#236)', () => {
@@ -832,7 +897,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
           // (2) Link the wallet from the hosted linking page — on this device, the only way a link is made (ADR-013 as amended
           // 2026-11-07): the wallet is handed a redirect_uri and brings the
-          // signed-in browser back, which completes the link.
+          // signed-in browser back, where the person confirms the link.
           const link = await startWalletLink(app, jar);
           const walletResponse = await wallet.buildResponse(link.invocationUri);
           const posted = await postWalletResponse(app, walletResponse.formBody);
@@ -840,7 +905,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
           if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
 
-          const linked = await followRedirect(app, jar, redirectUri);
+          const linked = await followAndLink(app, jar, redirectUri);
           expect(linked.statusCode).toBe(200);
           expect(linked.body).toContain('Wallet credential linked');
 
@@ -906,12 +971,24 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           ).toEqual(['password']);
 
           // The wallet brings the SAME browser back: session cookie + binder.
+          // The page shows what the wallet sent and asks; nothing is linked yet.
           const landed = await followRedirect(app, jar, ack.redirectUri);
           expect(landed.statusCode).toBe(200);
-          expect(landed.body).toContain('Wallet credential linked');
-          expect(landed.body).toContain('history.replaceState');
-          expect(landed.headers['cache-control']).toBe('no-store');
-          expect(landed.headers['referrer-policy']).toBe('no-referrer');
+          expect(landed.body).toContain(WALLET_LINK_CONFIRM_TITLE);
+          for (const shown of [email, TRUSTED_ISSUER, ...Object.values(CREDENTIAL_CLAIMS)]) {
+            expect(landed.body).toContain(String(shown));
+          }
+          expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password']);
+          expect(await advanceWallet(app, link)).toEqual({ status: 'pending' });
+
+          const confirmed = await answerLinkConfirmation(app, jar, landed, 'link');
+          expect(confirmed.statusCode).toBe(200);
+          expect(confirmed.body).toContain('Wallet credential linked');
+          for (const page of [landed, confirmed]) {
+            expect(page.body).toContain('history.replaceState');
+            expect(page.headers['cache-control']).toBe('no-store');
+            expect(page.headers['referrer-policy']).toBe('no-referrer');
+          }
 
           // The original tab finds the interaction at its result. Going on from
           // it leads to the page that says the person is done, and the
@@ -940,6 +1017,95 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       );
     }, 180_000);
 
+    describe('the page a link’s return leg shows (ADR-013 as amended 2026-12-26)', () => {
+      const MALLORY = { given_name: 'Mallory', family_name: 'Vane', email: 'mallory@example.com' };
+
+      /** Run `check` on a link another person's wallet answered, once the browser came back. */
+      async function onForeignCredential(
+        email: string,
+        check: (link: {
+          app: FastifyInstance;
+          jar: CookieJar;
+          landed: Awaited<ReturnType<typeof followRedirect>>;
+          started: Awaited<ReturnType<typeof startWalletLink>>;
+          linkedTypes: () => Promise<string[]>;
+          foreignSignIn: () => Promise<string>;
+        }) => Promise<void>
+      ): Promise<void> {
+        const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+        const { wallet: foreign } = await walletHolding(issuer, { claims: MALLORY });
+        await withDeployment(
+          walletEnabledEnv({
+            OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
+            OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+          }),
+          async ({ app, ids }) => {
+            await registerPasswordAccount(app, email);
+            const jar = await signInWithPassword(app, email);
+            const started = await startWalletLink(app, jar);
+            const posted = await postWalletResponse(
+              app,
+              (await foreign.buildResponse(started.invocationUri)).formBody
+            );
+            const { redirectUri } = parseOid4vpResponseAck(posted.body);
+            if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
+            await check({
+              app,
+              jar,
+              landed: await followRedirect(app, jar, redirectUri),
+              started,
+              linkedTypes: () => providerTypesOn(app, ids.realmId, email),
+              foreignSignIn: async () => (await signInWithWallet(app, foreign, email)).status,
+            });
+          }
+        );
+      }
+
+      it('links nothing on the return itself, and shows whose credential it is', async () => {
+        await onForeignCredential('shown@example.com', async (link) => {
+          expect(await link.linkedTypes()).toEqual(['password']);
+          expect(await link.foreignSignIn()).toBe('rejected');
+          expect(link.landed.statusCode).toBe(200);
+          expect(link.landed.body).toContain('shown@example.com');
+          expect(link.landed.body).toContain('mallory@example.com');
+        });
+      }, 180_000);
+
+      it('drops the credential when the person declines, and says so on the interaction', async () => {
+        await onForeignCredential('declined@example.com', async (link) => {
+          const answered = await answerLinkConfirmation(link.app, link.jar, link.landed, 'cancel');
+          expect(answered.statusCode).toBe(303);
+          expect(String(answered.headers['location'])).toContain(CEREMONY_PAGE_PREFIX);
+          expect(await advanceWallet(link.app, link.started)).toEqual({ status: 'rejected' });
+          // The page's token is spent with the flow.
+          const again = await answerLinkConfirmation(link.app, link.jar, link.landed, 'link');
+          expect(again.body).toContain(RETURN_REFUSAL_TITLE);
+          expect(await link.linkedTypes()).toEqual(['password']);
+        });
+      }, 180_000);
+
+      it('takes the answer only from the realm origin and the browser that started', async () => {
+        await onForeignCredential('elsewhere@example.com', async (link) => {
+          for (const [jar, headers] of [
+            [link.jar, { 'sec-fetch-site': 'cross-site' }],
+            [link.jar, {}],
+            [new CookieJar(), { 'sec-fetch-site': 'same-origin' }],
+          ] as const) {
+            const refused = await answerLinkConfirmation(
+              link.app,
+              jar,
+              link.landed,
+              'link',
+              headers
+            );
+            expect(refused.statusCode).toBe(200);
+            expect(refused.body).toContain(RETURN_REFUSAL_TITLE);
+          }
+          expect(await link.linkedTypes()).toEqual(['password']);
+        });
+      }, 180_000);
+    });
+
     describe('for the account console (qauth_action=link_wallet, #1507)', () => {
       const SIGN_IN_AGAIN = 'Bearer error="insufficient_user_authentication", max_age="300"';
 
@@ -962,15 +1128,19 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         userId: string,
         secondsAgo = 5
       ): Promise<string> {
-        return app.jwtUtils.signAccessToken(
+        const authTime = (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
+        const sid = await signedInSession(app, ids.realmId, userId, { authTime });
+        return signTestAccessToken(
+          app,
           { id: ids.realmId },
           {
             sub: userId,
             clientId: CLIENT_ID,
             aud: ACCOUNT_API_AUDIENCE,
             scope: 'qauth:account:read qauth:account:write',
-            authTime: (Math.floor(Date.now() / 1000) - secondsAgo) * 1000,
+            authTime,
             amr: ['pwd'],
+            ...{ sid },
           }
         );
       }
@@ -1082,7 +1252,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           );
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
           if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
-          expect((await followRedirect(app, jar, redirectUri)).body).toContain(
+          expect((await followAndLink(app, jar, redirectUri)).body).toContain(
             'Wallet credential linked'
           );
 
@@ -1153,6 +1323,44 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             `/${walletId}`
           );
           expect(again.statusCode, again.body).toBe(404);
+        });
+      }, 180_000);
+
+      it('ends the sign-ins of a removed wallet, and keeps the session that removed it', async () => {
+        const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+        const { wallet } = await walletHolding(issuer);
+        await withLinking(issuer, async ({ app, ids }) => {
+          const email = 'wallet-sign-ins-end@example.com';
+          const userId = await linkedAccount(app, wallet, email);
+          await app.dbPool.query(
+            `UPDATE oauth_clients SET grant_types = '["authorization_code","refresh_token"]'::jsonb
+              WHERE id = $1`,
+            [ids.clientId]
+          );
+          const signedIn = await signInWithWallet(app, wallet, email);
+          expect(signedIn.status).toBe('complete');
+          await idTokenFor(app, signedIn.jar, ids, userId);
+          const liveTokens = async () =>
+            (
+              await app.dbPool.query(
+                'SELECT id FROM refresh_tokens WHERE user_id = $1 AND NOT revoked',
+                [userId]
+              )
+            ).rowCount;
+          expect(await liveTokens()).toBeGreaterThan(0);
+          const listed = await wallets(app, 'GET', await accountToken(app, ids, userId));
+          const walletId = listed.json<{ items: { id: string }[] }>().items[0]?.id ?? '';
+
+          const bearer = await accountToken(app, ids, userId);
+          const removed = await wallets(app, 'DELETE', bearer, `/${walletId}`);
+          expect(removed.statusCode, removed.body).toBe(204);
+
+          expect(await liveTokens()).toBe(0);
+          const { rows } = await app.dbPool.query<{ id: string }>(
+            'SELECT id FROM sessions WHERE user_id = $1 AND revoked_at IS NULL',
+            [userId]
+          );
+          expect(rows).toEqual([{ id: decodeJwtClaims(bearer)['sid'] }]);
         });
       }, 180_000);
 
@@ -1291,7 +1499,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           );
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
           if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
-          expect((await followRedirect(app, jar, redirectUri)).body).toContain(
+          expect((await followAndLink(app, jar, redirectUri)).body).toContain(
             'Wallet credential linked'
           );
           expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password', 'wallet']);
@@ -1484,6 +1692,178 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         }
       );
     }, 180_000);
+  });
+
+  describe('the realm’s second factor after a wallet (ADR-017 Decision 4)', () => {
+    const TOTP = stepUrn('totp');
+    const RECOVERY_CODES = stepUrn('recovery_codes');
+    const STEP_MS = 30_000;
+
+    /** Require `mfa` of every sign-in of the realm. */
+    async function requireMfa(app: FastifyInstance, realmId: string): Promise<void> {
+      const current = await app.policyStore.get(realmId);
+      if (current === undefined) throw new Error('the realm has no policies');
+      await app.policyStore.update(
+        realmId,
+        { signIn: { mfa: 'required' } },
+        { expectedVersion: current.version }
+      );
+      app.realmHostCache.clear();
+    }
+
+    /** Bind an authenticator app as a set-up stores it, and return its secret. */
+    async function bindTotp(
+      app: FastifyInstance,
+      realmId: string,
+      userId: string
+    ): Promise<Buffer> {
+      const secret = randomBytes(20);
+      const { totpSecretContext } = await import('./helpers/totp-sign-in');
+      const sealed = await app.signer.encrypt('api', {
+        realmId,
+        plaintext: new Uint8Array(secret),
+        context: totpSecretContext(realmId, userId),
+      });
+      const bound = await app.repositories.userCredentials.upsertTotp({
+        realmId,
+        userId,
+        credentialData: { secret: sealed, last_step: Math.floor(Date.now() / STEP_MS) - 2 },
+        at: Date.now(),
+      });
+      expect(bound).toBeDefined();
+      return secret;
+    }
+
+    /** The code an authenticator app shows now for `secret` (RFC 6238). */
+    function totpCodeNow(secret: Buffer): string {
+      const counter = Buffer.alloc(8);
+      counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / STEP_MS)));
+      const mac = createHmac('sha1', secret).update(counter).digest();
+      const at = mac.readUInt8(19) & 0x0f;
+      return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+    }
+
+    /**
+     * The first sign-in with a second factor shows the account's recovery
+     * codes; confirming them finishes it.
+     */
+    async function finishWithCodes(
+      app: FastifyInstance,
+      flow: Parameters<typeof answerInteractionStep>[1],
+      proved: LightMyRequestResponse
+    ): Promise<void> {
+      expect(proved.json()).toMatchObject({
+        result: 'step',
+        interaction: { step: RECOVERY_CODES },
+      });
+      const done = await answerInteractionStep(app, flow, {
+        type: RECOVERY_CODES,
+        acknowledged: true,
+      });
+      expect(done.json()).toMatchObject({ result: 'redirect' });
+    }
+
+    function mfaEnv(issuer: MockCredentialIssuer) {
+      return walletEnabledEnv({
+        OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
+        OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+        OID4VP_ISSUER_ASSURANCE: JSON.stringify({
+          [REALM]: { [TRUSTED_ISSUER]: { level: 'high', credentialTypes: [DEFAULT_VCT] } },
+        }),
+      });
+    }
+
+    it('asks an account with an authenticator app for its code, then signs it in by the wallet', async () => {
+      const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+      const { wallet } = await walletHolding(issuer);
+      await withDeployment(mfaEnv(issuer), async ({ app, ids }) => {
+        const asserted = 'wallet-mfa@example.com';
+        const userId = await linkedAccount(app, wallet, asserted);
+        const secret = await bindTotp(app, ids.realmId, userId);
+        // The realm asks for nothing more: the wallet alone signs in.
+        expect((await signInWithWallet(app, wallet, asserted)).status).toBe('complete');
+        await requireMfa(app, ids.realmId);
+        const before = (await sessionRowsOf(app, userId)).length;
+
+        const { status, flow } = await signInWithWallet(app, wallet, asserted);
+        expect(status).toBe('further_step');
+        expect((await readInteractionStep(app, flow.interactionId)).step).toBe(TOTP);
+        expect(await sessionRowsOf(app, userId)).toHaveLength(before);
+        expect(flow.jar.get(SESSION_COOKIE)).toBeUndefined();
+
+        const wrong = await answerInteractionStep(app, flow, { type: TOTP, otp: '000000' });
+        expect(wrong.json()).toMatchObject({ result: 'step' });
+        expect(await sessionRowsOf(app, userId)).toHaveLength(before);
+
+        const right = await answerInteractionStep(app, flow, {
+          type: TOTP,
+          otp: totpCodeNow(secret),
+        });
+        await finishWithCodes(app, flow, right);
+        expect(await sessionRowsOf(app, userId)).toHaveLength(before + 1);
+        const { rows } = await app.dbPool.query(
+          `SELECT data->>'method' AS method FROM events
+             WHERE type = 'urn:qauth:event:user.signed_in:v1-rc.0' ORDER BY id DESC LIMIT 1`
+        );
+        expect(rows).toEqual([{ method: 'wallet' }]);
+        // The wallet's assurance survives the second step.
+        const claims = await idTokenFor(app, flow.jar, ids, userId);
+        expect(claims['acr']).toBeDefined();
+      });
+    }, 120_000);
+
+    it('asks an account without a second factor for its password first, and binds nothing for the wallet alone', async () => {
+      const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+      const { wallet } = await walletHolding(issuer);
+      await withDeployment(mfaEnv(issuer), async ({ app, ids }) => {
+        const asserted = 'wallet-mfa-new@example.com';
+        const userId = await linkedAccount(app, wallet, asserted);
+        await requireMfa(app, ids.realmId);
+        const before = (await sessionRowsOf(app, userId)).length;
+
+        const { status, flow } = await signInWithWallet(app, wallet, asserted);
+        expect(status).toBe('further_step');
+        expect((await readInteractionStep(app, flow.interactionId)).step).toBe(stepUrn('password'));
+        const answered = await answerInteractionStep(app, flow, {
+          type: stepUrn('password'),
+          password: E2E_PASSWORD,
+        });
+        expect(answered.json()).toMatchObject({
+          result: 'step',
+          interaction: { step: stepUrn('totp_setup') },
+        });
+        expect(await sessionRowsOf(app, userId)).toHaveLength(before);
+      });
+    }, 120_000);
+
+    it('signs nobody in on the return leg, and the tab that started it asks for the code', async () => {
+      const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+      const { wallet } = await walletHolding(issuer);
+      await withDeployment(mfaEnv(issuer), async ({ app, ids }) => {
+        const asserted = 'wallet-mfa-return@example.com';
+        const userId = await linkedAccount(app, wallet, asserted);
+        const secret = await bindTotp(app, ids.realmId, userId);
+        await requireMfa(app, ids.realmId);
+        const before = (await sessionRowsOf(app, userId)).length;
+
+        const { flow, redirectUri } = await presentOnThisDevice(app, wallet, asserted);
+        const landed = await followRedirect(app, flow.jar, redirectUri);
+        expect(landed.statusCode).toBe(200);
+        const page = decodeHtmlEntities(landed.body);
+        expect(page).toContain('One more step');
+        expect(page).not.toContain("You're signed in");
+        expect(flow.jar.get(SESSION_COOKIE)).toBeUndefined();
+        expect(await sessionRowsOf(app, userId)).toHaveLength(before);
+
+        expect(await advanceWallet(app, flow)).toEqual({ status: 'further_step', step: TOTP });
+        const right = await answerInteractionStep(app, flow, {
+          type: TOTP,
+          otp: totpCodeNow(secret),
+        });
+        await finishWithCodes(app, flow, right);
+        expect(await sessionRowsOf(app, userId)).toHaveLength(before + 1);
+      });
+    }, 120_000);
   });
 
   describe('acr on the wallet path, and never on the password path (#237)', () => {

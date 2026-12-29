@@ -1,10 +1,13 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EngineMailer, MailRealm } from './engine-mail';
+import { roundOvertaken } from './sign-in-round-start';
 import { createServerTotp, totpCipher, totpSecretContext } from './totp-sign-in';
 import { emitUserEvent } from './user-events';
 
+vi.mock('./sign-in-round-start', () => ({ roundOvertaken: vi.fn(async () => false) }));
 vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => 'event-id') }));
 // The realm's window for a factor bound after a password-only sign-in (#1064).
 vi.mock('./new-factor-window', () => ({ newFactorWindowIn: async () => 7 * 86_400_000 }));
@@ -61,6 +64,7 @@ describe('the server TOTPs (#653)', () => {
       findAllByUserIdAndType: vi.fn(async () => []),
       findByRealmProviderSub: vi.fn(async () => undefined),
       findAllByUserId: vi.fn(async () => []),
+      lockUser: vi.fn(async () => true),
       acceptTotpStep: vi.fn(async () => true),
       upsertTotp: vi.fn(async () => ({ id: 'row-1' })),
       setDisabledAt: vi.fn(async () => ({ id: 'row-1', realmId: REALM_ID, userId: USER_ID })),
@@ -136,6 +140,22 @@ describe('the server TOTPs (#653)', () => {
     expect(new URL(started.display.otpauthUri).searchParams.get('issuer')).toBe('id.example.test');
     // What the transaction holds is the signer's ciphertext, never the secret.
     expect(started.sealed).toBe('v1.sealed');
+  });
+
+  it('binds nothing once a change ended the sign-in while the round ran, asked under the account’s lock', async () => {
+    vi.mocked(roundOvertaken).mockResolvedValueOnce(true);
+    await expect(
+      build().bind({
+        realmId: REALM_ID,
+        userId: USER_ID,
+        clientId: CLIENT_ID,
+        sealed: 'v1.sealed',
+        step: 7,
+      })
+    ).resolves.toEqual({ kind: 'refused', reason: 'reset_since' });
+    expect(credentials['lockUser']).toHaveBeenCalledWith(REALM_ID, USER_ID, TX);
+    expect(credentials['upsertTotp']).not.toHaveBeenCalled();
+    expect(mailer.sendUncounted).not.toHaveBeenCalled();
   });
 
   it('ends the counter’s run after a binding, then mails the "added" notice', async () => {
@@ -223,12 +243,13 @@ describe('the server TOTPs (#653)', () => {
     recoveryStatus.mockResolvedValueOnce({ issued: true, unused: 3, confirmed: true });
     await reachCeiling();
 
-    expect(credentials.setDisabledAt).toHaveBeenCalledWith(
+    expect(credentials['setDisabledAt']).toHaveBeenCalledWith(
       REALM_ID,
       'totp',
       USER_ID,
       expect.any(Number),
-      TX
+      TX,
+      undefined
     );
     expect(mailer.sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, {
       template: 'second_factor_disabled',
@@ -249,32 +270,34 @@ describe('the server TOTPs (#653)', () => {
     recoveryStatus.mockResolvedValue({ issued: true, unused: 0, confirmed: true });
     await reachCeiling();
     // A passkey counts only while passkey sign-in is on.
-    credentials.findAllByUserIdAndType.mockResolvedValue([{ realmId: REALM_ID, disabledAt: null }]);
+    defined(credentials['findAllByUserIdAndType']).mockResolvedValue([
+      { realmId: REALM_ID, disabledAt: null },
+    ]);
     await reachCeiling(false);
 
-    expect(credentials.setDisabledAt).not.toHaveBeenCalled();
+    expect(credentials['setDisabledAt']).not.toHaveBeenCalled();
     expect(mailer.sendUncounted).not.toHaveBeenCalled();
   });
 
   it('counts a usable passkey of the realm as another second factor while passkey sign-in is on', async () => {
-    credentials.findAllByUserIdAndType.mockResolvedValueOnce([
+    defined(credentials['findAllByUserIdAndType']).mockResolvedValueOnce([
       { realmId: 'realm-2', disabledAt: null },
       { realmId: REALM_ID, disabledAt: 1_700_000_000_000 },
     ]);
     await reachCeiling(true);
-    expect(credentials.setDisabledAt).not.toHaveBeenCalled();
+    expect(credentials['setDisabledAt']).not.toHaveBeenCalled();
 
-    credentials.findAllByUserIdAndType.mockResolvedValueOnce([
+    defined(credentials['findAllByUserIdAndType']).mockResolvedValueOnce([
       { realmId: REALM_ID, disabledAt: null },
     ]);
     await reachCeiling(true);
-    expect(credentials.findAllByUserIdAndType).toHaveBeenLastCalledWith(USER_ID, 'webauthn');
-    expect(credentials.setDisabledAt).toHaveBeenCalledTimes(1);
+    expect(credentials['findAllByUserIdAndType']).toHaveBeenLastCalledWith(USER_ID, 'webauthn');
+    expect(credentials['setDisabledAt']).toHaveBeenCalledTimes(1);
   });
 
   it('mails no second disabled notice for a TOTP marked already', async () => {
     recoveryStatus.mockResolvedValue({ issued: true, unused: 3, confirmed: true });
-    credentials.setDisabledAt.mockResolvedValueOnce(undefined);
+    defined(credentials['setDisabledAt']).mockResolvedValueOnce(undefined);
     await reachCeiling();
     expect(mailer.sendUncounted).not.toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalled();

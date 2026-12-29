@@ -27,6 +27,7 @@ import type {
   UpstreamProof,
   UpstreamStarter,
 } from './round';
+import { SIGN_IN_NOT_FRESH } from './round';
 import { createCaptchaStep } from './steps/captcha';
 import type { AnyStepHandler } from './steps/handler';
 import type { SignInTransaction } from './transaction';
@@ -965,7 +966,7 @@ describe('the passkey an account with no factor of its own asks for (#844)', () 
     // A provider that gave no address: nothing could prove a mailbox.
     const offered = await built.engine.completeUpstream(
       await picked(built, ctx),
-      proof({ address: undefined }),
+      proof({ address: undefined, fresh: true }),
       ctx
     );
     if (offered.kind !== 'step') throw new Error(`a ${offered.kind}, not a step`);
@@ -981,5 +982,74 @@ describe('the passkey an account with no factor of its own asks for (#844)', () 
     expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
     expect(passkeys.passkeys.get('credential-new')).toMatchObject({ userId: USER });
     expect(built.sender.sent).toEqual([]);
+  });
+});
+
+describe('a sign-in that must be a new one', () => {
+  it('is refused for a provider’s proof alone that shows none, and nothing is bound', async () => {
+    const passkeys = createMemoryPasskeys([]);
+    const built = build(upstreamAccount(), { passkeys });
+    for (const extra of [{ newSignIn: true }, { enrol: 'passkey' as const }]) {
+      const ctx = context(built, extra);
+      const refused = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+      expect(refused).toMatchObject({
+        kind: 'refused',
+        reason: 'request_refused',
+        code: SIGN_IN_NOT_FRESH,
+      });
+    }
+    expect(passkeys.passkeys.size).toBe(0);
+  });
+
+  it('completes for a proof that shows one, which is not silent', async () => {
+    const built = build(upstreamAccount());
+    const ctx = context(built, { newSignIn: true });
+    const done = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof({ fresh: true }),
+      ctx
+    );
+    if (done.kind !== 'complete') throw new Error(`a ${done.kind}`);
+    expect(done.signIn).not.toHaveProperty('silent');
+  });
+
+  it('completes for a proof that shows none beside a factor of the account', async () => {
+    const totp = createMemoryTotp(manualClock());
+    const built = build(upstreamAccount({ others: [{ type: 'totp', disabled: false }] }), { totp });
+    const secret = totp.enrol(USER, { realmId: REALM });
+    const ctx = context(built, { newSignIn: true });
+    const owed = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const done = await built.engine.advance(
+      kept(owed),
+      answer('totp', { otp: totp.codeFor(secret) }),
+      ctx
+    );
+    if (done.kind !== 'complete') throw new Error(`a ${done.kind}`);
+    expect(done.signIn).not.toHaveProperty('silent');
+  });
+
+  it('completes for a proof that shows none beside a recovery code, which is spent once', async () => {
+    const clock = manualClock();
+    const recoveryCodes = createMemoryRecoveryCodes(clock.now);
+    const set = await recoveryCodes.replace({ realmId: REALM, userId: USER });
+    await recoveryCodes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
+    const account = upstreamAccount({ others: [{ type: 'passkey', disabled: true }] });
+    const built = build(account, { clock, recoveryCodes });
+    const ctx = context(built, { newSignIn: true });
+    const owed = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const done = await built.engine.advance(
+      kept(owed),
+      answer('recovery_code', { recovery_code: set.codes[0] }),
+      ctx
+    );
+    if (done.kind !== 'complete') throw new Error(`a ${done.kind}`);
+    expect(done.signIn).not.toHaveProperty('silent');
+  });
+
+  it('is not asked of an ordinary sign-in, which says that it is silent', async () => {
+    const built = build(upstreamAccount());
+    const ctx = context(built);
+    const done = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    expect(done).toMatchObject({ kind: 'complete', signIn: { silent: true } });
   });
 });

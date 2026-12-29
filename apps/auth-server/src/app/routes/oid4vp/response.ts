@@ -19,11 +19,14 @@ import {
   resolveVerifierProfile,
 } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { JWK } from 'jose';
 
 import { env } from '../../../config/env';
-import { WALLET_RETURN_CODE_TTL_MS } from '../../constants/security';
+import {
+  OID4VP_RESPONSE_BODY_LIMIT_BYTES,
+  WALLET_RETURN_CODE_TTL_MS,
+} from '../../constants/security';
 import { openOid4vpResponseKey } from '../../helpers/oid4vp-response-key';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { requestRealm } from '../../helpers/request-realm';
@@ -198,6 +201,7 @@ export default async function (fastify: FastifyInstance) {
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/response',
     {
+      bodyLimit: OID4VP_RESPONSE_BODY_LIMIT_BYTES,
       schema: {
         description:
           'OID4VP 1.0 direct_post Response Endpoint. Accepts a wallet Authorization Response as application/x-www-form-urlencoded: in the clear (vp_token + state, or error + state) under response_mode=direct_post, or as a single `response` parameter carrying a JWE (ECDH-ES P-256, A128GCM/A256GCM) encrypted to the per-request key published in client_metadata under response_mode=direct_post.jwt. TRANSPORT ONLY: the response is correlated against a single-use presentation request and structurally parsed. No signature, credential or issuer validation is performed and no user is authenticated (that is #234/#236). Answers HTTP 200 with a JSON object (OID4VP 1.0 §8.2): `{}` for a cross-device request, or `{ redirect_uri }` for a same-device request — an absolute URI under the issuer carrying a fresh, single-use Response Code (HAIP 1.0 §5.1) that the wallet MUST redirect the user agent to.',

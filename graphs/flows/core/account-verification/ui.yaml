@@ -13,7 +13,7 @@
 #   the identifier step the Interaction API offers beside a step after a factor (#964), and under it "Use another
 #   account" (add_account) on a sign-in the app asked for again (#658). The screen draws each only while the read
 #   offers it. The resend wait is drawn while the read's resend_after is not 0, which resendDue says.
-# - sendCapped and lockedOut are refusals of a round: the page that sent the answer stays, with the message the
+# - sendCapped, throttled and lockedOut are refusals of a round: the page that sent the answer stays, with the message the
 #   script shows. burned and ended end the interaction, and the ceremony app shows its error page, which is not a
 #   node of this screen.
 # - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
@@ -28,6 +28,7 @@ status: proposed
 title: The email-code screen of an account's verification
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   identifier: alice@example.com
   wait: in 30 seconds
@@ -121,21 +122,34 @@ nodes:
     text: { key: Verify.resend }
     emits: RESEND
     in: [offeringCode, codeRefused, codeExpired]
+    disabledWhen: "not resendDue and state != 'codeExpired'"
     source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
 
+  # An alert's title is a line in it, not its accessible name: an alert has none unless its author gives it one, and
+  # libs/ui gives none.
   throttledAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: Verify.throttled.title }
+    text: { key: Verify.throttled.title }
+    in: [sendCapped, throttled, lockedOut]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  throttledWait:
+    type: text
+    component: Text
     text: { key: Verify.throttled.wait, params: { wait: wait } }
-    in: [sendCapped, lockedOut]
+    in: [sendCapped, throttled, lockedOut]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
   unavailableAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: Verify.unavailable.title }
+    text: { key: Verify.unavailable.title }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableDescription:
+    type: text
+    component: Text
     text: { key: Verify.unavailable.description }
     in: [unavailable]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx

@@ -32,6 +32,7 @@ status: captured
 title: The resource server list and a resource server's page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ResourceServers.task }
 changes: { key: ResourceServers.changes }
 samples:
@@ -212,7 +213,7 @@ nodes:
     text: { key: ResourceServers.ownerAccount, params: { account: account } }
     emits: NAVIGATE
     in: [listShown]
-    source: apps/admin-console/src/components/resource-servers.tsx:504
+    source: apps/admin-console/src/components/resource-servers.tsx:518
 
   # A resource server's page.
   serverPage:
@@ -452,7 +453,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:504
+    source: apps/admin-console/src/components/resource-servers.tsx:518
   ownerOperator:
     type: text
     component: Text
@@ -474,7 +475,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:497
+    source: apps/admin-console/src/components/resource-servers.tsx:511
 
   # The decision its status allows: disabled while a preview or a review is open, and while the page holds no current
   # version.
@@ -553,7 +554,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: ResourceServers.reject }
     text: { key: ResourceServers.reject }
     emits: REJECT
@@ -578,7 +579,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: ResourceServers.disable }
     text: { key: ResourceServers.disable }
     emits: DISABLE
@@ -623,7 +624,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:309
+    source: apps/admin-console/src/components/resource-servers.tsx:323
   nameField:
     type: field
     component: TextField
@@ -646,7 +647,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:312
+    source: apps/admin-console/src/components/resource-servers.tsx:326
   scopesLegend:
     type: text
     component: Text
@@ -667,7 +668,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:323
+    source: apps/admin-console/src/components/resource-servers.tsx:337
   scopeValueField:
     type: field
     component: TextField
@@ -690,7 +691,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:346
+    source: apps/admin-console/src/components/resource-servers.tsx:360
   consentField:
     type: field
     component: TextField
@@ -713,7 +714,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:361
+    source: apps/admin-console/src/components/resource-servers.tsx:375
   removeScopeButton:
     type: action
     component: Button
@@ -737,7 +738,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:371
+    source: apps/admin-console/src/components/resource-servers.tsx:385
   sensitiveBox:
     type: field
     component: Checkbox
@@ -759,7 +760,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:381
+    source: apps/admin-console/src/components/resource-servers.tsx:395
   addScopeButton:
     type: action
     component: Button
@@ -783,7 +784,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:396
+    source: apps/admin-console/src/components/resource-servers.tsx:410
   clientsLegend:
     type: text
     component: Text
@@ -804,7 +805,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:413
+    source: apps/admin-console/src/components/resource-servers.tsx:427
   anyClientRadio:
     type: field
     component: Radio
@@ -826,7 +827,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:422
+    source: apps/admin-console/src/components/resource-servers.tsx:436
   listedClientsRadio:
     type: field
     component: Radio
@@ -848,7 +849,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:430
+    source: apps/admin-console/src/components/resource-servers.tsx:444
   # Under the part that does not pass, what it takes.
   updateError:
     type: text
@@ -864,7 +865,7 @@ nodes:
         params: { count: count },
       }
     in: [updateRefused]
-    source: apps/admin-console/src/components/resource-servers.tsx:294
+    source: apps/admin-console/src/components/resource-servers.tsx:308
   # The last Review the change found the resource server as it is. A decision's preview and a deletion leave it
   # standing.
   unchangedStatus:
@@ -886,7 +887,7 @@ nodes:
         notMade,
         serverMoved,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:443
+    source: apps/admin-console/src/components/resource-servers.tsx:457
   updateReviewButton:
     type: action
     component: Button
@@ -913,7 +914,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/resource-servers.tsx:448
+    source: apps/admin-console/src/components/resource-servers.tsx:462
 
   # The deletion's section.
   deleteHeading:
@@ -963,7 +964,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: destructive
     tone: danger
     name: { key: ResourceServers.deleteOpen }
     text: { key: ResourceServers.deleteOpen }
@@ -1129,6 +1130,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: every-change-through-the-step-up

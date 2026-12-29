@@ -47,7 +47,7 @@ export function configurationUrl(issuer: string): string {
  * fragment, `https:` unless the issuer itself is a plain-http development
  * server.
  */
-function isEndpoint(value: unknown, issuer: URL): value is string {
+export function isEndpoint(value: unknown, issuer: URL): value is string {
   if (typeof value !== 'string') return false;
   let url: URL;
   try {

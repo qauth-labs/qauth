@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import type { MessageOverrides } from '@qauth-labs/ui/i18n';
+
 import type { Logger } from './log';
 import type { StepReadLimit } from './step-read-limit';
 
@@ -26,6 +28,12 @@ export interface RequestContext {
    * No cookie and no query parameter chooses it.
    */
   locale: string;
+  /**
+   * The realm's own texts for the page's messages in `locale` (#1599), which
+   * the start page's loader sets from the step read; none on a page that
+   * reads no step.
+   */
+  overrides?: MessageOverrides;
   /** The request's `Accept-Language` header, for the start page's loader to resolve the locale again. */
   readonly acceptLanguage: string | null;
   /** The locales the app has installed: those `locale` is one of, and the language picker offers. */
@@ -42,6 +50,8 @@ export interface RequestContext {
   readonly log: Logger;
   /** Counts a step read of this browser, and says whether it may be made. */
   readonly stepReadLimit: StepReadLimit;
+  /** Whether another site opened the page, so `stepReadLimit` is the count of those (`step-read-limit.ts`). */
+  readonly fromAnotherSite: boolean;
   /** The status a loader set for the page, when it is not the router's own. */
   status?: number;
   /** Headers a loader set for the page's answer, such as `Retry-After`. */

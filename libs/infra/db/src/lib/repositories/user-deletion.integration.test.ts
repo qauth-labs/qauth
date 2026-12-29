@@ -10,7 +10,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
 import { realms } from '../schema/core';
@@ -76,6 +77,7 @@ describe("users.delete's functions (real Postgres, #681)", () => {
       .insert(realms)
       .values({ name, isOperator })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -97,7 +99,7 @@ describe("users.delete's functions (real Postgres, #681)", () => {
        VALUES ($1, $2, 'h', 'App', '["https://app.example/cb"]') RETURNING id::text AS id`,
       [realmId, `app-${randomUUID()}`]
     );
-    const client = rows[0].id;
+    const client = defined(rows[0]).id;
     await pool().query(
       `INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
        VALUES ($1, $2, $3, '["openid"]')`,
@@ -110,7 +112,7 @@ describe("users.delete's functions (real Postgres, #681)", () => {
     );
     await pool().query(
       'INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)',
-      [session.rows[0].id, client]
+      [defined(session.rows[0]).id, client]
     );
     // The family's start is filled by migration 0038's trigger.
     await pool().query(

@@ -58,13 +58,15 @@ export const EXPERIMENTAL_ITEMS = [
     discoveryMembers: [],
     docsPage: '/sdks/first-party/',
     spec: FIPA_SPEC,
-    built: false,
+    built: true,
     stable: false,
     conditions: {
       'spec-final': open('FiPA is an Internet-Draft.'),
       'external-beta': NO_BETA,
       'external-audit': AUDIT_PENDING,
-      'conformance-tests': open(),
+      'conformance-tests': open(
+        'The subpath passes the shared vectors under `test-vectors/first-party/`; no external conformance suite for FiPA exists yet.'
+      ),
     },
   },
   {

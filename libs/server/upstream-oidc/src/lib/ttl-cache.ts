@@ -12,11 +12,15 @@
 export class TtlCache<T> {
   readonly #entries = new Map<string, { readonly value: Promise<T>; readonly expiresAt: number }>();
 
-  constructor(
-    readonly ttlMs: number,
-    readonly maxEntries: number,
-    readonly failureTtlMs = 0
-  ) {}
+  readonly ttlMs: number;
+  readonly maxEntries: number;
+  readonly failureTtlMs: number;
+
+  constructor(ttlMs: number, maxEntries: number, failureTtlMs = 0) {
+    this.ttlMs = ttlMs;
+    this.maxEntries = maxEntries;
+    this.failureTtlMs = failureTtlMs;
+  }
 
   /** The entry for `key`, or a new one from `load`. */
   get(key: string, load: () => Promise<T>): Promise<T> {

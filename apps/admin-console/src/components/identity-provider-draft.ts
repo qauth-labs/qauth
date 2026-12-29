@@ -273,7 +273,7 @@ export type DraftField =
 export function isHttpsAddress(value: string): boolean {
   if (value.length > URL_MAX_LENGTH || !/^[\x21-\x5b\x5d-\x7e]+$/.test(value)) return false;
   if (value.includes('#')) return false;
-  const written = /^https:\/\/([^/?#]+)/i.exec(value)?.[1].toLowerCase();
+  const written = /^https:\/\/([^/?#]+)/i.exec(value)?.[1]?.toLowerCase();
   try {
     const { host } = new URL(value);
     return host !== '' && (written === host || written === `${host}:443`);

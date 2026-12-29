@@ -15,6 +15,7 @@ export {
   overBudget,
 } from './ceremony.js';
 export { checkKeyboard, type CheckKeyboardOptions } from './keyboard.js';
+export { checkMirror, type CheckMirrorOptions } from './mirror.js';
 export { NoJs, test as noJsTest } from './no-js.js';
 export { COLOR_SCHEMES, type ColorScheme, openPage, settle } from './page.js';
 export { checkPhone, type CheckPhoneOptions, PHONE_WIDTHS } from './phone.js';

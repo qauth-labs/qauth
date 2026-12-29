@@ -6,8 +6,9 @@ import {
 import { and, count, desc, eq, isNull, lt, or } from 'drizzle-orm';
 
 import type { ApiKey, ApiKeysRepository, KeysetPage, NewApiKey } from '../../types/repository';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { apiKeys } from '../schema/core';
+import { returnedRow } from './returned-row';
 
 /** The key row `id` names in `realmId`: a key of another realm matches nothing (#489). */
 function keyOfRealm(realmId: string, id: string) {
@@ -34,8 +35,8 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
     async create(data: NewApiKey, tx?: DbClient): Promise<ApiKey> {
       const invoker = tx ?? defaultDb;
       try {
-        const [apiKey] = await invoker.insert(apiKeys).values(data).returning();
-        return apiKey;
+        const rows = await invoker.insert(apiKeys).values(data).returning();
+        return returnedRow(rows, 'apiKeys.create');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint = extractConstraintName(error) || 'idx_api_keys_prefix_unique';
@@ -65,13 +66,35 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
       return apiKey;
     },
 
-    async listByClient(realmId: string, clientId: string, tx?: DbClient): Promise<ApiKey[]> {
+    async listByClient(
+      realmId: string,
+      clientId: string,
+      limit: number,
+      tx?: DbClient
+    ): Promise<ApiKey[]> {
       const invoker = tx ?? defaultDb;
-      return invoker
+      // The keys that work first, so the limit never leaves one of them out.
+      const rows = await invoker
         .select()
         .from(apiKeys)
         .where(and(eq(apiKeys.realmId, realmId), eq(apiKeys.clientId, clientId)))
-        .orderBy(desc(apiKeys.createdAt));
+        .orderBy(desc(isNull(apiKeys.revokedAt)), desc(apiKeys.createdAt), desc(apiKeys.id))
+        .limit(limit);
+      return rows.sort((a, b) => b.createdAt - a.createdAt);
+    },
+
+    async countActiveByClient(realmId: string, clientId: string, tx?: DbClient): Promise<number> {
+      const [row] = await (tx ?? defaultDb)
+        .select({ value: count() })
+        .from(apiKeys)
+        .where(
+          and(
+            eq(apiKeys.realmId, realmId),
+            eq(apiKeys.clientId, clientId),
+            isNull(apiKeys.revokedAt)
+          )
+        );
+      return row?.value ?? 0;
     },
 
     async countActiveByDeveloper(

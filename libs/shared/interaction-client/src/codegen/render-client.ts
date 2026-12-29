@@ -127,7 +127,8 @@ const isNever = (schema: Schema) =>
 /** A union of `members`; a member that is itself a union is parenthesised. */
 const union = (members: string[]) => {
   const unique = [...new Set(members)];
-  if (unique.length === 1) return unique[0];
+  const [only] = unique;
+  if (only !== undefined && unique.length === 1) return only;
   return unique
     .map((member) => (member.includes('|') && !member.startsWith('{') ? `(${member})` : member))
     .join(' | ');

@@ -23,7 +23,8 @@ IPV4_MAPPED.addSubnet('::ffff:0:0', 96, 'ipv6');
 
 /** An address without its zone id (`fe80::1%eth0` → `fe80::1`). */
 function withoutZone(address: string): string {
-  return address.split('%')[0];
+  const [bare = address] = address.split('%');
+  return bare;
 }
 
 /** The IPv4 client an address stands for: itself, or the one an IPv4-mapped IPv6 address embeds. */
@@ -50,7 +51,7 @@ export function createPeerAddressList(entries: readonly string[]): PeerAddressLi
   const ipv4 = new BlockList();
   const ipv6 = new BlockList();
   for (const entry of entries) {
-    const [address, prefix] = entry.split('/');
+    const [address = '', prefix] = entry.split('/');
     const family = isIP(address);
     if (family === 0 || address.includes('%')) {
       throw new Error(`not an IP address or CIDR range: ${entry}`);

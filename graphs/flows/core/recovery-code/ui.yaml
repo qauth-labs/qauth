@@ -42,6 +42,7 @@ status: proposed
 title: The recovery-code screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   example: k7qd-2mvw-x4ra-p6tn
   wait: in 30 seconds
@@ -110,12 +111,18 @@ nodes:
     in: [offeringRecoveryCode, codeRefused]
     source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
 
-  # Refusals of a round: the page that sent the code stays, with the message the script shows.
+  # Refusals of a round: the page that sent the code stays, with the message the script shows. An alert's title is a line
+  # in it, not its accessible name: an alert has none unless its author gives it one, and libs/ui gives none.
   throttledAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: RecoveryCode.throttled.title }
+    text: { key: RecoveryCode.throttled.title }
+    in: [lockedOut]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  throttledWait:
+    type: text
+    component: Text
     text: { key: RecoveryCode.throttled.wait, params: { wait: wait } }
     in: [lockedOut]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -123,7 +130,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: RecoveryCode.unavailable.title }
+    text: { key: RecoveryCode.unavailable.title }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableDescription:
+    type: text
+    component: Text
     text: { key: RecoveryCode.unavailable.description }
     in: [unavailable]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx

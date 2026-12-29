@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { STREAM_OPERATION_IDS } from '../../api-conventions/openapi-conventions';
@@ -231,13 +232,13 @@ describe('the event operations (#539, #706)', () => {
 
     it('lists the event types and reads the retention, each experimental and paged as lists are', async () => {
       const document = await eventDocument();
-      expect(document.paths[EVENT_TYPES_PATH]['get']).toMatchObject({
+      expect(document.paths[EVENT_TYPES_PATH]?.['get']).toMatchObject({
         operationId: EVENT_OPERATION_IDS.listTypes,
         'x-qauth-class': 'read',
         'x-qauth-permission': 'events.read',
         'x-qauth-stability': 'experimental',
       });
-      expect(document.paths[EVENT_RETENTION_PATH]['get']).toMatchObject({
+      expect(document.paths[EVENT_RETENTION_PATH]?.['get']).toMatchObject({
         operationId: EVENT_OPERATION_IDS.getRetention,
         'x-qauth-class': 'read',
         'x-qauth-permission': 'events.read',
@@ -253,7 +254,7 @@ describe('the event operations (#539, #706)', () => {
 
     it('is a read of the realm’s events, experimental, with a nextCursor that is never null', async () => {
       const document = await eventDocument();
-      const get = document.paths[EVENTS_PATH]['get'];
+      const get = defined(document.paths[EVENTS_PATH]?.['get']);
       expect(get).toMatchObject({
         operationId: EVENT_OPERATION_IDS.list,
         'x-qauth-class': 'read',

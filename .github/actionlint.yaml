@@ -1,0 +1,14 @@
+# What actionlint (the `actionlint` job of ci.yml) does not know yet. Take an
+# entry out once the pinned actionlint knows it.
+self-hosted-runner:
+  labels:
+    # A GitHub-hosted image, newer than the pinned actionlint.
+    - ubuntu-26.04
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      # `uses: $/path`: an action or a workflow of this repository, at the
+      # commit the calling workflow runs from. Until actionlint reads it, a
+      # misspelt input of such an action is not reported.
+      - 'specifying action "\$/'
+      - 'reusable workflow call "\$/'

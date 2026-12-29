@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
 import { TooManyRequestsError } from '@qauth-labs/shared-errors';
@@ -14,7 +14,7 @@ import { MINT_TRANSACTION } from '../constants';
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { DEVICE_CODE_GRANT_TYPE } from '../schemas/oauth';
 import { CONSENT_STEP, consentPersonal, consentStep } from './authorization-interaction';
-import { subjectGrant } from './authorization-subject';
+import { sessionSignInTimeMs, subjectGrant } from './authorization-subject';
 import { liveBrowserSession } from './browser-session';
 import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
 import { clientAddressKey } from './client-address';
@@ -147,11 +147,18 @@ export const DEVICE_ENTRY_WINDOW_SECONDS = 15 * 60;
  * in 25.6 billion; the limits keep a person who mistypes going and stop
  * anyone who guesses. The code's own count also bounds how many people one
  * code passed around can reach.
+ *
+ * A code a link brought (`verification_uri_complete`) counts under the `link_`
+ * limits of its own, so that opened links never use up the entries of a person
+ * who types a code.
  */
 export const DEVICE_ENTRY_LIMITS = Object.freeze({
   address: 20,
   session: 10,
   account: 20,
+  link_address: 20,
+  link_session: 10,
+  link_account: 20,
   code: 5,
 });
 
@@ -194,6 +201,8 @@ export type DeviceSignIn = (
     readonly userCode?: string;
     /** The device's client, when the sign-in must meet its own sign-in policy (#1511). */
     readonly clientId?: string;
+    /** The sign-in must be a new one (`helpers/new-sign-in.ts`). */
+    readonly newSignIn?: true;
     readonly secrets?: readonly string[];
   }
 ) => Promise<string>;
@@ -314,20 +323,28 @@ type Entry =
  * count against the address, the session and the account; every entry of a
  * well-formed code counts against the code. A refusal and a code that named
  * nothing are audited as `authorization.failed`.
+ *
+ * @param from - whether the person typed the code or a link brought it: each
+ *   has its own counts of failed entries
  */
 async function enterUserCode(
   request: FastifyRequest,
   session: Pick<EntrySession, 'userId' | 'sid'>,
-  typed: string
+  typed: string,
+  from: 'typed' | 'link'
 ): Promise<Entry> {
   const { redis } = request.server;
   const realmId = requestRealm(request).id;
   const normalized = normalizeUserCode(typed);
   const window = entryWindow(Date.now());
+  const [address, browser, account] =
+    from === 'typed'
+      ? (['address', 'session', 'account'] as const)
+      : (['link_address', 'link_session', 'link_account'] as const);
   const failures: (readonly [EntryBucket, string])[] = [
-    ['address', entryKey(realmId, 'address', clientAddressKey(request), window)],
-    ['session', entryKey(realmId, 'session', session.sid, window)],
-    ['account', entryKey(realmId, 'account', session.userId, window)],
+    [address, entryKey(realmId, address, clientAddressKey(request), window)],
+    [browser, entryKey(realmId, browser, session.sid, window)],
+    [account, entryKey(realmId, account, session.userId, window)],
   ];
   const buckets = [...failures];
   if (normalized !== null) buckets.push(['code', entryKey(realmId, 'code', normalized, window)]);
@@ -407,8 +424,8 @@ function ceremonyPageUrl(request: FastifyRequest, id: string): string {
  * browser goes: the confirmation when `userCode`, brought by
  * `verification_uri_complete`, names a pending device authorization, else the
  * `device_code` step, with `invalid_user_code` when it named nothing. The
- * code is entered as a typed one is, with its limits; past a limit, the step
- * starts empty, and an entry there is refused until the limit's window ends.
+ * code is entered as a typed one is, with the limits of links; past one, the
+ * step starts empty, and the person can still type the code there.
  *
  * @throws {InvalidRequestError} when the interaction cannot be held
  */
@@ -420,7 +437,7 @@ export async function startDeviceEntry(
 ): Promise<string> {
   const start = entryStart(continuation);
   if (continuation.userCode !== undefined) {
-    const entry = await enterUserCode(request, continuation.session, continuation.userCode);
+    const entry = await enterUserCode(request, continuation.session, continuation.userCode, 'link');
     if (entry.kind === 'found') {
       return startConfirmation(fastify, request, reply, continuation, entry.found, entry.userCode);
     }
@@ -539,7 +556,7 @@ export async function decideDeviceAnswer(
   if (userId === undefined || sid === undefined) throw new InteractionExpiredError();
   if (state.step.name === DEVICE_CODE_STEP && answer.step === 'device_code') {
     if (state.request.phase !== 'entry') throw new InteractionExpiredError();
-    const entry = await enterUserCode(request, { userId, sid }, answer.userCode);
+    const entry = await enterUserCode(request, { userId, sid }, answer.userCode, 'typed');
     if (entry.kind === 'throttled') {
       reply.header('Retry-After', String(entry.retryAfterSeconds));
       throw new TooManyRequestsError('The code entry is throttled.');
@@ -566,6 +583,14 @@ export async function decideDeviceAnswer(
     return { kind: 'finished' };
   }
   throw new InteractionExpiredError();
+}
+
+/** The session a person approved a device in ended while the approval was written. */
+class ApprovingSessionEndedError extends Error {
+  constructor() {
+    super('the session that approved a device has ended');
+    this.name = 'ApprovingSessionEndedError';
+  }
 }
 
 /** The scopes a consent step showed, which the interaction holds. */
@@ -660,10 +685,14 @@ export async function finishDeviceInteraction(
   };
   // The sign-in runs under the client's own sign-in policy when it has one
   // (#1511): one made under the realm's alone could fail the check below again.
-  const signInAgain = (client: { readonly clientId: string; readonly signInPolicy: unknown }) =>
+  const signInAgain = (
+    client: { readonly clientId: string; readonly signInPolicy: unknown },
+    newSignIn = false
+  ) =>
     signIn(request, reply, {
       userCode: held.userCode,
       ...(client.signInPolicy === null ? {} : { clientId: client.clientId }),
+      ...(newSignIn ? { newSignIn: true as const } : {}),
       secrets: result.continuation.secrets,
     });
 
@@ -717,7 +746,7 @@ export async function finishDeviceInteraction(
     );
     return signInAgain(client);
   }
-  const registered = await registeredResourcesOf(fastify, realm.id);
+  const registered = await registeredResourcesOf(fastify, realm.id, record);
   // The realm's scope catalog (#702): the consent texts, and the ceiling it
   // puts on the client's own list.
   const catalog = await scopeCatalogOf(fastify, realm.id);
@@ -732,7 +761,6 @@ export async function finishDeviceInteraction(
         realmId: realm.id,
         client,
         scopes: record.scopes,
-        registered,
         defaultAudience: userGrantDefaultAudience(client),
         resources: record.resources,
       }),
@@ -799,7 +827,7 @@ export async function finishDeviceInteraction(
     priorConsentScopes: [],
     prompt: null,
     maxAgeSeconds: null,
-    authTimeMs: session.authTime,
+    authTimeMs: sessionSignInTimeMs(session),
     nowMs: Date.now(),
     freshAuthWindowMs: await stepUpWindowMs(fastify, {
       realmId: realm.id,
@@ -818,7 +846,7 @@ export async function finishDeviceInteraction(
       },
       audit
     );
-    return signInAgain(client);
+    return signInAgain(client, true);
   }
 
   const grant = subjectGrant(session);
@@ -828,58 +856,101 @@ export async function finishDeviceInteraction(
   // before the approval is published: a poll that redeems it finds the
   // consent its refresh token stands on, and writes that fail publish
   // nothing, so the code can be entered again.
-  const approved = await decide(
-    () =>
-      fastify.db.transaction(async (tx) => {
-        if (remember) {
-          await fastify.repositories.oauthConsents.upsertGrant(
-            realm.id,
-            userId,
-            client.id,
-            scopes,
-            resources,
+  //
+  // The approval is a row of `authorization_codes` too, under the session it
+  // was given in, locked as a code's mint locks it: whatever ends the
+  // person's codes (a sign-out, a new password, a withdrawn consent) ends an
+  // approval the device has not collected, and one after the end is refused.
+  const grantId = randomUUID();
+  const approve = () =>
+    decide(
+      () =>
+        fastify.db.transaction(async (tx) => {
+          if (!(await fastify.repositories.sessions.lockLive(realm.id, session.sid, tx))) {
+            throw new ApprovingSessionEndedError();
+          }
+          await fastify.repositories.authorizationCodes.create(
+            {
+              id: grantId,
+              // Nobody is given this value: the row is found by its id alone.
+              code: randomBytes(32).toString('base64url'),
+              issuedVia: 'device_authorization',
+              oauthClientId: client.id,
+              userId,
+              sessionId: session.sid,
+              redirectUri: null,
+              codeChallenge: null,
+              codeChallengeMethod: null,
+              scopes,
+              resource: resources,
+              remembered: remember,
+              agentClient,
+              // An upstream sign-in's approval ends with its linked account.
+              authTime: grant.authTime,
+              upstream: grant.authTime === null ? null : grant.upstream,
+              ...(grant.silentSignIn === undefined ? {} : { silentSignIn: grant.silentSignIn }),
+              expiresAt: record.expiresAt,
+            },
             tx
           );
-        }
-        if (dangerous.length > 0) {
-          const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+          if (remember) {
+            await fastify.repositories.oauthConsents.upsertGrant(
+              realm.id,
+              userId,
+              client.id,
+              scopes,
+              resources,
+              tx
+            );
+          }
+          if (dangerous.length > 0) {
+            const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+            await emitUserEvent(
+              request,
+              'urn:qauth:event:step_up.elevated:v1-rc.0',
+              {
+                scopes,
+                dangerousScopes: dangerous,
+                ...(scopeMode === null ? {} : { scopeMode }),
+                authenticatedAt: new Date(session.authTime).toISOString(),
+              },
+              { ...audit, tx }
+            );
+          }
           await emitUserEvent(
             request,
-            'urn:qauth:event:step_up.elevated:v1-rc.0',
+            'urn:qauth:event:consent.granted:v1-rc.0',
             {
               scopes,
-              dangerousScopes: dangerous,
-              ...(scopeMode === null ? {} : { scopeMode }),
-              authenticatedAt: new Date(session.authTime).toISOString(),
+              remembered: remember,
+              ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
             },
             { ...audit, tx }
           );
-        }
-        await emitUserEvent(
-          request,
-          'urn:qauth:event:consent.granted:v1-rc.0',
-          {
-            scopes,
-            remembered: remember,
-            ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
-          },
-          { ...audit, tx }
-        );
-      }, MINT_TRANSACTION),
-    {
-      kind: 'approved',
-      approval: {
-        userId,
-        authTime: grant.authTime,
-        amr: grant.amr === null ? null : [...grant.amr],
-        upstream: grant.upstream,
-        assuranceLevel: grant.assuranceLevel,
-        sessionExpiresAt: grant.sessionExpiresAt,
-        remembered: remember,
-        agentClient,
-      },
-    }
-  );
+        }, MINT_TRANSACTION),
+      {
+        kind: 'approved',
+        approval: {
+          grantId,
+          userId,
+          authTime: grant.authTime,
+          amr: grant.amr === null ? null : [...grant.amr],
+          upstream: grant.upstream,
+          ...(grant.silentSignIn === undefined ? {} : { silentSignIn: grant.silentSignIn }),
+          assuranceLevel: grant.assuranceLevel,
+          sessionExpiresAt: grant.sessionExpiresAt,
+          remembered: remember,
+          agentClient,
+        },
+      }
+    );
+  let approved: boolean;
+  try {
+    approved = await approve();
+  } catch (error) {
+    if (error instanceof ApprovingSessionEndedError) return signInAgain(client);
+    throw error;
+  }
   if (!approved) return ended();
   return deviceEndUrl(fastify, request, 'approved');
 }

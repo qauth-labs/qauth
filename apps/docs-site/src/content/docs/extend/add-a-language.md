@@ -3,7 +3,7 @@ title: Add a language
 description: Copy the English message catalog, translate it, register the locale and run the checks — how the pages of libs/ui, the ceremony app and the consoles get a second language.
 sidebar:
   order: 10
-lastVerified: '2026-12-13'
+lastVerified: '2026-12-24'
 ---
 
 QAuth 1.0 ships in English only, with the translation machinery in place
@@ -40,10 +40,12 @@ every later page of the same interaction, and ends with it. The account console 
 its profile page, and its server keeps the choice for the signed-in person until it restarts. The
 admin console and the developer portal show none.
 
-A realm may override a message per language with its brand settings. `resolveMessages(locale,
-overrides)` applies those overrides over the catalog as plain text: it strips HTML tags, ignores a
-key the catalog does not have, and keeps at most 500 characters. A translation does not change
-how overrides apply.
+A realm may override a message per language, in its `localization.overrides` policy. The sign-in
+pages and the account console show the override in place of the catalog's message. An override is
+ICU MessageFormat too, at most 1000 characters, so it keeps the message's arguments and tags.
+`resolveMessages(locale, overrides)` ignores a key the catalog does not have and strips every tag
+the message does not have; an override a page cannot format shows the catalog's message. A
+translation does not change how overrides apply.
 
 ## 1. Copy the English catalog
 
@@ -115,6 +117,10 @@ They check:
   `rich()` is in `en.json`, written as a literal, so the check can read it.
 - **No text in the JSX**: the lint rule `qauth/jsx-no-literals` fails text written into the JSX of
   `libs/ui`, the ceremony app and the consoles.
+- **No left or right in a class name**: the lint rule `qauth/no-physical-direction` fails a class
+  such as `ml-2` or `text-left`, which keeps its side in a right-to-left language, and names the
+  one that mirrors (`ms-2`, `text-start`). The browser checks of `apps/ui-checks` lay each page out
+  right to left and fail what is not mirrored.
 
 ## Before you translate: the test locale
 

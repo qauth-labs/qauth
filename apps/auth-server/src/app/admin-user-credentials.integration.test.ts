@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -1079,6 +1079,76 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     );
     expect(direct.statusCode).toBe(404);
   }, 60_000);
+
+  it('records a change, and stops the sign-ins in progress, under the account id as stored, however the path spells it', async () => {
+    const realm = await defaultRealm();
+    const { userId } = await passwordAccount();
+    const passkeyId = await bindPasskey(realm.id, userId);
+    const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
+    const typed = userId.toUpperCase();
+    expect(typed).not.toBe(userId);
+    const removed = await runApproved(realm.id, typed, securityAdmin, {
+      operation: 'users.passkeys.delete',
+      method: 'DELETE',
+      path: `${accountPath(realm.id, typed)}/passkeys/${passkeyId}`,
+      params: { credentialId: passkeyId },
+    });
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(await eventsOf(realm.id, userId, [CREDENTIAL_REMOVED])).toHaveLength(1);
+    const { REDIS_KEYS } = await import('./constants/redis-keys');
+    expect(await app().redis.get(REDIS_KEYS.PASSWORD_CHANGED(realm.id, userId))).not.toBeNull();
+  });
+
+  it('ends a session stored while a removal commits, of a passkey and of the recovery codes', async () => {
+    const realm = await defaultRealm();
+    const { userId } = await passwordAccount();
+    const passkeyId = await bindPasskey(realm.id, userId);
+    await issueRecoveryCodes(realm.id, userId);
+    const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
+    const base = accountPath(realm.id, userId);
+    const removals = [
+      {
+        operation: 'users.passkeys.delete',
+        path: `${base}/passkeys/${passkeyId}`,
+        params: { credentialId: passkeyId },
+      },
+      { operation: 'users.recoveryCodes.delete', path: `${base}/recovery-codes` },
+    ];
+    for (const removal of removals) {
+      const { sessions } = admin().repositories;
+      const revoke = sessions.revokeForUser.bind(sessions);
+      let late = '';
+      const spy = vi.spyOn(sessions, 'revokeForUser').mockImplementationOnce(async (...args) => {
+        const ended = await revoke(...args);
+        // Stored by the sign-in's own process, after the removal listed them.
+        late = await session(realm.id, userId);
+        return ended;
+      });
+      try {
+        const removed = await runApproved(realm.id, userId, securityAdmin, {
+          ...removal,
+          method: 'DELETE',
+        });
+        expect(removed.statusCode, removed.body).toBe(200);
+      } finally {
+        spy.mockRestore();
+      }
+      await vi.waitFor(
+        async () =>
+          expect(await sessionsOf(userId)).toContainEqual(
+            expect.objectContaining({ id: late, revoked_at: expect.anything() })
+          ),
+        { timeout: 5_000, interval: 50 }
+      );
+      await vi.waitFor(
+        async () =>
+          expect(await eventsOf(realm.id, userId, [SESSION_REVOKED])).toContainEqual(
+            expect.objectContaining({ data: expect.objectContaining({ sid: late }) })
+          ),
+        { timeout: 5_000, interval: 50 }
+      );
+    }
+  });
 
   it('removes the last credential of an account too: the person sets it up again through a link', async () => {
     const realm = await defaultRealm();

@@ -1,0 +1,74 @@
+# The proving flow of the shared server binding (#565): two exits, on a route that needs no client, no account and no
+# store. It shows that a replay reaches the server and holds its answers to a graph. It is a fixture, not the
+# specification of the liveness probe: the probe's rate limit, for one, is left out.
+schema: delurio-graph/0
+kind: flow
+id: fixtures.health
+status: captured
+domain: qauth
+title: Ask whether the server is alive
+summary: >-
+  A caller asks a path of the server. The liveness probe answers 200 with the roles the process runs; a path no route
+  serves answers 404 with a problem document.
+
+scope:
+  shows: GET /health, and a GET of a path no route serves
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the rate limit of the probe (HEALTH_RATE_LIMIT_MAX), which answers 429'
+
+context:
+  path:
+    values: [health, unknown]
+    initial: any
+    say:
+      health: 'the caller asks /health'
+      unknown: 'the caller asks a path no route serves'
+
+main:
+  given: { path: health }
+  events: [ASK]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request
+    source: apps/auth-server/src/main.ts:106
+    on:
+      ASK: { target: routing, say: 'a caller sends a GET' }
+  routing:
+    title: Find the route of the path
+    source: apps/auth-server/src/main.ts:106
+    always:
+      - guard: path == 'health'
+        target: alive
+      - target: not_found.route
+  alive:
+    type: final
+    title: Answer that the process serves
+    source: apps/auth-server/src/app/routes/health.ts:49
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        status: ok
+        timestamp: when the process answered
+        roles: the service roles the process runs
+  not_found.route:
+    type: final
+    title: Refuse a path no route serves
+    source: apps/auth-server/src/main.ts:106
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        title: Not found
+        status: 404
+        detail: No route serves GET /graphs-replay/no-such-path.
+        instance: /graphs-replay/no-such-path
+        code: not_found
+        trace_id: the request id

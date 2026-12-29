@@ -10,7 +10,7 @@
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -70,6 +70,7 @@ describe('protected resources (real Postgres, #1087)', () => {
       .db.insert(realms)
       .values({ name: `${name}-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -97,6 +98,83 @@ describe('protected resources (real Postgres, #1087)', () => {
     expect(await repo.findByResource(alpha, RESOURCE)).toMatchObject({ id: created.id });
     expect((await repo.listByRealm(alpha)).map((row) => row.id)).toEqual([created.id]);
     expect(await repo.listByRealm('not-a-uuid')).toEqual([]);
+  });
+
+  it('reads the resources a request names, or that define a scope it asks for, and no other', async () => {
+    const alpha = await realm('alpha');
+    const beta = await realm('beta');
+    const scoped = (scope: string) => ({
+      ...SETTINGS,
+      scopes: [{ scope, text: { en: scope }, sensitive: false }],
+    });
+    await repo.create(alpha, 'https://a.example', scoped('a:read'));
+    await repo.create(alpha, 'https://b.example', scoped('b:read'));
+    await repo.create(alpha, 'https://c.example', scoped('c:read'));
+    await repo.create(beta, 'https://a.example', scoped('a:read'));
+
+    const names = async (lookup: { resources: string[]; scopes: string[] }) =>
+      (await repo.listForRequest(alpha, lookup)).map((row) => row.resource).sort();
+    expect(await names({ resources: ['https://a.example'], scopes: ['b:read', 'none'] })).toEqual([
+      'https://a.example',
+      'https://b.example',
+    ]);
+    expect(await names({ resources: ['https://a.exampl'], scopes: [] })).toEqual([]);
+    expect(await names({ resources: [], scopes: ['c:read'] })).toEqual(['https://c.example']);
+    expect(await names({ resources: [], scopes: [] })).toEqual([]);
+    // What no row can hold matches none, and is no error.
+    expect(await names({ resources: ['https://a.example\u0000'], scopes: ['a\u0000'] })).toEqual(
+      []
+    );
+    expect(await repo.listForRequest('not-a-uuid', { resources: [], scopes: ['x'] })).toEqual([]);
+    expect((await repo.listForRequest(alpha, { resources: [], scopes: ['c:read'] }))[0]).toEqual(
+      await repo.findByResource(alpha, 'https://c.example')
+    );
+  });
+
+  it("vouches for an operator's registration, not for a developer's until an admin's write does, and keeps it", async () => {
+    const alpha = await realm('alpha');
+    const [owner, other] = await database()
+      .db.insert(users)
+      .values([{ realmId: alpha }, { realmId: alpha }])
+      .returning({ id: users.id });
+    assert.isDefined(owner);
+    assert.isDefined(other);
+    expect(await repo.create(alpha, 'https://op.example', SETTINGS)).toMatchObject({
+      vouched: true,
+    });
+    const developed = await repo.create(alpha, RESOURCE, {
+      ...SETTINGS,
+      name: 'Notes',
+      status: 'pending',
+      ownerUserId: owner.id,
+    });
+    assert.isDefined(developed);
+    expect(developed.vouched).toBe(false);
+    expect(await repo.countPending(alpha)).toBe(1);
+
+    const settings = { ...SETTINGS, name: 'Notes' };
+    // A write that says nothing of it, as a developer's, leaves it as it is.
+    const changed = await repo.update(alpha, developed.id, { ...settings, status: 'approved' }, 1);
+    expect(changed?.vouched).toBe(false);
+    const approved = await repo.update(
+      alpha,
+      developed.id,
+      { ...settings, status: 'approved', vouched: true },
+      2
+    );
+    expect(approved?.vouched).toBe(true);
+    const again = await repo.update(alpha, developed.id, { ...settings, status: 'pending' }, 3);
+    expect(again?.vouched).toBe(true);
+
+    expect(
+      await repo.scopesDefinedByOthers(alpha, owner.id, ['files:read', 'files:write', 'none'])
+    ).toEqual(expect.arrayContaining(['files:read', 'files:write']));
+    expect(await repo.scopesDefinedByOthers(alpha, owner.id, ['none'])).toEqual([]);
+    await database().pool.query('DELETE FROM protected_resources WHERE owner_user_id IS NULL');
+    expect(await repo.scopesDefinedByOthers(alpha, owner.id, ['files:read'])).toEqual([]);
+    expect(await repo.scopesDefinedByOthers(alpha, other.id, ['files:read'])).toEqual([
+      'files:read',
+    ]);
   });
 
   it('updates and deletes only at the version the caller read', async () => {
@@ -181,6 +259,7 @@ describe('protected resources (real Postgres, #1087)', () => {
   /** A user of the realm, the developer who registers a resource (#605). */
   async function developer(realmId: string): Promise<string> {
     const [row] = await database().db.insert(users).values({ realmId }).returning({ id: users.id });
+    assert.isDefined(row);
     return row.id;
   }
 

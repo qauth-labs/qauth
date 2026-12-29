@@ -72,6 +72,7 @@ export function StartPage({
       <Screen
         interactionId={interactionId}
         interaction={interaction}
+        brand={brand}
         {...(challengeFrame === undefined ? {} : { challengeFrame })}
       />
     </CeremonyShell>

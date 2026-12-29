@@ -42,6 +42,12 @@ scope:
       flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
     - "the deletion itself and the admin API's checks of it (flows/admin/account-delete)"
 
+claims:
+  api:
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}
+  admin-console:
+    - /users/{userId}
+
 context:
   kind:
     values: [person, serviceAccount]

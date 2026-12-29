@@ -372,7 +372,8 @@ export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
   const inPlace = keys.filter((key) => shareKeyPlace(definition, key.algorithm, algorithm));
   const place = placeName(definition, algorithm);
   const active = inPlace.filter((key) => key.status === 'active');
-  if (active.length === 0) return { action: 'none' };
+  const [current] = active;
+  if (current === undefined) return { action: 'none' };
   if (active.length > 1) {
     return {
       action: 'refuse',
@@ -380,7 +381,6 @@ export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
       message: `The realm holds ${active.length} active ${place} keys for purpose '${purpose}'`,
     };
   }
-  const [current] = active;
   const startedAt = current.activateAt ?? current.createdAt;
   // A switch written earlier has not taken effect yet.
   if (startedAt > now) return { action: 'none' };
@@ -393,7 +393,8 @@ export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
       message: `The realm holds ${next.length} next ${place} keys for purpose '${purpose}'`,
     };
   }
-  if (next.length === 0) {
+  const [nextKey] = next;
+  if (nextKey === undefined) {
     const hold = previousKeyHold(purpose, inPlace);
     // A realm that moves to the mode's set (#1195) gets it now, published
     // for the whole window before it signs.
@@ -414,7 +415,7 @@ export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
     };
   }
 
-  const incoming = incomingKeys(next[0], keys);
+  const incoming = incomingKeys(nextKey, keys);
   const split = splitPairRefusal(input, definition, current, keys, incoming);
   if (split !== null) return split;
 
@@ -554,8 +555,8 @@ export function keyMoveOf(input: KeyMoveInput): KeyMove | undefined {
   const inPlace = keys.filter(
     (key) => key.status === 'active' && shareKeyPlace(definition, key.algorithm, place)
   );
-  if (inPlace.length !== 1) return undefined;
   const [from] = inPlace;
+  if (from === undefined || inPlace.length !== 1) return undefined;
   const partners =
     from.pairId === null
       ? []
@@ -626,8 +627,8 @@ export function pairCompanionOf(
   // The pair's first key is of any of the purpose's lead algorithms (#1245),
   // or of the place's own, such as an RS256 token key (#1235).
   const leads = activeKeysOfPlace(definition, keys, place);
-  if (leads.length !== 1 || leads[0].pairId === null) return undefined;
   const [lead] = leads;
+  if (lead === undefined || leads.length !== 1 || lead.pairId === null) return undefined;
   const partner = keys.find(
     (key) =>
       key.pairId === lead.pairId &&
@@ -650,8 +651,8 @@ export function pairHasHashBasedKey(
   place: KeyAlgorithm = definition.defaultAlgorithm
 ): boolean {
   const leads = activeKeysOfPlace(definition, keys, place);
-  if (leads.length !== 1 || leads[0].pairId === null) return false;
   const [lead] = leads;
+  if (lead === undefined || leads.length !== 1 || lead.pairId === null) return false;
   return keys.some(
     (key) =>
       key.pairId === lead.pairId &&
@@ -812,7 +813,8 @@ export function planKeyRotationNow(input: PlanKeyRotationInput): KeyRotationNowP
   const inPlace = keys.filter((key) => shareKeyPlace(definition, key.algorithm, algorithm));
   const place = placeName(definition, algorithm);
   const active = inPlace.filter((key) => key.status === 'active');
-  if (active.length === 0) return { action: 'none' };
+  const [current] = active;
+  if (current === undefined) return { action: 'none' };
   if (active.length > 1) {
     return {
       action: 'refuse',
@@ -828,10 +830,10 @@ export function planKeyRotationNow(input: PlanKeyRotationInput): KeyRotationNowP
       message: `The realm holds ${next.length} next ${place} keys for purpose '${purpose}'`,
     };
   }
-  const [current] = active;
   const startedAt = current.activateAt ?? current.createdAt;
   const hold = previousKeyHold(purpose, inPlace);
-  if (next.length === 0) {
+  const [nextKey] = next;
+  if (nextKey === undefined) {
     // A realm that must move to the mode's set (#1195) rotates to it.
     const move = input.move !== undefined && input.move.from.kid === current.kid;
     return {
@@ -844,7 +846,7 @@ export function planKeyRotationNow(input: PlanKeyRotationInput): KeyRotationNowP
       move,
     };
   }
-  const incoming = incomingKeys(next[0], keys);
+  const incoming = incomingKeys(nextKey, keys);
   const split = splitPairRefusal(input, definition, current, keys, incoming);
   if (split !== null) return split;
   return {

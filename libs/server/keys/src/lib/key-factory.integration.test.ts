@@ -23,8 +23,9 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool, type PoolClient } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { createPgKeyStore } from '../testing/pg-key-store';
@@ -161,7 +162,7 @@ describe('key creation integration (real Postgres)', () => {
       'INSERT INTO realms (name) VALUES ($1) RETURNING id',
       [`realm-${Math.random().toString(36).slice(2)}`]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   async function keyRows(realmId?: string): Promise<KeyRow[]> {
@@ -214,7 +215,7 @@ describe('key creation integration (real Postgres)', () => {
     }
     const privateKey = createPrivateKey({ key: material, format: 'der', type: 'pkcs8' });
     const jwk = { ...privateKey.export({ format: 'jwk' }) } as Record<string, unknown>;
-    const members = PUBLIC_MEMBERS[String(jwk['kty'])];
+    const members = defined(PUBLIC_MEMBERS[String(jwk['kty'])]);
     return Object.fromEntries(members.map((member) => [member, jwk[member]]));
   }
 
@@ -267,8 +268,10 @@ describe('key creation integration (real Postgres)', () => {
         purpose,
         scopeId: scopeFor(purpose),
       });
+      assert.isDefined(created);
 
       const [row, ...others] = await keyRows(realmId);
+      assert.isDefined(row);
       expect(others).toEqual([]);
       expect(row).toMatchObject({
         purpose,
@@ -297,7 +300,7 @@ describe('key creation integration (real Postgres)', () => {
         status: 'active',
         publish_at: String(NOW),
       });
-      expect(published[0].public_jwk).toMatchObject({
+      expect(published[0]?.public_jwk).toMatchObject({
         kid: created.kid,
         ...impliedPublicJwk(row, material),
       });
@@ -397,9 +400,9 @@ describe('key creation integration (real Postgres)', () => {
 
       const rows = await keyRows(realmId);
       expect(rows.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
-      expect(rows[0].pair_id).not.toBeNull();
-      expect(rows[1].pair_id).toBe(rows[0].pair_id);
-      expect(created[0].pairId).toBe(rows[0].pair_id);
+      expect(defined(rows[0]).pair_id).not.toBeNull();
+      expect(rows[1]?.pair_id).toBe(defined(rows[0]).pair_id);
+      expect(created[0]?.pairId).toBe(defined(rows[0]).pair_id);
 
       const published = await publicRows(realmId);
       expect(published.map((row) => row.public_jwk['kty']).sort()).toEqual(['AKP', 'EC']);
@@ -472,14 +475,14 @@ describe('key creation integration (real Postgres)', () => {
       expect(rows).toHaveLength(6);
       const tokenKeys = rows.filter((row) => row.purpose === 'token_signing');
       expect(tokenKeys.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
-      expect(tokenKeys[0].pair_id).not.toBeNull();
-      expect(tokenKeys[1].pair_id).toBe(tokenKeys[0].pair_id);
+      expect(defined(tokenKeys[0]).pair_id).not.toBeNull();
+      expect(tokenKeys[1]?.pair_id).toBe(defined(tokenKeys[0]).pair_id);
       // The event key leads a set of its own (ADR-022 §5, #1235).
       const eventKeys = rows.filter((row) => row.purpose === 'event_signing');
       expect(eventKeys.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
-      expect(eventKeys[0].pair_id).not.toBeNull();
-      expect(eventKeys[1].pair_id).toBe(eventKeys[0].pair_id);
-      expect(eventKeys[0].pair_id).not.toBe(tokenKeys[0].pair_id);
+      expect(defined(eventKeys[0]).pair_id).not.toBeNull();
+      expect(eventKeys[1]?.pair_id).toBe(defined(eventKeys[0]).pair_id);
+      expect(defined(eventKeys[0]).pair_id).not.toBe(defined(tokenKeys[0]).pair_id);
     });
 
     it('fills only the missing keys when called again', async () => {
@@ -537,8 +540,10 @@ describe('key creation integration (real Postgres)', () => {
         purpose: 'webhook_signing',
         scopeId: 'sub-1',
       });
+      assert.isDefined(key);
 
       const [row] = await keyRows(realmId);
+      assert.isDefined(row);
       const material = await open(row);
       expect(key.secret).toBe(`whsec_${material.toString('base64')}`);
       expectNoPlaintextKey(row, material);
@@ -552,7 +557,9 @@ describe('key creation integration (real Postgres)', () => {
       const keys = factory({ now: () => clock });
       const scope = { realmId, purpose: 'upstream_client_assertion', scopeId: 'idp-1' } as const;
       const [old] = await keys.createKey(scope);
+      assert.isDefined(old);
       const [next] = await keys.createKey({ ...scope, status: 'next' });
+      assert.isDefined(next);
 
       await expect(keys.activateNextKey(scope)).rejects.toMatchObject({
         reason: 'OVERLAP_NOT_ELAPSED',

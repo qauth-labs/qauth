@@ -65,7 +65,9 @@ const UNKNOWN_KEK_REF = 'contract-unknown-kek-ref';
 function describeError(error: unknown): string {
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;
-    return code === undefined ? error.name : `${error.name} (${String(code)})`;
+    return code === undefined
+      ? error.name
+      : `${error.name} (${typeof code === 'string' ? code : JSON.stringify(code)})`;
   }
   return typeof error;
 }
@@ -97,7 +99,7 @@ async function wrapped(provider: KekProvider, aad: KeyAad = AAD) {
 /** Flip one bit of a copy of `bytes` at `index`. */
 function flipped(bytes: Uint8Array, index: number): Buffer {
   const copy = Buffer.from(bytes);
-  copy[index] ^= 0x01;
+  copy.writeUInt8(copy.readUInt8(index) ^ 0x01, index);
   return copy;
 }
 

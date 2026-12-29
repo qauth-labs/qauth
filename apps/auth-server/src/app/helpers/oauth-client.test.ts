@@ -3,6 +3,8 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({ env: { SYSTEM_CLIENT_ID: 'system' } }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { getOrCreateSystemClient, SYSTEM_CLIENT_AUDIENCE } from './oauth-client';
 import { giveSystemClientsTheDeveloperAudience } from './system-client-boot';
 
@@ -36,7 +38,9 @@ describe('getOrCreateSystemClient', () => {
 
     await getOrCreateSystemClient('realm-1', fastify);
 
-    const row = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    const row = defined(
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(row.tokenEndpointAuthMethod).toBe('private_key_jwt');
     expect(row.jwks).toBeNull();
     expect(row.jwksUri).toBeNull();
@@ -58,7 +62,7 @@ describe('getOrCreateSystemClient', () => {
     await getOrCreateSystemClient('realm-2', second);
 
     const hashOf = (fastify: FastifyInstance) =>
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0]
+      defined((fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0])[0]
         .clientSecretHash;
     expect(hashOf(first)).not.toBe(hashOf(second));
   });
@@ -70,7 +74,7 @@ describe('getOrCreateSystemClient', () => {
 
     const create = fastify.repositories.oauthClients.create as unknown as Mock;
     expect(create).toHaveBeenCalledOnce();
-    const row = create.mock.calls[0][0];
+    const row = defined(create.mock.calls[0])[0];
     expect(row.clientId).toBe('system');
     expect(row.provisionedByOperator).toBe(true);
     expect(row.developerId).toBeNull();

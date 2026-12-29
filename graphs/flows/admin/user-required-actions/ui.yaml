@@ -25,6 +25,7 @@ status: captured
 title: The Required actions tab of an account's page and a group's required actions in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: RequiredActions.task }
 changes: { key: RequiredActions.changes }
 samples:
@@ -57,7 +58,7 @@ nodes:
     when: onGroup
     in: [groupShown, confirming, reviewing, sending, notMade, jobStarted]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:78
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:85
   # The ways back.
   backLink:
     type: action
@@ -78,7 +79,7 @@ nodes:
     emits: NAVIGATE
     when: onGroup
     in: [groupShown, reviewing, sending, notMade, jobStarted]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:88
   # The tab: a link that loads the page again, marked aria-current="page".
   tabRequiredActions:
     type: action
@@ -184,6 +185,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: RequiredActions.clearLabel }
     text: { key: RequiredActions.clear }
     emits: CLEAR
@@ -305,7 +307,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: confirm
+    intent: secondary
     name: { key: RequiredActions.review }
     text: { key: RequiredActions.review }
     emits: REQUIRE
@@ -427,6 +429,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [confirmDialog, opener] }
 
 rules:

@@ -54,6 +54,15 @@ scope:
       (`edit`) stands for it'
     - 'the review of the change, its diff and its Save, as the design system draws them (flows/admin/settings-change)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/policies
+    - POST /admin/v1-rc.0/realms/{realmId}/policies/preview
+    - GET /admin/v1-rc.0/realms/{realmId}/users
+  admin-console:
+    - /settings/user-profile
+
 context:
   stored:
     values: [known, unknown]

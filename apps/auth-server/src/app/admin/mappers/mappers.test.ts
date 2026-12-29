@@ -1,5 +1,6 @@
 import { RESERVED_CLAIMS } from '@qauth-labs/shared-claim-mappers';
 import { NotFoundError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -488,14 +489,16 @@ describe('the token mapper routes in the admin OpenAPI document (#704)', () => {
         '/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}',
         '/admin/v1-rc.0/realms/{realmId}/mappers/dry-run',
       ]);
-      const one = document.paths['/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}'];
+      const one = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}']);
       expect(one['patch']).toMatchObject({
         operationId: 'mappers.update',
         'x-qauth-class': 'security',
         'x-qauth-effects': ['token-content'],
       });
-      expect(JSON.stringify(one['patch']['requestBody'])).toContain('AdminTokenMapperPatch');
-      expect(JSON.stringify(one['get']['responses'])).toContain('AdminTokenMapper');
+      expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain(
+        'AdminTokenMapperPatch'
+      );
+      expect(JSON.stringify(defined(one['get'])['responses'])).toContain('AdminTokenMapper');
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(6);

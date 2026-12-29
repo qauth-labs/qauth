@@ -7,9 +7,20 @@ import {
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   createDatabaseUsers,
@@ -245,14 +256,14 @@ describe.each<Deployment>(['one process', 'split roles'])(
             )
           );
         }
-        app = booted[0].app;
+        app = defined(booted[0]).app;
         owner = fixture.app.dbPool;
       }
       const { rows } = await ownerPool().query<{ id: string }>(
         'SELECT id::text AS id FROM realms WHERE name = $1',
         [E2E_REALM_NAME]
       );
-      return { app, realmId: rows[0].id };
+      return { app, realmId: defined(rows[0]).id };
     }
 
     /** A client of the realm, with the back-channel logout URI given, if any. */
@@ -271,7 +282,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
          RETURNING id::text AS id`,
         [realmId, clientId, uri, uri === null ? null : 'client', options.sessionRequired ?? false]
       );
-      return { id: rows[0].id, clientId };
+      return { id: defined(rows[0]).id, clientId };
     }
 
     /** A signed-in user: a browser session that served `clients`, as the code mint records it. */
@@ -521,7 +532,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
         'SELECT revoked_reason FROM sessions WHERE id = $1',
         [who.sid]
       );
-      expect(session.rows[0].revoked_reason).toBe('sign_out');
+      expect(session.rows[0]?.revoked_reason).toBe('sign_out');
     });
 
     it('retries a receiver that answers 500, with the same jti, while the sign-out has already succeeded', async () => {
@@ -549,6 +560,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
         new Set(['logout+jwt'])
       );
       const [row] = await deliveriesOf(rp.id);
+      assert.isDefined(row);
       expect(row.attempt_count).toBeGreaterThanOrEqual(3);
     });
   }

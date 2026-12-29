@@ -168,6 +168,8 @@ interface IssuedCode {
   readonly challenge: string;
   readonly nonce: string | undefined;
   readonly person: FakeSignIn;
+  /** The request made the person sign in again (`prompt=login`, `max_age`). */
+  readonly signedInAgain: boolean;
   used: boolean;
 }
 
@@ -266,6 +268,7 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
         challenge: parameter('code_challenge') as string,
         nonce: parameter('nonce'),
         person,
+        signedInAgain: parameter('prompt') === 'login' || parameter('max_age') !== undefined,
         used: false,
       });
       return { code, state, ...issParameter() };
@@ -359,6 +362,8 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
       iat: now,
       exp: now + 300,
       ...(issued.nonce === undefined ? {} : { nonce: issued.nonce }),
+      // OpenID Connect Core 1.0 §3.1.2.1: `max_age` makes `auth_time` required.
+      ...(issued.signedInAgain ? { auth_time: now } : {}),
       ...issued.person.claims,
       ...provider.tamper.idTokenClaims,
     };
@@ -417,7 +422,7 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
     if (authorization !== undefined) {
       const match = /^Basic ([A-Za-z0-9+/=]+)$/.exec(authorization);
       if (match === null) return undefined;
-      const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+      const decoded = Buffer.from(match[1] ?? '', 'base64').toString('utf8');
       const colon = decoded.indexOf(':');
       if (colon < 0) return undefined;
       const client = clients.get(formDecode(decoded.slice(0, colon)));

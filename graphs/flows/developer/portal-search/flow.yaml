@@ -40,6 +40,12 @@ scope:
     - 'the limit of each group (5 for the palette, 20 for the page, 20 at most) and the groups the Authority Tree adds
       later (#723), which a client that does not know them ignores'
 
+claims:
+  api:
+    - GET /developer/v1-rc.1/search
+  developer-portal:
+    - /search
+
 context:
   caller:
     values: [developer, anonymous]

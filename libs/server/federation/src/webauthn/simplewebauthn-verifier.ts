@@ -48,6 +48,11 @@ import type {
  * repeats them while it does the cryptography. A library update that weakened
  * one of its checks would not weaken QAuth's.
  *
+ * Only the attestation a client returns for `attestation: "none"` reaches the
+ * library: the `none` format, or `packed` without a certificate (WebAuthn Level
+ * 3 §5.1.3 has the client replace every other statement). QAuth trusts no
+ * attestation chain, so it has no use for a certificate, and none is parsed.
+ *
  * Two of the library's behaviours are set aside on purpose:
  *
  * - the sign counter: the library refuses a counter that does not grow. QAuth
@@ -64,7 +69,7 @@ export function createSimpleWebAuthnVerifier(): WebAuthnVerifier {
       const clientData = readClientData(check.response.response.clientDataJSON);
       assertClientData(clientData, 'webauthn.create', check);
 
-      const { fmt, authData } = decodeRegistrationAuthData(
+      const { fmt, attStmt, authData } = decodeRegistrationAttestation(
         check.response.response.attestationObject
       );
       const parsed = parseAuthData(authData);
@@ -78,6 +83,7 @@ export function createSimpleWebAuthnVerifier(): WebAuthnVerifier {
         throw new WebAuthnRejection('malformed-response');
       }
       const algorithm = credentialAlgorithm(parsed.credentialPublicKey);
+      assertUncertifiedAttestation(fmt, attStmt);
 
       let verified: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
       try {
@@ -230,15 +236,31 @@ function assertClientData(
 
 type ParsedAuthData = ReturnType<typeof parseAuthenticatorData>;
 
-function decodeRegistrationAuthData(encoded: string): { fmt: string; authData: Uint8Array } {
+/** What {@link decodeRegistrationAttestation} reads of an attestation object. */
+interface DecodedAttestation {
+  readonly fmt: string;
+  readonly attStmt: ReadonlyMap<unknown, unknown>;
+  readonly authData: Uint8Array;
+}
+
+/** Refuse a statement other than `none`, or `packed` without a certificate. */
+function assertUncertifiedAttestation(fmt: string, attStmt: DecodedAttestation['attStmt']): void {
+  if (fmt === 'none' || (fmt === 'packed' && !attStmt.has('x5c'))) return;
+  throw new WebAuthnRejection('attestation-invalid', {
+    cause: new Error('the attestation statement is not accepted: "none" was asked for'),
+  });
+}
+
+function decodeRegistrationAttestation(encoded: string): DecodedAttestation {
   try {
     const attestationObject = decodeAttestationObject(decodeBytes(encoded));
     const fmt = attestationObject.get('fmt');
+    const attStmt: unknown = attestationObject.get('attStmt');
     const authData = attestationObject.get('authData');
-    if (typeof fmt !== 'string' || !(authData instanceof Uint8Array)) {
-      throw new Error('attestation object lacks fmt or authData');
+    if (typeof fmt !== 'string' || !(attStmt instanceof Map) || !(authData instanceof Uint8Array)) {
+      throw new Error('attestation object lacks fmt, attStmt or authData');
     }
-    return { fmt, authData };
+    return { fmt, attStmt, authData };
   } catch (error) {
     if (error instanceof WebAuthnRejection) throw error;
     throw new WebAuthnRejection('malformed-response', { cause: error });

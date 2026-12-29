@@ -1,9 +1,6 @@
 import {
   MAX_FAILED_LOGIN_ATTEMPTS,
-  MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
-  MAX_FAILED_LOGIN_WINDOW_SECONDS,
   MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
-  MIN_FAILED_LOGIN_WINDOW_SECONDS,
 } from '@qauth-labs/server-config';
 
 import { PolicyDefinitionError } from './field';
@@ -53,10 +50,10 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   !Array.isArray(value) &&
   (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
 
-/** The brute-force fields 1-rc.1 bounds, and their bounds. */
+/** The brute-force fields 1-rc.1 bounds, and their bounds: a day, whatever a later version says. */
 const BRUTE_FORCE_BOUNDS: readonly (readonly [string, number])[] = [
-  ['windowSeconds', MAX_FAILED_LOGIN_WINDOW_SECONDS],
-  ['lockoutSeconds', MAX_FAILED_LOGIN_LOCKOUT_SECONDS],
+  ['windowSeconds', 86_400],
+  ['lockoutSeconds', 86_400],
 ];
 
 /**
@@ -135,14 +132,26 @@ export const WORKLOAD_ISSUER_ENTRIES_UPGRADE: PolicySchemaUpgrade = Object.freez
 });
 
 /**
- * The brute-force floor 1-rc.4 sets, field by field: the strict end a stored
- * value is raised or lowered to. Higher is stricter for the window and the
- * lockout, lower for the attempts.
+ * A brute-force floor, field by field: the strict end a stored value is raised
+ * or lowered to. Higher is stricter for the window and the lockout, lower for
+ * the attempts.
  */
-const BRUTE_FORCE_FLOOR: readonly (readonly [string, 'at-least' | 'at-most', number])[] = [
-  ['maxAttempts', 'at-most', MAX_FAILED_LOGIN_ATTEMPTS],
-  ['windowSeconds', 'at-least', MIN_FAILED_LOGIN_WINDOW_SECONDS],
-  ['lockoutSeconds', 'at-least', MIN_FAILED_LOGIN_LOCKOUT_SECONDS],
+type BruteForceFloor = readonly (readonly [string, 'at-least' | 'at-most', number])[];
+
+/** Move each stored number of `group` that is past `floor` to it, and leave any other value. */
+function raiseToFloor(group: Record<string, unknown>, floor: BruteForceFloor): void {
+  for (const [name, side, bound] of floor) {
+    const value = group[name];
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    if (side === 'at-least' ? value < bound : value > bound) group[name] = bound;
+  }
+}
+
+/** The floor 1-rc.4 sets. */
+const BRUTE_FORCE_FLOOR: BruteForceFloor = [
+  ['maxAttempts', 'at-most', 100],
+  ['windowSeconds', 'at-least', 60],
+  ['lockoutSeconds', 'at-least', 60],
 ];
 
 /**
@@ -158,12 +167,7 @@ export const BRUTE_FORCE_FLOOR_UPGRADE: PolicySchemaUpgrade = Object.freeze({
   to: '1-rc.4',
   upgrade(document: Record<string, unknown>): Record<string, unknown> {
     const group = document['bruteForce'];
-    if (!isPlainObject(group)) return document;
-    for (const [name, side, floor] of BRUTE_FORCE_FLOOR) {
-      const value = group[name];
-      if (typeof value !== 'number' || !Number.isFinite(value)) continue;
-      if (side === 'at-least' ? value < floor : value > floor) group[name] = floor;
-    }
+    if (isPlainObject(group)) raiseToFloor(group, BRUTE_FORCE_FLOOR);
     return document;
   },
 });
@@ -197,6 +201,101 @@ export const STEP_UP_WINDOW_FLOOR_UPGRADE: PolicySchemaUpgrade = Object.freeze({
 });
 
 /**
+ * 1-rc.5 to 1-rc.6 (#1094): a new realm's user profile schema starts with the
+ * person's display name, which the person edits. A realm that stored no schema
+ * had none, so it is written down as it was: with no field. Left to take the
+ * new default, an upgrade would add a page to the realm's sign-ups and let
+ * people change the name its admins had given them. A stored schema, empty or
+ * not, and a value the schema refuses are left as they are.
+ */
+export const DISPLAY_NAME_FIELD_UPGRADE: PolicySchemaUpgrade = Object.freeze({
+  from: '1-rc.5',
+  to: '1-rc.6',
+  upgrade(document: Record<string, unknown>): Record<string, unknown> {
+    const group = document['userProfile'];
+    if (group === undefined) document['userProfile'] = { fields: [] };
+    else if (isPlainObject(group) && !Object.hasOwn(group, 'fields')) group['fields'] = [];
+    return document;
+  },
+});
+
+/** The floor 1-rc.7 sets: the password failure ladder's own numbers. */
+const PASSWORD_LADDER_FLOOR: BruteForceFloor = [
+  ['maxAttempts', 'at-most', MAX_FAILED_LOGIN_ATTEMPTS],
+  ['lockoutSeconds', 'at-least', MIN_FAILED_LOGIN_LOCKOUT_SECONDS],
+];
+
+/**
+ * 1-rc.6 to 1-rc.7 (#1603, ADR-017 Decision 7): the `bruteForce` group rules
+ * the sign-in engine's password ladder, which nothing turns off and which
+ * counts wrong passwords in a row. So `bruteForce.enabled` and
+ * `bruteForce.windowSeconds`, which mean nothing on it, are removed, and the
+ * two that are left get its own numbers as their floor: at most 5 attempts and
+ * a longest wait of at least 900 seconds. A stored value past the floor reads
+ * as the floor, which is stricter, and what every sign-in of the realm met
+ * before. Any other value is left as it is, so one the schema refuses is still
+ * refused.
+ */
+export const PASSWORD_LADDER_UPGRADE: PolicySchemaUpgrade = Object.freeze({
+  from: '1-rc.6',
+  to: '1-rc.7',
+  upgrade(document: Record<string, unknown>): Record<string, unknown> {
+    const group = document['bruteForce'];
+    if (!isPlainObject(group)) return document;
+    delete group['enabled'];
+    delete group['windowSeconds'];
+    raiseToFloor(group, PASSWORD_LADDER_FLOOR);
+    return document;
+  },
+});
+
+/** The messages 1-rc.8 takes from the overrides: each key, and every key under it. */
+const NEWLY_PROTECTED_MESSAGES: readonly string[] = [
+  'account.connected-apps.scope',
+  'account.connected-apps.scopes',
+  'account.connected-apps.remove',
+  'account.action.confirm',
+  'account.deletion',
+  'account.linked-sign-ins.what',
+  'account.linked-sign-ins.remove',
+  'account.linked-sign-ins.wallet.remove',
+  'account.passkeys.remove',
+  'account.recovery-codes.regenerate',
+  'account.security-log.report',
+  'account.sessions.everywhere',
+  'account.totp.remove',
+  'ui.confirm-dialog',
+];
+
+/**
+ * 1-rc.7 to 1-rc.8 (#1508): an override reaches no message that says what a
+ * connected app may do, or that asks the person to confirm a security change
+ * (`groups/localization.ts`). A stored override of one is removed, so the page
+ * shows QAuth's own words; a locale left with none is removed with it. A
+ * member that is no such key, and a value the schema refuses, are left as they
+ * are. A previous release's node reads the result as it reads any overrides,
+ * so the change may roll.
+ */
+export const PROTECTED_MESSAGES_UPGRADE: PolicySchemaUpgrade = Object.freeze({
+  from: '1-rc.7',
+  to: '1-rc.8',
+  upgrade(document: Record<string, unknown>): Record<string, unknown> {
+    const group = document['localization'];
+    const overrides = isPlainObject(group) ? group['overrides'] : undefined;
+    if (!isPlainObject(overrides)) return document;
+    for (const [locale, messages] of Object.entries(overrides)) {
+      if (!isPlainObject(messages)) continue;
+      const taken = Object.keys(messages).filter((key) =>
+        NEWLY_PROTECTED_MESSAGES.some((name) => key === name || key.startsWith(`${name}.`))
+      );
+      for (const key of taken) delete messages[key];
+      if (taken.length > 0 && Object.keys(messages).length === 0) delete overrides[locale];
+    }
+    return document;
+  },
+});
+
+/**
  * The upgrades of QAuth's realm policy registry, one per version change,
  * oldest first, from {@link FIRST_REALM_POLICY_SCHEMA_VERSION}. The release
  * that changes `REALM_POLICY_SCHEMA_VERSION` appends its upgrade here, and the
@@ -208,6 +307,9 @@ export const REALM_POLICY_UPGRADES: readonly PolicySchemaUpgrade[] = Object.free
   WORKLOAD_ISSUER_ENTRIES_UPGRADE,
   BRUTE_FORCE_FLOOR_UPGRADE,
   STEP_UP_WINDOW_FLOOR_UPGRADE,
+  DISPLAY_NAME_FIELD_UPGRADE,
+  PASSWORD_LADDER_UPGRADE,
+  PROTECTED_MESSAGES_UPGRADE,
 ]);
 
 /**

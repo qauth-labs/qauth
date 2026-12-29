@@ -41,7 +41,7 @@ function fixture(files: Record<string, string>): string {
   return dir;
 }
 
-const pinned = ['jobs:', '  build:', '    steps:', '      - uses: actions/checkout@v7', ''];
+const pinned = ['jobs:', '  build:', '    steps:', '      - uses: actions/checkout@v7.0.1', ''];
 
 describe('action-refs on a workflow directory', () => {
   it('passes workflows whose every uses: is pinned', () => {

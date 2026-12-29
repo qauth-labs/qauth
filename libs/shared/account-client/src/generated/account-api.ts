@@ -558,6 +558,16 @@ export interface NoticePreference {
   enabled: boolean;
 }
 
+/** The realm’s own texts for messages of QAuth’s account console, by locale and message key (ADR-020 fork F, #1599). An admin sets them in the realm’s `localization` policy; they are the same for every account of the realm. */
+export interface TextOverrides {
+  /** The texts by locale; empty when the realm overrides none. A console shows a message as the realm’s text for its page’s own locale, compared without regard to case, and as its own when the realm has none or the page cannot format it. */
+  overrides: {
+    [key: string]: {
+      [key: string]: string;
+    };
+  };
+}
+
 /** Every operation: its method, path, request (path, query and header parameters, body) and response bodies by status. */
 export interface Operations {
   'account.profile.get': {
@@ -1055,6 +1065,21 @@ export interface Operations {
       503: Problem;
     };
   };
+  'account.textOverrides.get': {
+    method: 'GET';
+    path: '/account/v1-rc.1/text-overrides';
+    request: Record<string, never>;
+    responses: {
+      200: TextOverrides;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
 }
 
 /** What each operation needs, from the document: parameters, the body's media type, and what it asks of the token. */
@@ -1421,6 +1446,18 @@ export const OPERATIONS = {
     statuses: [200, 400, 401, 403, 421, 429, 500, 503],
     emptyStatuses: [],
   },
+  'account.textOverrides.get': {
+    method: 'GET',
+    path: '/account/v1-rc.1/text-overrides',
+    pathPatterns: {},
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'accepted',
+    statuses: [200, 400, 401, 403, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
 } as const;
 
 /**
@@ -1709,6 +1746,17 @@ export function createAccountClient(options: AccountClientOptions) {
       callOperation<Operations['account.notificationPreferences.get']>(
         options,
         OPERATIONS['account.notificationPreferences.get'],
+        request,
+        init
+      ),
+    /** Read the realm’s texts for the console: `account.textOverrides.get`. */
+    textOverridesGet: (
+      request: Operations['account.textOverrides.get']['request'] = {},
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.textOverrides.get']>(
+        options,
+        OPERATIONS['account.textOverrides.get'],
         request,
         init
       ),

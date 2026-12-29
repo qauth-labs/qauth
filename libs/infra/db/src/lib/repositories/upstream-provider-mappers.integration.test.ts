@@ -15,7 +15,7 @@
  */
 import { MAX_UPSTREAM_MAPPERS_PER_PROVIDER } from '@qauth-labs/shared-claim-mappers';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -70,6 +70,7 @@ describe('upstream provider mappers (real Postgres, #713)', () => {
       .db.insert(realms)
       .values({ name: `${name}-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     await createRealmUpstreamProvidersRepository(database().db).create({
       realmId: row.id,
       type: CORP.providerType,

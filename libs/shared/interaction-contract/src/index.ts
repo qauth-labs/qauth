@@ -20,6 +20,8 @@ export {
   RETRY_AFTER_MAX_SECONDS,
   STEP_NOTICES,
   type StepNotice,
+  TEXT_OVERRIDE_KEY_MAX_LENGTH,
+  TEXT_OVERRIDE_KEY_PATTERN,
   TRACE_ID_MAX_LENGTH,
   TRACE_ID_PATTERN,
 } from './lib/envelope';
@@ -65,6 +67,9 @@ export {
   DISPLAY_TEXT_PATTERN,
   type DisplaySource,
   type JsonSchema,
+  MESSAGE_TAGS,
+  MESSAGE_TEXT_MAX_LENGTH,
+  MESSAGE_TEXT_PATTERN,
 } from './lib/schema-kit';
 export type { StepDefinition, StepExample } from './lib/step-definition';
 export { stepAnswerSchema, switchAnswerSchema } from './lib/step-definition';

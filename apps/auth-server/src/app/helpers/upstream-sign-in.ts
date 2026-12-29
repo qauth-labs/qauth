@@ -3,8 +3,11 @@ import { createHash } from 'node:crypto';
 import {
   type AuthMethod,
   AuthMethodFaultError,
+  authMethodParameters,
+  type AuthMethodRoute,
   type AuthMethodRouteHost,
   completeUpstreamStep,
+  presentedUpstreamBinding,
   startUpstreamStep,
   UPSTREAM_CREDENTIAL_KIND,
   upstreamCredentialDataSchema,
@@ -15,6 +18,7 @@ import {
 import {
   type RoundContext,
   type RoundResult,
+  SIGN_IN_NOT_FRESH,
   signInAuditEvent,
   type SignInEngine,
   type UpstreamProof,
@@ -66,6 +70,7 @@ import {
   type KeptUpstreamAttribute,
   type UpstreamLink,
 } from './interaction-record';
+import { needsNewSignIn, newSignInRoundOf, signedInSince } from './new-sign-in';
 import { ladderEndUserIp } from './password-attempts';
 import { realmRateLimitKey } from './realm-rate-limit';
 import { buildRealmUrl } from './realm-url';
@@ -77,12 +82,14 @@ import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import {
   finishHeldUpstreamLink,
+  labelsVerifiedAddress,
+  shortenedAccount,
   upstreamAccountLabel,
   type UpstreamLinkRefusal,
 } from './upstream-links';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { mappedUpstreamAttributes } from './upstream-mappers';
-import { sendUpstreamPage, upstreamErrorPage, upstreamWaitingPage } from './upstream-pages';
+import { sendUpstreamErrorPage, sendUpstreamPage, upstreamWaitingPage } from './upstream-pages';
 import { holdUpstreamProviderTrust } from './upstream-provider-trust';
 import {
   allowedUpstreamProvider,
@@ -120,8 +127,8 @@ import { emitUserEvent } from './user-events';
  *    (`helpers/upstream-links.ts`). The account counts as verified unless
  *    the provider's verified switch is off; the `email` attribute is verified
  *    only when the provider said so and the switch is on. An authorization
- *    request that asks to link (`qauth_link`) goes straight to the sign-in
- *    to the existing account, and refuses an identity another account holds.
+ *    request that asks to link (`qauth_link`) offers the sign-in to the
+ *    existing account alone, and refuses an identity another account holds.
  *    That sign-in offers the realm's other providers (#1080): a callback
  *    while it runs proves only the account that holds the identity it
  *    proved, never creates one and never links anything else, and an
@@ -168,6 +175,8 @@ const pendingSchema = z.strictObject({
   interactionId: z.string().min(1).max(64),
   revision: z.int().min(0),
   flowBinding: z.string().min(1).max(128),
+  /** When the provider was started, in epoch milliseconds. Absent on a record an older release wrote. */
+  startedAt: z.int().positive().optional(),
 });
 
 /** A started upstream sign-in, until its callback takes it. */
@@ -201,6 +210,26 @@ async function readPending(
   return checked.data;
 }
 
+/** The pending sign-in `binding` names, when this browser started it at the provider `type`. */
+async function pendingInBrowser(
+  fastify: Pick<FastifyInstance, 'redis' | 'log'>,
+  request: FastifyRequest,
+  type: string,
+  binding: string
+): Promise<PendingUpstreamSignIn | undefined> {
+  const secrets = readFlowSecrets(request);
+  if (secrets.length === 0) return undefined;
+  const realmId = requestRealm(request).id;
+  const pending = await readPending(fastify, realmId, binding, false);
+  return pending !== null &&
+    pending.realmId === realmId &&
+    pending.type === type &&
+    pending.binding === binding &&
+    matchFlowSecret(pending.flowBinding, secrets) !== undefined
+    ? pending
+    : undefined;
+}
+
 /** The ceremony page of the interaction `id`, on the realm's issuer. */
 export function ceremonyPageUrlOf(realm: RealmRow, id: string): string {
   return buildRealmUrl(realm, ceremonyPagePath(id));
@@ -211,6 +240,8 @@ export interface UpstreamStartTarget {
   readonly interactionId: string;
   /** The interaction's revision once the round that starts the provider is written. */
   readonly revision: number;
+  /** The interaction's sign-in must be a new one (`helpers/new-sign-in.ts`). */
+  readonly newSignIn: boolean;
 }
 
 /** What a start answered the browser: where it goes, and the provider's button name. */
@@ -239,10 +270,11 @@ export function upstreamStarter(
     const provider = await catalog.find(realm.id, entry.provider);
     if (provider === undefined) return { kind: 'unavailable' };
     let start: Awaited<ReturnType<typeof startUpstreamStep>>;
+    const startedAt = Date.now();
     try {
       start = await startUpstreamStep(
         provider.method,
-        { uiLocales: [] },
+        { uiLocales: [], ...(target.newSignIn ? { freshSignIn: true } : {}) },
         await provider.context(request)
       );
     } catch (error) {
@@ -261,6 +293,7 @@ export function upstreamStarter(
       interactionId: target.interactionId,
       revision: target.revision,
       flowBinding: await interactionFlowBinding(request, target.interactionId),
+      startedAt,
     };
     await fastify.redis.set(
       pendingKey(realm.id, start.binding),
@@ -291,7 +324,7 @@ export function upstreamRoundContext(
     // An account interaction's round (#844) is a fresh sign-in; one of a
     // request that asks for a set-up (`qauth_action`, #1108) is one too, and
     // binds the factor.
-    ...(state.purpose === 'account' ? accountRoundOf() : actionRoundOf(state.request)),
+    ...(state.purpose === 'account' ? accountRoundOf(state.request) : actionRoundOf(state.request)),
     ...extra,
     audit: async (record) => {
       const event = signInAuditEvent(record);
@@ -307,13 +340,15 @@ export function upstreamRoundContext(
 
 /** Why the flow refused: a `user.sign_in_failed` reason, and whether the engine audited it already. */
 export class UpstreamSignInRefusal extends Error {
+  readonly reason: string;
+  readonly audited: boolean;
+  readonly userId?: string;
   override readonly name = 'UpstreamSignInRefusal';
-  constructor(
-    readonly reason: string,
-    readonly audited = false,
-    readonly userId?: string
-  ) {
+  constructor(reason: string, audited = false, userId?: string) {
     super(`upstream sign-in refused: ${reason}`);
+    this.reason = reason;
+    this.audited = audited;
+    this.userId = userId;
   }
 }
 
@@ -355,7 +390,7 @@ export const UPSTREAM_LINK_STEP = stepUrn('upstream_link');
 /**
  * The `upstream_link` step (#670): the provider that proved an identity no
  * account holds, and whether a new account is offered beside the existing
- * one. Nothing of the identity, nor any account, is on it.
+ * one. The identity is not on it: its personal data has a short form.
  */
 export function upstreamLinkStep(entry: UpstreamProviderEntry, create: boolean): InteractionStep {
   return {
@@ -428,29 +463,19 @@ export function upstreamRoundDecision(
   if (round.kind === 'refused' && round.reason === 'transaction_ended') {
     throw new UpstreamSignInRefusal('transaction_ended', true);
   }
+  if (
+    round.kind === 'refused' &&
+    round.reason === 'request_refused' &&
+    round.code === SIGN_IN_NOT_FRESH
+  ) {
+    throw new UpstreamSignInRefusal(SIGN_IN_NOT_FRESH, true);
+  }
   return decisionOf(reply, round, receivedAt);
 }
 
 /** The user an account the flow found or created names, if any. */
 function accountIdOf(account: ResolvedAccount | null): string | undefined {
   return account?.userId;
-}
-
-/** The one error page, with the request's trace id. */
-export function sendUpstreamErrorPage(
-  request: FastifyRequest,
-  reply: FastifyReply,
-  wayBack?: string
-): FastifyReply {
-  return sendUpstreamPage(
-    reply,
-    upstreamErrorPage({
-      cspNonce: reply.cspNonce.style,
-      traceId: request.id,
-      ...(wayBack === undefined ? {} : { wayBack }),
-    }),
-    400
-  );
 }
 
 /** The waiting page of a started provider. */
@@ -600,7 +625,7 @@ function newAccountRefusal(
  * keeps the account from being created: a write of it that fails is logged.
  *
  * `trust` is what the provider trusted when it proved the identity (#714): no
- * account is created once that changed.
+ * account is created, and none is found, once that changed.
  */
 export async function resolveUpstreamAccount(
   fastify: FastifyInstance,
@@ -618,6 +643,14 @@ export async function resolveUpstreamAccount(
   // identity reads the account the other one created.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const found = await lookUpAccount(fastify, request, realm, type, subject);
+    if (found?.kind === 'account') {
+      // Read after the account: one linked under what the provider trusts now
+      // is never given to a proof from before the change.
+      const holds = await fastify.db.transaction((tx) =>
+        holdUpstreamProviderTrust(fastify, realm.id, type, trust, tx)
+      );
+      return holds ? found : { kind: 'refused', reason: 'upstream_unavailable' };
+    }
     if (found !== null) return found;
     const refusal = newAccountRefusal(fastify, realm, provider, attributes);
     if (refusal !== null) return { kind: 'refused', reason: refusal };
@@ -755,6 +788,7 @@ export async function decideUpstreamLinkChoice(
     iss: link.iss,
     ...(link.trust === undefined ? {} : { trust: link.trust }),
     ...(link.label === undefined ? {} : { label: link.label }),
+    ...(link.labelVerified === true ? { labelVerified: true as const } : {}),
     ...(link.mapped === undefined ? {} : { mapped: link.mapped }),
   };
   try {
@@ -811,6 +845,7 @@ export async function decideUpstreamLinkChoice(
         // the provider sent (#1506), before the client gets anything.
         ...(account.created ? { created: true as const } : {}),
         ...(address === undefined ? {} : { address }),
+        ...(link.fresh === true ? { fresh: true as const } : {}),
       },
       input.context(receivedAt, { linking: false })
     );
@@ -946,20 +981,10 @@ export function upstreamRouteHost(
     take: boolean
   ): Promise<PendingUpstreamSignIn | undefined> => {
     if (binding === undefined) return undefined;
-    const realmId = requestRealm(request).id;
     // Read before it is taken: a callback in another browser never takes it.
-    const pending = await readPending(fastify, realmId, binding, false);
-    if (
-      pending === null ||
-      pending.realmId !== realmId ||
-      pending.type !== method.type ||
-      pending.binding !== binding ||
-      matchFlowSecret(pending.flowBinding, readFlowSecrets(request)) === undefined
-    ) {
-      return undefined;
-    }
-    if (!take) return pending;
-    const taken = await readPending(fastify, realmId, binding, true);
+    const pending = await pendingInBrowser(fastify, request, method.type, binding);
+    if (pending === undefined || !take) return pending;
+    const taken = await readPending(fastify, pending.realmId, binding, true);
     if (taken === null || taken.flowBinding !== pending.flowBinding) return undefined;
     return taken;
   };
@@ -1093,6 +1118,9 @@ export function upstreamRouteHost(
     const type = method.type;
     const attributes = keptAttributesOf(completion.attributes);
     const claims = completion.identity.rawClaims;
+    // Whether it signed the person in for this start, or answered from a
+    // session they had there.
+    const fresh = signedInSince(completion.identity.authenticatedAt, pending.startedAt, Date.now());
     // Read before the interaction's turn is taken; nothing is written until
     // it is: a new account only once the turn is this callback's.
     const known = await lookUpAccount(fastify, request, realm, type, subject);
@@ -1157,52 +1185,41 @@ export function upstreamRouteHost(
                 upstreamLink: null,
               };
             }
-            return linkSignInDecision(
-              reply,
-              await engine.advance(
-                null,
-                null,
-                upstreamRoundContext(request, state, {
-                  receivedAt,
-                  environment,
-                  ...linkSignInRound(engines, request, type),
-                })
-              ),
-              receivedAt,
-              {
-                provider: type,
-                name: provider.entry.name,
-                ...subject,
-                trust: provider.trust,
-                ...upstreamAccountLabel(attributes),
-                ...(await keptMapped(provider, claims, [])),
-              }
-            );
           }
           if (account === null) {
             // An identity no account holds (#670; ADR-020 §3): the person
             // chooses between a new account and the existing one they sign
             // in to next. Nothing is matched, by an email or anything else.
             // An account interaction (#844) never registers: it offers the
-            // existing account only; nor does a request's set-up (#1108).
+            // existing account only; nor does a request's set-up (#1108), nor a
+            // link the request asked for, whose person sees here which account
+            // at the provider they link before they sign in.
+            const label = upstreamAccountLabel(attributes);
+            const vouched = provider.marksVerified && labelsVerifiedAddress(attributes);
             const create =
+              link === undefined &&
               state.purpose === 'authorization' &&
               !asksForSetUp(state.request) &&
               newAccountRefusal(fastify, realm, provider, attributes) === null &&
-              keepsUpstreamAttributes(attributes);
+              keepsUpstreamAttributes(attributes) &&
+              // Where the sign-in must be a new one, an answer that shows none
+              // starts no account: it could not finish the request.
+              (fresh || !(await needsNewSignIn(fastify, realm, state)));
             const kept = create ? attributes : [];
             return {
               kind: 'step',
               step: upstreamLinkStep(provider.entry, create),
-              personal: {},
+              personal: shortenedAccount(label.label, vouched),
               upstreamLink: {
                 state: 'choosing',
                 provider: type,
                 name: provider.entry.name,
                 ...subject,
                 trust: provider.trust,
-                ...upstreamAccountLabel(attributes),
+                ...label,
+                ...(vouched ? { labelVerified: true as const } : {}),
                 create,
+                ...(fresh ? { fresh: true as const } : {}),
                 attributes: kept,
                 // For the account either choice leads to.
                 ...(await keptMapped(provider, claims, kept)),
@@ -1218,6 +1235,7 @@ export function upstreamRouteHost(
               verified: account.verified,
             },
             ...(address === undefined ? {} : { address }),
+            ...(fresh ? { fresh: true as const } : {}),
           };
           const round: RoundResult = await engine.completeUpstream(
             state.signInTransaction,
@@ -1225,6 +1243,7 @@ export function upstreamRouteHost(
             upstreamRoundContext(request, state, {
               receivedAt,
               environment,
+              ...(await newSignInRoundOf(fastify, realm, state)),
               // A link's sign-in (#1080) goes on as its rounds do.
               ...(link?.state === 'signing_in'
                 ? linkSignInRound(engines, request, link.provider)
@@ -1368,13 +1387,108 @@ export function upstreamRouteHost(
   });
 }
 
-/** The callback's rate limit: the sign-in form's budget, per address and realm. */
-export function upstreamCallbackRateLimit(): Readonly<Record<string, unknown>> {
+/**
+ * The rate limit of a provider's `route`, per address and realm:
+ *
+ * - a callback of a sign-in this browser started counts against the sign-in
+ *   form's budget;
+ * - any other `GET` counts apart, against a budget of the same size, so what
+ *   another page makes a browser load leaves the first one alone;
+ * - a `POST` has the general request ceiling. It comes cross-site, without
+ *   the flow cookie, and is sent on as a `GET`, which counts as above. One
+ *   whose `state` names a pending sign-in counts for that sign-in alone, and
+ *   every other in one count: another page knows no `state` of this browser's.
+ *   That count needs the form, so {@link upstreamPostCeiling} comes before it.
+ */
+export function upstreamCallbackRateLimit(
+  fastify: Pick<FastifyInstance, 'redis' | 'log'>,
+  route: AuthMethodRoute
+): Readonly<Record<string, unknown>> {
+  if (route.method === 'POST') {
+    const formPostRateLimitKey = async (request: FastifyRequest): Promise<string> => {
+      const key = realmRateLimitKey(request);
+      // A form's route is a bounce, which declares no binding parameter: the
+      // default one. A plugin that uses another shares the count below.
+      const binding = authMethodParameters(request.body)['state'];
+      if (typeof binding !== 'string') return `${key}:no-sign-in`;
+      const realmId = requestRealm(request).id;
+      const pending = await readPending(fastify, realmId, binding, false);
+      return pending === null || pending.type !== upstreamRouteType(request.url)
+        ? `${key}:no-sign-in`
+        : `${key}:${pendingKey(realmId, binding)}`;
+    };
+    return {
+      rateLimit: {
+        // Once the form is read: it holds the `state`.
+        hook: 'preHandler',
+        max: env.RATE_LIMIT_MAX,
+        timeWindow: env.RATE_LIMIT_WINDOW * 1000,
+        keyGenerator: formPostRateLimitKey,
+      },
+    };
+  }
+  const startedHere = async (request: FastifyRequest): Promise<boolean> => {
+    const type = upstreamRouteType(request.url);
+    const binding = presentedUpstreamBinding(route, {
+      query: authMethodParameters(request.query),
+      form: {},
+    });
+    return (
+      type !== undefined &&
+      binding !== undefined &&
+      (await pendingInBrowser(fastify, request, type, binding)) !== undefined
+    );
+  };
+  const callbackRateLimitKey = async (request: FastifyRequest): Promise<string> => {
+    const key = realmRateLimitKey(request);
+    return (await startedHere(request)) ? key : `${key}:not-started-here`;
+  };
   return {
     rateLimit: {
       max: env.LOGIN_RATE_LIMIT,
       timeWindow: env.LOGIN_RATE_WINDOW * 1000,
-      keyGenerator: realmRateLimitKey,
+      keyGenerator: callbackRateLimitKey,
     },
   };
+}
+
+/** How many times the general request limit {@link upstreamPostCeiling} lets through. */
+const UPSTREAM_POST_CEILING_FACTOR = 10;
+
+/** The rate-limit key of every `POST` of an address to the providers' routes. */
+export function upstreamPostRateLimitKey(request: FastifyRequest): string {
+  return `${realmRateLimitKey(request)}:upstream-post`;
+}
+
+/**
+ * The `onRequest` hook that counts every `POST` of an address to the
+ * providers' routes, before the plugin gate reads the database and before a
+ * body is read. The count for each sign-in ({@link upstreamCallbackRateLimit})
+ * needs the form, so it runs after both. The ceiling is ten times the general
+ * request limit: it stops a flood, and a person is not meant to meet it.
+ * `undefined` where no rate limiter is registered (`RATE_LIMIT_ENABLED=false`).
+ */
+export function upstreamPostCeiling(
+  fastify: Pick<FastifyInstance, 'createRateLimit'>
+): ((request: FastifyRequest, reply: FastifyReply) => Promise<void>) | undefined {
+  if (typeof fastify.createRateLimit !== 'function') return undefined;
+  const count = fastify.createRateLimit({
+    max: UPSTREAM_POST_CEILING_FACTOR * env.RATE_LIMIT_MAX,
+    timeWindow: env.RATE_LIMIT_WINDOW * 1000,
+    keyGenerator: upstreamPostRateLimitKey,
+  });
+  return async (request, reply) => {
+    if (request.method !== 'POST') return;
+    const result = await count(request);
+    if (!result.isAllowed && result.isExceeded) {
+      reply.header('retry-after', String(result.ttlInSeconds));
+      throw new TooManyRequestsError();
+    }
+  };
+}
+
+/** The `<type>` segment of a provider route's path, `/upstream/<type>/...`. */
+export function upstreamRouteType(url: string | undefined): string | undefined {
+  const match = /^\/upstream\/([^/]+)\//.exec(url ?? '');
+  return match?.[1];
 }

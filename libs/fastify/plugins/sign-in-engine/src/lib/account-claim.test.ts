@@ -37,6 +37,9 @@ describe('the claim of an account (#641; ADR-017 Decision 8)', () => {
     // Proved, or verified by an operator.
     expect(accountUnclaimed({}, [password(true)])).toBe(false);
     expect(accountUnclaimed({ operatorVerifiedAt: 1 }, [password(false)])).toBe(false);
+    // An admin changed the address its owner had proved: claimed, and unverified.
+    expect(accountUnclaimed({ claimedAt: 1 }, [password(false)])).toBe(false);
+    expect(accountClaimed({ claimedAt: 1 }, [password(false)])).toBe(false);
     // An admin made it, or a wallet created it: a later password is not its primary.
     expect(accountUnclaimed({}, [password(false, false)])).toBe(false);
     expect(accountUnclaimed({}, [wallet, password(false, false)])).toBe(false);

@@ -181,7 +181,7 @@ const isMapperName = (value: unknown): value is string =>
   value.length >= 1 &&
   value.length <= MAX_TOKEN_MAPPER_NAME_LENGTH &&
   value.trim() === value &&
-  ![...value].some((character) => {
+  !Array.from(value).some((character) => {
     const code = character.codePointAt(0) ?? 0;
     return code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
   });

@@ -32,7 +32,8 @@ browser ([Reverse proxy](/operate/reverse-proxy/)).
    to the client
    ([errors](/integrate/oauth-flow/#2-redirect-the-user-to-oauthauthorize)). A
    signed-in browser whose stored consent covers the request gets its code at
-   once and sees no page.
+   once and sees no page, except for
+   [some clients](#a-stored-consent-that-does-not-skip-the-screen).
 2. **It starts an interaction.** When a person must act, the server keeps the
    checked request in a new interaction and answers `302` to
    `/ui/interaction/{id}`. The URL holds the interaction's id and no parameter
@@ -193,7 +194,9 @@ signed-in account, signs one out, or uses another.
 
 A screen that shows an account offers two ways out of it. "Not you? Sign out"
 ends that account's session in this browser and starts the sign-in again. "Use
-another account" starts a sign-in and ends no session.
+another account" starts a sign-in and ends no session. Both start at the
+passkey, with the other ways beside it, where the realm or the client asks for
+it first, else at the address; the request's `login_hint` is not used again.
 
 ### Passkeys
 
@@ -280,7 +283,10 @@ nothing, and the step comes back with `profile_rejected`, each refused field and
 why. A field only an admin edits is never in the step, and an answer that names one
 is refused. An accepted value is the person's own word: it is stored as
 `self_reported`, never as verified, and a token carries it only through a
-[token mapper](/reference/token-mappers/). The values already known are personal
+[token mapper](/reference/token-mappers/), but for the
+[display name](#the-display-name). It records
+[`user.profile_changed`](/reference/events/#userprofile_changed-v1-rc0) when it
+changed a value. The values already known are personal
 data, which the step's personal read answers to the browser that holds the flow
 cookie. The page works without JavaScript, but then it cannot show them: it says so,
 and a field left empty keeps what the account has.
@@ -297,6 +303,45 @@ step: where the details are due, it answers `redirect_to_web`, and the person gi
 them on the hosted pages. A registration there gets the same answer from its first
 request, before anything is created, while the realm requires a field the person
 edits.
+
+### The display name
+
+A new realm's schema has one field, `name`: the person's display name, which apps
+receive as the [`name` claim](/integrate/oauth-flow/#the-name-claim). It is
+optional, so a sign-up shows the page and the person may leave it empty
+([#1094](https://github.com/qauth-labs/qauth/issues/1094)).
+
+```json
+{
+  "name": "name",
+  "label": "Name",
+  "help": "The apps you sign in to may show it to other people.",
+  "type": "text",
+  "required": false,
+  "editor": "user",
+  "validators": [{ "kind": "length", "min": 1, "max": 100 }]
+}
+```
+
+It is a field like any other, edited on the admin console's user profile screen or
+in the realm file's `policies.userProfile.fields`:
+
+- **Require it** with `"required": true`. An account with no name is then asked
+  once, at its next sign-in, before the app gets its code. One whose first and last
+  name an admin or an import gave has a name, and is not asked.
+- **Give it to your admins** with `"editor": "admin"`. The person then sees it and
+  does not change it. A name the person gave before is not the claim any more: the
+  first and last name are, until an admin writes the field.
+- **Remove it**, and nobody is asked. The claim is then the first and last name
+  alone.
+
+A person replaces a first and last name an admin gave, and cannot remove them: with
+the field emptied, those are the name again. An admin does not change the name a
+person gave while the field is the person's.
+
+A realm from before this field keeps the schema it has, without it: add the field
+above to ask for names there. A realm that already had a field of its own named
+`name` now releases that one's value as the claim.
 
 ## Resetting a password
 
@@ -402,9 +447,19 @@ the line leaves to this description:
   the change ends at the earlier of its start plus the new limit and that
   session's own end, which the old limit set.
 
-A stored consent never skips the screen for an agent client (ADR-015
-Decision 11): every authorization request from an agent shows it, and
-`prompt=none` from an agent answers `consent_required` with no code.
+#### A stored consent that does not skip the screen
+
+A stored consent never skips the screen for these clients: every authorization
+request shows it, and `prompt=none` answers `consent_required` with no code.
+
+- An agent client (ADR-015 Decision 11).
+- A public client (`token_endpoint_auth_method` `none`) whose request names a
+  redirect URI that is not `https`: a loopback address such as
+  `http://127.0.0.1/callback`, or a private-use scheme such as
+  `com.example.app:/callback`. Nothing about such a request says which program
+  sent it (draft-ietf-oauth-v2-1-17 §7.3.1). A native app that uses a claimed
+  `https` redirect URI is not asked again, and a refresh token spares the
+  others the question.
 
 The decision is taken for the screen the user saw. A client whose `is_agent`
 changes between the screen and the decision (a Client ID Metadata Document can
@@ -557,8 +612,13 @@ An identity no account holds does not create an account at once (#670). The
 [`upstream_link`](/reference/interaction-api/#upstream_link) step asks first: "I
 already have an account", or a new account, which it offers only when the realm
 allows sign-up and the new account can be verified. The step names the provider
-and nothing else: no address, no account and no hint, and QAuth never looks an
-account up by an email address.
+and, in its [personal data](/reference/interaction-api/#upstream_link), the
+account at that provider in a short form (`a…@gmail.com` for an address the
+provider verified, `a…` for anything else), so a person whose
+browser is signed in there as someone else sees it and cancels. The page shows it
+with JavaScript, and tells the person to cancel if the account is not theirs with
+or without it. The step names no
+QAuth account, and QAuth never looks an account up by an email address.
 
 "I already have an account" goes on to a sign-in to that account in the same
 interaction, under its MFA policy: the password or the passkey, then the
@@ -570,9 +630,9 @@ account only through an identity the account already holds: one no account
 holds signs in to nothing and creates nothing, whatever address the provider
 gives, and a passkey the account holds is still asked for after it. Once that
 sign-in completes, the identity joins the account it proved, the security log
-records the link, and the owner gets an email notice at the account's contact
-address (an account with none has the security log alone); the authorization
-request goes on as after any sign-in. An identity another account holds, or
+records the link, and the owner gets an email notice, which names the account at
+the provider in the same short form, at the account's contact address (an
+account with none has the security log alone); the authorization request goes on as after any sign-in. An identity another account holds, or
 took meanwhile, or an account that already has an identity of that provider,
 is refused, and nothing reaches the client: the ceremony page shows the
 `upstream_link` step again with the reason as its `error` (`already_linked`,
@@ -582,7 +642,8 @@ takes no answer; its cancel ends the request with `access_denied`.
 
 A signed-in account links a provider through an authorization request with
 [`qauth_link=<type>`](/integrate/oauth-flow/#linking-an-upstream-account): the
-provider first, then the same fresh sign-in.
+provider first, then the same step with no new account to start, then the same
+fresh sign-in.
 
 ## The device pages
 
@@ -670,11 +731,11 @@ A request the authorization endpoint's schema refuses (a parameter missing,
 repeated, malformed or over its bound) goes to the page with `reason=request`
 when its `client_id` or `redirect_uri` is what the schema refuses. When both
 pass, the endpoint checks the client and the redirect URI as for any request:
-one it refuses goes to the page as the first two rows say, and a request whose
-client and redirect URI check out keeps its `400` in JSON, since its error
-could go back to the client (RFC 6749 §4.1.2.1). A request over the rate limit
-goes to the page with no `Retry-After`, which on a redirect would ask the
-browser to wait before it shows the page.
+one it refuses goes to the page as the first two rows say. When they check out,
+the browser never comes to this page: the error goes back to the client, in
+every realm ([Errors](/integrate/oauth-flow/#errors), #1402). A request over the
+rate limit goes to the page, never to the client, and with no `Retry-After`,
+which on a redirect would ask the browser to wait before it shows the page.
 
 `host` is the app's host, for an app the operator did not set up whose return
 URI is a web URL: text for the page to show, never a link. Anyone can write the
@@ -699,6 +760,7 @@ browser is between two origins, or where no interaction is left to read.
 | `GET /auth/pass`, when refused                              | A mailed link that is used, expired or damaged                                                                                  |
 | `GET /interaction/v1-rc.0/account/status`                   | The end of a sign-in, or of a wallet link, that no app started. Its `result` is `signed_in`, `closed`, `cancelled` or `refused` |
 | `GET /interaction/v1-rc.0/wallet/return`                    | The wallet's return to the browser ([Wallet login](/integrate/wallet-login/))                                                   |
+| `POST /interaction/v1-rc.0/wallet/link/confirm`             | The end of a wallet link, once the person confirmed the credential the return showed                                            |
 | `GET /oauth/end-session/status`, and the sign-out pages     | A sign-out with no app to go back to, or a refused one                                                                          |
 | `GET /device/status`                                        | The end of a device's code entry                                                                                                |
 | `GET /approvals/status`, `GET /auth/admin-enrolment/status` | The end of an approval, or of an admin enrolment                                                                                |
@@ -710,14 +772,36 @@ ceremony app's error page when the realm names one.
 
 Every step read carries the realm's `brand`: the logo, the colours for light and
 dark, the font, the footer links and the realm's own texts
-([the brand block](/reference/interaction-api/#brand)). A realm's
-[`brand` policy](/reference/realm-policies/) does not reach the step read yet: every read carries the default, the system font with dark mode on.
+([the brand block](/reference/interaction-api/#brand)). It is the realm's
+[`brand` policy](/reference/realm-policies/) and its logos as an admin last saved
+them: the next page shows a change. A realm that set nothing gets the system
+font with dark mode on.
 
-The reference app draws the logo or the realm's name, the footer notice, the
-terms, privacy and help links, the primary colours and dark mode. It does not
-apply a background colour or another font yet. Its texts come from one catalog,
-and a page is shown in the language the person chose for the interaction, else
-in the first language of `Accept-Language` the app has. It has English only.
+The reference app draws the logo or the realm's name, the sign-in heading, the
+footer notice, the terms, privacy and help links, the primary colours and dark
+mode. With dark mode off its pages stay light. It does not apply a background
+colour or another font yet. Its texts come from one catalog, and a page is shown
+in the language the person chose for the interaction, else in the first language
+of `Accept-Language` the app has. It has English only.
+
+A realm may put its own text in place of a message of these pages, in its
+[`localization` policy](/reference/realm-policies/) or on the admin console's
+Localization screen. The step read carries the texts
+([text overrides](/reference/interaction-api/#text-overrides)), and the page
+shows QAuth's own message for one it cannot format. The account console shows
+the realm's texts for its messages the same way. Five things keep QAuth's words
+whatever the realm wrote:
+
+- the consent, sign-out, approval and device confirmation pages, where a person
+  decides on another party's request;
+- the lines of the account console's Connected apps page that say who runs an
+  app, whether that was verified and what the app may do;
+- the account console's questions before a security change, such as removing a
+  passkey or deleting the account;
+- the error and end pages that belong to no interaction, such as an expired
+  request's, which also show no brand;
+- the account console's signed-out page, since the console reads the texts with
+  the token of a signed-in person.
 
 Most pages work without JavaScript. Passkeys, a wallet on the same device, the
 bot challenge and the account chooser's list need it.

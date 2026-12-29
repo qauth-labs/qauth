@@ -26,9 +26,10 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { decodeProtectedHeader } from 'jose';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { createPgKeyStore } from '../testing/pg-key-store';
@@ -78,7 +79,7 @@ describe('in-process signer integration (real Postgres)', () => {
       'INSERT INTO realms (name, issuer) VALUES ($1, $2) RETURNING id',
       [`realm-${Math.random().toString(36).slice(2)}`, issuer]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   function setup(hybrid = false): {
@@ -273,6 +274,7 @@ describe('in-process signer integration (real Postgres)', () => {
       const realmId = await seedRealm('https://a.example.test');
       const scope = { realmId, purpose: 'webhook_signing', scopeId: 'sub-1' } as const;
       const [old] = await factory.createKey(scope);
+      assert.isDefined(old);
       const message = { realmId, subscriptionId: 'sub-1', id: 'evt_1', body: '{"a":1}' };
       const sign = (timestamp: number) => signer.signWebhook('delivery', { ...message, timestamp });
       const content = (timestamp: number) => `evt_1.${timestamp}.{"a":1}`;
@@ -283,6 +285,7 @@ describe('in-process signer integration (real Postgres)', () => {
 
       advance(DAY_MS);
       const [next] = await factory.createKey({ ...scope, status: 'next' });
+      assert.isDefined(next);
       const newSecret = next.secret as string;
       // Every message of the overlap carries both signatures, so a receiver
       // verifies with either secret, whenever it switches.
@@ -323,8 +326,10 @@ describe('in-process signer integration (real Postgres)', () => {
       store.upstreamClients.set(`${realmId}/idp-1`, { clientId: 'qauth-at-idp' });
       const scope = { realmId, purpose: 'upstream_client_assertion', scopeId: 'idp-1' } as const;
       const [old] = await factory.createKey(scope);
+      assert.isDefined(old);
       advance(DAY_MS);
       const [next] = await factory.createKey({ ...scope, status: 'next' });
+      assert.isDefined(next);
       const assertion = () =>
         signer.signClientAssertion('api', {
           realmId,

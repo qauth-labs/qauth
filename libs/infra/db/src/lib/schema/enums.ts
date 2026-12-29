@@ -168,8 +168,18 @@ export type ConsentBasis = (typeof CONSENT_BASES)[number];
  *   authenticated backend in a response body, never through a browser, so it
  *   names no redirect URI. It lives 60 seconds, and is PKCE-bound unless the
  *   operator switched PKCE off for the client (`pkce_required: false`).
+ * - `device_authorization` — a person's approval of a device authorization
+ *   (RFC 8628) that the device has not collected yet. No code was sent to
+ *   anybody: the row stands for the approval, so whatever ends a user's codes
+ *   ends it too, and the device's token request spends it. It names no
+ *   redirect URI and no challenge, and the `authorization_code` grant never
+ *   finds it.
  */
-export const AUTHORIZATION_CODE_ISSUERS = ['authorize', 'authorization_challenge'] as const;
+export const AUTHORIZATION_CODE_ISSUERS = [
+  'authorize',
+  'authorization_challenge',
+  'device_authorization',
+] as const;
 
 export const authorizationCodeIssuedViaEnum = pgEnum(
   'authorization_code_issued_via',

@@ -20,6 +20,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -78,14 +79,14 @@ describe('migration 0037 — DPoP binding (seed-then-migrate)', () => {
     const {
       rows: [user],
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm.id,
+      defined(realm).id,
     ]);
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
        VALUES ($1, 'app', 'hash', 'App', '["https://app.example.com/cb"]') RETURNING id`,
-      [realm.id]
+      [defined(realm).id]
     );
     const {
       rows: [code],
@@ -93,16 +94,20 @@ describe('migration 0037 — DPoP binding (seed-then-migrate)', () => {
       `INSERT INTO authorization_codes
          (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at)
        VALUES ('code-1', $1, $2, 'https://app.example.com/cb', 'challenge', 1) RETURNING id`,
-      [client.id, user.id]
+      [defined(client).id, defined(user).id]
     );
     const {
       rows: [refresh],
     } = await db().query<{ id: string }>(
       `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, expires_at)
        VALUES (repeat('a', 64), $1, $2, 1) RETURNING id`,
-      [user.id, client.id]
+      [defined(user).id, defined(client).id]
     );
-    return { clientId: client.id, codeId: code.id, refreshId: refresh.id };
+    return {
+      clientId: defined(client).id,
+      codeId: defined(code).id,
+      refreshId: defined(refresh).id,
+    };
   }
 
   it('leaves a client, a code and a refresh token from before it unbound', async () => {

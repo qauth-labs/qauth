@@ -1,5 +1,6 @@
 import { SIGNER_SERVICE_PATH } from '@qauth-labs/fastify-plugin-signer';
 import { SERVICE_ROLE_NAMES } from '@qauth-labs/server-config';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -146,7 +147,9 @@ describe('the internal route manifest', () => {
     // A single process calls its own roles in-process: only a module marked
     // for it registers there.
     expect(internalRouteModulesFor(SERVICE_ROLE_NAMES, modules)).toEqual([]);
-    const shared = { ...modules[1], inSingleProcess: true };
-    expect(internalRouteModulesFor(SERVICE_ROLE_NAMES, [modules[0], shared])).toEqual([shared]);
+    const shared = { ...defined(modules[1]), inSingleProcess: true };
+    expect(internalRouteModulesFor(SERVICE_ROLE_NAMES, [defined(modules[0]), shared])).toEqual([
+      shared,
+    ]);
   });
 });

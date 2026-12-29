@@ -1,7 +1,8 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeJwt } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
@@ -446,6 +447,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
   it('writes its record and the operation audit row in one transaction, or neither', async () => {
     const { userId, requester, approvalId, sessionId, accessToken } = await actChainToken();
     const [session] = await sessionRowsOf(userId);
+    assert.isDefined(session);
     expect(session).toMatchObject({
       id: sessionId,
       approval_id: approvalId,
@@ -458,7 +460,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     );
     expect(operationRows.map((row) => row.outcome)).toEqual(['succeeded']);
     // The same transaction wrote both rows.
-    expect(operationRows[0].xmin).toBe(session.xmin);
+    expect(operationRows[0]?.xmin).toBe(session.xmin);
 
     // A handler that fails after the mint leaves no record of the token.
     steer.failAfterMint = true;
@@ -491,7 +493,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
         expiresAt: (claims.exp as number) * 1000,
       },
     ]);
-    expect(entries[0].actedAt).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
+    expect(entries[0]?.actedAt).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
     // Another user of the realm sees nothing of it.
     const neighbour = await app().repositories.users.create(
       { realmId: realm.id },
@@ -516,7 +518,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
       ['account.consents.list', 'succeeded'],
       ['account.consents.list', 'denied'],
     ]);
-    expect(rows[1].act_chain).toEqual(rows[0].act_chain);
+    expect(defined(rows[1]).act_chain).toEqual(defined(rows[0]).act_chain);
   });
 
   // Acceptance criterion: each call writes an audit row with the full act

@@ -29,6 +29,8 @@ interface Options {
   readonly user?: 'none';
   readonly vanished?: boolean;
   readonly failAt?: string;
+  /** The password behind the stored hash. */
+  readonly current?: string;
 }
 
 /** Repositories that record every write in one array, as one transaction's would. */
@@ -65,6 +67,9 @@ function build(options: Options = {}) {
     users: {
       findById: async (_realmId, id) =>
         options.user === 'none' ? undefined : { id, enabled: options.enabled ?? true },
+      endSetupLink: async (realmId, userId, tx) => {
+        write('setup_link', { realmId, userId }, tx);
+      },
     },
     userAttributes: {
       setVerified: async (userId, source, attrKey, verified, tx) => {
@@ -99,6 +104,7 @@ function build(options: Options = {}) {
   const policy = {
     allowed: vi.fn(async () => true),
     hash: vi.fn(async (password: string) => `argon2id(${password})`),
+    verify: vi.fn(async (_hash: string, password: string) => password === options.current),
     now: () => AT,
     recorded: vi.fn(async (reset, tx) => {
       write('event', reset, tx);
@@ -121,6 +127,17 @@ function build(options: Options = {}) {
 }
 
 describe('createRepositoryAccountResets', () => {
+  it('keeps a required update when the reset sets the password the account had', async () => {
+    const same = build({ current: RESET.password });
+    await expect(same.resets.reset(RESET)).resolves.toEqual({ kind: 'reset', epoch: 3 });
+    expect(same.policy.verify).toHaveBeenCalledWith('$argon2id$old', RESET.password);
+    expect(same.committed().map(({ what }) => what)).not.toContain('required_action');
+
+    const other = build({ current: 'another password' });
+    await other.resets.reset(RESET);
+    expect(other.committed().map(({ what }) => what)).toContain('required_action');
+  });
+
   it('replaces the password, verifies the address and ends what the old one opened, in one transaction', async () => {
     const { resets, policy, committed } = build();
 
@@ -161,13 +178,15 @@ describe('createRepositoryAccountResets', () => {
         data: { realmId: REALM, userId: USER, action: 'update_password' },
         tx: 'tx-1',
       },
+      { what: 'setup_link', data: { realmId: REALM, userId: USER }, tx: 'tx-1' },
+      // A code the old password's sign-in minted is never exchanged: the
+      // codes before the families, so one being exchanged opens none after.
+      { what: 'authorization_codes', data: { userId: USER }, tx: 'tx-1' },
       {
         what: 'refresh_families',
         data: { userId: USER, reason: RESET_REFRESH_REVOCATION_REASON },
         tx: 'tx-1',
       },
-      // A code the old password's sign-in minted is never exchanged.
-      { what: 'authorization_codes', data: { userId: USER }, tx: 'tx-1' },
       { what: 'epoch', data: { realmId: REALM, userId: USER, at: AT }, tx: 'tx-1' },
       { what: 'event', data: reset, tx: 'tx-1' },
     ]);
@@ -238,8 +257,9 @@ describe('createRepositoryAccountResets', () => {
         'password',
         'attribute',
         'required_action',
-        'refresh_families',
+        'setup_link',
         'authorization_codes',
+        'refresh_families',
         'epoch',
         'event',
       ]);

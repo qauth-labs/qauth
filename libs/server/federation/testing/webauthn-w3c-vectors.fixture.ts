@@ -26,8 +26,9 @@
  * the RS256 and Ed25519 vectors verify cryptographically under a ceremony that
  * does not require it, and are refused by one that does. The packed vectors
  * carry an attestation certificate signed by the specification's test CA
- * (§16.1), which QAuth does not trust and does not need to: it requests
- * `attestation: "none"`.
+ * (§16.1). QAuth requests `attestation: "none"`, for which a client replaces
+ * such a statement with `none` (§5.1.3), so {@link w3cRegistrationResponse}
+ * does too; {@link w3cPrintedRegistrationResponse} keeps it.
  *
  * Lives in `testing/`, outside `src/`, under the rule in
  * `src/test-support-boundary.test.ts`.
@@ -410,9 +411,39 @@ export function hexToBase64Url(hex: string): string {
   return Buffer.from(hex, 'hex').toString('base64url');
 }
 
+/** `x5c` and `authData` as CBOR text strings, in hex. */
+const X5C_KEY = '63783563';
+const AUTH_DATA_KEY = '686175746844617461';
+/** A CBOR map of three: `fmt` "none", an empty `attStmt`, then the `authData` key. */
+const NONE_ATTESTATION = `a363666d74646e6f6e656761747453746d74a0${AUTH_DATA_KEY}`;
+
+/**
+ * The attestation object a client returns for `attestation: "none"`: one with
+ * a certificate gets an empty `none` statement, and any other stays. The
+ * authenticator data, always the last member here, does not change.
+ */
+function withoutAttestationCertificate(attestationObject: string): string {
+  if (!attestationObject.includes(X5C_KEY)) return attestationObject;
+  const authData = attestationObject.lastIndexOf(AUTH_DATA_KEY) + AUTH_DATA_KEY.length;
+  return NONE_ATTESTATION + attestationObject.slice(authData);
+}
+
+/** The vector's registration with the attestation object the specification prints. */
+export function w3cPrintedRegistrationResponse(vector: W3cWebAuthnVector) {
+  const response = w3cRegistrationResponse(vector);
+  return {
+    ...response,
+    response: {
+      ...response.response,
+      attestationObject: hexToBase64Url(vector.registration.attestationObject),
+    },
+  };
+}
+
 /**
  * The vector's registration as `PublicKeyCredential.toJSON()` would return it
- * (WebAuthn Level 3 §5.1 `RegistrationResponseJSON`).
+ * (WebAuthn Level 3 §5.1 `RegistrationResponseJSON`) when `attestation: "none"`
+ * was asked for.
  */
 export function w3cRegistrationResponse(vector: W3cWebAuthnVector) {
   const id = hexToBase64Url(vector.credentialId);
@@ -422,7 +453,9 @@ export function w3cRegistrationResponse(vector: W3cWebAuthnVector) {
     type: 'public-key',
     response: {
       clientDataJSON: hexToBase64Url(vector.registration.clientDataJSON),
-      attestationObject: hexToBase64Url(vector.registration.attestationObject),
+      attestationObject: hexToBase64Url(
+        withoutAttestationCertificate(vector.registration.attestationObject)
+      ),
       transports: ['internal'],
     },
     clientExtensionResults: {},

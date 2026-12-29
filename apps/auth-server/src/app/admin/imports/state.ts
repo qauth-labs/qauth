@@ -115,6 +115,9 @@ export function realmFileClientOf(
     management_api_access: row.managementApiAccess === true ? true : null,
     // As the admin API shows it: one this release cannot read is none.
     sign_in_policy: entrySignInPolicyOf(shownSignInPolicy(row.signInPolicy)),
+    // A client that obtains nothing here is created so where the file goes:
+    // its keys would work there otherwise.
+    suspended: row.suspended || !row.enabled ? true : null,
     service_account_roles: roles.length > 0 ? roleReferencesOf(roles) : null,
   };
   for (const [member, value] of Object.entries(optional)) {
@@ -220,9 +223,7 @@ export function realmFileGroupOf(
     ...(row.description === null ? {} : { description: row.description }),
     default: row.isDefault,
     attributes: Object.fromEntries(
-      Object.keys(row.attributes)
-        .sort(byCodeUnit)
-        .map((name) => [name, row.attributes[name]])
+      Object.entries(row.attributes).sort(([a], [b]) => byCodeUnit(a, b))
     ),
     roles: roles
       .map((role) => ({
@@ -286,11 +287,7 @@ export function realmFileScopeOf(
 ): RealmFileScope {
   return {
     scope: row.scope,
-    text: Object.fromEntries(
-      Object.keys(row.text)
-        .sort(byCodeUnit)
-        .map((locale) => [locale, row.text[locale]])
-    ),
+    text: Object.fromEntries(Object.entries(row.text).sort(([a], [b]) => byCodeUnit(a, b))),
     sensitive: row.sensitive,
     clients: row.anyClient ? ANY_CLIENT : [...row.clientIds].sort(byCodeUnit),
   };
@@ -509,8 +506,8 @@ async function everyClient(
     );
     rows.push(...page);
     if (rows.length > MAX_IMPORT_CLIENTS) throw new TooManyClientsError();
-    if (page.length < PAGE_SIZE) return rows;
-    const last = page[page.length - 1];
+    const last = page.at(-1);
+    if (last === undefined || page.length < PAGE_SIZE) return rows;
     after = { at: last.createdAt, id: last.id };
   }
 }
@@ -578,7 +575,9 @@ async function registeredResources(
   const unmanagedResources = new Map<string, string>();
   const approvedResources = new Set<string>();
   for (const row of rows) {
-    if (row.ownerUserId === null) resources.push(realmFileResourceOf(row));
+    // One whose developer is gone stays theirs until an admin approves it: a
+    // file that carried it would vouch for it in the realm that imports it.
+    if (row.ownerUserId === null && row.vouched) resources.push(realmFileResourceOf(row));
     else unmanagedResources.set(row.resource, 'a resource server a developer registered');
     if (row.status === 'approved') approvedResources.add(row.resource);
   }

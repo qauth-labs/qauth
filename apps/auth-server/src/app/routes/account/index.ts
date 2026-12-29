@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { MERGE_PATCH_MEDIA_TYPE } from '../../api-conventions/conditional-requests';
 import { createAccountFactors } from '../../helpers/account-factors';
+import { registerAccountRequestCounts } from '../../helpers/account-request-counts';
 import { registerAdminActChainAudit } from '../../helpers/admin-access';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { registerAccountAddressRoutes } from './addresses';
@@ -15,6 +16,7 @@ import { registerAccountRecoveryCodeRoutes } from './recovery-codes';
 import { registerAccountSecurityLogRoutes } from './security-log';
 import { registerAccountSessionRoutes } from './sessions';
 import { registerAccountSignInMethodRoutes } from './sign-in-methods';
+import { registerAccountTextOverrideRoutes } from './text-overrides';
 import { registerAccountTotpRoutes } from './totp';
 import { registerAccountWalletRoutes } from './wallets';
 
@@ -33,7 +35,8 @@ import { registerAccountWalletRoutes } from './wallets';
  * deletion by its person, and the preview of what goes with it (#692); then
  * the linked wallets and their removal (#1507); then the notification
  * preferences, which security notices the account receives (#693); then the
- * profile and its change (#698).
+ * profile and its change (#698); then the realm's texts for the account
+ * console (#1599).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -49,6 +52,9 @@ import { registerAccountWalletRoutes } from './wallets';
  * a session are none of these. The routes follow the API conventions
  * (`reference/api-conventions.md`).
  *
+ * The requests count for the sign-in their token names, not for the address
+ * they come from (`account-request-counts.ts`).
+ *
  * Every answer carries `Cache-Control: no-store`, as the account contract
  * states: each is the user's own, errors included (#1107).
  */
@@ -59,6 +65,8 @@ export default async function (fastify: FastifyInstance) {
     reply.header('Cache-Control', 'no-store');
     return payload;
   });
+  // Each sign-in has a count of its own, whatever console it calls through.
+  registerAccountRequestCounts(fastify);
   // Every call an admin makes with an act-chain token lands in the admin
   // audit log, with its act chain (#523); a route outside this scope takes
   // no such token.
@@ -92,4 +100,5 @@ export default async function (fastify: FastifyInstance) {
   // The deletion's last notice goes out through it too (#692).
   registerAccountDeletionRoutes(fastify, mailer);
   registerAccountNotificationPreferenceRoutes(fastify);
+  registerAccountTextOverrideRoutes(fastify);
 }

@@ -1,6 +1,7 @@
 import { isSetDirection } from './field';
 import { REALM_POLICY_REGISTRY, REALM_POLICY_RULES, type RealmPolicies } from './realm-policies';
 import {
+  memberName,
   mergePolicyPatch,
   type PolicyDiff,
   type PolicyIssue,
@@ -351,6 +352,9 @@ export interface RealmPolicyStore<Row, Tx> {
   seedRealms(tx?: Tx): Promise<RealmPolicySeedReport>;
 }
 
+/** The most characters of stored policies a store keeps snapshots of, over every realm. */
+const MAX_KEPT_SNAPSHOT_LENGTH = 16 * 1024 * 1024;
+
 /** What {@link createPolicyStore} takes. */
 export interface PolicyStoreOptions<Row, Tx> {
   readonly storage: RealmPolicyStorage<Row, Tx>;
@@ -381,42 +385,46 @@ export interface PolicyStoreOptions<Row, Tx> {
 
 /** There is no realm of the id. */
 export class RealmPolicyNotFoundError extends Error {
+  readonly realmId: string;
   override readonly name = 'RealmPolicyNotFoundError';
 
-  constructor(readonly realmId: string) {
+  constructor(realmId: string) {
     super(`There is no realm ${realmId}`);
+    this.realmId = realmId;
   }
 }
 
 /** The realm's policy counter is not the one the caller read (`If-Match`). */
 export class PolicyVersionConflictError extends Error {
+  readonly realmId: string;
+  readonly expectedVersion: number;
+  /** The counter the realm has, or `undefined` when it moved during the write. */
+  readonly currentVersion: number | undefined;
   override readonly name = 'PolicyVersionConflictError';
 
-  constructor(
-    readonly realmId: string,
-    readonly expectedVersion: number,
-    /** The counter the realm has, or `undefined` when it moved during the write. */
-    readonly currentVersion: number | undefined
-  ) {
+  constructor(realmId: string, expectedVersion: number, currentVersion: number | undefined) {
     super(
       currentVersion === undefined
         ? `The policies of realm ${realmId} changed while they were written; read them again`
         : `The policies of realm ${realmId} are at version ${currentVersion}, not ${expectedVersion}; read them again`
     );
+    this.realmId = realmId;
+    this.expectedVersion = expectedVersion;
+    this.currentVersion = currentVersion;
   }
 }
 
 /** A write sets or clears a secret field, and the store has no secret store. */
 export class PolicySecretStoreUnavailableError extends Error {
+  /** The secret field paths the write names; never their values. */
+  readonly paths: readonly string[];
   override readonly name = 'PolicySecretStoreUnavailableError';
 
-  constructor(
-    /** The secret field paths the write names; never their values. */
-    readonly paths: readonly string[]
-  ) {
+  constructor(paths: readonly string[]) {
     super(
       `${paths.join(', ')}: a secret field is set only through the realm's secret store, which this server does not have yet`
     );
+    this.paths = paths;
   }
 }
 
@@ -426,35 +434,44 @@ export class PolicySecretStoreUnavailableError extends Error {
  * upgrades reaches (`no-upgrade`).
  */
 export class PolicySchemaVersionError extends Error {
+  readonly realmId: string;
+  readonly storedVersion: string | null;
+  readonly schemaVersion: string;
+  readonly reason: PolicySchemaVersionReason;
   override readonly name = 'PolicySchemaVersionError';
 
   constructor(
-    readonly realmId: string,
-    readonly storedVersion: string | null,
-    readonly schemaVersion: string,
-    readonly reason: PolicySchemaVersionReason
+    realmId: string,
+    storedVersion: string | null,
+    schemaVersion: string,
+    reason: PolicySchemaVersionReason
   ) {
     super(
       reason === 'newer'
         ? `The policies of realm ${realmId} follow schema version ${String(storedVersion)}, later than ${schemaVersion}; a node of the release that wrote them must change them`
         : `The policies of realm ${realmId} follow schema version ${String(storedVersion)}, which no upgrade to ${schemaVersion} reaches`
     );
+    this.realmId = realmId;
+    this.storedVersion = storedVersion;
+    this.schemaVersion = schemaVersion;
+    this.reason = reason;
   }
 }
 
 /** A realm's policies cannot be filled or completed at boot. The issues name paths, never values. */
 export class RealmPolicySeedRefusedError extends Error {
+  readonly realmName: string;
+  readonly issues: readonly PolicyIssue[];
   override readonly name = 'RealmPolicySeedRefusedError';
 
-  constructor(
-    readonly realmName: string,
-    readonly issues: readonly PolicyIssue[]
-  ) {
+  constructor(realmName: string, issues: readonly PolicyIssue[]) {
     super(
       `The policies of the realm "${realmName}" cannot be filled from the environment: ${issues
         .map((issue) => `${issue.path || '(document)'}: ${issue.message}`)
         .join('; ')}`
     );
+    this.realmName = realmName;
+    this.issues = issues;
   }
 }
 
@@ -497,7 +514,7 @@ function setAt(root: Record<string, unknown>, segments: readonly string[], value
       node = created;
     }
   }
-  node[segments[segments.length - 1]] = value;
+  node[memberName(segments)] = value;
 }
 
 function deepFreeze<T>(value: T): T {
@@ -762,7 +779,40 @@ export function createPolicyStore<Row, Tx>(
     return { document: registry.parse(document, 'document'), unknown, missing, kept };
   }
 
+  /**
+   * The latest snapshot of each realm, the one read longest ago first, with
+   * the stored text it was made from. Every request of a realm reads its
+   * policies, and making a snapshot checks the whole document; comparing the
+   * text costs little. The counter alone would not do: an update that rolls
+   * back leaves its number to the next one.
+   */
+  const latest = new Map<
+    string,
+    { readonly text: string; readonly snapshot: RealmPolicySnapshot }
+  >();
+  let keptLength = 0;
+
+  const drop = (realmId: string): void => {
+    keptLength -= latest.get(realmId)?.text.length ?? 0;
+    latest.delete(realmId);
+  };
+
   function snapshotOf(stored: RealmPolicyRecord): RealmPolicySnapshot {
+    const { realmId, version, schemaVersion, document, keptOnFill } = stored;
+    const text = JSON.stringify([version, schemaVersion, document, keptOnFill]);
+    const known = latest.get(realmId);
+    drop(realmId);
+    const snapshot = known?.text === text ? known.snapshot : madeSnapshotOf(stored);
+    latest.set(realmId, { text, snapshot });
+    keptLength += text.length;
+    for (const oldest of latest.keys()) {
+      if (keptLength <= MAX_KEPT_SNAPSHOT_LENGTH || oldest === realmId) break;
+      drop(oldest);
+    }
+    return snapshot;
+  }
+
+  function madeSnapshotOf(stored: RealmPolicyRecord): RealmPolicySnapshot {
     const record = readable(stored, standingOf(stored));
     const hasPolicies = record.version > 0;
     return deepFreeze({
@@ -808,7 +858,7 @@ export function createPolicyStore<Row, Tx>(
       if (!hasAt(rest, entry.segments)) continue;
       const value = valueAt(rest, entry.segments);
       const parent = valueAt(rest, entry.segments.slice(0, -1)) as Record<string, unknown>;
-      delete parent[entry.segments[entry.segments.length - 1]];
+      delete parent[memberName(entry.segments)];
       if (value === null) {
         writes.push({ path: entry.path, value: null });
       } else if (values === 'unread') {

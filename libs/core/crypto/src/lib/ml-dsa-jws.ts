@@ -168,10 +168,10 @@ export async function verifyMlDsaJwsWithHeader(
     throw new CryptoVerificationError('invalid', { detail: 'the token is not a string' });
   }
   const parts = token.split('.');
-  if (parts.length !== 3 || parts.some((part) => part.length === 0)) {
+  const [encodedHeader, encodedPayload, encodedSignature] = parts;
+  if (parts.length !== 3 || !encodedHeader || !encodedPayload || !encodedSignature) {
     throw new CryptoVerificationError('invalid', { detail: 'not a compact JWS' });
   }
-  const [encodedHeader, encodedPayload, encodedSignature] = parts;
 
   let header: unknown;
   try {
@@ -205,7 +205,8 @@ export async function verifyMlDsaJwsWithHeader(
   }
   const signingInput = new Uint8Array(Buffer.from(`${encodedHeader}.${encodedPayload}`, 'ascii'));
   try {
-    backend.verify(publicKey, signingInput, new Uint8Array(signature));
+    // Awaited, so a registered backend that rejects refuses the token too.
+    await backend.verify(publicKey, signingInput, new Uint8Array(signature));
   } catch (cause) {
     if (cause instanceof CryptoVerificationError) throw cause;
     // A registered backend (the native addon) is outside this library's

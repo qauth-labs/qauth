@@ -188,8 +188,8 @@ export function pkcs11CallError(operation: string, error: unknown): Pkcs11CallEr
     if (error.name === 'Pkcs11Error' && typeof code === 'number' && code > 0) {
       return new Pkcs11CallError(operation, code);
     }
-    const firstLine = error.message.split('\n', 1)[0].slice(0, MAX_DETAIL_LENGTH);
-    return new Pkcs11CallError(operation, undefined, firstLine);
+    const [firstLine = ''] = error.message.split('\n', 1);
+    return new Pkcs11CallError(operation, undefined, firstLine.slice(0, MAX_DETAIL_LENGTH));
   }
   return new Pkcs11CallError(operation, undefined);
 }

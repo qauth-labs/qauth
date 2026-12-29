@@ -8,7 +8,7 @@ import {
 
 /** The Redis replay store: one `SET … PX … NX` per proof (RFC 9449 §11.1). */
 
-function client(reply: 'OK' | null | Error | string) {
+function client(reply: Error | string | null) {
   return {
     set: vi.fn<DpopRedisClient['set']>(async () => {
       if (reply instanceof Error) throw reply;

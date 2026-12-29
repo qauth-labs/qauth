@@ -7,6 +7,7 @@ import {
   startLocalHttpsFixture,
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import {
   calculateJwkThumbprint,
@@ -395,7 +396,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     expect(call?.url).toBe(`${adminUrl}/admin/v1-rc.0/realms/${realm.id}/realm-file`);
     const accessToken = (call?.headers['authorization'] ?? '').replace(/^DPoP /, '');
     const proofHeader = (proof: string | undefined) =>
-      JSON.parse(Buffer.from((proof ?? '').split('.')[0], 'base64url').toString()) as {
+      JSON.parse(Buffer.from(defined((proof ?? '').split('.')[0]), 'base64url').toString()) as {
         typ: string;
         alg: string;
         jwk: JWK;
@@ -454,7 +455,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
         stdout
       );
     if (match === null) throw new Error(`no secret block in:\n${stdout}`);
-    const secret = match[1];
+    const secret = defined(match[1]);
     expect(stdout.split(secret)).toHaveLength(2);
     expect(running.stderr()).not.toContain(secret);
 
@@ -593,14 +594,20 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       expect(planned.code, planned.stderr).toBe(0);
       expect(planned.stdout).toContain(`Import plan for realm ${realm.id}`);
       expect(planned.stdout).toContain('Secrets to set on the realm itself: mail.smtp.password');
+      expect(planned.stdout).toContain('identityProviders.partner.client_secret');
 
       const asJson = await run([...diff, '--json'], sa.env);
       expect(asJson.code, asJson.stderr).toBe(0);
       const { changes } = JSON.parse(asJson.stdout) as {
-        changes: { section: string; key: string; op: string }[];
+        changes: { section: string; key: string; path: string; op: string }[];
       };
       const created = changes.filter(({ section, op }) => section === 'clients' && op === 'create');
       expect(created.map(({ key }) => key).sort()).toEqual([...clientIds].sort());
+      // The identity provider with its mapper, whose profile field the policies of the file add (#1339).
+      expect(changes.filter(({ section }) => section === 'identityProviders')).toEqual([
+        expect.objectContaining({ key: 'partner', path: '', op: 'create' }),
+        expect.objectContaining({ key: 'partner', path: 'mappers.department', op: 'create' }),
+      ]);
     }
   );
 

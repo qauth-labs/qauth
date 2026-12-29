@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../config/env';
@@ -9,14 +9,15 @@ import { createBackgroundTasks } from '../helpers/background-tasks';
 import { answerInteraction, type InteractionAnswerResult } from '../helpers/interaction';
 import { createInteractionEngines, decisionOf } from '../helpers/interaction-engines';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
+import { newSignInRoundOf } from '../helpers/new-sign-in';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
+import { sendUpstreamErrorPage } from '../helpers/upstream-pages';
 import { allowedUpstreamProvider, upstreamProviderCatalog } from '../helpers/upstream-providers';
 import {
   auditUpstreamRefusal,
   ceremonyPageUrlOf,
-  sendUpstreamErrorPage,
   sendUpstreamWaitingPage,
   upstreamRoundContext,
   UpstreamSignInRefusal,
@@ -123,18 +124,24 @@ export default async function (fastify: FastifyInstance) {
               throw new UpstreamSignInRefusal('transaction_mismatch');
             }
             wayBack = ceremonyPageUrlOf(realm, interactionId);
+            const newSignIn = await newSignInRoundOf(fastify, realm, state);
             const round = await engine.advance(
               state.signInTransaction,
               null,
               upstreamRoundContext(request, state, {
                 receivedAt,
                 environment: await roundEnvironment(fastify, realm, engineClientIdOf(state)),
+                ...newSignIn,
                 upstreamRoute: provider.entry,
                 startUpstream: upstreamStarter(
                   fastify,
                   request,
                   catalog,
-                  { interactionId, revision: state.revision + 1 },
+                  {
+                    interactionId,
+                    revision: state.revision + 1,
+                    newSignIn: newSignIn.newSignIn === true,
+                  },
                   (start) => {
                     started = start;
                   }

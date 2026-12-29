@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { COLOR_TOKENS, contrastFailures, readTokens, STATIC_TOKENS } from './read-tokens';
 import tokenFile from './tokens.json';
@@ -64,7 +64,9 @@ describe('reading the token file', () => {
 
   it('refuses a contrast rule against a translucent background', () => {
     const broken = structuredClone(tokenFile) as typeof tokenFile;
-    broken.color.text.body.$extensions['dev.qauth.ui'].contrast[0].on.push('{color.line.border}');
+    const [rule] = broken.color.text.body.$extensions['dev.qauth.ui'].contrast;
+    assert.isDefined(rule);
+    rule.on.push('{color.line.border}');
     expect(() => contrastFailures(readTokens(broken).colors)).toThrow(/translucent/);
   });
 });

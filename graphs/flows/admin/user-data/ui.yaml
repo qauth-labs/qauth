@@ -26,6 +26,7 @@ status: captured
 title: The Sessions, Consents and Linked accounts tabs and the export of an account's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserData.task }
 changes: { key: UserData.changes }
 samples:
@@ -296,6 +297,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: UserData.endLabel, params: { time: time } }
     text: { key: UserData.end }
     emits: END_SESSION
@@ -347,6 +349,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     tone: danger
     name: { key: UserData.signOut }
     text: { key: UserData.signOut }
@@ -398,14 +401,14 @@ nodes:
     text: { oneOf: [UserData.clientHost, UserData.clientUnverified] }
     when: canRevoke
     in: [consentsShown, confirming, reviewing, sending, sendNotMade]
-    source: apps/admin-console/src/components/user-data.tsx:571
+    source: apps/admin-console/src/components/user-data.tsx:573
   clientDeclared:
     type: text
     component: Text
     text: { key: UserData.declared, params: { name: name } }
     when: canRevoke
     in: [consentsShown, confirming, reviewing, sending, sendNotMade]
-    source: apps/admin-console/src/components/user-data.tsx:591
+    source: apps/admin-console/src/components/user-data.tsx:593
   consentScopes:
     type: text
     component: Text
@@ -417,6 +420,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: UserData.revokeLabel, params: { client: client } }
     text: { key: UserData.revoke }
     emits: REVOKE_CONSENT
@@ -588,6 +592,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [confirmDialog, opener] }
 
 rules:

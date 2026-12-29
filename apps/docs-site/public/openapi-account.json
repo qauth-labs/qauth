@@ -1027,7 +1027,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Unlink one of the token's user's upstream accounts: the account no longer signs in through its provider. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
+        "description": "Unlink one of the token's user's upstream accounts: the account no longer signs in through its provider, and the browser sessions, codes and refresh tokens of the sign-ins through it end, as does every sign-in in progress; the session the token names stays. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
         "parameters": [
           {
             "schema": {
@@ -1305,7 +1305,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Unlink one of the token's user's wallets: its credential no longer signs in to the account. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
+        "description": "Unlink one of the token's user's wallets: its credential no longer signs in to the account, and the account's other browser sessions, its codes, its refresh tokens and every sign-in in progress end; the session the token names stays. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
         "parameters": [
           {
             "schema": {
@@ -3084,7 +3084,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Issue a new set of ten recovery codes for the token's user, answered once; every code of the old set stops working. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. An account without a second factor or a passkey is 409 conflict. The \"recovery codes regenerated\" notice goes out.",
+        "description": "Issue a new set of ten recovery codes for the token's user, answered once; every code of the old set stops working. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. An account without a second factor or a passkey is 409 conflict, and so is a sign-in with the password alone while a second factor of the account is new. The \"recovery codes regenerated\" notice goes out.",
         "security": [
           {
             "bearerAuth": []
@@ -4164,7 +4164,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Start changing the token's account's sign-in address (`use: sign_in`, an account with a password) or its contact address (`use: contact`, an account without one): an 8-digit code goes to the new address through the capped sender, valid ten minutes, and nothing changes until it is confirmed. The answer is the same, in body and timing, whether or not the new address is another account's sign-in address; that account's owner is told, and no code goes out. The other `use`, and the address the account has already, are 409 conflict; a realm that keeps sign-in address changes for an admin answers `use: sign_in` with 403 disabled_by_realm. A new start replaces one not yet confirmed. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
+        "description": "Start changing the token's account's sign-in address (`use: sign_in`, an account with a password) or its contact address (`use: contact`, an account without one): an 8-digit code goes to the new address through the capped sender, valid ten minutes, and nothing changes until it is confirmed. The answer is the same, in body and timing, whether or not the new address is another account's sign-in address; that account's owner is told, and no code goes out. The other `use`, and the address the account has already, are 409 conflict; a realm that keeps sign-in address changes for an admin answers `use: sign_in` with 403 disabled_by_realm. A new start replaces one not yet confirmed. An account that has used up its answers for the day is 429 until they return. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4331,7 +4331,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Complete the token's account's address change with the code mailed to the new address. A new sign-in address replaces the old one, verified, and the account's other browser sessions and refresh-token families end, the session the token names staying; a contact address is added or replaced, verified, and ends nothing. The old address, if any, is told. A wrong code is 400 invalid_code, and the fifth ends the change. No change started, or one that lapsed or ended, is 404; a realm that blocked sign-in address changes since the start answers 403 disabled_by_realm, and an address another account's password took since the start 409 conflict. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
+        "description": "Complete the token's account's address change with the code mailed to the new address. A new sign-in address replaces the old one, verified, and the account's other browser sessions and refresh-token families end, the session the token names staying; a contact address is added or replaced, verified, and ends nothing. The old address, if any, is told. A wrong code is 400 invalid_code, and the fifth ends the change. An account has 15 answers in 24 hours over all its changes, right or wrong; past them the answer is 429 with Retry-After, and nothing is compared. No change started, or one that lapsed or ended, is 404; a realm that blocked sign-in address changes since the start answers 403 disabled_by_realm, and an address another account's password took since the start 409 conflict. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4841,6 +4841,116 @@
                   "required": [
                     "delivery",
                     "notices"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/text-overrides": {
+      "get": {
+        "operationId": "account.textOverrides.get",
+        "tags": [
+          "Account API"
+        ],
+        "description": "The realm’s own texts for messages of QAuth’s account console, by locale and message key. Display data of the realm, the same for every account of it.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "textOverrides.read",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "accepted",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "overrides": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "maxLength": 35
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "description": "The texts by locale, then by message key (`account.` and `ui.`); empty when the realm overrides none."
+                    }
+                  },
+                  "required": [
+                    "overrides"
                   ],
                   "additionalProperties": false
                 }

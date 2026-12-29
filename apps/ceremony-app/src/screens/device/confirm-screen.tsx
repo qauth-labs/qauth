@@ -40,7 +40,8 @@ export function startedAgo(locale: string, requestedAt: string, now = Date.now()
  *   approximate location, the network and the user agent are personal data,
  *   which this app's server never has (ADR-019 Decision 6): the page's script
  *   (`enhance/device-confirm.js`) fills them in from the personal read, and
- *   holds "Continue" back until it has. Each row is drawn as unknown, which
+ *   holds "Continue" back until it has, and for a second after
+ *   (`enhance/consent.js`). Each row is drawn as unknown, which
  *   is what it stays when the server knows nothing, with a hidden line that
  *   says who declared the value, for the script to show beside one.
  * - When that read failed, "Continue" stays held back, with a way to try

@@ -1,5 +1,6 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -48,6 +49,9 @@ const REDIRECT_URI = 'https://client.example.com/callback';
 const SCOPES = ['openid', 'email'];
 const EMAIL = 'replay-owner@example.test';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
+const AGENT_ID = 'replay-agent';
+const AGENT_SECRET = 'replay-agent-secret-of-sufficient-length';
+const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const RESOURCE_SERVER_ID = 'replay-resource-server';
 const RESOURCE_SERVER_SECRET = 'replay-resource-server-secret-of-sufficient-length';
 
@@ -331,7 +335,7 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       // revoked as `rotated` and keeps that reason. The live child is revoked
       // by the replay.
       expect(family[0]).toMatchObject({ revoked: true, revoked_reason: 'rotated' });
-      expect(family[0].authorization_code_id).not.toBeNull();
+      expect(defined(family[0]).authorization_code_id).not.toBeNull();
       expect(family[1]).toMatchObject({
         revoked: true,
         revoked_reason: 'code_replay',
@@ -440,6 +444,67 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       active: false,
     });
   }, 60_000);
+
+  it.each(['the code', 'the refresh token'])(
+    'a replay of %s revokes the access tokens an agent exchanged for, however often',
+    async (replayed) => {
+      const app = server();
+      const cookie = await signedInUser(app, 'consent skip');
+      const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
+      if (!realm) throw new Error('default realm missing');
+      await app.repositories.oauthClients.create({
+        realmId: realm.id,
+        clientId: AGENT_ID,
+        clientSecretHash: await app.passwordHasher.hashPassword(AGENT_SECRET),
+        tokenEndpointAuthMethod: 'client_secret_post',
+        name: 'Replay agent',
+        redirectUris: [],
+        scopes: SCOPES,
+        grantTypes: [TOKEN_EXCHANGE],
+        isAgent: true,
+        enabled: true,
+      });
+      await app.dbPool.query(
+        'UPDATE oauth_clients SET audience = $1::jsonb WHERE client_id = ANY($2)',
+        [JSON.stringify([CLIENT_ID, AGENT_ID]), [CLIENT_ID, RESOURCE_SERVER_ID]]
+      );
+      const { code, verifier } = await authorize(app, cookie, 'consent skip');
+      const issued = (await exchange(app, code, verifier)).json() as {
+        access_token: string;
+        refresh_token: string;
+      };
+      const delegate = async (subjectToken: string): Promise<string> => {
+        const response = await tokenRequest(app, {
+          grant_type: TOKEN_EXCHANGE,
+          client_id: AGENT_ID,
+          client_secret: AGENT_SECRET,
+          subject_token: subjectToken,
+          subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        return (response.json() as { access_token: string }).access_token;
+      };
+      const delegated = await delegate(issued.access_token);
+      const chained = await delegate(delegated);
+      for (const token of [delegated, chained]) {
+        expect(await accessTokenWorks(app, token)).toEqual({ userinfo: 200, active: true });
+      }
+
+      if (replayed === 'the refresh token') {
+        expect((await refresh(app, issued.refresh_token)).statusCode).toBe(200);
+      }
+      const replay =
+        replayed === 'the code'
+          ? await exchange(app, code, verifier)
+          : await refresh(app, issued.refresh_token);
+      expect(replay.json()).toMatchObject({ error: 'invalid_grant' });
+
+      for (const token of [delegated, chained]) {
+        expect(await accessTokenWorks(app, token)).toEqual({ userinfo: 401, active: false });
+      }
+    },
+    60_000
+  );
 
   it('a consent answer that names a challenge of its own is refused with 400 and writes no code', async () => {
     // The code is bound to the challenge `/oauth/authorize` accepted, which

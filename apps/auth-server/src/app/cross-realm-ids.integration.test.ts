@@ -4,8 +4,9 @@ import { INTERACTION_API_PREFIX } from '@qauth-labs/shared-interaction-contract'
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { type CompactJWSHeaderParameters, CompactSign, decodeProtectedHeader } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -206,6 +207,7 @@ async function expectSameAnswerAsUnknown(
  */
 async function forgedLike(token: string): Promise<string> {
   const [, payload] = token.split('.');
+  assert.isDefined(payload);
   const header = decodeProtectedHeader(token) as CompactJWSHeaderParameters;
   const { privateKey } =
     header.alg === 'ES384'
@@ -495,7 +497,8 @@ describe('an id from another realm is an unknown id (#489)', () => {
     );
 
     // Bob's token for the account API at B, as the account console holds it.
-    const bobAccountTokenB = await w.app.jwtUtils.signAccessToken(
+    const bobAccountTokenB = await signTestAccessToken(
+      w.app,
       { id: w.realmB.id },
       {
         sub: w.bobId,

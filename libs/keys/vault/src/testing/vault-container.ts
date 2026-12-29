@@ -18,7 +18,8 @@ import { createVaultClient } from '../lib/vault-client';
  */
 
 /** Pinned: a Vault release more than two weeks old when the suite was written (2026-10-26). */
-export const VAULT_IMAGE = 'hashicorp/vault:2.1.2';
+export const VAULT_IMAGE =
+  'hashicorp/vault:2.1.2@sha256:c2f666266f383d2cf424d86b8bb8ce7d065562173ffec2b476d762943608bb55';
 
 const TLS_DIR = '/tmp/qauth-vault-tls';
 

@@ -62,6 +62,17 @@ scope:
       approver could not be shown in full (422), the approval and the If-Match (428, 412)"
     - 'what a mapper does in a token (flows/core/token-mappers)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/mappers
+    - POST /admin/v1-rc.0/realms/{realmId}/mappers
+    - GET /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}
+  admin-console:
+    - /clients/{clientId}
+    - /scopes/{scopeId}
+
 context:
   attachment:
     values: [client, scope]

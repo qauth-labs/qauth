@@ -19,92 +19,60 @@ verifyDepsBeforeRun: warn
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # The owner's own package and its six prebuilt platform packages,
-  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.28.0).
-  # The owner vouches for 0.28.0, so the graphs written next are held to the
-  # newest checker. Published 2026-12-21T04:36:08Z: remove after
-  # 2026-12-28T04:37Z.
-  - '@delurio/cli@0.28.0'
-  - '@delurio/cli-darwin-arm64@0.28.0'
-  - '@delurio/cli-linux-arm64-gnu@0.28.0'
-  - '@delurio/cli-linux-arm64-musl@0.28.0'
-  - '@delurio/cli-linux-x64-gnu@0.28.0'
-  - '@delurio/cli-linux-x64-musl@0.28.0'
-  - '@delurio/cli-win32-x64-msvc@0.28.0'
-# Advisories accepted rather than fixed (#795). CI's dependency audit runs
-# `pnpm audit --audit-level high` on every pull request, on main and once a day,
-# and fails on any high or critical advisory on any path, development tooling
-# included; moderate and low ones go to the job summary. An advisory listed
-# here leaves both the gate and the summary, so it belongs here only when no
-# release fixes it on a line the tree can take: fix what can be fixed, usually
-# with a floor in `overrides` below. Each entry says why it is safe to keep and
-# until when; on that date fix it, or renew it with a fresh reason. Remove an
-# entry as soon as a fix can land. `pnpm audit --ignore <id>` writes an entry
-# into this file as well, with no reason beside it: give it one, or edit the
-# list by hand.
-auditConfig:
-  ignoreGhsas:
-    # glob >=9 <13.0.7, moderate: aborting a walk through its AbortSignal
-    # does not stop it, so it goes on reading directories after the timeout.
-    # Fixed in 13.0.7 and 14.0.2. The auth-server image's copy, under
-    # @fastify/static, is glob 14 (see the @fastify/static floor in
-    # `overrides` below). Left is glob@10.5.0, whose line has no fix:
-    # archiver-utils 5.0.2 (its latest release, under archiver 7 and
-    # testcontainers) asks for '^10.0.0', and jest-config and jest-runtime
-    # 30.4 (under @nx/jest) ask for '^10.5.0'. Both are development tooling,
-    # and neither passes a signal: testcontainers tars directories through
-    # readdir-glob and never calls archiver's glob(), and the workspace runs
-    # no jest. jest 30.5 asks for glob '^13.0.6', which takes the fixed
-    # 13.0.7, and testcontainers 12.2.3 (published 2026-12-14, so inside the
-    # release-age window until 2026-12-21) replaces archiver with tar-fs and
-    # takes the archiver-utils copy away: moving both clears this entry.
-    # Checked 2026-12-06, and again on 2026-12-17. Until testcontainers 12.2.3
-    # and jest 30.5 can land, or 2027-01-06, whichever comes first.
-    - GHSA-3g3m-2fjr-6pw4
-    # glob <=14.0.5, moderate: an absolute `ignore` pattern is dropped, and the
-    # file it should exclude returned, when the walk's `root` or `cwd` path
-    # contains braces. Fixed only in 14.0.6, a major the copies left in range
-    # cannot take: glob@10 under archiver-utils and jest (GHSA-3g3m above), and
-    # glob@7 under test-exclude 6, which babel-plugin-istanbul 7 (jest's
-    # coverage) asks for. All are development tooling, and none reads an
-    # `ignore` option on a path QAuth runs: testcontainers never calls
-    # archiver's glob(), and the workspace runs no jest. The auth-server
-    # image's glob is 14.0.6. The newer releases of these consumers stay in
-    # range: jest 30.5 asks for glob 13 (13.0.7 is its latest), and
-    # babel-plugin-istanbul 8 for test-exclude 7, which asks for glob 10
-    # (test-exclude 8 asks for glob 13). Checked 2026-12-06, and again on
-    # 2026-12-17. Until those consumers move to glob 14.0.6 or later, or their
-    # lines carry the fix, or 2027-01-06, whichever comes first.
-    - GHSA-c6wh-w8c3-cv3g
-    # minimatch >=7.0.0 <11.0.1, moderate: a crafted pattern expands into
-    # enough glob parts to stall matching (denial of service). Fixed only in
-    # 11.0.1, a major none of the copies in range can take: minimatch 10.2.5
-    # under typescript-eslint 8.71 (the parser and type-utils @nx/eslint-plugin
-    # brings), and 9.0.9 under glob@10. Nx 24.1 (an exact 11.0.8, which the
-    # `minimatch@11` floor in `overrides` lifts to 11.0.10), eslint 10.16 and
-    # @eslint/config-array 0.23.7 moved to 11, as did typescript-eslint 8.73
-    # (the copy under Nx's exact @typescript-eslint/utils pin), but glob@10's
-    # 9.0.9 would stay. All are development tooling, and
-    # every pattern they match comes from code or repository config, never
-    # from a request. The auth-server image's minimatch, under glob 14, is
-    # 11.0.10. minimatch 3.1.5 and 5.1.9 are below the range. The newer
-    # releases of glob@10's consumers stay in range: glob 13 (jest 30.5) and
-    # test-exclude 7.0.2 and 8 (babel-plugin-istanbul 8) ask for minimatch
-    # '^10.2.2'. Checked 2026-12-06, again for Nx 24.1.1 and eslint 10.16 on
-    # 2026-12-12, and again on 2026-12-17. Until the remaining consumers move
-    # to minimatch 11, or 2027-01-06, whichever comes first.
-    - GHSA-g3hv-75wg-m249
-    # minimatch >=7.4.0 <=11.0.7, moderate: escape() leaves a leading `!` or
-    # `#` and some backslashes unescaped, so an escaped string matches more or
-    # less than the literal text it stands for. Fixed only in 11.0.8: the same
-    # copies and the same majors as GHSA-g3hv above. No consumer of them calls
-    # escape(): eslint, @eslint/config-array, typescript-eslint, nx, @nx/*,
-    # jest, archiver-utils and test-exclude were checked, and glob 10 only
-    # re-exports it. The copies under Nx 24.1, eslint 10.16 and
-    # @eslint/config-array 0.23.7 are past the fix (see GHSA-g3hv above).
-    # Checked 2026-12-06, and again on 2026-12-17. Until the remaining
-    # consumers move to minimatch 11.0.8 or later, or 2027-01-06, whichever
-    # comes first.
-    - GHSA-c859-jr93-m5j4
+  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.29.0).
+  # 0.29.0 is the first release with `delurio extract`, which writes the domain
+  # graph from the code and runs in CI (#563). Published 2026-12-25T12:56:34Z:
+  # remove after 2027-01-01T12:57Z.
+  - '@delurio/cli@0.29.0'
+  - '@delurio/cli-darwin-arm64@0.29.0'
+  - '@delurio/cli-linux-arm64-gnu@0.29.0'
+  - '@delurio/cli-linux-arm64-musl@0.29.0'
+  - '@delurio/cli-linux-x64-gnu@0.29.0'
+  - '@delurio/cli-linux-x64-musl@0.29.0'
+  - '@delurio/cli-win32-x64-msvc@0.29.0'
+  # Nx, its plugins in use and its prebuilt platform packages, provenance-signed
+  # (nrwl/nx). 24.2 is the first line that runs on TypeScript 7, which lets
+  # TypeScript 6 leave the tree (#1557); the owner vouched for it on 2026-12-29.
+  # The last of them, nx, was published 2026-12-23T20:06:52Z: remove after
+  # 2026-12-30T20:07Z.
+  - '@nx/devkit@24.2.1'
+  - '@nx/esbuild@24.2.1'
+  - '@nx/js@24.2.1'
+  - '@nx/nx-darwin-arm64@24.2.1'
+  - '@nx/nx-darwin-x64@24.2.1'
+  - '@nx/nx-freebsd-x64@24.2.1'
+  - '@nx/nx-linux-arm-gnueabihf@24.2.1'
+  - '@nx/nx-linux-arm64-gnu@24.2.1'
+  - '@nx/nx-linux-arm64-musl@24.2.1'
+  - '@nx/nx-linux-x64-gnu@24.2.1'
+  - '@nx/nx-linux-x64-musl@24.2.1'
+  - '@nx/nx-win32-arm64-msvc@24.2.1'
+  - '@nx/nx-win32-x64-msvc@24.2.1'
+  - '@nx/oxlint@24.2.1'
+  - '@nx/vite@24.2.1'
+  - '@nx/vitest@24.2.1'
+  - '@nx/web@24.2.1'
+  - '@nx/workspace@24.2.1'
+  - 'nx@24.2.1'
+# Refuse a version published with weaker evidence of its origin than an earlier
+# release of the same package had, such as one with no provenance after releases
+# from a trusted publisher: a release made with a stolen npm token looks like
+# that. When an install is refused, find out why the evidence dropped first. A
+# version that proves legitimate is listed under trustPolicyExclude, by its
+# exact version and with the reason.
+trustPolicy: no-downgrade
+# Advisories accepted rather than fixed (#795). CI fails a pull request on the
+# high and critical advisories it brings, on any path, development tooling
+# included, and a daily run keeps an issue of every advisory open on main, of
+# any severity (#1552). An advisory listed here leaves both, so it belongs here
+# only when no release fixes it on a line the tree can take: fix what can be
+# fixed, usually with a floor in `overrides` below. Each entry says why it is
+# safe to keep and until when; on that date fix it, or renew it with a fresh
+# reason. Remove an entry as soon as a fix can land. `pnpm audit --ignore <id>`
+# writes an entry into this file as well, with no reason beside it: give it
+# one, or edit the list by hand.
+audit:
+  ignore: []
 # Workspace deps are linked into consumers as injected (hard-linked) COPIES
 # rather than symlinks. Required for `pnpm deploy`: from pnpm 10 a deploy is
 # only self-contained when the workspace injects, and `--legacy` instead emits
@@ -125,23 +93,20 @@ injectWorkspacePackages: true
 # A deploy copies every file of an injected workspace package, not only those
 # its `files` field lists. The SDKs in libs/sdk/ list only their npm build
 # (`dist`, README.md, LICENSE), so a deploy that honoured `files` would copy
-# none of their sources; the auth server runs `@qauth-labs/plugin-sdk` (#1009),
-# where the AuthMethod contract is declared, from its TypeScript sources under
-# tsx, as it runs every other workspace package. It also copies the files
-# npm never packs, such as a package's `.npmrc`; .dockerignore keeps secrets
-# of that kind out of the image's build context.
+# none of their sources. It also copies the files npm never packs, such as a
+# package's `.npmrc`. No image is made with `pnpm deploy` since the auth
+# server ships a bundle (#1549); both settings stay for whoever deploys a
+# package of this workspace that way.
 deployAllFiles: true
-onlyBuiltDependencies:
-  - '@swc/core'
-  - 'esbuild'
-  - 'nx'
-  - 'protobufjs'
-  - 'ssh2'
-  - 'unrs-resolver'
 # Security floors for vulnerable transitive deps with no parent fix available
 # (mostly dev tooling). Direct runtime deps are bumped in the catalog instead.
 # Each entry maps to a Dependabot/`pnpm audit` finding — prune once it clears.
 overrides:
+  # `-` removes a dependency. @nx/oxlint needs @nx/eslint-plugin for its
+  # `/boundaries-plugin` entry point alone, and that would bring ESLint and
+  # typescript-eslint back. tools/oxlint/module-boundaries.mjs is the rule it
+  # carries (#1560).
+  '@nx/oxlint>@nx/eslint-plugin': '-'
   # GHSA-jqcg-44mw-7w3h (CVE-2026-90711): an IPv4-mapped IPv6 trust subnet
   # with a short prefix (e.g. `::ffff:10.0.0.0/8`) has zero leading bits and
   # matches EVERY IPv4 peer, so any client could choose its own `request.ip`
@@ -191,22 +156,6 @@ overrides:
   # 1.14.5, whose follow-up release notes address "remaining instances" of
   # GHSA-f596. Bounded to the 1.x line dockerode requests.
   '@grpc/grpc-js': '>=1.14.6 <2'
-  # GHSA-w3gc-668g-rf8f (high), patched in 7.1.1: on Windows, a command that is
-  # not written as a plain program name or path (quoted, or with a space)
-  # escapes the detection of a batch file, so its arguments are escaped for a
-  # regular program and one such as `"&calc` runs commands through cmd.exe.
-  # 7.1.1 also carries the 7.1.0 fixes of GHSA-ghv9-86vm-4v8m (critical,
-  # batch-file escaping) and GHSA-m6qr-m48x-3xhh (high, backslashes before a
-  # double quote). Development tooling only: cross-spawn comes through eslint
-  # and through foreground-child under glob 10, which archiver-utils
-  # (testcontainers) and jest pull in, all dev dependencies, so no image
-  # carries it; CI and the images run on Linux. A floor rather than a bump:
-  # eslint 10.16.0 and foreground-child 3.3.1, its only dependents, ask for
-  # '^7.0.6' and the lockfile simply held 7.0.6. Floored at 7.1.2, which
-  # undoes a 7.1.0 regression: a batch file found in PATH saw the current
-  # directory in `%~dp0` instead of its own. Bounded to that 7.x line: 8.0
-  # is an ES module with named exports only, which neither dependent takes.
-  cross-spawn: '>=7.1.2 <8'
   # GHSA-3924-r96c-gp9w (low), patched in 11.0.10: a `__proto__` key in the
   # options passed to minimatch() poisons its shared matcher cache, so a
   # later caller matching the same pattern gets another's case-sensitivity.
@@ -214,33 +163,18 @@ overrides:
   # for '^11.0.5', though static globs only when registered with
   # `wildcard: false`, which swagger-ui never sets, and glob passes only its
   # own options. A floor rather than a bump: the lockfile simply held 11.0.9.
-  # Selected and bounded to the 11.x line, so the minimatch 3, 5, 9 and 10
-  # copies stay where their dependents ask (see auditConfig.ignoreGhsas).
+  # Selected and bounded to the 11.x line, the only one in the tree.
   'minimatch@11': '>=11.0.10 <12'
-  # One floor per major, each capped at that major. This replaces a blanket
-  # '>=5.0.9' that was premised on GHSA-mh99-v99m-4gvg having no 1.x/2.x fix;
-  # the advisory has since been amended (1.1.17 / 2.1.3), and every later one
-  # ships per-line fixes too. The blanket was also broken: minimatch@3, @5 and
-  # @9 call `require('brace-expansion')` as a function (or its default), but
-  # 5.x exports a named `expand`, so any `{a,b}` pattern through those copies
-  # threw "TypeError: expand is not a function". The suite stayed green only
-  # because no test globs a brace pattern through them. 1.1.21 / 2.1.7 /
-  # 5.0.12 are the fixes for GHSA-q2hr-2g5m-vwhr, the newest advisory, and
-  # clear every earlier one on their line (incl. GHSA-6j4f-fj2g-mc7p and
+  # 5.0.12 is the fix for GHSA-q2hr-2g5m-vwhr, the newest advisory, and clears
+  # every earlier one on its line (incl. GHSA-6j4f-fj2g-mc7p and
   # GHSA-qhr7-859c-m2p7). Floored to the PATCHED version; see js-yaml below.
-  #   @1  minimatch@3 (eslint plugins, test-exclude, glob@7). Dev only.
-  #   @2  minimatch@5 / @9 (readdir-glob and glob@10, via archiver and jest).
-  #       Dev only.
-  #   @5  minimatch@10 (typescript-eslint) and minimatch@11. Shipped:
-  #       @fastify/swagger-ui -> @fastify/static -> glob@14 -> minimatch@11
-  #       is in the auth-server image, though static globs only its constant
-  #       '**/**', and only with `wildcard: false`, which swagger-ui never
-  #       sets.
-  # pnpm applies a selector when the requested range intersects it, so
-  # '^1.1.7' takes @1 and '^2.0.x' takes @2; nothing requests 3.x or 4.x.
-  # Capped like fast-uri and nanoid: a new major is a review, not a floor.
-  'brace-expansion@1': '>=1.1.21 <2'
-  'brace-expansion@2': '>=2.1.7 <3'
+  # SHIPPED: @fastify/swagger-ui -> @fastify/static -> glob@14 -> minimatch@11
+  # is in the auth-server image, though static globs only its constant '**/**',
+  # and only with `wildcard: false`, which swagger-ui never sets.
+  # Selected on the major and capped at it: an older minimatch calls
+  # `require('brace-expansion')` as a function, which 5.x does not export, so
+  # a blanket floor would break any `{a,b}` pattern through one. Nothing asks
+  # for another major today; one that comes back needs a floor of its own.
   'brace-expansion@5': '>=5.0.12 <6'
   # Build-tooling floors, all dev-scope, all reached only through the Astro/Vite
   # docs-site toolchain — none is imported by shipped code. Floored rather than
@@ -248,7 +182,7 @@ overrides:
   # transitive dependent that pins the old line; a direct update alone left
   # 4.28.4 / 2.10.38 in the tree beside the new ones. (The smol-toml floor for
   # GHSA-r4xh-jqrq-34v2 is gone: astro 7.4 and @astrojs/internal-helpers 0.13
-  # ask for '^1.9.1' and nx 24.1.1, like 23.3.0, pins the patched 1.9.0.)
+  # ask for '^1.9.1' and nx 24.2.1, like 23.3.0, pins the patched 1.9.0.)
   #   browserslist            GHSA: uncaught crash / prototype write via an
   #                           untrusted browserslist-stats.json custom stats file.
   #                           We ship no such file, so this is a floor, not a fix.
@@ -286,9 +220,9 @@ overrides:
   esbuild: '>=0.28.2'
   # GHSA-jggr-w7fw-pc2j: stack exhaustion copying deeply nested values, patched
   # in 4.1.0 (adds a maxDepth, default 1000). Reaches the tree only via
-  # pino-pretty, a devDependency of auth-server that buildLoggerOptions loads
-  # only when LOG_PRETTY is set outside production and that `pnpm deploy --prod`
-  # leaves out of the image, so this is board hygiene rather than a shipped fix.
+  # pino-pretty, a dependency of auth-server that buildLoggerOptions loads
+  # only when LOG_PRETTY is set outside production and that the image does not
+  # hold, so this is board hygiene rather than a shipped fix.
   # Floored rather than bumped: pino-pretty's latest (13.2.0) still asks for
   # '^4.0.0', which the locked 4.0.3 satisfied. Bounded to that 4.x line.
   fast-copy: '>=4.1.0 <5'
@@ -359,21 +293,22 @@ overrides:
   # a change of its own, and a dependent that asks for 1.7 is left alone.
   'seroval@1.6': '>=1.6.11 <1.7'
   'seroval-plugins@1.6': '>=1.6.11 <1.7'
-  # GHSA-rj75-hqrm-r3gf (CVE-2026-104844): quadratic parse of flat selectors
-  # such as `.a.a.a...`, patched only in 7.1.6 — the 6.x line ends at 6.1.4
-  # with no backport, so this is deliberately blanket across majors. The 6.x
-  # consumer is postcss-nested 6.2.0 under expressive-code (Starlight code
-  # blocks), and @expressive-code/core still asks for postcss-nested ^6.0.1 on
-  # its latest release, so no parent bump clears it. postcss-nested 6.2.0 only
+  # GHSA-67xj-gfww-g738 (CVE-2026-144684): quadratic parse of crafted
+  # selectors, patched in 7.1.8, which also carries the 7.1.6 fix of
+  # GHSA-rj75-hqrm-r3gf (CVE-2026-104844). Blanket across majors: the one
+  # consumer, postcss-nested 6.2.0 under expressive-code (Starlight code
+  # blocks), asks for the 6.x line, which had no backport when this floor was
+  # set. It has one now (6.1.6, both advisories), so a floor on 6.x would do
+  # as well; the tree stays on the 7.x it already ran. postcss-nested 6.2.0 only
   # calls processSync, each() + replaceWith() on the node being visited,
   # prepend() outside iteration, combinator(), clone() and toString(); 7.0.0's
   # break (index bookkeeping for insertions during iteration) gives the same
   # result for that pattern. Build-time only, on trusted CSS. Bounded below 8
   # so a future major is a reviewed change.
-  postcss-selector-parser: '>=7.1.6 <8'
+  postcss-selector-parser: '>=7.1.8 <8'
   # GHSA-68fv-2mgg-jv7q (CVE-2026-93749): event-loop DoS from a huge section
   # offset in an indexed source map, patched in 1.2.2. Consumers are build and
-  # test tools only: postcss, css-tree (svgo, csso, unifont, jsdom), magicast
+  # test tools only: postcss, css-tree (svgo, csso, unifont), magicast
   # (astro) and @tailwindcss/node. The developer-portal path runs through
   # @tanstack/react-start's Vite plugins, and its image ships only the Nitro
   # output. Every consumer already accepts 1.2.2 (^1.0.1 / ^1.2.1) but only
@@ -381,12 +316,11 @@ overrides:
   # Bounded to the 1.x line.
   source-map-js: '>=1.2.2 <2'
   # GHSA-rfgr-cjwv-66j6 (CVE-2026-137201): ReDoS in range parsing, patched per
-  # line in 6.3.2 and 7.8.6. One floor per major, each capped at it, like
-  # brace-expansion above.
+  # line in 6.3.2 and 7.8.6. One floor per major, each capped at it.
   #   @6  Babel's line: @babel/core and its helpers ask for '^6.3.1'. Build and
   #       test only, through TanStack's router and Start plugins (the consoles
-  #       and the developer portal), nx and jest.
-  #   @7  nx, typescript-eslint, jest, commitlint and sharp, all dev; and
+  #       and the developer portal), and @nx/js.
+  #   @7  nx, commitlint and sharp, all dev; and
   #       fastify, which is SHIPPED: at boot it checks each plugin's declared
   #       `fastify` range against its own version. Those ranges come from the
   #       plugins' code, never from a request.
@@ -459,39 +393,39 @@ overrides:
   # a process-killing unrequested WebSocket subprotocol (GHSA-rfgv-xxqx-mfg5)
   # are the high ones; the rest are cache, retry-interceptor, decompression and
   # WebSocket DoS bugs. Nothing shipped is affected — the auth server uses
-  # Node's own fetch and `pnpm deploy --prod` carries no undici — so these
+  # Node's own fetch and its bundle carries no undici — so these
   # floors are board hygiene:
-  #   7.x  nx, which since 23.3.0 pins undici exactly in place of axios (24.1.1
+  #   7.x  nx, which since 23.3.0 pins undici exactly in place of axios (24.2.1
   #        pins 7.30.1, the floor itself).
-  #   8.x  jsdom 30 (`^8.12.1`, the vitest DOM environment), testcontainers (the
-  #        integration harness; 12.2.0 itself requires `^8.10.2`) and astro ->
-  #        unifont 1.0.3 (`^8.0.0`, the docs-site build).
+  #   8.x  testcontainers (the integration harness; 12.2.3 itself requires
+  #        `^8.14.1`, and this floor replaces that range, so it must not sit
+  #        below it) and astro -> unifont 1.0.3 (`^8.0.0`, the docs-site
+  #        build).
   #
   # SELECTORS, and upper bounds, all load-bearing. An unbounded `undici` floor
   # would move nx's exact 7.x pin onto 8.x, a major nx was never built against.
-  # (It used to break jsdom 29, which required
-  # `undici/lib/handler/wrap-handler.js`, removed in 8.x: every jsdom-environment
-  # test file failed to start its worker with MODULE_NOT_FOUND. jsdom 30 imports
-  # only the package root.) pnpm matches a selector against the range the
-  # dependent declares, so `undici@7` floors only the 7.x consumer and `undici@8`
-  # only the others.
+  # pnpm matches a selector against the range the dependent declares, so
+  # `undici@7` floors only the 7.x consumer and `undici@8` only the others.
   'undici@7': '>=7.30.1 <8'
-  'undici@8': '>=8.12.2 <9'
+  'undici@8': '>=8.14.1 <9'
   # One TypeScript in the tree, the stable 7 (#1557). Without this line the
-  # packages below, whose ranges stop at 6, would bring TypeScript 6 back. With
-  # Nx 24.2 none of them loads its old API in this workspace; Nx 24.1 does, and
-  # neither it nor the plugins it brings run on 7:
-  # - nx and @nx/js: 24.2 has code of its own for the 7.1 API, though its range
-  #   still says `^5.9.0 || ^6.0.0`.
-  # - @nx/eslint, as a dependency (`~6.0.3`): its generators alone.
+  # packages below, whose ranges stop at 6, would bring TypeScript 6 back. None
+  # of them loads its old API in this workspace:
+  # - nx and @nx/js: since 24.2 they have code of their own for the 7.1 API,
+  #   though their range still says `^5.9.0 || ^6.0.0`. 24.1 did not run on 7.
   # - @napi-rs/cli, as a dependency (`^6.0.3`): to write type definitions,
   #   which the crypto-native crate turns off, and in its release commands,
   #   which nothing here runs.
-  # - typescript-eslint 8 (`<6.1.0`), under @nx/eslint-plugin: what Nx 24.2
-  #   loads of it runs on 7, and no rule in use parses TypeScript with it.
   # A tool that needs TypeScript 6 is replaced or becomes a question, never a
   # second copy. Drop the line once these ranges take 7.
   typescript: '^7.1.2'
+# eslint-plugin-simple-import-sort declares ESLint as a required peer, which pnpm
+# would install. Oxlint runs the plugin, and the plugin never loads ESLint.
+packageExtensions:
+  eslint-plugin-simple-import-sort:
+    peerDependenciesMeta:
+      eslint:
+        optional: true
 catalog:
   # The KMS client of the optional KEK adapter @qauth-labs/keys-aws-kms
   # (ADR-019 Decision 9, #577): Encrypt and Decrypt of data keys, request
@@ -533,38 +467,30 @@ catalog:
   ajv-formats: '^3.0.1'
   '@commitlint/cli': '^21.3.0'
   '@commitlint/config-conventional': '^21.3.0'
-  # Nx core and every @nx/* plugin move in lockstep (nx, @nx/vite, @nx/web and
-  # @nx/react sit further down): the plugins pin nx and each other EXACTLY,
-  # including the ones installed without a catalog entry (@nx/devkit,
-  # @nx/workspace, @nx/jest, @nx/docker), so a partial bump resolves two Nx
-  # lines. 24.1.1 is past every advisory against nx and @nx/docker
-  # (GHSA-w2vw-w76x-qr89, GHSA-w3vv-58gj-gw77, GHSA-hrvq-x7jp-36xv and
+  # Nx core and every @nx/* plugin move in lockstep (nx, @nx/vite and @nx/web
+  # sit further down): the plugins pin nx and each other EXACTLY, including the
+  # ones installed without a catalog entry (@nx/devkit, @nx/workspace), so a
+  # partial bump resolves two Nx lines. 24.2.1 is past every advisory against
+  # nx (GHSA-w2vw-w76x-qr89, GHSA-w3vv-58gj-gw77, GHSA-hrvq-x7jp-36xv and
   # GHSA-6vc5-vf29-ffr2, the newest patched in 23.2.1) and, like 23.3.0, pins
   # no axios (23.2.1 still pinned axios 1.18.1, open to twelve advisories).
-  # @nx/react 24 no longer lists express, http-proxy-middleware or
-  # @nx/module-federation even as optional peers (23.2 made them optional) and
-  # depends on neither @nx/rollup nor @svgr/webpack, which keeps the express
-  # subtree (proxy-addr, body-parser), the http-proxy-middleware path to braces
-  # and @svgr's svgo 3.x out of the tree.
+  # @nx/react and @nx/node are left out: only their generators were of use, and
+  # each depends on @nx/eslint, which installs ESLint (#1560).
   # Bump with `pnpm nx migrate <version>`, which rewrites these pins in place,
   # then `pnpm install` and `pnpm nx migrate --run-migrations`. Review what
   # each migration changes before committing it, then delete migrations.json
   # and the prompts it wrote under tools/ai-migrations/. From 24.1 the run
   # needs `--agentic=false` (its agentic mode wants .nx/migrate-runs ignored),
   # and a migration that rewrites nx.json drops every comment in it: apply
-  # its change by hand instead. 24.1 also adds `@eslint/js` to the root
-  # devDependencies; leave it out, as @nx/eslint-plugin only lists it as an
-  # optional peer and the root ESLint config loads the plugin's rules alone.
-  '@nx/esbuild': '24.1.1'
-  '@nx/eslint': '24.1.1'
-  '@nx/eslint-plugin': '24.1.1'
-  '@nx/js': '24.1.1'
-  '@nx/node': '24.1.1'
-  # Infers the `lint` target that runs Oxlint, and carries the JS-plugin bridge
-  # (`@nx/oxlint/boundaries-plugin`) that runs Nx's enforce-module-boundaries
-  # rule inside Oxlint. Both are marked experimental in 24.1.1.
-  '@nx/oxlint': '24.1.1'
-  '@nx/vitest': '24.1.1'
+  # its change by hand instead. Leave out any ESLint package a migration
+  # adds to the root devDependencies (24.1 adds `@eslint/js`).
+  '@nx/esbuild': '24.2.1'
+  '@nx/js': '24.2.1'
+  # Infers the `lint` target that runs Oxlint; marked experimental in 24.2.1.
+  # Its `/boundaries-plugin` entry point cannot load here: it needs
+  # @nx/eslint-plugin, which `overrides` removes (#1560).
+  '@nx/oxlint': '24.2.1'
+  '@nx/vitest': '24.2.1'
   # Pure-TS FIPS 204 (ML-DSA) signing backend for the PQC roadmap (ADR-005,
   # #243). EXACT pin (pre-1.0 signing-path dependency): security fixes do NOT
   # flow automatically — upgrade only via a deliberate, reviewed bump. 0.7.1 was
@@ -572,8 +498,11 @@ catalog:
   # utils.afunction (unused here); sign/verify keep their shapes, unknown option
   # keys now throw, and the 32-byte seeds in realm_keys expand to byte-identical
   # keys, so stored keys, kids and the JWKS do not change. Signatures cross-verify
-  # between 0.6.1 and 0.7.1 in both directions.
-  '@noble/post-quantum': '0.7.1'
+  # between 0.6.1 and 0.7.1 in both directions. 0.8.0, reviewed on 2026-12-28:
+  # verify() throws on a wrong-length signature where it returned false (both
+  # callers read either as a signature that does not verify), ML-DSA is several
+  # times faster, and the known-answer keys and shared vectors still pass.
+  '@noble/post-quantum': '0.8.0'
   # WebAuthn registration and assertion verification (ADR-017 F2b, #467):
   # CBOR and COSE decoding, the attestation statement formats and the
   # signature checks for ES256, EdDSA and RS256. Used only behind the
@@ -649,12 +578,16 @@ catalog:
   '@types/react-dom': '^19.3.0'
   '@types/supertest': '^7.2.1'
   '@types/zxcvbn': '^4.4.5'
-  # Moved with vitest below, which pins both to its own version.
+  # Moved with vitest below, which pins all three to its own version.
+  # browser-playwright runs the component tests (`*.browser.test.*`) in
+  # Chromium, through `playwright` below (vitest.browser.mts, #1556).
+  '@vitest/browser-playwright': '^5.1.2'
   '@vitest/coverage-v8': '^5.1.2'
   '@vitest/ui': '^5.1.2'
   # delurio's open checker of delurio-graph/0, the format of graphs/ (ADR-021,
   # amendment of 2026-10-22): `nx run graphs:check` runs its `check` command.
-  # A root devDependency only: no app or lib imports it, and no shipped image
+  # A devDependency of the root and of apps/ui-checks, whose replay reads the
+  # graphs with it (#566): nothing that ships imports it, and no shipped image
   # carries it (the development and security-review images install every
   # devDependency). EXACT pin: while delurio is 0.x a minor release can judge the
   # same graphs differently (a new check, a stricter schema), so a bump is a
@@ -680,31 +613,22 @@ catalog:
   # binding what a replay over HTTP needs (#565) and fails a walk its events do
   # not bind (`binding-walks`); 0.27.0 reads a `delurio.yaml` where there is one
   # (there is none here: this pin is the pin); 0.28.0 adds `delurio lsp` and
-  # judges no graph differently.
+  # judges no graph differently. 0.29.0 adds `delurio extract`, which `nx run
+  # graphs:domain-drift` runs (#563), and holds the screens to five more rules
+  # (`accessible-name-missing`, `dialog-labelled`, `focus-return`,
+  # `destructive-needs-confirm`, `node-never-shown`).
   # Provenance-signed; no advisory names it, its six platform packages or elkjs
-  # 0.12.1, its one other dependency (checked 2026-12-22).
-  '@delurio/cli': '0.28.0'
+  # 0.12.1, its one other dependency (checked 2026-12-26).
+  '@delurio/cli': '0.29.0'
   drizzle-kit: '^0.31.11'
   esbuild: '^0.28.2'
-  # Runs only `@nx/dependency-checks` on package.json files now (the
-  # `dependency-checks` target, eslint.config.mjs), because Oxlint does not lint
-  # JSON. Every other lint rule is Oxlint's.
-  eslint: '^10.16.0'
-  # The ESLint plugin itself, loaded by Oxlint as a JS plugin (.oxlintrc.json)
-  # so import and export order is checked by the same code as before.
+  # Loaded by Oxlint as a JS plugin (.oxlintrc.json), so import and export order
+  # is checked by the same code as before. It has no dependency, and
+  # `packageExtensions` keeps its ESLint peer from being installed.
   eslint-plugin-simple-import-sort: '^14.0.0'
-  # JSON parser for ESLint, used by the `@nx/dependency-checks` config block in
-  # eslint.config.mjs. It already ships as a transitive dep of
-  # @nx/eslint-plugin, but pnpm's isolated layout does not hoist it to the root
-  # node_modules, so the root flat config cannot import it unless it is declared
-  # here — the same class of phantom dependency this rule exists to catch. The
-  # root copy is on the 3.x line (ESM-only, named exports) while
-  # @nx/eslint-plugin keeps its own 2.x copy; dependency-checks reads only the
-  # `isJSON` parser service and the JSON* node types, which both lines emit.
-  'jsonc-eslint-parser': '^3.3.2'
   # Runs the git hooks (lefthook.yml), restaging what a fixer rewrote.
   lefthook: '^2.3.3'
-  nx: '24.1.1'
+  nx: '24.2.1'
   # Oxfmt formats what Prettier formatted (.oxfmtrc.json): JS and TS itself,
   # JSON, YAML, Markdown and CSS through the Prettier printers it bundles, and
   # Tailwind classes with prettier-plugin-tailwindcss's algorithm. EXACT pin:
@@ -715,18 +639,24 @@ catalog:
   # a README with no extension, and the HTML fixtures here come out the same.
   oxfmt: '0.81.0'
   # Oxlint runs the lint rules (.oxlintrc.json), through @nx/oxlint's `lint`
-  # target. EXACT pin: the JS-plugin API that runs Nx's boundaries rule,
-  # simple-import-sort and tools/oxlint/qauth-plugin.mjs is outside its semver.
-  # At least 1.98.0: before it, Oxlint reserved some 6 GiB of writable memory
-  # per thread, so on a 16 GB machine Linux refused the compiler process that
-  # Nx's boundaries rule starts on TypeScript 7 (`spawn ENOMEM`, #1557).
+  # target. EXACT pin: the JS-plugin API that runs simple-import-sort and
+  # tools/oxlint/qauth-plugin.mjs is outside its semver. At least 1.98.0:
+  # before it, Oxlint reserved some 6 GiB of writable memory per thread, so on
+  # a 16 GB machine Linux refused the compiler process that Nx starts on
+  # TypeScript 7 for the boundaries rule (`spawn ENOMEM`, #1557).
   oxlint: '1.98.0'
+  # Oxlint's type-aware rules (`typeAware` in .oxlintrc.json): a Go program on
+  # TypeScript 7 that Oxlint starts by itself, for the rules that read types.
+  # Its major and minor are the TypeScript line it is built on. EXACT pin: a
+  # release can change what a rule reports, and oxlint 1.96 asks for 7.0.2008
+  # or later, so a bump is a reviewed change, together with oxlint's.
+  oxlint-tsgolint: '7.0.2009'
   supertest: '^7.3.2'
   # Docker-backed integration harness (@qauth-labs/shared-testing and the
   # auth-server E2E suite); never in the auth-server image. 12.2.0 is the first
   # release whose own range requires patched undici (`^8.10.2`). Declared here
   # rather than inline so the two consumers cannot drift onto different lines.
-  testcontainers: '^12.2.2'
+  testcontainers: '^12.2.3'
   tslib: '^2.9.1'
   tsx: '^4.23.15'
   # The compiler (`tsc`, native since 7), and since 7.1 the API that Nx and the
@@ -794,7 +724,7 @@ catalog:
   # GHSA-3qgw-9275-xf8w: with a nonzero `handlerTimeout`, a streamed reply that
   # outlasts it crashed the process on ERR_HTTP_HEADERS_SENT. QAuth sets no
   # handlerTimeout (the default 0 is not affected).
-  fastify: '^5.12.8'
+  fastify: '^5.12.10'
   fastify-plugin: '^6.0.1'
   fastify-type-provider-zod: '^7.0.0'
   # Major bump 5 -> 6 (#799). 6.x opens each connection with `HELLO 3` (RESP3,
@@ -802,7 +732,7 @@ catalog:
   # shapes by default; createRedisConnection in libs/infra/cache records what
   # that means for the client QAuth builds and the Lua scripts it runs.
   ioredis: '^6.1.1'
-  jose: '^6.3.0'
+  jose: '^6.3.1'
   # Major bump 9 -> 10 for five advisories, all fixed only on the 10.x line (no
   # 9.x backport): addressparser quadratic DoS (GHSA-prgh-xp8r-p3m5,
   # GHSA-v53p-9fqp-m79j), a quoted local-part that leaks comment text into the
@@ -843,7 +773,7 @@ catalog:
   # then resolved that newer zod while auth-server kept the catalog one, and
   # auth-server's typecheck failed on schemas from two zod copies (TS2883 /
   # TS2345 in src/config/env.ts); the same split would have shipped in the
-  # `pnpm deploy --prod` bundle. 4.5 and 4.6 declare no breaking change, but
+  # image. 4.5 and 4.6 declare no breaking change, but
   # 4.5 changed two behaviours QAuth's request schemas relied on. z.url()
   # returns its input with every ASCII tab, LF and CR removed, so redirect
   # URIs and `resource` use exactUrl() (apps/auth-server/src/app/schemas/
@@ -872,13 +802,11 @@ catalog:
   # copy.
   vite: '8.4.1'
   '@vitejs/plugin-react': '6.3.1'
-  '@nx/vite': '24.1.1'
-  '@nx/web': '24.1.1'
+  '@nx/vite': '24.2.1'
+  '@nx/web': '24.2.1'
   jiti: '^2.7.0'
-  jsdom: '^30.1.3'
   tailwindcss: '^4.3.5'
   '@tailwindcss/vite': '^4.3.5'
-  '@nx/react': '24.1.1'
   tailwind-merge: '^3.7.3'
   clsx: '^2.1.1'
   class-variance-authority: '^0.7.1'
@@ -907,14 +835,11 @@ catalog:
   # a week old.
   intl-messageformat: '^12.2.1'
   '@formatjs/icu-messageformat-parser': '^3.5.23'
-  # Test only (libs/ui, #556): the jsdom tests of the components find each
-  # control by its role and accessible name, as a screen reader does
-  # (@testing-library/dom, through dom-accessibility-api), and press keys the
-  # way a browser does (user-event: Space ticks a checkbox, Tab moves focus).
-  # 14.6.14 is the newest user-event release a week old.
-  '@testing-library/dom': '^10.4.1'
-  '@testing-library/react': '^16.3.2'
-  '@testing-library/user-event': '^14.6.14'
+  # Test only (#1556): renders a component into the page of a browser test
+  # (`*.browser.test.tsx`), which then finds each control by its role and
+  # accessible name and drives it with real input. Vitest's own React adapter;
+  # it depends on nothing but its peers. 2.3.0 is the newest release.
+  vitest-browser-react: '^2.3.0'
   # Drives the spike's checks with JavaScript off and on in Chromium. EXACT pin:
   # each Playwright release needs its own browser build (1.65.1: Chromium and
   # the headless shell at revision 1255), installed by `playwright install`.
@@ -923,6 +848,10 @@ catalog:
   # the pin, the script and the workflow's image together. 1.65.2 (bundled
   # dependency updates only) waits for that workflow change (#802).
   '@playwright/test': '1.65.1'
+  # The same release's library, which drives the unit suite's browser tests
+  # (@vitest/browser-playwright takes it as a peer): one Playwright, so one
+  # browser build. Moves with @playwright/test above.
+  playwright: '1.65.1'
   # The accessibility scan of apps/ui-checks (#557): axe-core's WCAG 2.0, 2.1
   # and 2.2 A/AA rules, run in the page by Playwright. EXACT pins: a new axe
   # release adds or tightens rules, which turns a green page red, so a bump is
@@ -932,7 +861,8 @@ catalog:
   '@axe-core/playwright': '4.14.1'
   axe-core: '4.14.1'
   # A spec parser for the server-rendered HTML the spike lists inline scripts
-  # in. Already in the tree through jsdom, at the same version.
+  # in. Already in the tree through the docs site (hast-util-from-html), at the
+  # same version.
   parse5: '^8.1.1'
   # Test only (libs/ui): proves the token file reads as Terrazzo's DTCG input,
   # modes included, so a Terrazzo build (delurio's kit, #561) can compile the
@@ -983,9 +913,9 @@ catalog:
   # resolution, so the guard can never silently drift onto a second,
   # differently-behaved copy of the same algorithm.
   github-slugger: '2.0.0'
-# pnpm 11 requires an explicit build decision per dependency with a postinstall
-# script (it no longer infers them from onlyBuiltDependencies). Mirror the
-# approved set; cpu-features is an optional ssh2 native accel we don't build.
+# pnpm asks for an explicit decision on every dependency with an install script:
+# `true` runs the script, `false` leaves it out. cpu-features is an optional
+# ssh2 native accel we don't build.
 allowBuilds:
   '@swc/core': true
   cpu-features: false
@@ -999,4 +929,3 @@ allowBuilds:
   pkcs11js: false
   protobufjs: true
   ssh2: true
-  unrs-resolver: true

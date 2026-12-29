@@ -1,4 +1,4 @@
-import { Alert } from '@qauth-labs/ui';
+import { Alert, Button, Heading, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import {
   createContext,
@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -19,7 +20,8 @@ import type { ActionResult } from '../server/account-actions';
  * (`POST /actions/account`, `server/account-actions.ts`). When the account
  * API asks for a recent sign-in, the page goes to the console's sign-in with
  * the `max_age` it asked for, and comes back with `?resume=<id>`: the shell's
- * {@link ResumedAction} then asks the server to repeat the action, once.
+ * {@link ResumedAction} then says what the action is, and asks the server to
+ * repeat it, once, when the person confirms it.
  *
  * An action that ended the console's own refresh token (#685, the password
  * change) answers `renewSignIn` once done: the page follows the console's
@@ -126,7 +128,7 @@ export function useAccountAction(
   options: { readonly post?: ActionPost; readonly navigate?: (url: string) => void } = {}
 ): {
   readonly state: ActionState;
-  run(name: string, input?: unknown): Promise<ActionResult>;
+  readonly run: (name: string, input?: unknown) => Promise<ActionResult>;
 } {
   const [state, setState] = useState<ActionState>({ kind: 'idle' });
   const running = useRef(false);
@@ -194,6 +196,107 @@ function doneMessage(t: Translator['t'], name: string): string {
   }
 }
 
+/** What the action `name` does, for the person who is asked to confirm it. */
+function whatItDoes(t: Translator['t'], name: string): string {
+  switch (name) {
+    case 'password.change':
+      return t('account.action.confirm.what.password-change');
+    case 'sessions.end':
+      return t('account.action.confirm.what.sessions-end');
+    case 'sessions.endOthers':
+      return t('account.action.confirm.what.sessions-end-others');
+    case 'sessions.endAll':
+      return t('account.action.confirm.what.sessions-end-all');
+    case 'passkeys.add':
+      return t('account.action.confirm.what.passkey-add');
+    case 'passkeys.rename':
+      return t('account.action.confirm.what.passkey-rename');
+    case 'passkeys.remove':
+      return t('account.action.confirm.what.passkey-remove');
+    case 'totp.enrol':
+      return t('account.action.confirm.what.totp-enrol');
+    case 'totp.confirm':
+      return t('account.action.confirm.what.totp-confirm');
+    case 'totp.remove':
+      return t('account.action.confirm.what.totp-remove');
+    case 'recoveryCodes.regenerate':
+      return t('account.action.confirm.what.recovery-codes');
+    case 'securityLog.report':
+      return t('account.action.confirm.what.security-log-report');
+    case 'addressChange.start':
+      return t('account.action.confirm.what.address-start');
+    case 'addressChange.confirm':
+      return t('account.action.confirm.what.address-confirm');
+    case 'profile.update':
+      return t('account.action.confirm.what.profile');
+    case 'connectedApps.remove':
+      return t('account.action.confirm.what.connected-app-remove');
+    case 'linkedAccounts.add':
+      return t('account.action.confirm.what.linked-account-add');
+    case 'linkedAccounts.remove':
+      return t('account.action.confirm.what.linked-account-remove');
+    case 'wallets.add':
+      return t('account.action.confirm.what.wallet-add');
+    case 'wallets.remove':
+      return t('account.action.confirm.what.wallet-remove');
+    case 'account.delete':
+      return t('account.action.confirm.what.account-delete');
+    default:
+      return t('account.action.confirm.what.other');
+  }
+}
+
+/**
+ * The question a challenged change comes back to: what the change is, and that
+ * whoever signed in may not be the one who started it. It takes the focus as it
+ * appears, and nothing runs until the person presses its button.
+ */
+function ConfirmAction({
+  asked,
+  onConfirm,
+  onCancel,
+}: {
+  readonly asked: Extract<ActionResult, { kind: 'confirm' }>;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}) {
+  const { t } = useTranslator();
+  const id = useId();
+  const region = useRef<HTMLElement>(null);
+  useEffect(() => region.current?.focus(), []);
+  return (
+    <section
+      ref={region}
+      tabIndex={-1}
+      aria-labelledby={`${id}-heading`}
+      aria-describedby={`${id}-what ${id}-who`}
+      data-confirm-action={asked.name}
+      className="rounded-surface border-border flex flex-col gap-3 border p-4"
+    >
+      <Heading level={2} id={`${id}-heading`}>
+        {t('account.action.confirm.heading')}
+      </Heading>
+      <div id={`${id}-what`} className="text-foreground font-medium">
+        <p>{whatItDoes(t, asked.name)}</p>
+        {asked.detail === undefined ? null : (
+          <p className="wrap-anywhere">
+            <bdi>{asked.detail}</bdi>
+          </p>
+        )}
+      </div>
+      <Text id={`${id}-who`}>{t('account.action.confirm.who')}</Text>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" onClick={onConfirm}>
+          {t('account.action.confirm.yes')}
+        </Button>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          {t('account.action.confirm.no')}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 /** What a finished action's page says. */
 export function ActionOutcome({ result }: { readonly result: ActionResult }) {
   const { t } = useTranslator();
@@ -228,6 +331,11 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
       );
     case 'closed':
       return <Alert variant="warning">{t('account.action.closed')}</Alert>;
+    case 'cancelled':
+      return <Alert variant="info">{t('account.action.cancelled')}</Alert>;
+    case 'confirm':
+      // The shell asks ({@link ConfirmAction}): only a resume is answered so.
+      return null;
     case 'signInAgain':
       return (
         <Alert variant="warning">
@@ -300,10 +408,17 @@ export function useResumedResult(
     : undefined;
 }
 
+/** What the shell posts of a kept action: its resume, the person's word on it, or their no. */
+type ResumeBody =
+  | { readonly action: 'resume'; readonly id: string; readonly confirmed?: true }
+  | { readonly action: 'cancel'; readonly id: string };
+
 /**
  * The shell's half of the challenge: on a page the console's sign-in came
- * back to with `?resume=<id>`, it asks the server to repeat the kept action,
- * takes the id out of the address, and says how it went. A second challenge
+ * back to with `?resume=<id>`, it asks the server for the kept action and
+ * takes the id out of the address. An action a challenge kept is asked about
+ * first ({@link ConfirmAction}): it runs once the person confirms it, and the
+ * shell says how it went. A second challenge
  * is shown, not followed: the person chooses to sign in again. A renewal is
  * followed: the change is made, and the sign-in asks the person nothing. So is
  * the end of the account: the console has no session left to stay on.
@@ -341,6 +456,19 @@ export function ResumedAction({
   const result = state.kind === 'finished' ? state.result : undefined;
   const resumed = useMemo(() => ({ result, claim }), [result, claim]);
 
+  const send = useCallback(
+    (body: ResumeBody) => {
+      setState({ kind: 'running' });
+      post({ csrf, returnTo: currentPath(), ...body })
+        .then((answered) => {
+          setState({ kind: 'finished', result: answered });
+          if (leavesThePage(answered) && answered.kind !== 'signInAgain') navigate(answered.url);
+        })
+        .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
+    },
+    [csrf, post, navigate]
+  );
+
   useEffect(() => {
     if (started.current) return;
     const url = new URL(window.location.href);
@@ -355,23 +483,24 @@ export function ResumedAction({
       '',
       `${url.pathname}${url.search}${url.hash}`
     );
-    setState({ kind: 'running' });
-    post({ csrf, returnTo: `${url.pathname}${url.search}`, action: 'resume', id })
-      .then((result) => {
-        setAfterRenewal(renewed !== null);
-        setState({ kind: 'finished', result });
-        if (leavesThePage(result) && result.kind !== 'signInAgain') navigate(result.url);
-      })
-      .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
-  }, [csrf, post, navigate]);
+    setAfterRenewal(renewed !== null);
+    send({ action: 'resume', id });
+  }, [send]);
 
   const claimed = claimedBy(claims, result);
+  const confirmId = result?.kind === 'confirm' ? result.id : '';
   return (
     <ResumedContext.Provider value={resumed}>
       {state.kind === 'idle' || claimed ? null : (
         <div data-resumed-action="">
           {state.kind === 'running' ? (
             <Alert variant="info">{t('account.action.resuming')}</Alert>
+          ) : state.result.kind === 'confirm' ? (
+            <ConfirmAction
+              asked={state.result}
+              onConfirm={() => send({ action: 'resume', id: confirmId, confirmed: true })}
+              onCancel={() => send({ action: 'cancel', id: confirmId })}
+            />
           ) : state.result.kind === 'closed' && afterRenewal ? (
             // The change ran before the renewed sign-in: a result gone by then
             // (past its ten minutes, or kept by another instance) is no change

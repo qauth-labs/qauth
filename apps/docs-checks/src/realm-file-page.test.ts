@@ -28,7 +28,7 @@ const page = readFileSync(join(REPO_ROOT, REALM_FILE_PAGE_PATH), 'utf8');
 
 /** The ```json blocks of a Markdown text, as written. */
 const jsonBlocks = (markdown: string): string[] =>
-  [...markdown.matchAll(/^```json\n([\s\S]*?)^```$/gm)].map((match) => match[1]);
+  [...markdown.matchAll(/^```json\n([\s\S]*?)^```$/gm)].map((match) => match[1] ?? '');
 
 /** The JSON Schema the docs site publishes, under a strict validator. */
 function jsonSchemaValidator() {
@@ -53,7 +53,7 @@ describe('the realm file page (#515)', () => {
   // Acceptance criterion: the docs page example is valid against the schema.
   it('has a full example, valid for the parser and for the published JSON Schema', () => {
     expect(blocks).toHaveLength(1);
-    const example = JSON.parse(blocks[0]) as Record<string, unknown>;
+    const example = JSON.parse(blocks[0] ?? '') as Record<string, unknown>;
     const result = safeParseRealmFile(example);
     expect(result.success, JSON.stringify(result, null, 2)).toBe(true);
     const validate = jsonSchemaValidator();

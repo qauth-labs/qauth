@@ -79,6 +79,15 @@ scope:
     - 'the fields one by one: what each form draws, its help, its documentation link and the value the client holds;
       here each form is one draft, which passes its checks or not and changes the client or not'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}
+    - GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/clients/{clientId}
+    - POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/preview
+  admin-console:
+    - /clients/{clientId}
+
 context:
   found:
     values: [true, false]

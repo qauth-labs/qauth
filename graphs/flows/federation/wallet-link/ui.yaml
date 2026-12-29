@@ -21,6 +21,7 @@ status: proposed
 title: The wallet link screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: WalletLink.task }
 changes: { key: WalletLink.changes }
 

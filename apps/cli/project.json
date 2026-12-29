@@ -57,6 +57,7 @@
         "esbuildOptions": {
           "sourcemap": false,
           "banner": { "js": "#!/usr/bin/env node" },
+          "logOverride": { "empty-import-meta": "error" },
           "outExtension": {
             ".js": ".js"
           }

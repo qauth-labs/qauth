@@ -13,6 +13,7 @@
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -76,7 +77,7 @@ describe('setUserEnabled (real Postgres)', () => {
     const { rows } = await db().execute<{ now: string }>(
       sql`SELECT floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint AS now`
     );
-    return Number(rows[0].now);
+    return Number(defined(rows[0]).now);
   }
 
   async function eventsOf(realmId: string) {
@@ -92,7 +93,7 @@ describe('setUserEnabled (real Postgres)', () => {
 
     if (result.status !== 'disabled') throw new Error(`expected disabled, got ${result.status}`);
     expect(result).toMatchObject({ userId: user.id, enabled: false });
-    const stored = await row(user.id);
+    const stored = defined(await row(user.id));
     expect(stored.enabled).toBe(false);
     expect(stored.notValidBefore).toBe(result.notValidBefore);
     expect(stored.notValidBefore).toBeGreaterThanOrEqual(before);
@@ -113,7 +114,7 @@ describe('setUserEnabled (real Postgres)', () => {
   it('enables the account again and keeps the time, and changes nothing on a repeated run', async () => {
     const { realm, user } = await seed('dis-2');
     await setUserEnabled(db(), { realm: 'dis-2', userId: user.id, enable: false });
-    const disabledAt = (await row(user.id)).notValidBefore;
+    const disabledAt = defined(await row(user.id)).notValidBefore;
 
     const again = await setUserEnabled(db(), { realm: 'dis-2', userId: user.id, enable: false });
     expect(again).toEqual({
@@ -176,7 +177,7 @@ describe('setUserEnabled (real Postgres)', () => {
 
     async function one(statement: ReturnType<typeof sql>): Promise<string> {
       const { rows } = await db().execute<{ id: string }>(statement);
-      return rows[0].id;
+      return defined(rows[0]).id;
     }
 
     /** A client of the realm, with a back-channel logout URI when given. */
@@ -256,7 +257,7 @@ describe('setUserEnabled (real Postgres)', () => {
       const { rows } = await db().execute<{ used: boolean }>(
         sql`SELECT used FROM authorization_codes WHERE id = ${id}`
       );
-      return rows[0].used;
+      return defined(rows[0]).used;
     }
 
     it('ends the sessions, refresh tokens and codes in the disabling transaction, with one user.session_revoked per session', async () => {

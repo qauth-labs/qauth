@@ -65,6 +65,7 @@ import {
   loadDeploymentAuthMethodPlugins,
 } from './helpers/auth-method-plugins';
 import { createServerBreachedPasswords } from './helpers/breached-passwords';
+import { databasePoolSettings } from './helpers/database-pool';
 import { type DefaultRealmBootSettings, emailBaseUrlWarning } from './helpers/default-realm-boot';
 import { createDeploymentNodeList, type DeploymentNodeList } from './helpers/deployment-nodes';
 import { verifyResourceRequestProof } from './helpers/dpop';
@@ -77,6 +78,7 @@ import {
   type EventTelemetry,
   eventTelemetrySettings,
 } from './helpers/event-telemetry';
+import { parseFormBody } from './helpers/form-body';
 import { lookupPqcSignature } from './helpers/hybrid-token';
 import { createAppKeyDenylist, type KeyDenylistTiming } from './helpers/key-denylist';
 import { keyVariableSettings, kidlessTokenKeyIds } from './helpers/key-variables';
@@ -689,7 +691,8 @@ async function registerEmail(
     fastify.addHook('onReady', async () => {
       await logRefusedMailTransports(
         { realms: fastify.repositories.realms, policies: fastify.policyStore, log: fastify.log },
-        { allowPlaintext: env.SMTP_ALLOW_PLAINTEXT, allowedHosts: env.SMTP_ALLOWED_HOSTS }
+        { allowPlaintext: env.SMTP_ALLOW_PLAINTEXT, allowedHosts: env.SMTP_ALLOWED_HOSTS },
+        { warnUndelivered: env.NODE_ENV === 'production' }
       );
     });
   }
@@ -887,12 +890,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     },
     config: {
       connectionString: env.DATABASE_URL,
-      pool: {
-        max: env.DB_POOL_MAX,
-        min: env.DB_POOL_MIN,
-        idleTimeoutMillis: env.DB_POOL_IDLE_TIMEOUT,
-        connectionTimeoutMillis: env.DB_POOL_CONNECTION_TIMEOUT,
-      },
+      pool: databasePoolSettings(env),
     },
   });
 
@@ -1260,9 +1258,11 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
         memoryCost: env.PASSWORD_MEMORY_COST,
         timeCost: env.PASSWORD_TIME_COST,
         parallelism: env.PASSWORD_PARALLELISM,
-        // Client-secret checks beyond this many waiting Argon2 jobs are shed
-        // with 503 and `Retry-After` (#751); see `helpers/client-auth.ts`.
+        // Client-secret checks and sign-in checks wait in queues of their own;
+        // past its limit, each is refused with 503 and `Retry-After` (#751);
+        // see `helpers/client-auth.ts`.
         queueLimit: env.PASSWORD_HASH_QUEUE_LIMIT,
+        signInQueueLimit: env.PASSWORD_SIGN_IN_QUEUE_LIMIT,
       },
       // No password policy here: each realm sets its own minimum length and
       // lowest score (`password.minLength`, `password.minScore`, #528, #634),
@@ -1475,9 +1475,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // Background jobs (ADR-019 Decision 8): purge-expired and the SSF subject
   // sweep (#540) on `api`, the session expiry and purge (#550) on `web`,
   // which mark lapsed sessions and keep ended ones for
-  // SESSION_RETENTION_DAYS, and event retention (#536) on
-  // `delivery`, which reads the delivery routes' enabled
-  // destinations and falls back to the retention seeds for a realm whose row
+  // SESSION_RETENTION_DAYS, the approval expiry (#901) and purge (#903) on
+  // `admin`, and event retention (#536) on `delivery`, which reads the
+  // delivery routes' enabled destinations and falls back to the retention seeds for a realm whose row
   // is gone, and the key rotation (#542) on `signer`, which runs through the
   // signer plugin's `keyRotation` above. A process builds and runs only the
   // jobs of its roles (#495).
@@ -1593,7 +1593,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // Fastify ships with a JSON parser by default — without formbody,
   // every OAuth-spec-compliant client gets 415 Unsupported Media Type.
   // Register before routes so /oauth/* receives decoded form bodies.
-  await fastify.register(formbody);
+  await fastify.register(formbody, { parser: parseFormBody });
 
   // The routes of this process's roles (ADR-019 Decision 8, #495), from the
   // route manifest that replaced the folder autoload: each module is its own

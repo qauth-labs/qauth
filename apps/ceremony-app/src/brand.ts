@@ -8,10 +8,12 @@ import type { Asset, Brand, BrandStrings } from '@qauth-labs/shared-interaction-
 export interface PageBrand {
   /** The service's name, in the header and as the logo's text alternative. */
   readonly name?: string;
+  /** The heading of the sign-in page, in place of "Sign in" (`SignInHeading`). */
+  readonly title?: string;
   /** A short notice at the foot of every page. */
   readonly footer?: string;
   /**
-   * The language of the name and the footer, when the realm's strings are in
+   * The language of the name, the title and the footer, when the realm's strings are in
    * one other than the page's (the interaction's `uiLocales` chose them): the
    * shell marks them with `lang`, so a screen reader reads them in it (WCAG
    * 2.2 SC 3.1.2).
@@ -28,6 +30,18 @@ export interface PageBrand {
    * the page links after the app's own; none when the realm set no colour.
    */
   readonly stylesheet?: string;
+}
+
+/**
+ * `lang` and `dir="auto"` for the realm's strings when they are in a language
+ * other than the page's, so a screen reader reads them in it and a
+ * right-to-left one runs its own way.
+ */
+export function stringsLanguage(brand: Pick<PageBrand, 'stringsLang'>): {
+  lang?: string;
+  dir?: 'auto';
+} {
+  return brand.stringsLang === undefined ? {} : { lang: brand.stringsLang, dir: 'auto' };
 }
 
 /** An image of the realm origin: a root-relative path, so `img-src 'self'` allows it. */
@@ -193,9 +207,10 @@ export function pageBrand(brand: Brand | undefined, context: PageBrandContext): 
   if (!isObject(brand)) return DEFAULT_PAGE_BRAND;
   const found = stringsFor(brand['strings'], [...(context.uiLocales ?? []), context.locale]);
   const name = text(found.strings.name);
+  const title = text(found.strings.title);
   const footer = text(found.strings.footer);
   const stringsLang =
-    (name !== undefined || footer !== undefined) &&
+    (name !== undefined || title !== undefined || footer !== undefined) &&
     found.locale !== undefined &&
     found.locale.length <= 35 &&
     LANGUAGE_TAG.test(found.locale) &&
@@ -231,6 +246,7 @@ export function pageBrand(brand: Brand | undefined, context: PageBrandContext): 
 
   return {
     ...(name === undefined ? {} : { name }),
+    ...(title === undefined ? {} : { title }),
     ...(stringsLang === undefined ? {} : { stringsLang }),
     ...(footer === undefined ? {} : { footer }),
     ...(light === undefined ? {} : { logo: dark === undefined ? { light } : { light, dark } }),

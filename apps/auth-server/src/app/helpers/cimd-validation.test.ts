@@ -1,3 +1,4 @@
+import type { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The deployment's CIMD tuning keys only: the switch and the trust policy are
@@ -252,8 +253,8 @@ function fastifyStub(fixture: (typeof FIXTURES)[number]) {
     repositories: {
       refreshTokens: { revokeAllForClient: vi.fn(async () => 0) },
       protectedResources: {
-        listByRealm: vi.fn(async () =>
-          (fixture.resources ?? []).map((resource) => ({ resource, scopes: [] }))
+        findByResource: vi.fn(async (_realmId: string, resource: string) =>
+          (fixture.resources ?? []).includes(resource) ? { resource, scopes: [] } : undefined
         ),
       },
       oauthClients: {
@@ -270,7 +271,7 @@ function fastifyStub(fixture: (typeof FIXTURES)[number]) {
     },
     passwordHasher: { hashPassword: vi.fn(async () => 'argon2id$sentinel') },
     policyStore: testPolicyStore({}, { registration: { cimd: CIMD } }),
-  } as any;
+  } as unknown as FastifyInstance & { store: Map<string, string> };
 }
 
 function answer(fixture: (typeof FIXTURES)[number]) {
@@ -376,13 +377,13 @@ describe('validateCimdUrl', () => {
     expect(fastify.store.size).toBe(0);
   });
 
-  it('says why a private address is refused', async () => {
+  it('says why a private address cannot be fetched', async () => {
     const fixture = { name: 'private', answer: { error: blockedEgress('10.0.0.1') } };
     answer(fixture);
 
     const { verdict, findings } = await validateCimdUrl(fastifyStub(fixture), REALM, URL_);
 
-    expect(verdict).toBe('refused');
+    expect(verdict).toBe('unavailable');
     expect(findings).toEqual([
       expect.objectContaining({
         code: 'fetch_address_not_public',

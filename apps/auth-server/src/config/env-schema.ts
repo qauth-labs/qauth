@@ -39,8 +39,8 @@ import {
 import { z } from 'zod';
 
 /**
- * The smallest `DB_POOL_MAX` the background jobs allow (#452). A running job
- * holds one pool connection for its advisory lock while its own queries take
+ * The smallest `DB_POOL_MAX` the background jobs allow (#452). The jobs'
+ * advisory locks share one pool connection while their own queries take
  * others, so a pool of one would leave requests waiting until the lock is
  * released. The rule applies to every process, whatever its roles (#495):
  * each role but `admin` holds a job or will, and a pool of one connection
@@ -82,7 +82,7 @@ export const envSchema = z
     // whose digest differs from a running node's into a warning.
     ...deploymentNodesEnvSchema.shape,
     // The admin API's internal listener (ADR-019 Decisions 7 and 8, #511,
-    // #520): ADMIN_API_ENABLED (default off until #517), ADMIN_API_HOST
+    // #520): ADMIN_API_ENABLED (default off), ADMIN_API_HOST
     // (default loopback), ADMIN_API_PORT and ADMIN_API_BASE_URL, for a
     // process holding `admin`.
     ...adminApiEnvSchema.shape,
@@ -370,12 +370,12 @@ export const envSchema = z
       });
     }
 
-    // #452 — the job lock takes a pool connection of its own.
+    // #452 — the job locks take a pool connection of their own.
     if (env.DB_POOL_MAX < JOBS_MIN_DB_POOL_MAX) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['DB_POOL_MAX'],
-        message: `DB_POOL_MAX must be at least ${JOBS_MIN_DB_POOL_MAX}. A background job holds one pool connection for its lock while it runs, so with ${env.DB_POOL_MAX} requests would wait until the job ends.`,
+        message: `DB_POOL_MAX must be at least ${JOBS_MIN_DB_POOL_MAX}. The background jobs hold one pool connection for their locks, so with ${env.DB_POOL_MAX} requests would wait until the jobs end.`,
       });
     }
   });

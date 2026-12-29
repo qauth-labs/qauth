@@ -50,6 +50,7 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -309,7 +310,11 @@ describe('the delivery role on a real Postgres', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(receiver.received).toHaveLength(1);
 
-    await advanceUntil(clockB, 1_000, async () => (await deliveryRows())[0].status === 'delivered');
+    await advanceUntil(
+      clockB,
+      1_000,
+      async () => defined((await deliveryRows())[0]).status === 'delivered'
+    );
     expect(clockB.now()).toBeGreaterThanOrEqual(T0 + 1_000 + LEASE);
     expect(receiver.received.map(({ webhookId, eventId: id }) => [webhookId, id])).toEqual([
       [eventId, eventId],
@@ -408,15 +413,15 @@ describe('the delivery role on a real Postgres', () => {
       attempts
         .filter((attempt) => attempt.destination === destination)
         .map((attempt) => attempt.at);
-    const gaps = (at: number[]) => at.slice(1).map((time, i) => time - at[i]);
+    const gaps = (at: number[]) => at.slice(1).map((time, i) => time - defined(at[i]));
     const flaky = gaps(times('flaky'));
     expect(flaky).toHaveLength(3);
     expect(flaky[0]).toBeGreaterThanOrEqual(900);
-    expect(flaky[1]).toBeGreaterThan(flaky[0]);
-    expect(flaky[2]).toBeGreaterThan(flaky[1]);
+    expect(flaky[1]).toBeGreaterThan(defined(flaky[0]));
+    expect(flaky[2]).toBeGreaterThan(defined(flaky[1]));
     const down = gaps(times('down'));
     expect(down).toHaveLength(4);
-    for (let i = 1; i < down.length; i += 1) expect(down[i]).toBeGreaterThan(down[i - 1]);
+    for (let i = 1; i < down.length; i += 1) expect(down[i]).toBeGreaterThan(defined(down[i - 1]));
 
     const rows = await queue().listForEvent(eventId);
     expect(rows.map((row) => [row.destinationId, row.status, row.attemptCount])).toEqual(

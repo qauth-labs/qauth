@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { isKeyCustodyError } from '@qauth-labs/server-keys';
 import { type KekWarning, KEY_AAD_VERSION, type KeyAad } from '@qauth-labs/server-keys/custody';
 import { createManualClock, type ManualClock } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -104,8 +105,8 @@ describe('logging in', () => {
     await provider.wrap(randomBytes(32), AAD);
     const logins = paths(double, 'auth/machines/approle/login');
     expect(logins).toHaveLength(2);
-    expect(logins[1].body).toEqual({ role_id: role.roleId, secret_id: role.secretId });
-    expect(logins[1].token).toBeUndefined();
+    expect(logins[1]?.body).toEqual({ role_id: role.roleId, secret_id: role.secretId });
+    expect(defined(logins[1]).token).toBeUndefined();
   });
 });
 
@@ -181,7 +182,7 @@ describe('renewing the token', () => {
 
     await provider.wrap(randomBytes(32), AAD);
 
-    expect(double.requests[0].path).toBe('auth/approle/login');
+    expect(double.requests[0]?.path).toBe('auth/approle/login');
     expect(double.requests.filter((request) => request.status === 403)).toEqual([]);
   });
 
@@ -247,7 +248,7 @@ describe('renewing the token', () => {
       clock,
     });
     const sealed = await provider.wrap(randomBytes(32), AAD);
-    const firstToken = transitRequests(double, 'encrypt')[0].token as string;
+    const firstToken = defined(transitRequests(double, 'encrypt')[0]).token as string;
 
     for (let step = 0; step < 35; step++) {
       await clock.advanceBy(MINUTE);
@@ -381,9 +382,9 @@ describe('warnings about the token', () => {
     await provider.wrap(randomBytes(32), AAD);
 
     expect(warnings).toHaveLength(1);
-    expect(warnings[0].variable).toBe('KEK_VAULT_TOKEN_FILE');
-    expect(warnings[0].message).toMatch(/has the root policy and never expires/);
-    expect(warnings[0].message).not.toContain(double.rootToken);
+    expect(warnings[0]?.variable).toBe('KEK_VAULT_TOKEN_FILE');
+    expect(warnings[0]?.message).toMatch(/has the root policy and never expires/);
+    expect(defined(warnings[0]).message).not.toContain(double.rootToken);
   });
 
   it('warns about a token without expiry, and not about a signer token with a TTL', async () => {
@@ -444,7 +445,7 @@ describe('closing the provider', () => {
     const { double, clock } = vault();
     const provider = doubleProvider(double, { env: appRoleEnv(double, files).env, clock });
     await provider.wrap(randomBytes(32), AAD);
-    const token = transitRequests(double, 'encrypt')[0].token as string;
+    const token = defined(transitRequests(double, 'encrypt')[0]).token as string;
     expect(clock.pending()).toHaveLength(1);
 
     await provider.close?.();

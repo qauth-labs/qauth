@@ -7,13 +7,14 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, {
   type FastifyInstance,
   type FastifyRequest,
   type LightMyRequestResponse,
 } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
   env: {
@@ -154,7 +155,7 @@ import {
   type MemoryInteractionRedis,
 } from '../../testing/interaction-redis';
 import { leavePageTarget } from '../../testing/leave-page';
-import { testPolicyStore } from '../../testing/realm-policies';
+import { type TestPolicyOverrides, testStepReadPolicyStore } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { REDIS_KEYS } from '../constants';
 import { CONSENT_STEP } from '../helpers/authorization-interaction';
@@ -179,6 +180,7 @@ import interactionApi, {
   comesFromRealmOrigin,
   interactionReadRateLimitKey,
   localeChoiceOf,
+  NEW_PASSWORD_LIMIT,
   parseAnswerForm,
   readsPerInteraction,
   WEBAUTHN_CREATE_BODY_LIMIT,
@@ -277,6 +279,8 @@ async function buildApp(
     readonly transaction?: { readonly userId: string; readonly sid: string };
     /** The realm's ceremony app error page (`ceremonyApp.errorPage`, #1106); none by default. */
     readonly errorPage?: string;
+    /** Policies of the realm, such as its brand and its text overrides (#1599). */
+    readonly policies?: TestPolicyOverrides;
     /**
      * Start the account chooser instead (#657), as `/oauth/authorize` starts it
      * for `prompt=select_account`: the accounts the browser's session cookie
@@ -301,10 +305,10 @@ async function buildApp(
   instance.decorate('sessionEpochs', sessions.epochs);
   instance.decorate(
     'policyStore',
-    testPolicyStore(
-      {},
-      { ceremonyApp: { errorPage: options.errorPage ?? null } }
-    ) as unknown as FastifyInstance['policyStore']
+    testStepReadPolicyStore(REALM, {
+      ceremonyApp: { errorPage: options.errorPage ?? null },
+      ...options.policies,
+    }) as unknown as FastifyInstance['policyStore']
   );
   instance.decorate('signer', sessions.signer as unknown as FastifyInstance['signer']);
   updateLastLogin = vi.fn(async () => undefined);
@@ -326,6 +330,7 @@ async function buildApp(
     },
     adminGrants: {},
     userRequiredActions: {},
+    realmBrandLogos: { listByRealm: vi.fn(async () => []) },
   } as unknown as FastifyInstance['repositories']);
   instance.decorate('passwordHasher', {} as FastifyInstance['passwordHasher']);
   // The breach list (#635): every realm here checks nothing.
@@ -390,6 +395,7 @@ class Browser {
     const header = response.headers['set-cookie'];
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       if (/Max-Age=0/.test(line)) this.cookies.delete(pair.slice(0, eq));
       else this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
@@ -453,7 +459,7 @@ beforeEach(async () => {
   finishConsent.mockReset();
   finishConsent.mockResolvedValue(CONSENT_LOCATION);
   switchedSignInStep.mockReset();
-  switchedSignInStep.mockResolvedValue(SWITCHED_STEP);
+  switchedSignInStep.mockResolvedValue({ step: SWITCHED_STEP });
   app = await buildApp();
 });
 
@@ -479,6 +485,48 @@ describe('the step read (#616)', () => {
       brand: { font: 'system', darkMode: 'enabled' },
       expiresAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     });
+  });
+
+  it('carries the realm’s brand, its logo and its texts, and no text on the sign-out step (#1599)', async () => {
+    const heading = 'ceremony.sign-in.identifier.heading';
+    const policies: TestPolicyOverrides = {
+      brand: { darkMode: false, strings: { en: { name: 'Example ID' } } },
+      localization: { overrides: { en: { [heading]: 'Hello', 'account.name': 'Example ID' } } },
+    };
+    const brand = {
+      font: 'system',
+      darkMode: 'disabled',
+      strings: { en: { name: 'Example ID' } },
+      logo: {
+        light: {
+          url: `${INTERACTION_API_PREFIX}/brand/logo/${'ab'.repeat(32)}`,
+          width: 64,
+          height: 32,
+        },
+      },
+    };
+    const withLogo = () =>
+      vi
+        .mocked(app.repositories.realmBrandLogos.listByRealm)
+        .mockResolvedValue([
+          { scheme: 'light', sha256: 'ab'.repeat(32), width: 64, height: 32 },
+        ] as never);
+    await app.close();
+    app = await buildApp({ policies });
+    withLogo();
+    const browser = new Browser();
+    expect(await browser.read(await browser.start())).toMatchObject({
+      brand,
+      textOverrides: { en: { [heading]: 'Hello' } },
+    });
+
+    await app.close();
+    app = await buildApp({ policies, logout: {} });
+    withLogo();
+    const leaving = new Browser();
+    const confirm = await leaving.read(await leaving.start());
+    expect(confirm).toMatchObject({ step: LOGOUT_CONFIRM_STEP, brand });
+    expect(confirm).not.toHaveProperty('textOverrides');
   });
 });
 
@@ -661,6 +709,7 @@ describe('the profile answer (#1506)', () => {
     app = await buildApp({ step: PROFILE_AT });
     vi.mocked(app.policyStore.get).mockResolvedValue({
       policies: {
+        ...app.policyStore.ofRealm(REALM as never).policies,
         userProfile: { fields: [{ ...DEPARTMENT, help: null, editor: 'user', validators: [] }] },
       },
     } as never);
@@ -1517,7 +1566,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
 
     it('a confirmed logout_all that cannot end an account fails, records the one it ended and keeps the cookie', async () => {
       const { browser, id, csrf, other } = await atConfirmWithAnother();
-      const revoke = sessions.service.revoke.getMockImplementation()!;
+      const revoke = defined(sessions.service.revoke.getMockImplementation());
       sessions.service.revoke.mockImplementation(async (input) => {
         if (input.sid === other.sid) throw new Error('database unavailable');
         return revoke(input);
@@ -1537,7 +1586,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
 
     it('a confirmed logout_all that cannot end its own session still records the other account it ended', async () => {
       const { browser, id, csrf, other } = await atConfirmWithAnother();
-      const revoke = sessions.service.revoke.getMockImplementation()!;
+      const revoke = defined(sessions.service.revoke.getMockImplementation());
       // Fails in the loop over the cookie, and again when the logout's own session is retried.
       sessions.service.revoke.mockImplementation(async (input) => {
         if (input.sid === LOGOUT_SID) throw new Error('database unavailable');
@@ -2237,6 +2286,56 @@ describe('the rate limits (#616)', () => {
     expect(engine.advance).not.toHaveBeenCalled();
   });
 
+  it('counts an answer with a new password in a budget of its own', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const answer = { type: 'x', csrf: 'x', new_password: 'correct horse battery staple' };
+    for (let n = 0; n < NEW_PASSWORD_LIMIT; n += 1) {
+      expect((await browser.send(id, 'answer', answer)).statusCode).toBe(403);
+    }
+    expect((await browser.send(id, 'answer', answer)).statusCode).toBe(429);
+    const other = { type: IDENTIFIER, csrf: 'x', login_hint: 'alice@example.com' };
+    expect((await browser.send(id, 'answer', other)).statusCode).toBe(403);
+  });
+
+  it('counts no post of another origin against the address, and refuses them past a count of their own', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const answer = { type: 'x', csrf: 'x', password: 'guess' };
+    const foreign = { origin: 'https://evil.example' };
+    const statuses: number[] = [];
+    for (let n = 0; n < 100 && statuses.at(-1) !== 429; n += 1) {
+      statuses.push((await browser.send(id, 'answer', answer, foreign)).statusCode);
+    }
+    expect(statuses.length).toBeGreaterThan(5);
+    expect(new Set(statuses.slice(0, -1))).toEqual(new Set([403]));
+    expect(statuses.at(-1)).toBe(429);
+
+    // The person's own answers have their whole budget: refused for the CSRF
+    // value alone, five times, then counted out.
+    for (let n = 0; n < 5; n += 1) {
+      expect((await browser.send(id, 'answer', answer)).statusCode).toBe(403);
+    }
+    expect((await browser.send(id, 'answer', answer)).statusCode).toBe(429);
+  });
+
+  it('counts every post of an address before its body is read', async () => {
+    const unread = (path: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/interaction/v1-rc.0/${'A'.repeat(43)}/${path}`,
+        headers: { host: 'localhost', origin: ORIGIN, 'content-type': 'application/json' },
+        payload: '[',
+      });
+    const statuses: number[] = [];
+    for (let n = 0; n < 1_300 && statuses.at(-1) !== 429; n += 1) {
+      statuses.push((await unread(['answer', 'cancel', 'locale'][n % 3] as string)).statusCode);
+    }
+    expect(statuses.length).toBeGreaterThan(60);
+    expect(new Set(statuses.slice(0, -1))).toEqual(new Set([400]));
+    expect(statuses.at(-1)).toBe(429);
+  });
+
   it('sends a form post past the sign-in form budget back to its page, whose read shows the wait (#1369)', async () => {
     const browser = new Browser();
     const id = await browser.start();
@@ -2285,8 +2384,7 @@ describe('the rate limits (#616)', () => {
     expect((await read(id)).json()).not.toHaveProperty('notice');
 
     // Nor does a post of another origin that carries the person's cookie, as
-    // a same-site page's would: the limit refuses before the route checks the
-    // origin, so the refusal is kept only once the origin is the realm's.
+    // a same-site page's would: it is refused before any count.
     const foreignHeaders: Record<string, string>[] = [
       { 'sec-fetch-site': 'same-site' },
       { origin: 'https://evil.example' },
@@ -2299,8 +2397,7 @@ describe('the rate limits (#616)', () => {
         `type=${encodeURIComponent(PASSWORD)}&csrf=${csrf}&password=guess`,
         headers
       );
-      expect(foreign.statusCode, JSON.stringify(headers)).toBe(429);
-      expect(foreign.json()).toMatchObject({ code: 'too_many_requests' });
+      expect(foreign.statusCode, JSON.stringify(headers)).toBe(403);
       expect((await read(id)).json()).not.toHaveProperty('notice');
     }
   });
@@ -2703,7 +2800,9 @@ describe('the user switch (#619)', () => {
       expect(switchedSignInStep).toHaveBeenCalledWith(
         expect.anything(),
         expect.anything(),
-        expect.objectContaining({ client_id: AUTHORIZE_REQUEST.client_id })
+        expect.anything(),
+        expect.objectContaining({ client_id: AUTHORIZE_REQUEST.client_id }),
+        undefined
       );
       // No prefill and no session carried in: its personal data is empty.
       const personal = await app.inject({
@@ -3281,7 +3380,7 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       const [alice] = await listOf(browser, id);
       const cookie = browser.cookies.get(SESSION_COOKIE_NAME);
       const body = { type: SELECT_ACCOUNT, csrf, account: alice?.account, decision: 'sign_out' };
-      const get = sessions.service.get.getMockImplementation()!;
+      const get = defined(sessions.service.get.getMockImplementation());
       // The service answers a failed read as no session unless asked to throw it.
       sessions.service.get.mockImplementation(async (query) => {
         if (query.throwOnStoreError === true) throw new Error('database unavailable');
@@ -3307,8 +3406,8 @@ describe('the account chooser (prompt=select_account, #657)', () => {
     it('records the sign-out when the cookie cannot be rewritten after it', async () => {
       const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);
       const [alice, bob] = await listOf(browser, id);
-      const revoke = sessions.service.revoke.getMockImplementation()!;
-      const get = sessions.service.get.getMockImplementation()!;
+      const revoke = defined(sessions.service.revoke.getMockImplementation());
+      const get = defined(sessions.service.get.getMockImplementation());
       // The store fails right after the session ended.
       sessions.service.revoke.mockImplementation(async (input) => {
         const outcome = await revoke(input);
@@ -3339,7 +3438,7 @@ describe('the account chooser (prompt=select_account, #657)', () => {
     it('records nothing for a session another tab ended first', async () => {
       const { browser, id, csrf } = await atChooser([ALICE, BOB]);
       const [alice, bob] = await listOf(browser, id);
-      const revoke = sessions.service.revoke.getMockImplementation()!;
+      const revoke = defined(sessions.service.revoke.getMockImplementation());
       sessions.service.revoke.mockImplementation(async (input) => {
         await revoke(input);
         // The other tab's sign-out won: this one finds the session ended.

@@ -259,6 +259,16 @@ describe('what the next sign-in asks for (#1343)', () => {
       { required_actions: ['setup_mfa'] },
     ],
     [
+      'recovery codes, which were the only second factor',
+      { credentials: [PASSWORD, { type: 'recovery-authn-codes' }] },
+      { required_actions: ['setup_mfa'] },
+    ],
+    [
+      'recovery codes beside an authenticator app, which carries over',
+      { credentials: [PASSWORD, otp(), { type: 'recovery-authn-codes' }] },
+      { totp_secret: OTP_SECRET },
+    ],
+    [
       'a passkey, which was none',
       { credentials: [PASSWORD, { type: 'webauthn-passwordless' }] },
       {},
@@ -476,6 +486,8 @@ describe('roles, groups and attributes (#1343)', () => {
       ],
     });
     expect(result.file.policies?.userProfile?.fields?.map(({ name }) => name)).toEqual([
+      // Every new realm's own (#1094).
+      'name',
       'costCenter',
     ]);
     expect(result.users[0]?.attributes).toEqual({ costCenter: '4711', department: 'logistics' });

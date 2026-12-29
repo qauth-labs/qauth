@@ -24,6 +24,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -75,7 +76,7 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     const {
       rows: [realm],
     } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
-    return realm.id;
+    return defined(realm).id;
   }
 
   /** A client as 0084 and the previous release insert it: no `not_valid_before`. */
@@ -87,7 +88,7 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
        VALUES ($1, $2, 'hash', 'App', '["https://app.example.com/cb"]', $3) RETURNING id`,
       [realmId, clientId, suspended]
     );
-    return client.id;
+    return defined(client).id;
   }
 
   async function notValidBefore(clientId: string): Promise<number | null> {
@@ -109,7 +110,7 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     } = await db().query<{ now: string }>(
       `SELECT floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint AS now`
     );
-    return Number(now.now);
+    return Number(defined(now).now);
   }
 
   async function setSuspended(clientId: string, suspended: boolean): Promise<void> {
@@ -181,7 +182,7 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
 
       const committed = await notValidBefore(client);
       expect(committed).toBeGreaterThanOrEqual(beforeCommit);
-      expect(committed).toBeGreaterThanOrEqual(Number(inside.not_valid_before) + 300);
+      expect(committed).toBeGreaterThanOrEqual(Number(defined(inside).not_valid_before) + 300);
     } finally {
       connection.release();
     }
@@ -206,7 +207,7 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
       await connection.query(`SELECT pg_sleep(0.05)`);
       await connection.query('COMMIT');
 
-      expect(await notValidBefore(client)).toBe(Number(inside.not_valid_before));
+      expect(await notValidBefore(client)).toBe(Number(defined(inside).not_valid_before));
     } finally {
       connection.release();
     }

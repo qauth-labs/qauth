@@ -1,8 +1,19 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   answerInteractionStep,
@@ -177,7 +188,7 @@ describe('administrative consent and the native fresh login (#633, real containe
       url: `/oauth/authorize?${new URLSearchParams({
         response_type: 'code',
         client_id: clientId,
-        redirect_uri: CALLBACKS[clientId],
+        redirect_uri: defined(CALLBACKS[clientId]),
         scope: 'openid email',
         code_challenge: pkcePair().challenge,
         code_challenge_method: 'S256',
@@ -208,7 +219,7 @@ describe('administrative consent and the native fresh login (#633, real containe
 
   async function count(app: FastifyInstance, sql: string, params: unknown[]): Promise<number> {
     const { rows } = await app.dbPool.query<{ count: string }>(sql, params);
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   function codesOf(app: FastifyInstance, clientId: string): Promise<number> {
@@ -548,6 +559,7 @@ describe('administrative consent and the native fresh login (#633, real containe
       const refreshToken = issued.json<{ refresh_token?: string }>().refresh_token;
       if (refreshToken === undefined) throw new Error('the exchange issued no refresh token');
       const [row] = await portalRefreshTokens(app);
+      assert.isDefined(row);
       const {
         rows: [link],
       } = await app.dbPool.query<{ session_id: string }>(
@@ -570,6 +582,7 @@ describe('administrative consent and the native fresh login (#633, real containe
       expect(body.refresh_token).toMatch(/.+/);
       expect(await portalCodeBases(app)).toEqual(['administrative']);
       const [row] = await portalRefreshTokens(app);
+      assert.isDefined(row);
       expect(row).toMatchObject({ consent_basis: 'administrative', revoked: false });
       // The family is linked to the session behind the code, and capped at its
       // end, though the realm sets no sso_max_lifespan.
@@ -581,8 +594,8 @@ describe('administrative consent and the native fresh login (#633, real containe
         [row.family_id]
       );
       expect(session).toBeDefined();
-      expect(Number(row.family_session_expires_at)).toBe(Number(session.expires_at));
-      expect(Number(row.expires_at)).toBeLessThanOrEqual(Number(session.expires_at));
+      expect(Number(row.family_session_expires_at)).toBe(Number(defined(session).expires_at));
+      expect(Number(row.expires_at)).toBeLessThanOrEqual(Number(defined(session).expires_at));
       // Still no stored consent: the family stands on the waiver alone.
       expect(
         await count(app, 'SELECT count(*) AS count FROM oauth_consents WHERE user_id = $1', [

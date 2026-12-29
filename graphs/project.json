@@ -3,10 +3,38 @@
   "$schema": "../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
   "tags": [],
+  "implicitDependencies": ["infra-db", "auth-server", "ui"],
   "metadata": {
-    "description": "QAuth's flow, UI, domain and navigation graphs in delurio-graph/0 (ADR-021, graphs/README.md). It holds no code: nothing can import it, so it needs no scope tag and no lint boundary, nothing in apps/ or libs/ depends on delurio, and no shipped image carries it. Its targets only run delurio's pinned CLI (@delurio/cli, a root devDependency) over this directory."
+    "description": "QAuth's flow, UI, domain and navigation graphs in delurio-graph/0 (ADR-021, graphs/README.md). It holds no code: nothing can import it, so it needs no scope tag and no lint boundary, nothing in apps/ or libs/ depends on delurio, and no shipped image carries it. Its targets run delurio's pinned checker, its kit check and its extractor (@delurio/cli, a root devDependency) over this directory, and scripts/graph-domain, the domain rules delurio lacks so far (#564). The generated part of domain/ is written from the Drizzle tables of infra-db and the Zod schemas of auth-server and shared-validation, on which both depend, so it depends on them implicitly: a change to one of them affects `domain-drift` (#563). It depends on `ui` the same way: the kit (kits/libs-ui) carries that library's tokens, and the UI graphs cite its components. CI runs `verify`, the four checks that need no server, in a leg of its `affected` job, and the replays in the jobs that start one (#568)."
   },
   "targets": {
+    "verify": {
+      "executor": "nx:noop",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/apps/auth-server/**/*",
+        "{workspaceRoot}/apps/ceremony-app/src/**/*",
+        "{workspaceRoot}/apps/developer-portal/src/**/*",
+        "{workspaceRoot}/apps/admin-console/src/**/*",
+        "{workspaceRoot}/apps/account-console/src/**/*",
+        "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/apps/docs-site/public/openapi*.json",
+        "{workspaceRoot}/stable-surface/openapi.json",
+        "{workspaceRoot}/scripts/graph-domain/**/*",
+        "{workspaceRoot}/scripts/graph-kit/**/*",
+        "{workspaceRoot}/scripts/graph-ci/claims.mjs",
+        "^default",
+        "{workspaceRoot}/pnpm-lock.yaml",
+        {
+          "externalDependencies": ["@delurio/cli", "@playwright/test"]
+        }
+      ],
+      "dependsOn": ["check", "kit-check", "domain-drift", "claims"],
+      "metadata": {
+        "description": "Every check of the graphs that needs no server, no database and no account (#568, ADR-021 §3): `check`, `kit-check`, `domain-drift` and `claims`. CI's `affected` job runs it on every pull request, a fork's included, and shows each finding on the line it names, with the problem matcher delurio.json. Nx selects a target by its own inputs and not by those of the targets it depends on, so `verify` names everything the four read, which a test holds (scripts/graph-ci/lib.test.ts). Each but `claims` is cached on what it reads, so one whose inputs did not change replays its result; `kit-check` needs the browser of the pinned Playwright."
+      }
+    },
     "check": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -18,17 +46,106 @@
         "{workspaceRoot}/apps/admin-console/src/**/*",
         "{workspaceRoot}/apps/account-console/src/**/*",
         "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/apps/docs-site/public/openapi*.json",
+        "{workspaceRoot}/stable-surface/openapi.json",
+        "{workspaceRoot}/scripts/graph-domain/**/*",
         {
           "externalDependencies": ["@delurio/cli"]
         }
       ],
       "outputs": [],
       "options": {
-        "command": "delurio check graphs --strict",
+        "command": "delurio check graphs --strict; delurio=$?; node scripts/graph-domain/check.mjs && exit $delurio",
         "cwd": "{workspaceRoot}"
       },
       "metadata": {
-        "description": "Run delurio's `check --strict` over every graph directory under graphs/ (each directory that holds a flow.yaml or a nav.yaml), and check every flow.yaml, ui.yaml, nav.yaml and catalog file against its kind's JSON Schema. Under --strict it fails each of the five structural rules of graphs/README.md: a state no situation reaches (`state-unreachable`), a transition no situation takes (`transition-never-taken`), a state that is not final with no way out (`state-no-way-out`), a step with no failure path (`effect-needs-failure`) and two exits that answer alike (`duplicate-exit-response`). Every finding under --strict fails: there is no baseline. It reads no server, no database and no network, but it resolves every `source:` anchor against the repository (`source-unresolved`), so the trees the anchors name (apps/auth-server/, apps/ceremony-app/src/, apps/developer-portal/src/, apps/admin-console/src/, apps/account-console/src/ and libs/) are inputs beside graphs/** and the pinned delurio version: a change that moves an anchored line runs it again instead of replaying a cached pass. They are named by tree, not as all of apps/, which would make every docs page an input (apps/docs-checks/src/docs-inputs.test.ts); apps/docs-checks/src/graph-anchor-inputs.test.ts fails when an anchor names a file outside them. Findings are GNU error lines, `<file>:<line>:<column>: error: <message> [<rule id>]`, with `note:` lines for a path. Exit 0 clean, 1 a graph cannot be loaded or needs a newer delurio, 2 a finding under --strict. CI does not run it yet; #568 will."
+        "description": "Run delurio's `check --strict` over every graph directory under graphs/ (each directory that holds a flow.yaml or a nav.yaml), and check every flow.yaml, ui.yaml, nav.yaml and catalog file against its kind's JSON Schema. Under --strict it fails each of the five structural rules of graphs/README.md: a state no situation reaches (`state-unreachable`), a transition no situation takes (`transition-never-taken`), a state that is not final with no way out (`state-no-way-out`), a step with no failure path (`effect-needs-failure`) and two exits that answer alike (`duplicate-exit-response`). Of the UI rules (#561; graphs/README.md lists them all, and what is left to the reviewer) it fails an event that a state showing its node enabled does not handle (`event-unhandled`), a focus given to a node that is not shown (`focus-not-shown`), a focus return that does not start at a dialog (`returns-focus-not-dialog`), a dialog that closes into a state other than an exit and says nothing of where the focus goes (`focus-return`), a dialog without a name (`dialog-labelled`), a control without one (`accessible-name-missing`), an action marked destructive that runs unconfirmed (`destructive-needs-confirm`), a node no situation shows (`node-never-shown`), and a component, an intent or a tone the kit kits/libs-ui has no answer for (`kit-uncovered`). Every finding under --strict fails: there is no baseline. It holds the registry of claims, claims.yaml, too (#569): an operation or a page with no entry (`claim-missing`), an entry for one that is gone (`claim-gone`), a claim one side does not list (`claim-unlisted`), a flow or an entity nothing defines (`claim-flow-unknown`, `claim-entity-unknown`), so the OpenAPI documents claims.yaml reads are inputs, and its route trees are in the apps' trees. Beside it runs `node scripts/graph-domain/check.mjs`, the rules of the domain graph delurio does not check yet (#564), until it does: a secret in a policy's read list, an example, a screen or a response (`secret-projected`), a field whose name reads like a secret's and says nothing of it (`sensitivity-missing`), an overlay of an entity or a field the generated part lacks (`overlay-unknown`), and a policy with a scope its actor does not hold (`scope-unknown`). Both run whatever the first says, and one that fails fails the target. It reads no server, no database and no network, but it resolves every `source:` anchor against the repository (`source-unresolved`), so the trees the anchors name (apps/auth-server/, apps/ceremony-app/src/, apps/developer-portal/src/, apps/admin-console/src/, apps/account-console/src/ and libs/) are inputs beside graphs/** and the pinned delurio version: a change that moves an anchored line runs it again instead of replaying a cached pass. They are named by tree, not as all of apps/, which would make every docs page an input (apps/docs-checks/src/docs-inputs.test.ts); apps/docs-checks/src/graph-anchor-inputs.test.ts fails when an anchor names a file outside them. Findings are GNU error lines, `<file>:<line>:<column>: error: <message> [<rule id>]`, with `note:` lines for a path. Each exits 0 clean, 2 on a finding and 1 when it could not run, as when a graph cannot be loaded or needs a newer delurio. CI runs it as part of `verify`."
+      }
+    },
+    "claims": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/apps/auth-server/**/*",
+        "{workspaceRoot}/apps/ceremony-app/src/**/*",
+        "{workspaceRoot}/apps/developer-portal/src/**/*",
+        "{workspaceRoot}/apps/admin-console/src/**/*",
+        "{workspaceRoot}/apps/account-console/src/**/*",
+        "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/scripts/graph-ci/claims.mjs",
+        {
+          "externalDependencies": ["@delurio/cli"]
+        }
+      ],
+      "outputs": [],
+      "dependsOn": ["check"],
+      "options": {
+        "command": "node scripts/graph-ci/claims.mjs",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Every API operation and every page has a graph or a reason, and a change to the code of a graph changes the graph (#569, ADR-021 §4). `check`, on which it depends, holds the registry claims.yaml to the OpenAPI documents, the route trees, the flows and the domain. This target then runs `delurio claims`, which reads the change: it fails on a `pending` entry the base branch does not have (`claim-pending-added`), and on code a `source:` anchor names that changed while no file of that graph did (`graph-untouched`), unless the description of the pull request has a line `Graph: unchanged — <reason>`, the reason of at least 10 characters. On a pull request in CI, scripts/graph-ci/claims.mjs takes the base branch and the description from the job; on a push it compares nothing, as there is no description; by hand it compares with origin/main, or `-- --base <revision> --description <file>`. Never cached: its inputs are a git history and a text. The inputs say which change it is run for. CI runs it as part of `verify`."
+      }
+    },
+    "domain-drift": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["{projectRoot}/domain/**/*", "^default", "{workspaceRoot}/pnpm-lock.yaml"],
+      "outputs": [],
+      "options": {
+        "command": "delurio extract graphs --check",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Compare the generated part of the domain graph with the code (#563, ADR-021 §2). delurio loads the modules domain/domain.extract.yaml names, the Drizzle tables and the Zod schemas, in a Node child with no environment, no network and no writes, and builds domain/entities.generated.yaml and domain/schemas.generated.yaml again without writing them. Where a committed file differs, it prints the unified diff and exits 2; it exits 1 when a module cannot be loaded, such as one whose TypeScript Node cannot run by leaving the types out, and names the file. `pnpm exec delurio extract` writes the files again. It runs the code of every package those modules import, so its inputs name none of them one by one: `^default` is every file of infra-db, auth-server and ui and of every library they depend on, and the lockfile stands for every installed package, delurio included. CI runs it as part of `verify`."
+      }
+    },
+    "replay": {
+      "executor": "./tools/operator-tool:run",
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "^default",
+        "{workspaceRoot}/scripts/graph-bindings/**/*",
+        "{workspaceRoot}/pnpm-lock.yaml"
+      ],
+      "options": {
+        "script": "scripts/graph-bindings/replay.mjs",
+        "cwd": "."
+      },
+      "metadata": {
+        "description": "Replay protocol flows on the QAuth that runs at the address of graphs/bindings/server.binding.yaml (#565): `nx run graphs:replay -- <flow id>... --project <id>`. It refuses to start without QAUTH_GRAPH_ALLOW_WRITES=1, because a replay creates users and clients, and then runs `delurio replay` with the arguments as they were typed. delurio's engine runs at delur.io, so it needs a project there and a sign-in (graphs/README.md, Replaying a protocol flow). Never cached: its input is a live server. The inputs say what changes what a replay finds, the graphs, the server with the libraries it is built of and these scripts, and CI reads them alone (`nx show projects --affected -t replay`), to replay no pull request that changes none of them. CI's `wire-suite` job runs it with `--bound`, which replays every flow that has such a binding, on the server the job starts (#568)."
+      }
+    },
+    "flow-tests": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node scripts/graph-ci/flow-tests.mjs",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Run QAuth's own tests that walk a flow graph where no replay can (ADR-021 §3), every test that imports `@qauth-labs/shared-testing/flow-walk`, and leave their `delurio-coverage/0` reports in dist/flow-reports. A test says where its walk starts and what it sends, the graph says which states and transitions that is, and the walk counts only when the real code answered what the graph's last state answers. The integration suites among them need Docker. The projects' own `test` and `test-integration` run the same files, but the graphs are not among their inputs; this target is never cached, and CI's `flow-tests` job runs it whenever the protocol flows are replayed, a change to a graph included."
+      }
+    },
+    "kit-check": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/scripts/graph-kit/**/*",
+        {
+          "externalDependencies": ["@delurio/cli", "@playwright/test"]
+        }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node scripts/graph-kit/check.mjs",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Hold the kit for libs/ui (kits/libs-ui) to what the UI graphs expect of it (#561): every state of every ui.yaml is drawn with the kit and opened in Chromium, and each node must expose the role (`kit-role`), the accessible name (`kit-name`), the words (`kit-text`) and the disabled state (`kit-disabled`) the graph gives it. delurio's module draws the screens and says what to expect (`renderCheckScreens` of @delurio/cli); scripts/graph-kit opens them and compares, until delurio publishes its own `kit check`. Findings are GNU error lines like graphs:check's; exit 0 clean, 2 a finding, 1 the check could not run. Needs the browser of the pinned Playwright (`pnpm --dir apps/ui-checks exec playwright install chromium-headless-shell`). The pinned Playwright names the one browser build it opens, so its version, an input, stands for the browser; what the check reads, roles, names and words, does not depend on the machine's fonts. CI runs it as part of `verify`."
       }
     }
   }

@@ -3,7 +3,7 @@ title: Raw HTTP
 description: Use QAuth from any language, with its OAuth library and the rules QAuth's own SDKs follow.
 sidebar:
   order: 4
-lastVerified: '2026-12-15'
+lastVerified: '2026-12-24'
 ---
 
 > **Stability:** the wire this page describes is QAuth's, and stable from QAuth 1.0 under
@@ -48,6 +48,10 @@ so two requests that refresh at once sign the user out. Take a lock per session,
 sending the browser to the end-session endpoint with `id_token_hint`
 ([RP-Initiated Logout](/integrate/oauth-flow/#rp-initiated-logout)).
 
+A native app that signs users in with its own screens uses another endpoint, from its backend, and
+the endpoint is experimental: [First-party sign-in](/sdks/first-party/#over-raw-http-from-another-language)
+has the steps over raw HTTP, a JSON Schema of the wire and the vectors.
+
 ## Accept tokens, in an API
 
 A resource server checks each access token itself, against the issuer's published keys:
@@ -91,6 +95,8 @@ The repository's [`test-vectors/`](https://github.com/qauth-labs/qauth/tree/main
 directory holds QAuth's shared, language-neutral test vectors: plain JSON files of inputs and
 expected answers, for the PKCE check, the redirect response and ID token checks, `private_key_jwt`
 assertions, the access token checks, DPoP proofs, the JWKS cache rule, the bearer challenge and
-the resource metadata. Every QAuth SDK runs them, and
+the resource metadata. The [first-party sign-in](/sdks/first-party/#over-raw-http-from-another-language)
+of a native app's backend, which is experimental, has vectors of its own there. Every QAuth SDK
+runs the files that concern it, and
 [`SDKS.md`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/SDKS.md) explains how to
 run them from yours.

@@ -56,8 +56,8 @@ export interface BreachedPasswordsConfig {
  * - With `listPath`, the local list is loaded now, at boot, and again, without
  *   a restart, once its file changes (its modification time, size or inode,
  *   so a file renamed into place counts), checked every
- *   {@link BREACH_LIST_POLL_INTERVAL_MS}. A file watch, not a signal: the
- *   image runs the server under `tsx`, which relays SIGINT and SIGTERM only. A
+ *   {@link BREACH_LIST_POLL_INTERVAL_MS}. A file watch, not a signal:
+ *   nobody has to tell each process that the file changed. A
  *   load that fails is logged and keeps the list in use (none, at boot): every
  *   check of a realm whose source is `local` then fails as `list_not_loaded`,
  *   which never blocks a sign-in.

@@ -47,6 +47,13 @@ scope:
       realm reads at the sign-in, and the realm's retention window"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/security-log
+    - POST /account/v1-rc.1/security-log/{entryId}/report
+  account-console:
+    - /security-log
+
 failures:
   readingLog:
     from: accountApi
@@ -134,7 +141,7 @@ states:
       POST /actions/account with the session's check value: the route takes an entry id alone, of the API's form, and
       runs account.securityLog.report with the session's token. No recent sign-in is asked. The dialog cannot be
       closed while the report is on its way.
-    source: apps/account-console/src/server/security-log.ts:86
+    source: apps/account-console/src/server/security-log.ts:87
     invoke: { external: actionRoute }
     on:
       DONE:
@@ -231,7 +238,7 @@ states:
   security_log_section.shown:
     type: final
     title: List a page of the account's log, the newest first
-    source: apps/account-console/src/components/security-log.tsx:545
+    source: apps/account-console/src/components/security-log.tsx:550
     response:
       status: 200
       headers:

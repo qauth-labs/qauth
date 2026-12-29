@@ -56,6 +56,8 @@ export async function egressGet(
     purpose: options.purpose,
     source: options.source,
     ...(options.realm === undefined ? {} : { realm: options.realm }),
+    // A document a client named: these fetches keep to their share of the pool.
+    ...(options.source === 'client' ? { clientNamed: true } : {}),
     limits: {
       totalTimeoutMs: options.timeoutMs,
       connectTimeoutMs: Math.min(options.timeoutMs, CONNECT_TIMEOUT_MS),

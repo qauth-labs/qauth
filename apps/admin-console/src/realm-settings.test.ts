@@ -132,9 +132,7 @@ const PAGES = [
     title: en.t('admin.brute-force.title'),
     nav: en.t('admin.nav.settings-brute-force'),
     settings: [
-      'bruteForce.enabled',
       'bruteForce.maxAttempts',
-      'bruteForce.windowSeconds',
       'bruteForce.lockoutSeconds',
       'botChallenge.requiredAtSignUp',
       'botChallenge.difficulty',
@@ -234,8 +232,9 @@ describe('the realm settings pages', () => {
       );
       for (const setting of entry.settings) {
         expect(html, setting).toContain(`data-setting="${setting}"`);
-        // A realm at its defaults: nothing is marked.
-        expect(notDefault(html, setting), setting).toBe(false);
+        // A realm at its defaults: nothing is marked, but the profile fields, which the fake
+        // realm holds none of, as one from before the default display name (#1094).
+        expect(notDefault(html, setting), setting).toBe(setting === 'userProfile.fields');
       }
       expect(html, entry.path).toContain('href="https://docs.qauth.dev/');
     }
@@ -666,9 +665,8 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
   it('refuse a brute-force value past the floor and a password shorter than 8', async () => {
     const { post } = await signedIn();
     for (const body of [
-      { bruteForce: { maxAttempts: 101 } },
-      { bruteForce: { lockoutSeconds: 59 } },
-      { bruteForce: { windowSeconds: 59 } },
+      { bruteForce: { maxAttempts: 6 } },
+      { bruteForce: { lockoutSeconds: 899 } },
       { password: { minLength: 7 } },
     ]) {
       const answer = await post({

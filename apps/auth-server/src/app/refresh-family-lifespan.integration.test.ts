@@ -1,14 +1,17 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  leadsToCeremonyPage,
   pkcePair,
   registerPasswordAccount,
   resetE2eState,
@@ -209,9 +212,13 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       headers: { cookie },
     });
     expect(authorize.statusCode).toBe(302);
-    const code = new URL(authorize.headers['location'] as string).searchParams.get('code');
-    if (code === null)
-      throw new Error(`authorize returned no code: ${authorize.headers['location']}`);
+    // The native app's stored consent never answers for it: the person allows
+    // each of its requests (draft-ietf-oauth-v2-1@17 §7.3.1).
+    const location = leadsToCeremonyPage(authorize)
+      ? await allowConsentStep(app, cookie, authorize)
+      : String(authorize.headers['location']);
+    const code = new URL(location).searchParams.get('code');
+    if (code === null) throw new Error(`authorize returned no code: ${location}`);
 
     const exchange = await tokenRequest(app, {
       grant_type: 'authorization_code',
@@ -234,12 +241,13 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       `SELECT family_id, family_created_at, family_session_expires_at FROM refresh_tokens
        WHERE previous_token_hash IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`
     );
-    if (row.family_session_expires_at === null) throw new Error('the family has no session end');
+    if (defined(row).family_session_expires_at === null)
+      throw new Error('the family has no session end');
     return {
       refreshToken,
-      familyId: row.family_id,
-      familyCreatedAt: Number(row.family_created_at),
-      sessionEnd: Number(row.family_session_expires_at),
+      familyId: defined(row).family_id,
+      familyCreatedAt: Number(defined(row).family_created_at),
+      sessionEnd: Number(defined(row).family_session_expires_at),
     };
   }
 
@@ -326,7 +334,7 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       revoked: false,
       revoked_reason: null,
     });
-    expect(Number(rows[1].expires_at)).toBeLessThanOrEqual(familyEnd);
+    expect(Number(defined(rows[1]).expires_at)).toBeLessThanOrEqual(familyEnd);
   });
 
   it('answers invalid_grant at minute 61 and revokes the whole family', async () => {
@@ -412,7 +420,7 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     expect(next.json()).toMatchObject({ error: 'invalid_grant' });
 
     const rows = await familyRows(app, family.familyId);
-    expect(Number(rows[1].expires_at)).toBeGreaterThan(family.familyCreatedAt + DAY);
+    expect(Number(defined(rows[1]).expires_at)).toBeGreaterThan(family.familyCreatedAt + DAY);
     expect(rows).toEqual([
       expect.objectContaining({ revoked: true, revoked_reason: 'rotated' }),
       expect.objectContaining({ revoked: true, revoked_reason: 'family_expired' }),
@@ -421,12 +429,13 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
   it("ends a family started one minute before its session's end with that session", async () => {
     const app = server();
     await setRealmLimit(app, 3600);
-    const first = await startFamily(app);
+    // A client with a secret: a native app gets no silent answer.
+    const first = await startFamily(app, CONFIDENTIAL_APP);
 
     // One minute before the session's end the client re-authorizes silently.
     // The family it starts ends with the session, not an hour later.
     vi.setSystemTime(first.sessionEnd - MINUTE);
-    const late = await codeFamily(app, first.cookie, { prompt: 'none' });
+    const late = await codeFamily(app, first.cookie, { prompt: 'none' }, CONFIDENTIAL_APP);
     expect(late.familyId).not.toBe(first.familyId);
     expect(late.sessionEnd).toBe(first.sessionEnd);
     expect(await familyRows(app, late.familyId)).toEqual([
@@ -438,7 +447,12 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     ]);
 
     // Thirty seconds before the end it still rotates, capped at the end.
-    const atHalf = await refreshAt(app, late.refreshToken, first.sessionEnd - MINUTE / 2);
+    const atHalf = await refreshAt(
+      app,
+      late.refreshToken,
+      first.sessionEnd - MINUTE / 2,
+      CONFIDENTIAL_APP
+    );
     expect(atHalf.statusCode).toBe(200);
     const current = (atHalf.json() as { refresh_token: string }).refresh_token;
     expect((await familyRows(app, late.familyId))[1]).toMatchObject({
@@ -446,7 +460,7 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     });
 
     // Past the session's end the family is over, however young it is.
-    const after = await refreshAt(app, current, first.sessionEnd + 1000);
+    const after = await refreshAt(app, current, first.sessionEnd + 1000, CONFIDENTIAL_APP);
     expect(after.statusCode).toBe(400);
     expect(after.json()).toMatchObject({ error: 'invalid_grant' });
     expect(await familyRows(app, late.familyId)).toEqual([

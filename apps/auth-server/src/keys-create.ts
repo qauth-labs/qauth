@@ -9,7 +9,7 @@
  * ```console
  * pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256
  * # In the auth-server image, from /app:
- * tsx src/keys-create.ts --purpose token_signing --algorithm RS256
+ * node keys-create.js --purpose token_signing --algorithm RS256
  * ```
  *
  * It prints the stored key as one JSON line: realm, purpose, algorithm, `kid`,

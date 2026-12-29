@@ -70,7 +70,7 @@ describe('mapped claims in the token builders (#703)', () => {
     for (const [mapped, plain] of [
       [accessOf(forged), accessOf()],
       [idOf(forged), idOf()],
-    ]) {
+    ] as const) {
       // Every reserved name holds what the builder alone puts there, or nothing.
       const { jti, ...rest } = mapped;
       const { jti: plainJti, ...plainRest } = plain;

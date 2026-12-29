@@ -106,7 +106,9 @@ describe('buildAdminDiff', () => {
     const after = JSON.parse('{"x": {"__proto__": {"polluted": 2}}, "y": [{"__proto__": 1}]}');
     const diff = buildAdminDiff(before, after);
     expect(diff.map((change) => change.path)).toEqual(['/x/__proto__/polluted', '/y']);
-    expect(Object.hasOwn((diff[1].after as JsonObject[])[0], '__proto__')).toBe(true);
+    expect(
+      Object.hasOwn((diff[1]?.after as JsonObject[] | undefined)?.[0] ?? {}, '__proto__')
+    ).toBe(true);
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
   });
 

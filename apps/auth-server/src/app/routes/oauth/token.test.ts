@@ -46,6 +46,7 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
 // covers them. Here: what the route asks of them, and when.
 vi.mock('../../helpers/grant-access-tokens', () => ({
   recordGrantAccessToken: vi.fn(async () => undefined),
+  recordDelegatedAccessToken: vi.fn(async () => undefined),
   revokeGrantAccessTokens: vi.fn(async () => 0),
 }));
 
@@ -110,6 +111,7 @@ const { egressGet } = vi.hoisted(() => ({ egressGet: vi.fn() }));
 vi.mock('../../helpers/egress-get', () => ({ egressGet }));
 
 import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { createFakeSessionService } from '../../../testing/browser-sessions';
 import { blockedEgress } from '../../../testing/egress';
@@ -121,7 +123,11 @@ import {
   deviceCodeHash,
   startDeviceAuthorization,
 } from '../../helpers/device-authorization';
-import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
+import {
+  recordDelegatedAccessToken,
+  recordGrantAccessToken,
+  revokeGrantAccessTokens,
+} from '../../helpers/grant-access-tokens';
 import { emitUserEvent, userEventFor } from '../../helpers/user-events';
 import tokenRoute from './token';
 
@@ -241,17 +247,21 @@ afterEach(() => {
   egressGet.mockReset();
 });
 
+/** What a test hands the captured handler: only the realm is read by the stub itself. */
+type StubRequest = Record<string, unknown> & { realm?: ReturnType<typeof testRealm> };
+type StubHandler = (request: unknown, reply: unknown) => Promise<unknown>;
+
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: StubHandler;
 }
 
 /** Minimal reply stub supporting chainable .header() and .send(). */
 function createReply(onSend?: (body: unknown) => void): {
-  header: (k: string, v: string) => any;
+  header: (k: string, v: string) => unknown;
   send: (b: unknown) => unknown;
 } {
   const reply = {
-    header(_k: string, _v: string) {
+    header(_k: string, _v: string): unknown {
       return reply;
     },
     send(body: unknown) {
@@ -268,17 +278,13 @@ function createFastifyStub() {
   // The browser-session service (#488): no grant may reach it.
   const sessionService = createFakeSessionService();
 
-  const fastify: any = {
+  const fastify: Record<string, unknown> = {
     withTypeProvider: () => ({
-      post: (
-        _url: string,
-        _opts: unknown,
-        handler: (request: any, reply: any) => Promise<unknown>
-      ) => {
+      post: (_url: string, _opts: unknown, handler: StubHandler) => {
         ctx.handler = (request, reply) => {
           // The realm resolver's decoration (#486): a request reaches its
           // handler with the realm of its host.
-          request.realm ??= REALM;
+          (request as StubRequest).realm ??= REALM;
           return handler(request, reply);
         };
         return fastify;
@@ -288,6 +294,7 @@ function createFastifyStub() {
       oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
         findByClientId: vi.fn(),
+        markCimdClientUsed: vi.fn().mockResolvedValue(undefined),
       },
       authorizationCodes: {
         findByCodeIncludingUsed: vi.fn(),
@@ -305,11 +312,15 @@ function createFastifyStub() {
         // The passkey rule's read (#623): an account holds no passkey.
         findAllByUserIdAndType: vi.fn().mockResolvedValue([]),
       },
+      // The verified switch of a provider (#714): the realm has none here.
+      realmUpstreamProviders: { findSummary: vi.fn().mockResolvedValue(undefined) },
       userAttributes: {
         // #229 claim resolution: default fixture is ONE verified self_reported
         // email attribute matching the auth-code user fixture, so pre-#229
         // presence assertions keep their exact values. Omission / trust-order
         // cases override this mock per test.
+        // The display name (#1094) is read of every row: none by default.
+        listForAccount: vi.fn().mockResolvedValue([]),
         findVerifiedByUserIdAndKey: vi.fn().mockResolvedValue([
           {
             id: 'attr-1',
@@ -348,7 +359,7 @@ function createFastifyStub() {
         findById: vi.fn().mockResolvedValue(undefined),
       },
       // No registered protected resource (#1087): the client's list alone.
-      protectedResources: { listByRealm: async () => [] },
+      protectedResources: { listForRequest: async () => [] },
       realmScopes: { listByRealm: async () => [] },
       // No token mapper (#703): the claim step adds nothing.
       tokenMappers: { listForToken: vi.fn().mockResolvedValue([]) },
@@ -420,7 +431,7 @@ function createFastifyStub() {
     },
   };
 
-  return { fastify: fastify as FastifyInstance, ctx, redisStore, sessionService };
+  return { fastify: fastify as unknown as FastifyInstance, ctx, redisStore, sessionService };
 }
 
 /** A realm with its policies: a token flow reads its lifetimes from the row (#527). */
@@ -508,7 +519,7 @@ function withRsaResource(
 ): Mock {
   Object.assign(fastify.repositories, {
     protectedResources: {
-      listByRealm: async () => [
+      listForRequest: async () => [
         {
           resource,
           scopes: [],
@@ -601,6 +612,61 @@ describe('POST /oauth/token route — client_credentials grant', () => {
     expect(fastify.policyStore.ofRealm).toHaveBeenCalledExactlyOnceWith(REALM_WITH_POLICIES);
     expect(realmReads).toEqual([]);
     expect(fastify.jwtUtils.getAccessTokenLifespan).not.toHaveBeenCalled();
+  });
+
+  it('records the first token of a client stored as unused, and hands it out if that fails', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    await tokenRoute(fastify);
+    const { oauthClients } = fastify.repositories;
+    const client = {
+      id: 'client-uuid-1',
+      clientId: 'test-client-1',
+      clientSecretHash: 'hash',
+      enabled: true,
+      grantTypes: ['client_credentials'],
+      scopes: ['read:foo'],
+      audience: null,
+      unusedSince: 1_800_000_000_000,
+    };
+    (oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+    (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue('signed.jwt.token');
+    if (!ctx.handler) throw new Error('Handler missing');
+    const { handler } = ctx;
+    const ask = (scope: string) =>
+      handler(
+        {
+          body: {
+            grant_type: 'client_credentials',
+            client_id: client.clientId,
+            client_secret: 'secret',
+            scope,
+          },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+          log: { error: vi.fn() },
+        },
+        createReply()
+      );
+
+    // A refused request is no use.
+    await expect(ask('write:bar')).rejects.toThrow();
+    expect(oauthClients.markCimdClientUsed).not.toHaveBeenCalled();
+
+    await expect(ask('read:foo')).resolves.toMatchObject({ access_token: 'signed.jwt.token' });
+    expect(oauthClients.markCimdClientUsed).toHaveBeenCalledExactlyOnceWith('client-uuid-1');
+
+    (oauthClients.markCimdClientUsed as unknown as Mock).mockRejectedValue(new Error('down'));
+    await expect(ask('read:foo')).resolves.toMatchObject({ access_token: 'signed.jwt.token' });
+
+    // A client in use costs no write.
+    (oauthClients.markCimdClientUsed as unknown as Mock).mockClear();
+    (oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+      ...client,
+      unusedSince: null,
+    });
+    await ask('read:foo');
+    expect(oauthClients.markCimdClientUsed).not.toHaveBeenCalled();
   });
 
   it("carries the roles the client's service account holds, through its role mapper (#1511)", async () => {
@@ -1678,7 +1744,7 @@ describe('POST /oauth/token route — client_credentials grant', () => {
       'client id with space'
     );
     expect(fastify.passwordHasher.verifyPassword).toHaveBeenCalledWith('hash', 'p@ss:word', {
-      shedWhenQueueFull: true,
+      queue: 'client_secret',
     });
   });
 
@@ -1803,7 +1869,7 @@ describe('POST /oauth/token route — client_credentials grant', () => {
         expect.objectContaining({ grantType: 'client_credentials', scopeMode: 'exec' }),
         expect.objectContaining({ clientId: 'cc-agent', actor: 'client' })
       );
-      const options = emitUserEventMock.mock.calls[0][3];
+      const options = defined(emitUserEventMock.mock.calls[0])[3];
       expect(options?.userId).toBeUndefined();
       expect(options?.act).toBeUndefined();
     });
@@ -1938,6 +2004,58 @@ describe('POST /oauth/token route — client_credentials grant', () => {
       expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
     });
   });
+  describe('a client named like a registered resource, with no audience of its own', () => {
+    it('gets no token for that resource, unless its audience lists it', async () => {
+      const { fastify, ctx } = createFastifyStub();
+      const resource = 'https://api.example.com/v1';
+      const client = {
+        id: 'client-uuid-1',
+        clientId: resource,
+        clientSecretHash: 'hash',
+        enabled: true,
+        grantTypes: ['client_credentials'],
+        scopes: ['read:foo'],
+        audience: null as string[] | null,
+      };
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+        async () => client
+      );
+      Object.assign(fastify.repositories, {
+        protectedResources: {
+          listForRequest: async () => [
+            { resource, scopes: [], anyClient: true, clientIds: [], accessTokenSigningAlg: null },
+          ],
+        },
+      });
+      (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue('signed.jwt.token');
+      await tokenRoute(fastify);
+      const { handler } = ctx;
+      if (!handler) throw new Error('Handler missing');
+      const ask = (extra: Record<string, unknown> = {}) =>
+        handler(
+          {
+            body: {
+              grant_type: 'client_credentials',
+              client_id: resource,
+              client_secret: 'secret',
+              scope: 'read:foo',
+              ...extra,
+            },
+            ip: '127.0.0.1',
+            headers: { 'user-agent': 'vitest' },
+          },
+          createReply()
+        );
+      await expect(ask()).rejects.toBeInstanceOf(InvalidTargetError);
+      await expect(ask({ resource: [resource] })).rejects.toBeInstanceOf(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+
+      client.audience = [resource];
+      await expect(ask()).resolves.toMatchObject({ access_token: 'signed.jwt.token' });
+    });
+  });
+
   describe('a registered resource that asks for RS256 (#1177)', () => {
     function rsaClient(fastify: FastifyInstance) {
       (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
@@ -2061,7 +2179,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       // A client that refreshes: only one registered for the `refresh_token`
       // grant is given a refresh token (#1078).
       grantTypes: ['authorization_code', 'refresh_token'],
-      scopes: ['read:foo', 'write:foo'],
+      scopes: ['openid', 'profile', 'email', 'read:foo', 'write:foo'],
       audience: ['https://api.example.com'],
     };
 
@@ -2180,6 +2298,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
   ) {
     const stub = setupAuthCodeStub();
     const { fastify, client, authCode } = stub;
+    client.scopes = [...new Set([...client.scopes, ...scopes])];
     client.audience = ['https://api.example.com', ADMIN_API_AUDIENCE];
     // Only a private_key_jwt client may hold the admin audience (#522).
     Object.assign(client, keyedClient({}));
@@ -2464,8 +2583,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       expect.objectContaining({ expiresInOverride: 300 }),
       {}
     );
-    const stored = (fastify.repositories.refreshTokens.create as unknown as Mock).mock
-      .calls[0][0] as { familyCreatedAt: number; expiresAt: number };
+    const stored = defined(
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+    )[0] as { familyCreatedAt: number; expiresAt: number };
     expect(stored.expiresAt).toBe(stored.familyCreatedAt + 7_200_000);
     // One read of the row the resolver gave the request; no realm query.
     expect(fastify.policyStore.ofRealm).toHaveBeenCalledExactlyOnceWith(REALM_WITH_POLICIES);
@@ -2543,8 +2663,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     // ANT-2026-2O0T72HY: the grant has no `email` scope, so the access token
     // carries no email claim although the user has a verified address, and
     // the attribute is not even looked up.
-    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const accessClaims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in accessClaims).toBe(false);
     expect('email_verified' in accessClaims).toBe(false);
     expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).not.toHaveBeenCalled();
@@ -2560,8 +2681,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     );
     // The exchange starts the family (#552). The realm sets no
     // sso_max_lifespan, so the token gets the whole refresh lifespan.
-    const stored = (fastify.repositories.refreshTokens.create as unknown as Mock).mock
-      .calls[0][0] as { familyCreatedAt: number; expiresAt: number };
+    const stored = defined(
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+    )[0] as { familyCreatedAt: number; expiresAt: number };
     expect(stored.familyCreatedAt).toBeGreaterThan(Date.now() - 60_000);
     expect(stored.familyCreatedAt).toBeLessThanOrEqual(Date.now());
     expect(stored.expiresAt).toBe(stored.familyCreatedAt + 604_800_000);
@@ -2591,8 +2713,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     // One hour is shorter than the week of REFRESH_TOKEN_LIFESPAN, so the
     // family's end is the token's expiry.
-    const stored = (fastify.repositories.refreshTokens.create as unknown as Mock).mock
-      .calls[0][0] as { familyCreatedAt: number; expiresAt: number };
+    const stored = defined(
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+    )[0] as { familyCreatedAt: number; expiresAt: number };
     expect(stored.expiresAt).toBe(stored.familyCreatedAt + 3_600_000);
   });
 
@@ -2614,8 +2737,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       createReply()
     );
 
-    const stored = (fastify.repositories.refreshTokens.create as unknown as Mock).mock
-      .calls[0][0] as { familySessionExpiresAt: number | null; expiresAt: number };
+    const stored = defined(
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+    )[0] as { familySessionExpiresAt: number | null; expiresAt: number };
     expect(stored.familySessionExpiresAt).toBe(sessionExpiresAt);
     expect(stored.expiresAt).toBe(sessionExpiresAt);
   });
@@ -2635,8 +2759,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     await ctx.handler({ ...baseRequest(), realm: testRealm({ id: 'realm-1' }) }, createReply());
 
     // The session's end is still recorded, for a limit the realm sets later.
-    const stored = (fastify.repositories.refreshTokens.create as unknown as Mock).mock
-      .calls[0][0] as { familySessionExpiresAt: number | null; expiresAt: number };
+    const stored = defined(
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+    )[0] as { familySessionExpiresAt: number | null; expiresAt: number };
     expect(stored.familySessionExpiresAt).toBe(sessionExpiresAt);
     expect(stored.expiresAt).toBeGreaterThan(sessionExpiresAt + 60_000);
   });
@@ -3207,6 +3332,25 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     );
   });
 
+  it('refuses a scope taken off the client since the consent, and spends the code', async () => {
+    const { fastify, ctx, client, authCode } = setupAuthCodeStub();
+    (
+      fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+    ).mockResolvedValue({ ...authCode, scopes: ['openid', 'write:foo'] });
+    client.scopes = ['openid', 'read:foo'];
+    await tokenRoute(fastify);
+    if (!ctx.handler) throw new Error('Handler missing');
+
+    await expect(ctx.handler(baseRequest(), createReply())).rejects.toThrow(InvalidScopeError);
+
+    expect(fastify.repositories.authorizationCodes.markUsed).toHaveBeenCalledWith(authCode.id);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(
+      emittedData(TOKEN_REQUEST_FAILED).map((data) => (data as Record<string, unknown>)['reason'])
+    ).toEqual(['scope_not_allowed_for_client']);
+  });
+
   it('issues an id_token when the granted scope includes openid (OIDC Core §3.1.3.3)', async () => {
     const { fastify, ctx, client, user, authCode } = setupAuthCodeStub();
     (
@@ -3267,15 +3411,15 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       const result = await handler(baseRequest(), createReply());
 
       expect(result).toHaveProperty('id_token', 'signed.id.token');
-      const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-        string,
-        unknown
-      >;
+      const idClaims = defined(
+        (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+      )[1] as Record<string, unknown>;
       // Absent, not undefined-valued: the key itself is missing.
       expect('name' in idClaims).toBe(false);
       // The access token never carries `name`, under any scope.
-      const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-        .calls[0][1] as Record<string, unknown>;
+      const accessClaims = defined(
+        (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+      )[1] as Record<string, unknown>;
       expect('name' in accessClaims).toBe(false);
     }
   );
@@ -3320,10 +3464,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     await handler(baseRequest(), createReply());
 
-    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const idClaims = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect(idClaims['authTime']).toBeUndefined();
   });
 
@@ -3390,14 +3533,14 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     await handler(baseRequest(), createReply());
 
-    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const idClaims = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect(idClaims['authTime']).toBeUndefined();
     expect(idClaims['amr']).toBeUndefined();
-    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const accessClaims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('authTime' in accessClaims).toBe(false);
     expect('amr' in accessClaims).toBe(false);
     expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
@@ -3418,14 +3561,14 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     await handler(baseRequest(), createReply());
 
-    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const accessClaims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect(accessClaims['authTime']).toBe(authTimeMs);
     expect('amr' in accessClaims).toBe(false);
-    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const idClaims = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect(idClaims['authTime']).toBe(authTimeMs);
     expect(idClaims['amr']).toBeUndefined();
   });
@@ -3441,6 +3584,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       authTime: authTimeMs,
       amr: null,
       upstream: 'oidc_corp',
+      silentSignIn: false,
     });
     // A stored consent that covers the code, so the exchange starts a family.
     (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
@@ -3466,20 +3610,71 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       IN_REQUEST_REALM,
       expect.objectContaining({ authTime: authTimeMs, upstream: 'oidc_corp' })
     );
-    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const idClaims = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect(idClaims['amr']).toBeUndefined();
-    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const accessClaims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('amr' in accessClaims).toBe(false);
     // The family keeps it for every rotation.
     expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
-      expect.objectContaining({ authTime: authTimeMs, amr: null, upstream: 'oidc_corp' }),
+      expect.objectContaining({
+        authTime: authTimeMs,
+        amr: null,
+        upstream: 'oidc_corp',
+        silentSignIn: false,
+      }),
       expect.anything()
     );
   });
+
+  it.each([
+    ['says so', { silentSignIn: true }],
+    // Written by a release that did not record it.
+    ['does not say', { silentSignIn: null }],
+  ])(
+    'puts no auth_time on the tokens of a provider sign-in that showed none, when the code %s',
+    async (_, recorded) => {
+      const { fastify, ctx, authCode } = setupAuthCodeStub();
+      const authTimeMs = 1_700_000_000_000;
+      (
+        fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+      ).mockResolvedValue({
+        ...authCode,
+        scopes: ['openid', 'read:foo'],
+        authTime: authTimeMs,
+        amr: null,
+        upstream: 'oidc_corp',
+        ...recorded,
+      });
+      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+        id: 'consent-uuid-1',
+        userId: authCode.userId,
+        oauthClientId: authCode.oauthClientId,
+        scopes: ['openid', 'read:foo'],
+        resourceScopes: {},
+        revokedAt: null,
+      });
+      await tokenRoute(fastify);
+      const handler = ctx.handler;
+      if (!handler) throw new Error('Handler missing');
+
+      await handler(baseRequest(), createReply());
+
+      for (const sign of [fastify.jwtUtils.signIdToken, fastify.jwtUtils.signAccessToken]) {
+        const claims = defined((sign as unknown as Mock).mock.calls[0])[1] as object;
+        expect(claims).toMatchObject({ upstream: 'oidc_corp' });
+        expect((claims as { authTime?: number }).authTime).toBeUndefined();
+      }
+      // The family keeps the time, by which it is found and ended, and why no token shows it.
+      expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+        expect.objectContaining({ authTime: authTimeMs, upstream: 'oidc_corp', ...recorded }),
+        expect.anything()
+      );
+    }
+  );
 
   it('names no upstream provider on any token of a code that holds none, or no sign-in (#1176)', async () => {
     for (const recorded of [
@@ -3505,13 +3700,13 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
       await handler(baseRequest(), createReply());
 
-      const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-        string,
-        unknown
-      >;
+      const idClaims = defined(
+        (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+      )[1] as Record<string, unknown>;
       expect(idClaims['upstream']).toBeUndefined();
-      const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-        .calls[0][1] as Record<string, unknown>;
+      const accessClaims = defined(
+        (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+      )[1] as Record<string, unknown>;
       expect('upstream' in accessClaims).toBe(false);
       expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
         expect.objectContaining({ upstream: null }),
@@ -3561,10 +3756,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     await handler(baseRequest(), createReply());
 
-    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const idClaims = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     // Not "present and low" — ABSENT. An RP may gate on presence, so the two
     // are not interchangeable.
     expect('acr' in idClaims).toBe(false);
@@ -3588,10 +3782,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     await handler(baseRequest(), createReply());
 
-    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const idClaims = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('acr' in idClaims).toBe(false);
   });
 
@@ -3622,11 +3815,14 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       {}
     );
     // Not on the access token, nor on the refresh row the exchange stores.
-    const [, accessClaims] = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0];
+    const [, accessClaims] = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    );
     expect(JSON.stringify(accessClaims)).not.toContain(sid);
     expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledOnce();
-    const [refreshRow] = (fastify.repositories.refreshTokens.create as unknown as Mock).mock
-      .calls[0];
+    const [refreshRow] = defined(
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+    );
     expect(JSON.stringify(refreshRow)).not.toContain(sid);
   });
 
@@ -3648,10 +3844,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     await handler(baseRequest(), createReply());
 
-    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const idClaims = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect(idClaims).toMatchObject({ sub: expect.any(String) });
     expect(idClaims['sid']).toBeUndefined();
   });
@@ -3672,17 +3867,17 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     await handler(baseRequest(), createReply());
 
-    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const idClaims = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in idClaims).toBe(false);
     expect('email_verified' in idClaims).toBe(false);
     // The access token follows the same rule (ANT-2026-2O0T72HY). Before, it
     // carried the address anyway, in the same response as the ID token that
     // withheld it.
-    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const accessClaims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in accessClaims).toBe(false);
     expect('email_verified' in accessClaims).toBe(false);
   });
@@ -3730,14 +3925,14 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     await handler(baseRequest(), createReply());
 
     // Omitted means the KEYS are absent — never null (proof standard: `in`).
-    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const accessClaims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in accessClaims).toBe(false);
     expect('email_verified' in accessClaims).toBe(false);
-    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const idClaims = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in idClaims).toBe(false);
     expect('email_verified' in idClaims).toBe(false);
   });
@@ -3772,8 +3967,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     await handler(baseRequest(), createReply());
 
-    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const accessClaims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in accessClaims).toBe(false);
     expect('email_verified' in accessClaims).toBe(false);
   });
@@ -3875,11 +4071,27 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     const reply = createReply();
     await handler(baseRequest(), reply);
 
-    const call = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const call = defined(
+      (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('name' in call).toBe(false);
+  });
+
+  it('carries the name the person gave in the id_token, and never in the access token (#1094)', async () => {
+    const { fastify, ctx, authCode } = setupAuthCodeStub();
+    (
+      fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+    ).mockResolvedValue({ ...authCode, scopes: ['openid', 'profile'] });
+    (fastify.repositories.userAttributes.listForAccount as unknown as Mock).mockResolvedValue([
+      { key: 'name', source: 'self_reported', value: 'Dot', verified: false, expiresAt: null },
+    ]);
+    await tokenRoute(fastify);
+    await ctx.handler?.(baseRequest(), createReply());
+
+    const signed = (sign: unknown) =>
+      defined((sign as Mock).mock.calls[0])[1] as Record<string, unknown>;
+    expect(signed(fastify.jwtUtils.signIdToken)['name']).toBe('Dot');
+    expect('name' in signed(fastify.jwtUtils.signAccessToken)).toBe(false);
   });
 
   it('rejects when authorization code was issued to a different client', async () => {
@@ -4424,7 +4636,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     await handler(baseRequest(), createReply());
 
-    const [family] = (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0];
+    const [family] = defined(
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+    );
     expect(recordGrantAccessTokenMock).toHaveBeenCalledWith(fastify, 'signed.jwt.token', {
       authorizationCodeId: authCode.id,
       refreshFamilyId: (family as { familyId: string }).familyId,
@@ -4783,7 +4997,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
           },
         ],
       ])(
-        'throws the schema’s own refusal for %s presented without a code_verifier, before the client authenticates',
+        'throws the schema’s own refusal for %s presented without a code_verifier, and spends no code',
         async (_label, code) => {
           const { fastify, ctx } = challengeStub(code, false);
           await tokenRoute(fastify);
@@ -4794,7 +5008,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
             .catch((error: unknown) => error);
 
           expect(refused).toBe(SCHEMA_REFUSAL);
-          expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+          expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
           expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([]);
         }
       );
@@ -4810,7 +5024,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         await expect(ctx.handler(await refusedRequest(), createReply())).rejects.toBe(
           SCHEMA_REFUSAL
         );
-        expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+        expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
       });
 
       it('throws the schema’s own refusal for a code it does not know, and for a body with another fault, without reading a code for the latter', async () => {
@@ -4860,7 +5074,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     );
     const markUsedOrder = (fastify.repositories.authorizationCodes.markUsed as unknown as Mock).mock
       .invocationCallOrder[0];
-    const recordOrder = recordGrantAccessTokenMock.mock.invocationCallOrder[0];
+    const recordOrder = defined(recordGrantAccessTokenMock.mock.invocationCallOrder[0]);
     expect(markUsedOrder).toBeLessThan(recordOrder);
   });
 
@@ -5321,9 +5535,11 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     const reply = createReply();
     await handler(baseRequest(), reply);
 
-    const signArg = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0][1];
+    const signArg = defined((fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0])[1];
     expect(signArg.aud).toBe('https://api.example.com/v1');
-    const rtArg = (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0][0];
+    const rtArg = defined(
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(rtArg.resource).toEqual(['https://api.example.com/v1']);
   });
 
@@ -5430,7 +5646,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       if (!ctx.handler) throw new Error('Handler missing');
 
       await ctx.handler(baseRequest(), createReply());
-      const [, accessClaims] = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0];
+      const [, accessClaims] = defined(
+        (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+      );
       expect(Object.hasOwn(accessClaims as object, 'sid')).toBe(false);
       expect(JSON.stringify(accessClaims)).not.toContain(sid);
     });
@@ -5504,8 +5722,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     const reply = createReply();
     const result = (await handler(request, reply)) as Record<string, unknown>;
 
-    expect(result.access_token).toBe('signed.jwt.token');
-    expect(result.refresh_token).toBe('refresh-token-plain');
+    expect(result['access_token']).toBe('signed.jwt.token');
+    expect(result['refresh_token']).toBe('refresh-token-plain');
     // Password hasher MUST NOT have been called — public client, no secret to verify.
     expect(fastify.passwordHasher.verifyPassword as unknown as Mock).not.toHaveBeenCalled();
   });
@@ -6225,8 +6443,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     );
     // ANT-2026-2O0T72HY: no `email` scope in the refreshed grant, so no email
     // claim, although the user has a verified address.
-    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const accessClaims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in accessClaims).toBe(false);
     expect('email_verified' in accessClaims).toBe(false);
     expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).not.toHaveBeenCalled();
@@ -6307,8 +6526,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
 
     await handler(refreshRequest({ scope: 'read:foo' }), createReply());
 
-    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const accessClaims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect(accessClaims['scope']).toBe('read:foo');
     expect('email' in accessClaims).toBe(false);
     expect('email_verified' in accessClaims).toBe(false);
@@ -6338,8 +6558,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       expect.objectContaining({ expiresInOverride: 300 })
     );
     // The new token gets the realm's refresh lifetime from now.
-    const rotated = (fastify.repositories.refreshTokens.create as unknown as Mock).mock
-      .calls[0][0] as { expiresAt: number };
+    const rotated = defined(
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+    )[0] as { expiresAt: number };
     expect(rotated.expiresAt).toBeGreaterThanOrEqual(before + 7_200_000);
     expect(rotated.expiresAt).toBeLessThanOrEqual(Date.now() + 7_200_000);
     expect(fastify.policyStore.ofRealm).toHaveBeenCalledExactlyOnceWith(REALM_WITH_POLICIES);
@@ -6388,8 +6609,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
 
     // Family-wide revocation triggered with the correct family_id + reason,
     // in the transaction of the event that records it (ADR-019 Decision 8).
-    const [[, , tx]] = (fastify.repositories.refreshTokens.revokeFamily as unknown as Mock).mock
-      .calls;
+    const [, , tx] = defined(
+      (fastify.repositories.refreshTokens.revokeFamily as unknown as Mock).mock.calls[0]
+    );
     expect(tx).toBeDefined();
     expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledWith(
       storedToken.familyId,
@@ -6528,8 +6750,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       await expect(refreshIn(setup, CAPPED_REALM)).resolves.toMatchObject({
         refresh_token: 'new-refresh-token',
       });
-      const created = (setup.fastify.repositories.refreshTokens.create as unknown as Mock).mock
-        .calls[0][0] as { familySessionExpiresAt: number | null; expiresAt: number };
+      const created = defined(
+        (setup.fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+      )[0] as { familySessionExpiresAt: number | null; expiresAt: number };
       expect(created.familySessionExpiresAt).toBe(sessionEnd);
       expect(created.expiresAt).toBe(sessionEnd);
     });
@@ -6581,6 +6804,29 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       );
     });
 
+    it.each([true, null, false])(
+      'rotates a provider sign-in’s family that says %s of a silent one, auth_time only for false',
+      async (silentSignIn) => {
+        const authTimeMs = Date.now() - 5 * MINUTE;
+        const setup = setupFamily(5 * MINUTE, {
+          authTime: authTimeMs,
+          amr: null,
+          upstream: 'oidc_corp',
+          silentSignIn,
+        });
+
+        await refreshIn(setup, CAPPED_REALM);
+        expect(setup.fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+          expect.objectContaining({ authTime: authTimeMs, upstream: 'oidc_corp', silentSignIn }),
+          expect.anything()
+        );
+        const claims = defined(
+          (setup.fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+        )[1] as { authTime?: number };
+        expect(claims.authTime).toBe(silentSignIn === false ? authTimeMs : undefined);
+      }
+    );
+
     it('names no upstream provider on the access token of a family that holds none (#1176)', async () => {
       const setup = setupFamily(5 * MINUTE, { authTime: Date.now() - MINUTE, amr: ['pwd'] });
 
@@ -6590,8 +6836,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         expect.objectContaining({ upstream: null }),
         expect.anything()
       );
-      const accessClaims = (setup.fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-        .calls[0][1] as Record<string, unknown>;
+      const accessClaims = defined(
+        (setup.fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+      )[1] as Record<string, unknown>;
       expect('upstream' in accessClaims).toBe(false);
     });
 
@@ -6604,8 +6851,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         expect.objectContaining({ authTime: null, amr: null }),
         expect.anything()
       );
-      const accessClaims = (setup.fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-        .calls[0][1] as Record<string, unknown>;
+      const accessClaims = defined(
+        (setup.fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+      )[1] as Record<string, unknown>;
       expect('authTime' in accessClaims).toBe(false);
       expect('amr' in accessClaims).toBe(false);
     });
@@ -6629,8 +6877,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         refresh_token: 'new-refresh-token',
       });
 
-      const created = (setup.fastify.repositories.refreshTokens.create as unknown as Mock).mock
-        .calls[0][0] as { familyCreatedAt: number; expiresAt: number };
+      const created = defined(
+        (setup.fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+      )[0] as { familyCreatedAt: number; expiresAt: number };
       const familyEnd = setup.storedToken.familyCreatedAt + 60 * MINUTE;
       expect(created.familyCreatedAt).toBe(setup.storedToken.familyCreatedAt);
       expect(created.expiresAt).toBe(familyEnd);
@@ -6681,8 +6930,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         refresh_token: 'new-refresh-token',
       });
 
-      const created = (setup.fastify.repositories.refreshTokens.create as unknown as Mock).mock
-        .calls[0][0] as { familyCreatedAt: number; expiresAt: number };
+      const created = defined(
+        (setup.fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0]
+      )[0] as { familyCreatedAt: number; expiresAt: number };
       expect(created.familyCreatedAt).toBe(setup.storedToken.familyCreatedAt);
       expect(created.expiresAt).toBeGreaterThanOrEqual(before + 604_800_000);
       expect(created.expiresAt).toBeLessThanOrEqual(Date.now() + 604_800_000);
@@ -6806,7 +7056,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         });
         const calls = (setup.fastify.repositories.refreshTokens.create as unknown as Mock).mock
           .calls;
-        const created = calls[calls.length - 1][0] as {
+        const created = defined(calls[calls.length - 1])[0] as {
           familyCreatedAt: number;
           expiresAt: number;
         };
@@ -7893,6 +8143,27 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     );
   });
 
+  it('hands out no delegated token when its subject token was revoked meanwhile', async () => {
+    const { fastify, ctx, subjectPayload } = setupExchangeStub();
+    (subjectPayload as { jti?: string }).jti = 'replayed-jti';
+    vi.mocked(recordDelegatedAccessToken).mockImplementationOnce(async () => {
+      await fastify.redis.set('revoked-access-token:replayed-jti', '1');
+    });
+
+    await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(InvalidRequestError);
+    expect(recordDelegatedAccessToken).toHaveBeenCalledWith(
+      expect.anything(),
+      'delegated.jwt',
+      'replayed-jti'
+    );
+    expect(emitUserEventMock).not.toHaveBeenCalledWith(
+      expect.anything(),
+      TOKEN_ISSUED,
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
   it('rejects an actor_token whose jti is on the revocation denylist', async () => {
     const { fastify, ctx, subjectPayload } = setupExchangeStub();
     const actorPayload = { ...subjectPayload, jti: 'revoked-actor-jti' };
@@ -7930,6 +8201,46 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     );
   });
 
+  describe('a CIMD agent whose client_id a request may name as its resource', () => {
+    const CIMD_AGENT = 'https://mcp.example.com/client.json';
+
+    /** The exchange by the CIMD agent of a token `issuedTo` got, whose stored audience is `audience`. */
+    async function exchangeBy(issuedTo: string, audience: string[] | null) {
+      const { fastify, ctx, client, subjectPayload } = setupExchangeStub({
+        subjectAud: [CIMD_AGENT],
+        bindAgentInAud: false,
+      });
+      const agent = { ...client, clientId: CIMD_AGENT, metadata: { registrationType: 'cimd' } };
+      const app = { ...client, id: 'app-row', clientId: 'original-app-client', audience };
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+        async (_realm: string, clientId: string) => (clientId === CIMD_AGENT ? agent : app)
+      );
+      subjectPayload.clientId = issuedTo;
+      return { fastify, answer: invoke(fastify, ctx, exchangeRequest({ client_id: CIMD_AGENT })) };
+    }
+
+    it('may not exchange a token another client asked for that resource', async () => {
+      const { fastify, answer } = await exchangeBy('original-app-client', null);
+      await expect(answer).rejects.toThrow(InvalidRequestError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        TOKEN_REQUEST_FAILED,
+        { grantType: GRANT, error: 'invalid_request', reason: 'subject_token_audience_requested' },
+        expect.objectContaining({ clientId: CIMD_AGENT })
+      );
+    });
+
+    it('may exchange one of a client whose stored audience names it, and one of its own', async () => {
+      await (
+        await exchangeBy('original-app-client', [CIMD_AGENT])
+      ).answer;
+      await (
+        await exchangeBy(CIMD_AGENT, null)
+      ).answer;
+    });
+  });
+
   it('mints a delegated token: sub=user, act.sub=agent, preserved scope+aud', async () => {
     // Subject token minted for both a resource and the agent (so GATE 3c binds);
     // with no narrowing requested the delegated aud is preserved verbatim.
@@ -7956,10 +8267,9 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     );
     // ANT-2026-2O0T72HY: the delegated scope has no `email`, so the agent gets
     // no email claim although the user has a verified address.
-    const claims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const claims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in claims).toBe(false);
     expect('email_verified' in claims).toBe(false);
     expect(result).toMatchObject({
@@ -7998,8 +8308,9 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       subjectScope: 'read:docs email',
     });
     await invoke(narrowed.fastify, narrowed.ctx, exchangeRequest({ scope: 'read:docs' }));
-    const claims = (narrowed.fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const claims = defined(
+      (narrowed.fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in claims).toBe(false);
     expect('email_verified' in claims).toBe(false);
   });
@@ -8016,10 +8327,9 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
 
     await invoke(fastify, ctx, exchangeRequest());
 
-    const claims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const claims = defined(
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in claims).toBe(false);
     expect('email_verified' in claims).toBe(false);
   });
@@ -8581,7 +8891,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     // confidential auth path rejects it before any exchange logic runs.
     const { fastify, ctx } = setupExchangeStub({ confidential: false });
     const req = exchangeRequest();
-    delete (req.body as Record<string, unknown>).client_secret; // public: no secret
+    delete (req.body as Record<string, unknown>)['client_secret']; // public: no secret
     await expect(invoke(fastify, ctx, req)).rejects.toThrow(InvalidClientError);
     expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
@@ -8620,7 +8930,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     const { fastify, ctx } = setupExchangeStub({ subjectExp: exp });
     const result = await invoke(fastify, ctx, exchangeRequest());
 
-    const signArg = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0][1];
+    const signArg = defined((fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0])[1];
     expect(signArg.expiresInOverride).toBeGreaterThan(110);
     expect(signArg.expiresInOverride).toBeLessThanOrEqual(120);
     expect((result as { expires_in: number }).expires_in).toBe(signArg.expiresInOverride);
@@ -8634,7 +8944,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     const exp = Math.floor(Date.now() / 1000) + 10000;
     const { fastify, ctx } = setupExchangeStub({ subjectExp: exp });
     await invoke(fastify, ctx, exchangeRequest());
-    const signArg = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0][1];
+    const signArg = defined((fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0])[1];
     expect(signArg.expiresInOverride).toBe(900);
   });
 
@@ -8650,7 +8960,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       realm: REALM_WITH_POLICIES,
     });
 
-    const signArg = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0][1];
+    const signArg = defined((fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0])[1];
     expect(signArg.expiresInOverride).toBe(300);
     expect((result as { expires_in: number }).expires_in).toBe(300);
     expect(fastify.policyStore.ofRealm).toHaveBeenCalledExactlyOnceWith(REALM_WITH_POLICIES);
@@ -9105,8 +9415,9 @@ describe('POST /oauth/token — ID-JAG CONSUME (jwt-bearer grant, ADR-011)', () 
       without.ctx,
       bearerRequest(await signIdJag(idpKey, { scope: 'chat.read' }))
     );
-    const claims = (without.fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .calls[0][1] as Record<string, unknown>;
+    const claims = defined(
+      (without.fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+    )[1] as Record<string, unknown>;
     expect('email' in claims).toBe(false);
     expect('email_verified' in claims).toBe(false);
 
@@ -10535,7 +10846,7 @@ describe('POST /oauth/token — response serialization (union schema, ADR-011)',
         clientSecretHash: 'hash',
         enabled: true,
         grantTypes: ['authorization_code', 'refresh_token'],
-        scopes: [] as string[],
+        scopes: ['openid', 'email'],
         audience: null,
         tokenEndpointAuthMethod: 'client_secret_post',
       };
@@ -11355,20 +11666,21 @@ describe('POST /oauth/token — the CI workload token exchange (#526)', () => {
   ) {
     const { fastify, ctx, redisStore } = createFastifyStub();
     const repositories = fastify.repositories as unknown as Record<string, Record<string, Mock>>;
-    repositories['serviceAccounts']['findByName'] = vi.fn(async (realmId: string, name: string) =>
-      options.serviceAccount === null || realmId !== REALM.id || name !== 'ci-realm-import'
-        ? undefined
-        : {
-            id: 'sa-1',
-            realmId: REALM.id,
-            name: 'ci-realm-import',
-            userId: SA_USER,
-            clientId: 'client-uuid-sa-1',
-            enabled: true,
-            ...options.serviceAccount,
-          }
+    defined(repositories['serviceAccounts'])['findByName'] = vi.fn(
+      async (realmId: string, name: string) =>
+        options.serviceAccount === null || realmId !== REALM.id || name !== 'ci-realm-import'
+          ? undefined
+          : {
+              id: 'sa-1',
+              realmId: REALM.id,
+              name: 'ci-realm-import',
+              userId: SA_USER,
+              clientId: 'client-uuid-sa-1',
+              enabled: true,
+              ...options.serviceAccount,
+            }
     );
-    repositories['oauthClients']['findById'] = vi.fn(async () =>
+    defined(repositories['oauthClients'])['findById'] = vi.fn(async () =>
       options.client === null
         ? undefined
         : keyedClient({
@@ -11738,6 +12050,7 @@ describe('POST /oauth/token — the CI workload token exchange (#526)', () => {
 
 describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () => {
   const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+  const DEVICE_GRANT_ID = '0199a000-0000-7000-8000-0000000000d1';
 
   function deviceClient(overrides: Record<string, unknown> = {}) {
     return {
@@ -11815,6 +12128,7 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
       decide({
         kind: 'approved',
         approval: {
+          grantId: DEVICE_GRANT_ID,
           userId: user.id,
           authTime: Date.now(),
           amr: ['pwd'],
@@ -11882,7 +12196,7 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
       scope: 'read:foo',
     });
     const familyId = (
-      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0][0] as {
+      defined((fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0])[0] as {
         familyId: string;
       }
     ).familyId;
@@ -11904,6 +12218,30 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
     expect(reasons()).toEqual(['device_code_replay']);
   });
 
+  it('spends the approval’s row in the transaction that issues, and refuses one spent already', async () => {
+    const { fastify, poll, approve } = await deviceStub();
+    const markUsed = fastify.repositories.authorizationCodes.markUsed as unknown as Mock;
+    markUsed.mockRejectedValue(new NotFoundError('AuthorizationCode', DEVICE_GRANT_ID));
+    await approve();
+
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    expect(markUsed).toHaveBeenCalledWith(DEVICE_GRANT_ID, expect.anything());
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(reasons()).toEqual(['device_approval_ended']);
+    // The device code is spent with it.
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+  });
+
+  it('refuses a scope taken off the client since the approval, and spends its code', async () => {
+    const { fastify, client, poll, approve } = await deviceStub();
+    await approve();
+    client.scopes = ['agent:readonly'];
+
+    await expect(poll()).rejects.toThrow(InvalidScopeError);
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(reasons()).toEqual(['scope_not_allowed_for_client']);
+  });
+
   it('refuses the approval of a sign-in a realm-wide sign-out ended, and spends its code (#1510)', async () => {
     const { fastify, poll, approve } = await deviceStub();
     const covers = fastify.repositories.realmSessionRevocations.coversSignIn as unknown as Mock;
@@ -11912,7 +12250,7 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
     await approve();
 
     await expect(poll()).rejects.toThrow(InvalidGrantError);
-    const [realmId, approval, skew] = covers.mock.calls[0];
+    const [realmId, approval, skew] = defined(covers.mock.calls[0]);
     expect(realmId).toBe(REALM.id);
     expect(approval.signedInAt).toBeGreaterThanOrEqual(before);
     expect(approval.signedInAt).toBeLessThanOrEqual(approval.usedAt);

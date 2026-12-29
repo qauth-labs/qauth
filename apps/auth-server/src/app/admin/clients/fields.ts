@@ -48,7 +48,8 @@ import {
  *   rule says (`securityWhen`), and a write otherwise: switching PKCE or
  *   DPoP off, a looser environment, a longer token lifetime, a wider
  *   `client_credentials` list, a back-channel logout URI set, a `qauth:`
- *   scope added. Tightening each is a write.
+ *   scope added, or any scope added to a client that obtains it without a
+ *   user's consent. Tightening each is a write.
  *
  * {@link CLIENT_FIELDS} is typed by the representation's keys, so a member
  * added to the representation without an entry fails the build, and a unit
@@ -630,6 +631,25 @@ function widensClientCredentials(state: AdminClient, client: AdminClient): boole
   );
 }
 
+/**
+ * Whether a change of `scopes` gives a first-party client a scope its users
+ * are not asked about: its administrative consent covers what it requests
+ * (`administrativeConsentFor`). A client that names a profile counts, whether
+ * or not the profile resolves now.
+ */
+function widensFirstPartyConsent(state: AdminClient, client: AdminClient): boolean {
+  return (
+    client.firstPartyProfile !== null &&
+    client.scopes.some((scope) => !state.scopes.includes(scope))
+  );
+}
+
+/**
+ * What a change of a client that obtains admin tokens needs besides
+ * `clients.security`: the authority over the realm's admins.
+ */
+export const ADMIN_CLIENT_PERMISSION = 'admins.security';
+
 /** `classification` as a security change, with `effect` among its effects. */
 function asSecurity(classification: Classification, effect: SecurityEffect): Classification {
   const effects = classification.class === 'security' ? [...classification.effects] : [];
@@ -642,13 +662,15 @@ function asSecurity(classification: Classification, effect: SecurityEffect): Cla
 
 /**
  * What the change of one field from `state` to `client` needs: its entry in
- * the field table ({@link classificationOfClientField}), and three rules that
+ * the field table ({@link classificationOfClientField}), and four rules that
  * read the rest of the client. A client that becomes `native_backend` without
  * DPoP loosens the posture, even where the stored value stays `false`
  * ({@link declinesDpopDefault}). A scope added to a `client_credentials`
- * client without a list is a security change (`token-content`), and every
+ * client without a list, or to a first-party client, is a security change
+ * (`token-content`), and every
  * change of a client that holds an admin scope, or gets one, is a security
- * change with the effect `administration` ({@link holdsAdminScope}).
+ * change with the effect `administration` ({@link holdsAdminScope}) that also
+ * needs {@link ADMIN_CLIENT_PERMISSION}.
  */
 export function classificationOfClientChange(
   name: ClientFieldName,
@@ -661,11 +683,18 @@ export function classificationOfClientChange(
   let classification = classificationOfClientField(name, before, after);
   if (declined) classification = asSecurity(classification, 'posture-loosening');
   if (isDeepStrictEqual(before, after) && !declined) return classification;
-  if (name === 'scopes' && widensClientCredentials(state, client)) {
+  if (
+    name === 'scopes' &&
+    (widensClientCredentials(state, client) || widensFirstPartyConsent(state, client))
+  ) {
     classification = asSecurity(classification, 'token-content');
   }
   if (holdsAdminScope(state) || holdsAdminScope(client)) {
-    classification = asSecurity(classification, 'administration');
+    const administration = asSecurity(classification, 'administration');
+    classification = {
+      ...administration,
+      permissions: [...administration.permissions, ADMIN_CLIENT_PERMISSION],
+    };
   }
   return classification;
 }

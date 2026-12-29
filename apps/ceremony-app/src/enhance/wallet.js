@@ -1,5 +1,5 @@
 // The wallet pages' script: see scripts.ts. Shipped as written, so kept small.
-(async () => {
+void (async () => {
   const form = document.querySelector('form[data-wallet]');
   if (!form) return;
   // The step's personal data, which sign-in.js reads with the flow cookie. None: another browser,

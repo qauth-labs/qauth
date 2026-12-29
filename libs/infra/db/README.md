@@ -36,7 +36,20 @@ DB_POOL_MAX=20
 DB_POOL_MIN=2
 DB_POOL_IDLE_TIMEOUT=10000
 DB_POOL_CONNECTION_TIMEOUT=2000
+DB_STATEMENT_TIMEOUT=30000
+DB_LOCK_TIMEOUT=10000
+DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT=60000
+DB_APPLICATION_NAME=qauth-auth-server
 ```
+
+The last four are the auth server's time limits and its connections' name
+([Database time limits](https://docs.qauth.dev/operate/database-limits/)).
+`createDatabase` reads no environment: it sets the limits its caller passes as
+`statementTimeoutMillis`, `lockTimeoutMillis` and
+`idleInTransactionSessionTimeoutMillis`, and none by default. A repository
+method whose statement may touch every row of a table, a realm or a client runs
+it through `withLongStatement`, which raises the statement and lock limits for
+that transaction.
 
 ### 2. Database Setup
 
@@ -626,7 +639,7 @@ to each destination of a route, at least once and with the same id, through
 - **Grants.** `eventDeliveryGrantStatements(role)`: `SELECT` on `events`,
   `SELECT`, `INSERT` and `UPDATE` on `event_deliveries`, every row privilege
   on `event_delivery_positions`, `SELECT` on `ssf_streams`, and `SELECT` on
-  `ssf_stream_subjects (stream_id, event_subject_type, event_subject_id)`,
+  `ssf_stream_subjects (stream_id, event_subject_type, event_subject_id, ended_at)`,
   `realms (id, ssf_transmitter_enabled, issuer)` and
   `oauth_clients (id, enabled, suspended, scopes)`. Nothing else: not the raw
   subject a receiver sent, which may be an email address.
@@ -766,12 +779,13 @@ nx run infra-db:db:seed
 # Reads a realm file (the seed manifest is one); applies its policies and
 # clients through the realm-file import, in one transaction; generates a
 # 32-byte secret for each client that authenticates with one; argon2id-hashes
-# it; prints it once to STDOUT (the DB only keeps hashes). A private_key_jwt or
-# public client gets no secret. Existing client_ids are skipped unless
+# it; writes it once to a new file only you can read, `--secrets-file` or one the
+# command names (the DB only keeps hashes; Nx stores what a target prints, so the
+# secret is never on STDOUT here). A private_key_jwt or public client gets no secret. Existing client_ids are skipped unless
 # `--rotate` (converge and re-issue the secret) or `--sync` (converge, keep the
 # secret) is passed; `--dry-run` prints the plan and changes nothing. Every run
 # writes one row to the realm's admin audit log.
-nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json [--rotate | --sync] [--dry-run]
+nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json [--rotate | --sync] [--dry-run] [--secrets-file=/path/to/secrets.txt]
 
 # Import accounts from another identity provider (#648): Argon2id and PBKDF2
 # hashes, one JSON record per line. A record may say which id the account keeps as
@@ -786,15 +800,19 @@ nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json [--ro
 # is https://docs.qauth.dev/operate/importing-users/.
 nx run infra-db:db:import-users -- --realm=<realm name> --file=/path/to/users.jsonl --report=/path/to/report.jsonl [--dry-run]
 
-# Operator-only suspension of one client (or --lift to end it)
-nx run infra-db:db:suspend-oauth-client -- --realm=<realm name> --client-id=<client_id> [--lift]
+# Operator-only suspension of one client (or --lift to end it). Keep the single
+# quotes: a client_id may be a URL its owner chose, and your shell reads what is
+# not quoted
+nx run infra-db:db:suspend-oauth-client -- '--realm=<realm name>' '--client-id=<client_id>' [--lift]
 
 # Set (or --clear) an operator-provisioned client's verified domain; the secret stays
-nx run infra-db:db:set-client-verified-domain -- --realm=<realm name> --client-id=<client_id> (--domain=<domain> | --clear)
+nx run infra-db:db:set-client-verified-domain -- '--realm=<realm name>' '--client-id=<client_id>' (--domain=<domain> | --clear)
 
 # List the clients, per realm, with a redirect URI the consent screen cannot show or whose query carries an authorization response parameter (read-only)
 nx run infra-db:db:list-unshowable-redirect-uris -- [--realm=<realm name>]
 ```
+
+The targets above run through the executor in `tools/operator-tool`, which starts the script with the arguments as they were typed and no shell in between. A new operator tool uses it too, not `nx:run-commands`.
 
 The manifest of `db:seed-oauth-clients` is a realm file (`urn:qauth:realm-file:v1-rc.0`, [The realm file](https://docs.qauth.dev/reference/realm-file/)), and a manifest written for an earlier release is one as it is: a manifest is the subset of the format without `format`, `policies` and a client's `environment`, which a file may add. Its smallest shape:
 

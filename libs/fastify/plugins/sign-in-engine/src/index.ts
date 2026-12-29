@@ -89,6 +89,7 @@ export {
   readIdentifier,
   readPasswordMinLength,
   readSignInTransaction,
+  realmPasswordLadder,
   type RealmSignInPolicy,
   RECOVERY_CODE_COUNT,
   RECOVERY_CODE_LADDER_POLICY,
@@ -96,6 +97,8 @@ export {
   type RecoveryCodeAccount,
   type RecoveryCodeLookup,
   type RecoveryCodes,
+  type RecoveryCodeSet,
+  RecoveryCodesNotAdmittedError,
   REGISTRATION_NOT_ALLOWED,
   type RegistrationMail,
   REQUIRED_ACTIONS,
@@ -124,6 +127,7 @@ export {
   type SendCapStore,
   type SessionEpochReader,
   SIGN_IN_MIN_RESPONSE_TIME_MS,
+  SIGN_IN_NOT_FRESH,
   SIGN_IN_TRANSACTION_CLOCK_SKEW_MS,
   SIGN_IN_TRANSACTION_MAX_AGE_MS,
   type SignInAuditRecord,
@@ -153,6 +157,7 @@ export {
   type UpstreamProviderEntry,
   type UpstreamStarter,
   type UpstreamStartOutcome,
+  type WalletProof,
 } from '@qauth-labs/server-sign-in-engine';
 // The step grammar's part the Interaction API's routes read (#616).
 export {

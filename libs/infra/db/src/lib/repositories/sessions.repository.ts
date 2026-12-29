@@ -4,9 +4,11 @@ import {
   count,
   desc,
   eq,
+  exists,
   getTableColumns,
   gt,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -38,12 +40,14 @@ import type {
   SessionsRepository,
   UpdateSessionLastSeenOptions,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthClients, realms } from '../schema/core';
 import type { EventDeliveryStatus } from '../schema/event-deliveries';
 import { sessionClients, type SessionRevokedReason, sessions } from '../schema/sessions';
 import { authorizationCodes } from '../schema/tokens';
 import { createEventsRepository } from './events.repository';
+import { allowLongStatement, withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * The event a revocation writes for each client to notify by back-channel
@@ -155,16 +159,24 @@ export function createSessionsRepository(
    * cannot deadlock among themselves; deleting a client or a realm cascades
    * through `session_clients` in another order and can. In a caller's
    * transaction the error is the caller's.
+   *
+   * It outwaits a revocation of a whole client or realm that holds the same
+   * sessions (`allowLongStatement`): given up, it would leave them live, and
+   * a password change goes on without it.
    */
   async function inReadCommitted<T>(
     method: string,
     work: (t: DbClient) => Promise<T>,
     tx?: DbClient
   ): Promise<T> {
+    const outwait = async (t: DbClient): Promise<T> => {
+      await allowLongStatement(t);
+      return work(t);
+    };
     if (tx === undefined) {
       for (let attempt = 1; ; attempt++) {
         try {
-          return await defaultDb.transaction(work, { isolationLevel: 'read committed' });
+          return await defaultDb.transaction(outwait, { isolationLevel: 'read committed' });
         } catch (error) {
           if (attempt >= DEADLOCK_ATTEMPTS || !isDeadlock(error)) throw error;
         }
@@ -179,7 +191,7 @@ export function createSessionsRepository(
         `${method} needs a READ COMMITTED transaction, and the caller's runs ${String(level)}`
       );
     }
-    return tx.transaction(work);
+    return tx.transaction(outwait);
   }
 
   /**
@@ -250,10 +262,11 @@ export function createSessionsRepository(
   ): Promise<RevokedSession[]> {
     if (ended.length === 0) return [];
     const ids = ended.map((session) => session.id);
+    const only = ids.length === 1 ? ids[0] : undefined;
     const bySession =
-      ids.length === 1
-        ? eq(sessionClients.sessionId, ids[0])
-        : anyOf(sessionClients.sessionId, ids);
+      only === undefined
+        ? anyOf(sessionClients.sessionId, ids)
+        : eq(sessionClients.sessionId, only);
     const removed = await t.delete(sessionClients).where(bySession).returning();
     const clients = await withClientDetails(
       t,
@@ -265,16 +278,17 @@ export function createSessionsRepository(
       .set({ used: true, usedAt: at })
       .where(
         and(
-          ids.length === 1
-            ? eq(authorizationCodes.sessionId, ids[0])
-            : anyOf(authorizationCodes.sessionId, ids),
+          only === undefined
+            ? anyOf(authorizationCodes.sessionId, ids)
+            : eq(authorizationCodes.sessionId, only),
           eq(authorizationCodes.used, false)
         )
       );
     const sorted = [...ended].sort((a, b) => compare(a.id, b.id));
+    const served = clientsBySession(clients);
     for (const session of sorted) {
-      for (const { detail, notify } of clients) {
-        if (!notify || detail.sessionId !== session.id) continue;
+      for (const { detail, notify } of served.get(session.id) ?? []) {
+        if (!notify) continue;
         await events.emit(t as DbTransaction, {
           type: CLIENT_SESSION_ENDED_EVENT,
           realm: session.realmId,
@@ -286,9 +300,7 @@ export function createSessionsRepository(
     }
     return sorted.map((session) => ({
       session,
-      clients: clients
-        .filter(({ detail }) => detail.sessionId === session.id)
-        .map(({ detail }) => detail),
+      clients: (served.get(session.id) ?? []).map(({ detail }) => detail),
     }));
   }
 
@@ -314,7 +326,8 @@ export function createSessionsRepository(
       .orderBy(asc(sessions.id))
       .$dynamic();
     const locked = await (limit === undefined ? select : select.limit(limit)).for('update');
-    if (locked.length === 0) return { ended: [], last: null, selected: 0 };
+    const last = locked.at(-1);
+    if (last === undefined) return { ended: [], last: null, selected: 0 };
     const ended = await t
       .update(sessions)
       .set({ revokedAt: at, revokedReason: reason })
@@ -330,7 +343,7 @@ export function createSessionsRepository(
       .returning();
     return {
       ended: await finishEnded(t, ended, at),
-      last: locked[locked.length - 1].id,
+      last: last.id,
       selected: locked.length,
     };
   }
@@ -349,6 +362,11 @@ export function createSessionsRepository(
    * `user.client_session_ended` notice per session when it has a
    * `backchannel_logout_uri`. A session whose registry no longer holds the
    * client by then is passed over.
+   *
+   * With `codesToo`, a session is selected too when it is behind an unredeemed
+   * code of the client while its registry does not hold the client, such as a
+   * device's approved request it has not collected: the code is spent, and the
+   * session is among the ended with no `client`, whom no notice is written.
    */
   async function endClientPart(
     t: DbClient,
@@ -356,24 +374,45 @@ export function createSessionsRepository(
     oauthClientId: string,
     where: SQL | undefined,
     reason: ClientSessionEndReason,
-    limit: number
+    limit: number,
+    codesToo = false
   ): Promise<EndedClientSessionsBatch> {
     const at = Date.now();
+    const registered = inArray(
+      sessions.id,
+      t
+        .select({ id: sessionClients.sessionId })
+        .from(sessionClients)
+        .where(eq(sessionClients.oauthClientId, oauthClientId))
+    );
+    const holdsCode = exists(
+      t
+        .select({ one: sql`1` })
+        .from(authorizationCodes)
+        .where(
+          and(
+            eq(authorizationCodes.sessionId, sessions.id),
+            eq(authorizationCodes.oauthClientId, oauthClientId),
+            eq(authorizationCodes.used, false)
+          )
+        )
+    );
     const locked = await t
       .select(getTableColumns(sessions))
       .from(sessions)
-      .innerJoin(
-        sessionClients,
+      .where(
         and(
-          eq(sessionClients.sessionId, sessions.id),
-          eq(sessionClients.oauthClientId, oauthClientId)
+          eq(sessions.realmId, realmId),
+          isNull(sessions.revokedAt),
+          codesToo ? or(registered, holdsCode) : registered,
+          where
         )
       )
-      .where(and(eq(sessions.realmId, realmId), isNull(sessions.revokedAt), where))
       .orderBy(asc(sessions.id))
       .limit(limit)
       .for('no key update', { of: sessions });
-    if (locked.length === 0) return { ended: [], last: null, selected: 0 };
+    const last = locked.at(-1);
+    if (last === undefined) return { ended: [], last: null, selected: 0 };
     const ids = locked.map((session) => session.id);
     const removed = await t
       .delete(sessionClients)
@@ -381,7 +420,7 @@ export function createSessionsRepository(
         and(anyOf(sessionClients.sessionId, ids), eq(sessionClients.oauthClientId, oauthClientId))
       )
       .returning();
-    await t
+    const spent = await t
       .update(authorizationCodes)
       .set({ used: true, usedAt: at })
       .where(
@@ -390,16 +429,23 @@ export function createSessionsRepository(
           eq(authorizationCodes.oauthClientId, oauthClientId),
           eq(authorizationCodes.used, false)
         )
-      );
+      )
+      .returning({ sessionId: authorizationCodes.sessionId });
     const clients = await withClientDetails(
       t,
       removed,
       new Map(locked.map((session) => [session.id, session.realmId]))
     );
     const ended: EndedClientSession[] = [];
+    const served = clientsBySession(clients);
     for (const session of locked) {
-      const part = clients.find(({ detail }) => detail.sessionId === session.id);
-      if (part === undefined) continue;
+      const part = served.get(session.id)?.[0];
+      if (part === undefined) {
+        if (codesToo && spent.some((code) => code.sessionId === session.id)) {
+          ended.push({ session, client: null });
+        }
+        continue;
+      }
       if (part.notify) {
         await events.emit(t as DbTransaction, {
           type: CLIENT_SESSION_ENDED_EVENT,
@@ -411,7 +457,7 @@ export function createSessionsRepository(
       }
       ended.push({ session, client: part.detail });
     }
-    return { ended, last: locked[locked.length - 1].id, selected: locked.length };
+    return { ended, last: last.id, selected: locked.length };
   }
 
   /**
@@ -466,11 +512,10 @@ export function createSessionsRepository(
       registry,
       new Map(rows.map((row) => [row.id, row.realmId]))
     );
+    const served = clientsBySession(clients);
     return rows.map((session) => ({
       session,
-      clients: clients
-        .filter(({ detail }) => detail.sessionId === session.id)
-        .map(({ detail }) => detail),
+      clients: (served.get(session.id) ?? []).map(({ detail }) => detail),
     }));
   }
 
@@ -479,11 +524,11 @@ export function createSessionsRepository(
       const invoker = tx ?? defaultDb;
       // The type already leaves these out; a caller that casts them back in
       // still gets a database id and a live session.
-      const [session] = await invoker
+      const rows = await invoker
         .insert(sessions)
         .values({ ...data, id: undefined, revokedAt: null, revokedReason: null })
         .returning();
-      return session;
+      return returnedRow(rows, 'sessions.create');
     },
 
     async findById(realmId: string, id: string, tx?: DbClient): Promise<Session | undefined> {
@@ -646,6 +691,24 @@ export function createSessionsRepository(
       return true;
     },
 
+    async lockLive(realmId: string, sessionId: string, tx: DbTransaction): Promise<boolean> {
+      // As `recordClient`: a revocation waits for `tx`, and one that
+      // committed first leaves no row that still matches.
+      const [live] = await tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.realmId, realmId),
+            eq(sessions.id, sessionId),
+            isNull(sessions.revokedAt),
+            gt(sessions.expiresAt, Date.now())
+          )
+        )
+        .for('share');
+      return live !== undefined;
+    },
+
     listClientsForSession(
       realmId: string,
       sessionId: string,
@@ -741,16 +804,18 @@ export function createSessionsRepository(
     },
 
     async countLiveForRealm(realmId, at, tx) {
-      const [row] = await (tx ?? defaultDb)
-        .select({ value: count() })
-        .from(sessions)
-        .innerJoin(realms, eq(realms.id, sessions.realmId))
-        .where(
-          and(
-            liveSessionsOf(realmId, at),
-            at.activeSince === undefined ? undefined : gte(sessions.lastSeenAt, at.activeSince)
+      const [row] = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .select({ value: count() })
+          .from(sessions)
+          .innerJoin(realms, eq(realms.id, sessions.realmId))
+          .where(
+            and(
+              liveSessionsOf(realmId, at),
+              at.activeSince === undefined ? undefined : gte(sessions.lastSeenAt, at.activeSince)
+            )
           )
-        );
+      );
       return row?.value ?? 0;
     },
 
@@ -795,7 +860,8 @@ export function createSessionsRepository(
     async endClientSession(realmId, sessionId, oauthClientId, reason, tx) {
       const batch = await inReadCommitted(
         'sessions.endClientSession',
-        (t) => endClientPart(t, realmId, oauthClientId, eq(sessions.id, sessionId), reason, 1),
+        (t) =>
+          endClientPart(t, realmId, oauthClientId, eq(sessions.id, sessionId), reason, 1, true),
         tx
       );
       return batch.ended[0];
@@ -887,7 +953,8 @@ export function createSessionsRepository(
           .orderBy(asc(sessions.id))
           .limit(batch.limit)
           .for('update', { of: sessions });
-        if (locked.length === 0) return { ended: [], last: null, selected: 0 };
+        const last = locked.at(-1);
+        if (last === undefined) return { ended: [], last: null, selected: 0 };
         // The end that came first names the reason; the absolute end wins a
         // tie, and a realm with no idle limit has a NULL idle end, which the
         // comparison leaves to the absolute end. `revoked_at` is the time of
@@ -914,7 +981,7 @@ export function createSessionsRepository(
           .returning(getTableColumns(sessions));
         return {
           ended: await finishEnded(t, ended, batch.now),
-          last: locked[locked.length - 1].id,
+          last: last.id,
           selected: locked.length,
         };
       });
@@ -932,7 +999,8 @@ export function createSessionsRepository(
         .where(and(batch.after === undefined ? undefined : gt(sessions.id, batch.after), ended))
         .orderBy(asc(sessions.id))
         .limit(batch.limit);
-      if (doomed.length === 0) return { deleted: 0, last: null, selected: 0 };
+      const last = doomed.at(-1);
+      if (last === undefined) return { deleted: 0, last: null, selected: 0 };
       // The condition again: a row is deleted only if it still holds when the
       // DELETE reaches it.
       const deleted = await defaultDb
@@ -949,7 +1017,7 @@ export function createSessionsRepository(
         .returning({ id: sessions.id });
       return {
         deleted: deleted.length,
-        last: doomed[doomed.length - 1].id,
+        last: last.id,
         selected: doomed.length,
       };
     },
@@ -1005,6 +1073,19 @@ const DEADLOCK_ATTEMPTS = 3;
 interface ClientDetailWithLogout {
   readonly detail: SessionClientDetail;
   readonly notify: boolean;
+}
+
+/** `clients` by the session they were served in, each session's in the order given. */
+function clientsBySession(
+  clients: readonly ClientDetailWithLogout[]
+): ReadonlyMap<string, readonly ClientDetailWithLogout[]> {
+  const bySession = new Map<string, ClientDetailWithLogout[]>();
+  for (const client of clients) {
+    const served = bySession.get(client.detail.sessionId);
+    if (served === undefined) bySession.set(client.detail.sessionId, [client]);
+    else served.push(client);
+  }
+  return bySession;
 }
 
 /** Whether `error`, or the driver error drizzle wrapped in it, is a deadlock (40P01). */

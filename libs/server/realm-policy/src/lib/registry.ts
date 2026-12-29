@@ -123,26 +123,25 @@ export interface PolicyIssue {
  * value, so a refused secret does not reach a log through it.
  */
 export class PolicyValidationError extends Error {
+  readonly issues: readonly PolicyIssue[];
   override readonly name = 'PolicyValidationError';
 
-  constructor(
-    message: string,
-    readonly issues: readonly PolicyIssue[]
-  ) {
+  constructor(message: string, issues: readonly PolicyIssue[]) {
     super(message);
+    this.issues = issues;
   }
 }
 
 /** An environment value that cannot seed its field. The message never repeats the value. */
 export class PolicySeedError extends Error {
+  readonly key: string;
+  readonly path: string;
   override readonly name = 'PolicySeedError';
 
-  constructor(
-    readonly key: string,
-    readonly path: string,
-    reason: string
-  ) {
+  constructor(key: string, path: string, reason: string) {
     super(`${key} cannot seed the realm policy ${path}: ${reason}`);
+    this.key = key;
+    this.path = path;
   }
 }
 
@@ -329,6 +328,13 @@ function valueAt(root: unknown, segments: readonly string[]): unknown {
   return node;
 }
 
+/** The name of the member the path `segments` ends at. */
+export function memberName(segments: readonly string[]): string {
+  const name = segments.at(-1);
+  if (name === undefined) throw new RangeError('A policy path names a member');
+  return name;
+}
+
 /** Set `value` at `segments` in `root`, creating the groups on the way. */
 function setAt(root: Record<string, unknown>, segments: readonly string[], value: unknown): void {
   let node = root;
@@ -336,7 +342,7 @@ function setAt(root: Record<string, unknown>, segments: readonly string[], value
     if (!isPlainObject(node[segment])) node[segment] = {};
     node = node[segment] as Record<string, unknown>;
   }
-  node[segments[segments.length - 1]] = value;
+  node[memberName(segments)] = value;
 }
 
 /** The kind of value a field's type holds, through optional, nullable, default and pipe wrappers. */
@@ -459,7 +465,7 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     for (const name of names) {
       if (!isMemberName(name)) {
         throw new PolicyDefinitionError(
-          `${where}.${name}: a member name is one lower camelCase word, and not one Object.prototype has`
+          `${where}.${String(name)}: a member name is one lower camelCase word, and not one Object.prototype has`
         );
       }
       const other = folded.get(name.toLowerCase());
@@ -841,7 +847,7 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     for (const entry of entries) {
       if (!entry.field.secret) continue;
       const parent = valueAt(rest, entry.segments.slice(0, -1));
-      const name = entry.segments[entry.segments.length - 1];
+      const name = memberName(entry.segments);
       if (!isPlainObject(parent) || !Object.hasOwn(parent, name)) continue;
       const value = parent[name];
       delete parent[name];
@@ -966,8 +972,8 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     const representation: Record<string, unknown> = {};
     for (const entry of entries) {
       if (entry.field.secret) {
-        const segments = [...entry.segments];
-        segments[segments.length - 1] = setFlagName(segments[segments.length - 1]);
+        const flag = setFlagName(memberName(entry.segments));
+        const segments = [...entry.segments.slice(0, -1), flag];
         setAt(representation, segments, set.has(entry.path));
       } else {
         setAt(representation, entry.segments, structuredClone(valueAt(values, entry.segments)));

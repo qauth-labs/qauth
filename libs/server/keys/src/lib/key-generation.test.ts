@@ -6,6 +6,7 @@ import {
   getSignatureBackend,
   type SignatureAlgorithm,
 } from '@qauth-labs/core-crypto';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { calculateJwkThumbprint, type JWK } from 'jose';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -84,8 +85,8 @@ describe('generateKeyMaterial', () => {
       // stored material and compare.
       const privateKey = createPrivateKey({ key: key.material, format: 'der', type: 'pkcs8' });
       const derived = privateKey.export({ format: 'jwk' });
-      expect(pick({ ...publicJwk }, PUBLIC_MEMBERS[kty])).toEqual(
-        pick({ ...derived }, PUBLIC_MEMBERS[kty])
+      expect(pick({ ...publicJwk }, defined(PUBLIC_MEMBERS[kty]))).toEqual(
+        pick({ ...derived }, defined(PUBLIC_MEMBERS[kty]))
       );
       expect(publicJwk.kty).toBe(kty);
       if (kty === 'EC') expect(publicJwk.crv).toBe('P-256');
@@ -229,7 +230,7 @@ describe('the material of a generated asymmetric key (#1112)', () => {
       expect(exported).toHaveLength(1);
       expect(material.buffer).toBe(exported[0]);
       material.fill(0);
-      expect(isZeroed(new Uint8Array(exported[0]))).toBe(true);
+      expect(isZeroed(new Uint8Array(defined(exported[0])))).toBe(true);
     }
   );
 });

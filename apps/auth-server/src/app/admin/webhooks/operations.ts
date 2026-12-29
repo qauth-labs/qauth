@@ -82,6 +82,13 @@ export const DEFAULT_SECRET_OVERLAP_SECONDS = 86_400;
 /** The longest overlap a rotation takes: 7 days. */
 export const MAX_SECRET_OVERLAP_SECONDS = 7 * 86_400;
 
+/**
+ * The most subscriptions a realm holds, disabled ones among them: each event
+ * is written once for every enabled one, so their number multiplies the work
+ * of every event of the realm.
+ */
+export const MAX_WEBHOOK_SUBSCRIPTIONS = 50;
+
 /** The event categories a subscription receives. */
 export const WEBHOOK_CATEGORIES = ['user', 'admin'] as const;
 
@@ -359,7 +366,7 @@ async function subscriptionOfRequest(
   if (typeof subscriptionId !== 'string') {
     throw new NotFoundError(WEBHOOK_SUBSCRIPTION_ENTITY, String(subscriptionId));
   }
-  // Inside a handler (approvals.create files the request from its own), the
+  // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readWebhookSubscriptionState(
     request.server,

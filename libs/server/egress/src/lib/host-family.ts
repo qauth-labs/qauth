@@ -24,7 +24,9 @@ export function hostFamily(hostname: string, literalFamily: 0 | 4 | 6): string {
     const bytes = parseIpv6(hostname);
     if (bytes === null) return hostname;
     const hextets: string[] = [];
-    for (let i = 0; i < 8; i += 2) hextets.push(((bytes[i] << 8) | bytes[i + 1]).toString(16));
+    for (let i = 0; i < 8; i += 2) {
+      hextets.push((((bytes[i] ?? 0) << 8) | (bytes[i + 1] ?? 0)).toString(16));
+    }
     return `${hextets.join(':')}::/64`;
   }
   return getDomain(hostname, { allowPrivateDomains: true, extractHostname: false }) ?? hostname;

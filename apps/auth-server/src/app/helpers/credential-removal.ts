@@ -8,7 +8,7 @@ import { TOTP_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { isNewCredential, passkeyAuthenticatorOf } from './new-factors';
-import { recordPasswordChange } from './password-change-cutoff';
+import { endSignInsInProgress } from './password-change-cutoff';
 import { signInMethodAllowed } from './sign-in-policy';
 import { signsInNow, type UpstreamLinkServer } from './upstream-links';
 import { emitUserEvent, type EventTransaction, type UserEventOptions } from './user-events';
@@ -273,13 +273,7 @@ export async function removeAccountCredential(
   }
   let opened: OpenedSession[] = [];
   if (whileNew) {
-    opened = (
-      await fastify.repositories.sessions.listNamingCredential(realmId, userId, credential.id, tx)
-    ).map((session) => ({
-      id: session.id,
-      authTime: session.authTime,
-      live: session.revokedAt === null && session.expiresAt > now,
-    }));
+    opened = await sessionsNaming(fastify, account, credential.id, now, tx);
     await revokeWhatOpened(fastify, userId, opened, tx);
     await store.removeRecoveryCodes();
   }
@@ -324,48 +318,79 @@ export async function removeAccountCredential(
 /**
  * After a new credential's removal committed (#1064): every sign-in in
  * progress of the account ends at its next round (the password change's
- * cutoff, `recordPasswordChange`), so none that proved the credential or took
- * a code of the deleted recovery set binds a factor after it; then
- * `endLiveSession` ends each live session it opened, when the caller did not
- * end them in the transaction; and the codes and families are swept once
- * more, for one a session minted meanwhile. None of these can undo the
+ * cutoff, `endSignInsInProgress`), so none that proved the credential or took
+ * a code of the deleted recovery set binds a factor after it; then the
+ * sessions that name the credential are read again, for one a sign-in stored
+ * since the removal read them, `endLiveSession` ends each live one, and the
+ * codes and families of them all are swept once more. None of these can undo the
  * removal and none may fail it: each failure is logged.
  */
 export async function endWhatTheRemovalOpened(
   fastify: Pick<FastifyInstance, 'repositories' | 'redis' | 'log'>,
   account: RemovalAccount,
+  credentialId: string,
   opened: readonly OpenedSession[],
-  endLiveSession?: (sessionId: string) => Promise<unknown>
+  endLiveSession: (sessionId: string) => Promise<unknown>
 ): Promise<void> {
   const { realmId, userId } = account;
+  const sessions = new Map(opened.map((session) => [session.id, session]));
   try {
-    await recordPasswordChange(fastify, realmId, userId, Date.now());
+    await endSignInsInProgress(fastify, realmId, userId);
   } catch (error) {
     fastify.log.error(
       { err: error, realmId },
       'a new credential was removed, but the sign-ins in progress could not be ended'
     );
   }
-  if (endLiveSession !== undefined) {
-    for (const { id } of opened.filter((session) => session.live)) {
-      try {
-        await endLiveSession(id);
-      } catch (error) {
-        fastify.log.error(
-          { err: error, realmId },
-          'a new credential was removed, but a session it opened could not be ended'
-        );
-      }
+  try {
+    for (const session of await sessionsNaming(fastify, account, credentialId, Date.now())) {
+      if (!sessions.has(session.id)) sessions.set(session.id, session);
+    }
+  } catch (error) {
+    fastify.log.error(
+      { err: error, realmId },
+      'a new credential was removed, but the sessions it opened could not be read again'
+    );
+  }
+  for (const { id } of [...sessions.values()].filter((session) => session.live)) {
+    try {
+      await endLiveSession(id);
+    } catch (error) {
+      fastify.log.error(
+        { err: error, realmId },
+        'a new credential was removed, but a session it opened could not be ended'
+      );
     }
   }
   try {
-    await revokeWhatOpened(fastify, userId, opened);
+    await revokeWhatOpened(fastify, userId, [...sessions.values()]);
   } catch (error) {
     fastify.log.error(
       { err: error, realmId },
       'a new credential was removed, but the second sweep of what it opened failed'
     );
   }
+}
+
+/** The sessions whose sign-in bound or proved the credential, ended ones too. */
+async function sessionsNaming(
+  fastify: Pick<FastifyInstance, 'repositories'>,
+  { realmId, userId }: RemovalAccount,
+  credentialId: string,
+  now: number,
+  tx?: EventTransaction
+): Promise<OpenedSession[]> {
+  const rows = await fastify.repositories.sessions.listNamingCredential(
+    realmId,
+    userId,
+    credentialId,
+    tx
+  );
+  return rows.map((session) => ({
+    id: session.id,
+    authTime: session.authTime,
+    live: session.revokedAt === null && session.expiresAt > now,
+  }));
 }
 
 /**

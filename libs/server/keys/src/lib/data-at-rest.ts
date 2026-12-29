@@ -136,6 +136,9 @@ export function parseDataEnvelope(ciphertext: unknown): DataEnvelope {
   }
   const [, kid, ivText, bodyText] = parts;
   if (
+    kid === undefined ||
+    ivText === undefined ||
+    bodyText === undefined ||
     !KID_PATTERN.test(kid) ||
     !BASE64URL_PATTERN.test(ivText) ||
     !BASE64URL_PATTERN.test(bodyText)

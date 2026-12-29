@@ -1,5 +1,5 @@
 // The bot challenge's script: see scripts.ts. Shipped as written, so kept small.
-(async () => {
+void (async () => {
   const form = document.querySelector('form[data-pow]');
   if (!form) return;
   const status = form.querySelector('[data-challenge-status]');

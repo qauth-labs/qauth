@@ -51,7 +51,7 @@ describe('migration 0050 (realm_auth_method_plugins)', () => {
 
   it('only creates the table and its foreign key: no other table is touched', () => {
     expect(statements).toHaveLength(2);
-    expect(statements[0].startsWith('CREATE TABLE "realm_auth_method_plugins" (')).toBe(true);
+    expect(statements[0]?.startsWith('CREATE TABLE "realm_auth_method_plugins" (')).toBe(true);
     expect(statements[1]).toBe(
       'ALTER TABLE "realm_auth_method_plugins" ADD CONSTRAINT "realm_auth_method_plugins_realm_id_realms_id_fk" FOREIGN KEY ("realm_id") REFERENCES "public"."realms"("id") ON DELETE cascade ON UPDATE no action;'
     );

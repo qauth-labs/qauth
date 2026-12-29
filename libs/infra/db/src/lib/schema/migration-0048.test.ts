@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { FIRST_PARTY_PROFILES } from '@qauth-labs/shared-validation';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { firstPartyProfileEnum } from './enums';
 
@@ -59,6 +59,7 @@ describe('migration 0048 (oauth_clients first-party profile)', () => {
   it('only adds, in one ALTER TABLE (one lock, one scan): three nullable columns with no default and six CHECKs, and rewrites no row', () => {
     expect(statements).toHaveLength(2);
     const [alter] = statements.slice(1);
+    assert.isDefined(alter);
     expect(alter.startsWith('ALTER TABLE "oauth_clients"\n')).toBe(true);
     expect(alter.endsWith(';')).toBe(true);
     const clauses = alter

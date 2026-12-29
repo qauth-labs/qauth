@@ -1,4 +1,4 @@
-import { createTlsKeyExchangeRecorder, type TlsKeyExchangeLogger } from '@qauth-labs/core-crypto';
+import { createTlsGroupRecorder, type TlsKeyExchangeLogger } from '@qauth-labs/core-crypto';
 import type { NoticeName } from '@qauth-labs/shared-account-contract';
 
 import type { EmailProvider, EmailResult, EmailService, EmailServiceConfig } from '../types';
@@ -91,14 +91,12 @@ export interface RealmMailSource {
  * never a value.
  */
 export class RealmMailUnavailableError extends Error {
+  readonly realmId: string;
   override readonly name = 'RealmMailUnavailableError';
 
-  constructor(
-    readonly realmId: string,
-    reason: string,
-    options?: { cause?: unknown }
-  ) {
+  constructor(realmId: string, reason: string, options?: { cause?: unknown }) {
     super(`The realm ${realmId} cannot send mail: ${reason}`, options);
+    this.realmId = realmId;
   }
 }
 
@@ -155,7 +153,7 @@ export interface RealmMailServiceOptions {
    */
   readonly createProvider?: (
     transport: MailTransport,
-    recordKeyExchange?: (socket: unknown) => void
+    recordKeyExchange?: (group: string | undefined) => void
   ) => EmailProvider;
   /**
    * Where the key exchange of each realm's SMTP relay is logged (#1210): the
@@ -239,7 +237,7 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
   const { source } = options;
   const createProvider =
     options.createProvider ??
-    ((transport: MailTransport, recordKeyExchange?: (socket: unknown) => void) =>
+    ((transport: MailTransport, recordKeyExchange?: (group: string | undefined) => void) =>
       createEmailProvider(transport, options.smtp, recordKeyExchange));
   const maxRealms = options.maxRealms ?? DEFAULT_MAX_REALMS;
   /** By realm id, in the order they were last used. */
@@ -290,7 +288,7 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
         ? createProvider(transport)
         : createProvider(
             transport,
-            createTlsKeyExchangeRecorder(`SMTP relay of realm ${realmId}`, keyExchangeLog)
+            createTlsGroupRecorder(`SMTP relay of realm ${realmId}`, keyExchangeLog)
           );
     const { fromAddress, fromName } = read.mail;
     return createEmailService(provider, {

@@ -75,12 +75,12 @@ KEK="$(cat "$PQC_INTEROP_KEYS/kek")"
 SESSION_COOKIE_SECRET="$(cat "$PQC_INTEROP_KEYS/session-secret")"
 export DATABASE_URL REDIS_URL JWT_PRIVATE_KEY JWT_PUBLIC_KEY JWT_MLDSA_PRIVATE_KEY KEK SESSION_COOKIE_SECRET
 
-# The image's entrypoint runs `tsx src/main.ts`. The typescript leg deletes
+# The image's entrypoint runs `node /app/main.js`. The typescript leg deletes
 # the binding and its checksum sidecar first: a host without a binding keeps
-# the TypeScript backend.
+# the TypeScript backend. As root, which owns the folder they lie in.
 if [ "$backend" = typescript ]; then
-  boot=(--entrypoint /bin/sh "$SERVER_IMAGE" -c
-    'find /app/node_modules -path "*/@qauth-labs/crypto-native/qauth-crypto-native.*" -type f -delete && exec tsx src/main.ts')
+  boot=(--user root --entrypoint /bin/sh "$SERVER_IMAGE" -c
+    'rm /app/qauth-crypto-native.* && exec node /app/main.js')
 else
   boot=("$SERVER_IMAGE")
 fi

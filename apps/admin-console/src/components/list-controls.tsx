@@ -1,5 +1,5 @@
-import { type SettingControlProps } from '@qauth-labs/ui';
-import { type Translator } from '@qauth-labs/ui/i18n';
+import type { SettingControlProps } from '@qauth-labs/ui';
+import type { Translator } from '@qauth-labs/ui/i18n';
 import { useId, useState } from 'react';
 
 import { FIELD_CLASS, type PolicyCheck } from './realm-policy';

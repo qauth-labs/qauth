@@ -5,7 +5,7 @@ import {
   PROBLEM_TYPE_BASE as INTERACTION_PROBLEM_TYPE_BASE,
   STATUS_TITLES,
 } from '@qauth-labs/shared-interaction-contract';
-import Fastify from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { PROBLEM_CODES, PROBLEM_TYPE_BASE, statusTitle } from '../api-conventions/problem';
@@ -16,7 +16,7 @@ import interactionDocumentRoute from './interaction-document';
  * The route alone is registered: no database, no Redis.
  */
 
-let app: ReturnType<typeof Fastify> | undefined;
+let app: FastifyInstance | undefined;
 
 afterEach(async () => {
   await app?.close();

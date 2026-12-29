@@ -82,8 +82,8 @@ export function readPinFile(
 
   let start = 0;
   let end = bytes.length;
-  while (start < end && SPACE.has(bytes[start])) start++;
-  while (end > start && SPACE.has(bytes[end - 1])) end--;
+  while (start < end && SPACE.has(bytes.readUInt8(start))) start++;
+  while (end > start && SPACE.has(bytes.readUInt8(end - 1))) end--;
   const pin = Buffer.from(bytes.subarray(start, end));
   bytes.fill(0);
 

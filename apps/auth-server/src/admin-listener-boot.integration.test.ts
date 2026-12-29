@@ -2,7 +2,7 @@
  * THE ADMIN LISTENER OF THE REAL ENTRY POINT (issue #511, ADR-019 Decisions 7
  * and 8).
  *
- * Each case starts `src/main.ts` under tsx, as the image runs it, as a child
+ * Each case starts `src/main.ts` from source, under tsx, as a child
  * process: a process, not `app()`, because `main.ts` builds the second
  * instance, binds it and stops it on a signal, and those are the properties.
  *

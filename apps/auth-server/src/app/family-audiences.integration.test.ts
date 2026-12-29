@@ -1,7 +1,9 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -205,7 +207,7 @@ describe('one audience per API family and a guard for each (#509, real container
         : 'SELECT count(*) FROM oauth_clients WHERE client_id = $1',
       clientId === undefined ? [] : [clientId]
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   describe('the 3 by 3 matrix', () => {
@@ -219,7 +221,8 @@ describe('one audience per API family and a guard for each (#509, real container
           // with an admin grant gets the admin audience (#510): the guard is
           // tested here with a token signed directly.
           expect(response.statusCode).toBe(400);
-          tokens[family] = await app().jwtUtils.signAccessToken(
+          tokens[family] = await signTestAccessToken(
+            app(),
             { id: await realmId() },
             {
               sub: familyClientId(family),
@@ -578,7 +581,8 @@ describe('one audience per API family and a guard for each (#509, real container
 
     it('of before #524, with the system client id as audience, is refused everywhere', async () => {
       const { userId } = await portalUser('portal-before@example.com');
-      const before = await app().jwtUtils.signAccessToken(
+      const before = await signTestAccessToken(
+        app(),
         { id: await realmId() },
         { sub: userId, clientId: 'system', aud: 'system' }
       );
@@ -606,7 +610,8 @@ describe('one audience per API family and a guard for each (#509, real container
     it("refuses a realm-A user's family token at realm B", async () => {
       await realmB();
       const userId = await registerPasswordAccount(app(), 'realm-a-dev@example.com');
-      const token = await app().jwtUtils.signAccessToken(
+      const token = await signTestAccessToken(
+        app(),
         { id: await realmId() },
         {
           sub: userId,

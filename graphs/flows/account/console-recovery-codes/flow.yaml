@@ -44,6 +44,14 @@ scope:
       (#1109); a recovery code's use at sign-in (flows/core/recovery-code)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/sign-in-methods
+    - GET /account/v1-rc.1/recovery-codes
+    - POST /account/v1-rc.1/recovery-codes/regenerate
+  account-console:
+    - /security/recovery-codes
+
 context:
   secondFactor:
     values: [true, false]
@@ -169,7 +177,7 @@ states:
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           new set's request for the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:512
+        source: apps/account-console/src/server/account-actions.ts:558
       FAIL.conflict:
         target: conflictRefused
         say: 'the account has no passkey and no authenticator app: the new codes would replace nothing'
@@ -259,7 +267,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the request, and the page shows the new set once.
-    source: apps/account-console/src/server/account-actions.ts:521
+    source: apps/account-console/src/server/account-actions.ts:568
     response:
       body:
         outcome: 'regenerationSignsInAgain: the browser leaves for the sign-in; back on the page, the new set is shown'

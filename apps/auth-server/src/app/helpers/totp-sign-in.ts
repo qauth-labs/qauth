@@ -19,6 +19,7 @@ import type { EngineMailer, MailRealm } from './engine-mail';
 import { newFactorWindowIn } from './new-factor-window';
 import { realmIssuer, type RealmUrlSource } from './realm-url';
 import { tellAccount } from './security-notice';
+import { roundOvertaken } from './sign-in-round-start';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
@@ -171,6 +172,7 @@ export function createServerTotp(
   deps: ServerTotpDependencies
 ): TotpCredentials {
   const credentials = fastify.repositories.userCredentials;
+  const disable = recordedDisable(fastify, 'totp');
   const mail = async (realmId: string, userId: string, notice: EngineMail): Promise<void> =>
     tellAccount(fastify, deps.mailer, await deps.realmOf(realmId), userId, notice);
   const report = (error: unknown, what: string) =>
@@ -181,7 +183,11 @@ export function createServerTotp(
 
   return createRepositoryTotp<EventTransaction>(
     {
-      userCredentials: { ...credentials, setDisabledAt: recordedDisable(fastify, 'totp') },
+      userCredentials: {
+        ...credentials,
+        setDisabledAt: (realmId, providerType, externalSub, disabledAt) =>
+          disable(realmId, providerType, externalSub, disabledAt),
+      },
       users: fastify.repositories.users,
     },
     (work) => fastify.db.transaction(work),
@@ -202,6 +208,14 @@ export function createServerTotp(
           (row) =>
             row.realmId === realmId && (row.disabledAt === undefined || row.disabledAt === null)
         );
+      },
+      // A removal of the account's credentials holds the same lock.
+      signInStands: async ({ realmId, userId }, tx) => {
+        const request = deps.requestOf();
+        if (!(await fastify.repositories.userCredentials.lockUser(realmId, userId, tx))) {
+          return false;
+        }
+        return request === undefined || !(await roundOvertaken(request, realmId, userId));
       },
       // The binding's record commits with it (ADR-019 Decision 8).
       async recorded({ realmId, userId, credentialId, newUntil }, tx) {

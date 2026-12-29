@@ -7,7 +7,7 @@
       "graphs/**/nav.yaml",
       "graphs/**/nav.extracted.yaml"
     ],
-    "./node_modules/@delurio/cli/schemas/domain.schema.json": [
+    "./node_modules/@delurio/cli/schemas/graph.schema.json": [
       "graphs/**/domain.yaml",
       "graphs/**/domain/*.yaml"
     ],

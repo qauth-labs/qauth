@@ -14,8 +14,8 @@ import { EPOCH_MS_NOW } from '../schema/sql-helpers';
  * the repository stores what it is given, and the table's CHECKs refuse a
  * scheme, a media type, dimensions, a size or a digest of the wrong form.
  *
- * A list answers each logo's metadata and never its bytes: only `find`
- * reads the image.
+ * A list answers each logo's metadata and never its bytes: only `find` and
+ * `findImage` read the image.
  */
 
 /** What a logo is, without its bytes. */
@@ -59,6 +59,11 @@ export interface RealmBrandLogosRepository {
     scheme: BrandLogoScheme,
     tx?: DbClient
   ): Promise<RealmBrandLogo | undefined>;
+  /**
+   * The bytes of the realm's logo with that SHA-256, of either scheme, or
+   * `undefined`: for a realm with none, and for a digest an upload replaced.
+   */
+  findImage(realmId: string, sha256: string, tx?: DbClient): Promise<Buffer | undefined>;
   /**
    * Store the realm's logo of the scheme and stamp `updated_at`, on the
    * condition `expectedSha256` names:
@@ -135,6 +140,16 @@ export function createRealmBrandLogosRepository(defaultDb: DbClient): RealmBrand
         .where(inRealm(realmId, scheme))
         .limit(1);
       return row;
+    },
+
+    async findImage(realmId, sha256, tx) {
+      if (!isRealmId(realmId)) return undefined;
+      const [row] = await (tx ?? defaultDb)
+        .select({ image: realmBrandLogos.image })
+        .from(realmBrandLogos)
+        .where(and(eq(realmBrandLogos.realmId, realmId), eq(realmBrandLogos.sha256, sha256)))
+        .limit(1);
+      return row?.image;
     },
 
     async put(logo, options = {}, tx) {

@@ -27,8 +27,9 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const MIGRATION_IDX = 102;
 
@@ -92,7 +93,7 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ($1) RETURNING id`, [
       name,
     ]);
-    return realm.id;
+    return defined(realm).id;
   }
 
   /** A client, as every release before 0102 inserts it: its one hash in the column. */
@@ -110,7 +111,7 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
        VALUES ($1, $2, $3, 'App', '["https://app.example.com/cb"]', $4, $5) RETURNING id`,
       [realmId, clientId, secretHash, method, CREATED_AT]
     );
-    return client.id;
+    return defined(client).id;
   }
 
   async function secretsOf(clientRowId: string): Promise<SecretRow[]> {
@@ -129,7 +130,7 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
       'SELECT client_secret_hash FROM oauth_clients WHERE id = $1',
       [clientRowId]
     );
-    return row.client_secret_hash;
+    return defined(row).client_secret_hash;
   }
 
   it('keeps the secret of every client that authenticates with one, and it still verifies', async () => {
@@ -143,6 +144,7 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     await migrate();
 
     const [secret] = await secretsOf(basic);
+    assert.isDefined(secret);
     expect(secret).toMatchObject({
       client_id: basic,
       slot: 1,
@@ -186,14 +188,17 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     );
     const after = Date.now();
 
-    const [secret] = await secretsOf(client.id);
+    const [secret] = await secretsOf(defined(client).id);
+    assert.isDefined(secret);
     expect(Number(secret.created_at)).toBeLessThanOrEqual(after);
     await db().query(
       `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
        VALUES ($1, $2, 2, 'hash-b', 'Second')`,
-      [realmId, client.id]
+      [realmId, defined(client).id]
     );
-    const [first, second] = await secretsOf(client.id);
+    const [first, second] = await secretsOf(defined(client).id);
+    assert.isDefined(first);
+    assert.isDefined(second);
     expect(Number(second.created_at)).toBeGreaterThanOrEqual(Number(first.created_at));
   });
 

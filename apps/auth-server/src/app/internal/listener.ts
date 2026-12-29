@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { isIPv4 } from 'node:net';
+import { isIPv4, type Socket } from 'node:net';
 import type { Server as TlsServer, TLSSocket } from 'node:tls';
 
 import type { InternalPeerRole, InternalPeerRoles, ServiceRole } from '@qauth-labs/server-config';
@@ -20,6 +20,7 @@ import {
 } from 'fastify-type-provider-zod';
 
 import { env } from '../../config/env';
+import { clientAddressKey } from '../helpers/client-address';
 import { closeWithApp } from '../helpers/listener-close';
 import {
   answerClientError,
@@ -251,7 +252,9 @@ function resolveSocketPeer(
 /**
  * Which TLS files each connection's handshake ran under: a generation the
  * listener bumps on every reload of its files, and the one each connection
- * was made in, stamped when its handshake completes.
+ * was accepted in. A handshake runs under the files served when its
+ * connection was accepted, however late it ends, so a connection whose
+ * handshake spans a reload is of the generation before it.
  */
 class TlsGenerations {
   private generation = 0;
@@ -267,9 +270,9 @@ class TlsGenerations {
     this.generation += 1;
   }
 
-  /** `socket` completed its handshake under the files served now. */
-  stamp(socket: object): void {
-    this.sockets.set(socket, this.generation);
+  /** `socket` completed a handshake that began under the files of `generation`. */
+  stamp(socket: object, generation: number): void {
+    this.sockets.set(socket, generation);
   }
 
   /** The generation `socket` was made in: the current one for a socket never stamped (plain HTTP). */
@@ -371,6 +374,18 @@ export const INTERNAL_HANDSHAKE_TIMEOUT_MS = 10_000;
 export const INTERNAL_MAX_CONNECTIONS = 1_024;
 
 /**
+ * The most connections that may wait for their TLS handshake at once, a
+ * quarter of {@link INTERNAL_MAX_CONNECTIONS}: the rest is left to peers that
+ * completed one. Past it, the connection that has waited longest is closed,
+ * not the new one, so a host that opens connections and sends nothing loses
+ * its own, while a peer's handshake, a few milliseconds long, completes.
+ */
+export const INTERNAL_MAX_PENDING_HANDSHAKES = 256;
+
+/** The most of them one remote address, an IPv6 one by its /64, may have: past it, its own oldest one is closed. */
+export const INTERNAL_MAX_PENDING_HANDSHAKES_PER_ADDRESS = 128;
+
+/**
  * The most connections one peer certificate holds open at once, a quarter of
  * {@link INTERNAL_MAX_CONNECTIONS}; past it, a new connection of that
  * certificate is closed once its handshake shows who it is. So one peer, a
@@ -394,9 +409,12 @@ const MAX_SAMPLED_REASONS = 32;
  * they share one count.
  */
 class LogSampler {
+  private readonly intervalMs: number;
   private readonly reasons = new Map<string, { last: number; skipped: number }>();
 
-  constructor(private readonly intervalMs: number) {}
+  constructor(intervalMs: number) {
+    this.intervalMs = intervalMs;
+  }
 
   /** The count of events of `reason` skipped since the last one let through, or `undefined` to skip this one. */
   take(reason: string, now: number): number | undefined {
@@ -413,6 +431,101 @@ class LogSampler {
     entry.skipped = 0;
     return skipped;
   }
+}
+
+/** A connection whose TLS handshake has not ended. */
+interface PendingHandshake {
+  readonly socket: Socket;
+  readonly address: string;
+  /** The generation of the TLS files its handshake runs under. */
+  readonly generation: number;
+}
+
+/**
+ * What names a connection from its TCP accept to its TLS socket: the address
+ * and port of both ends. A peer may use one port of its own to two addresses
+ * of this host at once, so its end alone names no connection.
+ */
+function connectionKey(
+  socket: Pick<Socket, 'localAddress' | 'localPort' | 'remoteAddress' | 'remotePort'>
+): string {
+  const { localAddress, localPort, remoteAddress, remotePort } = socket;
+  return [localAddress, localPort, remoteAddress, remotePort].join(' ');
+}
+
+/**
+ * Follow each connection from its TCP accept to the end of its handshake: hold
+ * those that wait for it to {@link INTERNAL_MAX_PENDING_HANDSHAKES}, and to
+ * {@link INTERNAL_MAX_PENDING_HANDSHAKES_PER_ADDRESS} for one address, closing
+ * the longest-waiting one past either, and stamp each that completes with the
+ * TLS files' generation at its accept.
+ *
+ * Past the whole cap, the one closed is of the address with the most waiting,
+ * so an address that floods pays for it before any other does.
+ */
+function followHandshakes(
+  tlsServer: TlsServer,
+  generations: TlsGenerations,
+  log: FastifyBaseLogger
+): void {
+  /** In the order they were accepted. */
+  const pending = new Map<string, PendingHandshake>();
+  const perAddress = new Map<string, number>();
+  const closedLog = new LogSampler(REFUSAL_LOG_INTERVAL_MS);
+
+  /** Forget the connection `key` names, unless a later one took the name. */
+  const settle = (key: string, entry: PendingHandshake | undefined): void => {
+    if (entry === undefined || pending.get(key) !== entry) return;
+    pending.delete(key);
+    const left = (perAddress.get(entry.address) ?? 1) - 1;
+    if (left <= 0) perAddress.delete(entry.address);
+    else perAddress.set(entry.address, left);
+  };
+
+  const closeOldestOf = (address: string): void => {
+    for (const [key, entry] of pending) {
+      if (entry.address !== address) continue;
+      const waiting = perAddress.get(address);
+      settle(key, entry);
+      entry.socket.destroy();
+      const suppressed = closedLog.take('pending_handshakes', Date.now());
+      if (suppressed !== undefined) {
+        log.warn(
+          { remoteAddress: address, waiting, suppressed },
+          'Closed an internal connection: too many connections are waiting for their TLS handshake'
+        );
+      }
+      return;
+    }
+  };
+
+  tlsServer.on('connection', (socket: Socket) => {
+    const key = connectionKey(socket);
+    const address = clientAddressKey({ socket });
+    // A connection closed whose 'close' has not run yet may have left its name.
+    settle(key, pending.get(key));
+    const entry: PendingHandshake = { socket, address, generation: generations.current };
+    pending.set(key, entry);
+    const waiting = (perAddress.get(address) ?? 0) + 1;
+    perAddress.set(address, waiting);
+    socket.once('close', () => settle(key, entry));
+    if (waiting > INTERNAL_MAX_PENDING_HANDSHAKES_PER_ADDRESS) {
+      closeOldestOf(address);
+    } else if (pending.size > INTERNAL_MAX_PENDING_HANDSHAKES) {
+      const [busiest] = [...perAddress].reduce((most, next) => (next[1] > most[1] ? next : most));
+      closeOldestOf(busiest);
+    }
+  });
+
+  // Registered after the HTTP layer's own listener, and run in the same
+  // emit, so before the connection's first request is read.
+  tlsServer.on('secureConnection', (socket: TLSSocket) => {
+    const key = connectionKey(socket);
+    const entry = pending.get(key);
+    // One this listener did not see accepted counts as made before any reload.
+    generations.stamp(socket, entry?.generation ?? -1);
+    settle(key, entry);
+  });
 }
 
 /**
@@ -500,7 +613,8 @@ function isKeyExchangeRefusal(error: Error): boolean {
  *   was made; each 403 closes its connection;
  * - at most {@link INTERNAL_MAX_CONNECTIONS} connections are open at once,
  *   and with `tls` at most {@link INTERNAL_MAX_CONNECTIONS_PER_PEER} of one
- *   peer certificate.
+ *   peer certificate and {@link INTERNAL_MAX_PENDING_HANDSHAKES} that have
+ *   not completed their handshake.
  */
 export function createInternalServer(options: InternalServerOptions): FastifyInstance {
   const { tls } = options;
@@ -557,9 +671,7 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
 
   if (tls !== undefined) {
     const tlsServer = server.server as unknown as TlsServer;
-    // Registered after the HTTP layer's own listener, and run in the same
-    // emit, so before the connection's first request is read.
-    tlsServer.on('secureConnection', (socket) => generations.stamp(socket));
+    followHandshakes(tlsServer, generations, server.log);
     limitConnectionsPerPeer(
       tlsServer,
       options.maxConnectionsPerPeer ?? INTERNAL_MAX_CONNECTIONS_PER_PEER,

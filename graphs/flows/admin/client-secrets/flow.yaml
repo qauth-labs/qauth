@@ -47,6 +47,13 @@ scope:
     - "the reveal of the new secret: the design system's SecretReveal, which Escape and the backdrop do not close, and
       whose copy buttons move this flow nowhere"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets
+    - DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets/{secretId}
+  admin-console:
+    - /clients/{clientId}
+
 context:
   takesSecret:
     values: [true, false]
@@ -295,7 +302,7 @@ states:
       CLOSE:
         target: secretAdded
         say: 'the admin closes the reveal: the console loads the tab again with ?done=secret-added'
-        source: libs/ui/src/client-access/secrets-panel.tsx:292
+        source: libs/ui/src/client-access/secrets-panel.tsx:293
 
   secretsMoved:
     title: Say the client changed since the page loaded

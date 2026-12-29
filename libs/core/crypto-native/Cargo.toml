@@ -1,7 +1,9 @@
 [package]
 name = "qauth-crypto-native"
 version = "0.0.0"
-edition = "2021"
+edition = "2024"
+# The oldest compiler the crate is built with: the line rust-toolchain.toml pins.
+rust-version = "1.100"
 publish = false
 # Matches the workspace licence. Required so `cargo deny check licenses` can
 # evaluate the FULL graph (an unlicensed root fails the gate) — #277.
@@ -15,19 +17,26 @@ crate-type = ["cdylib"]
 napi = { version = "3", default-features = false, features = ["napi8"] }
 # Without `type-def`, which records the exports for the napi CLI to write an
 # index.d.ts from: scripts/build-addon.mjs keeps only the binding, and that step
-# is the one part of the CLI that loads the TypeScript 6 API (#1557). The
+# is the one part of the build that loads the TypeScript 6 API (#1557). The
 # binding is the same bytes with and without it.
 napi-derive = { version = "3", default-features = false, features = ["strict"] }
 # aws-lc-rs ML-DSA-65 (FIPS 204). 1.18 moved ML-DSA from the `unstable` module
 # into `aws_lc_rs::signature`, so the `unstable` feature is no longer enabled.
 # EXACT-pinned: a young PQC API on the signing path — upgrade only deliberately.
-# Its aws-lc-sys 0.46.0 (AWS-LC 5.11.0) builds ML-DSA from mldsa-native v2.0.0,
+# Its aws-lc-sys 0.48.0 (AWS-LC 5.16.0) builds ML-DSA from mldsa-native v2.0.0,
 # the formally verified implementation (#1197; README, "What the pinned crate
 # compiles"). A bump must keep that import.
-aws-lc-rs = { version = "=1.18.2" }
+aws-lc-rs = { version = "=1.20.0" }
 
 [build-dependencies]
 napi-build = "2"
+
+[lints.rust]
+# No unsafe code is written in this crate: the FFI is in its dependencies and in
+# what napi's macros generate. `deny`, not `forbid`: that generated code carries
+# its own `#[allow(unsafe_code)]`, which `forbid` rejects (E0453). So an `#[allow]`
+# in this source would lift the lint too, and a review must not let one in.
+unsafe_code = "deny"
 
 [profile.release]
 lto = true

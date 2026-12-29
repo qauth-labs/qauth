@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * action-refs — every `uses:` in the workflows names a major tag or a full
- * commit SHA, never a branch or `latest` (#796). The rules live in `lib.mjs`
+ * action-refs — every `uses:` in the workflows names an exact release or a
+ * full commit SHA, never a branch or `latest` (#796). The rules live in `lib.mjs`
  * and are unit-tested there; this file reads the workflow directory and
  * reports.
  *

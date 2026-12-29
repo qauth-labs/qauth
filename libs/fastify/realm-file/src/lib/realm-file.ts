@@ -8,10 +8,15 @@ import type { SystemClientSpec } from '@qauth-labs/infra-db/system-client';
 import { REALM_POLICY_REGISTRY, type RealmPolicies } from '@qauth-labs/server-realm-policy';
 import { z } from 'zod';
 
-import { URL_CREDENTIALS_MESSAGE, urlCredentialPaths } from './credentials';
+import { realmFileShapeProblem, URL_CREDENTIALS_MESSAGE, urlCredentialPaths } from './credentials';
 import { REALM_FILE_FORMAT } from './format';
 import { IDENTITY_PROVIDERS_MAX, realmFileIdentityProviderSchema } from './identity-providers';
-import { jsonPointer, type RealmFileIssue, realmFileIssues } from './issues';
+import {
+  boundedIssues,
+  MAX_REALM_FILE_ISSUES,
+  type RealmFileIssue,
+  realmFileIssues,
+} from './issues';
 import {
   REALM_FILE_SECTIONS,
   realmFileClientSchema,
@@ -222,7 +227,8 @@ function withSystemClientId(raw: unknown, options: ParseRealmFileOptions): unkno
 }
 
 /**
- * Parse a realm file, already read as JSON, and say every issue it has.
+ * Parse a realm file, already read as JSON, and say every issue it has, up to
+ * `MAX_REALM_FILE_ISSUES`.
  *
  * A string that is a URL with a user name or password is refused wherever it
  * is (`./credentials`), with an issue of its own that never quotes it. Any
@@ -234,18 +240,29 @@ export function safeParseRealmFile(
   raw: unknown,
   options: ParseRealmFileOptions = {}
 ): RealmFileParseResult {
-  const credentialPaths = urlCredentialPaths(raw);
-  const credentials: RealmFileIssue[] = credentialPaths.map((path) => ({
-    path,
-    pointer: jsonPointer(path),
-    message: URL_CREDENTIALS_MESSAGE,
-  }));
+  const shape = realmFileShapeProblem(raw);
+  if (shape !== undefined) {
+    return { success: false, issues: [{ path: [], pointer: '', message: shape }] };
+  }
+  const credentialPaths = urlCredentialPaths(raw, MAX_REALM_FILE_ISSUES + 1);
+  const credentials = credentialPaths.map((path) => ({ path, message: URL_CREDENTIALS_MESSAGE }));
+  if (credentials.length > MAX_REALM_FILE_ISSUES) {
+    // Not all of them were looked for, so no message of the schema is
+    // answered: it might quote one that was not.
+    return {
+      success: false,
+      issues: [
+        ...boundedIssues(credentials.slice(0, MAX_REALM_FILE_ISSUES)),
+        { path: [], pointer: '', message: 'the file has more problems: correct these first' },
+      ],
+    };
+  }
   const result = realmFileSchema().safeParse(withSystemClientId(raw, options));
   if (result.success && credentials.length === 0) {
     return { success: true, file: result.data as RealmFile };
   }
   const issues = result.success ? [] : realmFileIssues(result.error, credentialPaths);
-  return { success: false, issues: [...issues, ...credentials] };
+  return { success: false, issues: boundedIssues([...issues, ...credentials]) };
 }
 
 /**

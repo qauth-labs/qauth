@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { PASSWORD_LADDER_POLICY } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -27,8 +28,14 @@ describe('the fixed sign-in values of the admin console (#696)', () => {
   it('shows the codes every authenticator app reads, a ladder that never locks, and the floor', () => {
     expect(signInFactsMetadata()).toMatchObject({
       totp: { algorithm: 'SHA1', digits: 6, periodSeconds: 30 },
-      ladder: { freeFailures: 5, firstWaitSeconds: 1, maxWaitSeconds: 900, hardCeiling: 100 },
-      bruteForceFloor: { maxAttempts: 100, minWindowSeconds: 60, minLockoutSeconds: 60 },
+      ladder: { firstWaitSeconds: 1, hardCeiling: 100 },
+      bruteForceFloor: { maxAttempts: 5, minLockoutSeconds: 900, maxLockoutSeconds: 86_400 },
     });
+  });
+
+  it('takes the floor of a realm’s thresholds from the ladder’s own numbers (#1603)', () => {
+    const { bruteForceFloor } = signInFactsMetadata();
+    expect(bruteForceFloor.maxAttempts).toBe(PASSWORD_LADDER_POLICY.freeFailures);
+    expect(bruteForceFloor.minLockoutSeconds * 1_000).toBe(PASSWORD_LADDER_POLICY.maxWaitMs);
   });
 });

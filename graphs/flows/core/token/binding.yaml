@@ -4,15 +4,11 @@
 # Never run it against a deployment that serves real users: its setups give clients a secret, and an account an admin
 # role, and the secret, that account's password and the clients' signing key are all public.
 #
-# Nothing replays it yet, and two things come first:
-#
-# - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
-#   issuer; `issuer`, the same address, which a client assertion names as its audience and a DPoP proof in its htu; and
-#   `databaseUrl` and `cacheUrl`, how a command reaches the server's stores.
-# - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and
-#   sets TOKEN_RATE_LIMIT to `tokenRateLimit` below and DPOP_ENABLED=true. Hybrid signing is on, its default. The
-#   server, its database and its cache are throwaway ones: the scenarios change the realm master, and a walk that breaks
-#   off leaves its changes there.
+# The server, its stores and the PKCE pair are those of the shared server binding, which this file extends; `issuer` is
+# what a client assertion names as its audience and a DPoP proof in its htu. The job that starts the server (#568) loads
+# graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and sets TOKEN_RATE_LIMIT to `tokenRateLimit` below
+# and DPOP_ENABLED=true. Hybrid signing is on, its default. The server, its database and its cache are throwaway ones:
+# the scenarios change the realm master, and a walk that breaks off leaves its changes there.
 #
 # What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
 # Each event is one request, by the grant it is for; a scenario changes it with `request`. A code or a refresh token is
@@ -23,7 +19,8 @@
 # A secret is written the same way, since the seed gives each client a random one. A change of a client is undone in
 # the teardown.
 #
-# No scenario reaches these exits:
+# No scenario reaches these exits, and a flow test on the real server does
+# (apps/auth-server/src/app/token.flow.integration.test.ts):
 # - what fails once the checks have passed: the signer (FAIL.busy, FAIL.unreachable, FAIL.server of signingTokens), the
 #   stores (server_error.store), and the two lost races (FAIL.lostRace), which end as the scenarios usedCode and
 #   rotatedToken do;
@@ -31,16 +28,13 @@
 schema: delurio-graph/0
 kind: binding
 flow: core.token
-extends: ../../../bindings/server.binding.yaml # written by #565
+extends: ../../../bindings/server.binding.yaml
 
 vars:
   tokenRateLimit: 1000
+  tokenCounts: fastify-rate-limit-*token* # the route's, and that of the requests that prove no client
   client: token-web
   redirectUri: https://token-web.example/callback
-  pkce:
-    # a throwaway pair, for replays only: the challenge is S256 of the verifier
-    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
-    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
   # the secret of token-basic, token-post and token-agent, once a setup has written it: the password of the accounts of
   # graphs/fixtures/users.sql, whose Argon2id hash is there too. A throwaway, for replays only
   secret: replay-sign-in-throwaway-2026
@@ -167,6 +161,8 @@ vars:
       ['exp', now + 60], ['jti', c.randomUUID()]]), key = c.createPrivateKey(o([['format', 'jwk'], ['key', o([['kty',
       'OKP'], ['crv', 'Ed25519'], ['x', x], ['d', d]])]])); process.stdout.write(text + '.' + c.sign(null,
       Buffer.from(text), key).toString('base64url'))
+    # not node: what the cache runs to delete the counts whose keys match <pattern>
+    forgetCounts: for _, key in ipairs(redis.call('KEYS', ARGV[1])) do redis.call('DEL', key) end
     # a DPoP proof of a new key, for a POST: <htu>
     proof: >-
       const c = require('node:crypto'), o = Object.fromEntries, pair = c.generateKeyPairSync('ec', o([['namedCurve',
@@ -516,8 +512,10 @@ scenarios:
     walks: [[REDEEM_CODE]]
 
   rateLimited:
-    # an address that has used up its requests; its counters are deleted after, so that the next walk starts with its
-    # own
+    # an address that has used up its requests. Two counts have the same limit: the route's, which this exit is of, and
+    # that of the requests that prove no client, which is asked first and says so in other words. So both start empty,
+    # and the first five requests are of a client that proves itself: the route's count is five ahead, and full first.
+    # They are deleted after, so that the next walk starts with its own.
     given:
       gate: rateLimited
       method: none
@@ -534,17 +532,23 @@ scenarios:
       refresh: active
       issuance: issuable
     setup:
-      - request: { method: POST, url: /oauth/token, form: { grant_type: password } }
-        repeat: '{tokenRateLimit}'
-    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [valkey-cli, -u, '{cacheUrl}', EVAL, '{script.forgetCounts}', '0', '{tokenCounts}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.tokenBasic}' }
+          form: { grant_type: client_credentials, scope: 'read:notes' }
+        repeat: 5
       - run:
-          - valkey-cli
-          - -u
-          - '{cacheUrl}'
-          - EVAL
-          - "for _, key in ipairs(redis.call('KEYS', ARGV[1])) do redis.call('DEL', key) end"
-          - '0'
-          - fastify-rate-limit-POST/oauth/token-*
+          - node
+          - scripts/graph-bindings/spend-limit.mjs
+          - '{issuer}/oauth/token'
+          - '{tokenRateLimit}'
+          - application/x-www-form-urlencoded
+          - grant_type=password
+    teardown:
+      - run: [valkey-cli, -u, '{cacheUrl}', EVAL, '{script.forgetCounts}', '0', '{tokenCounts}']
     walks: [[REDEEM_CODE]]
 
   otherMediaType:
@@ -3167,10 +3171,10 @@ scenarios:
     walks: [[REDEEM_CODE]]
 
   scopesWithheld:
-    # an admin scope alone, for a client that does not list the admin API
+    # an admin scope alone, which the client lists, for an account that holds no admin grant
     given:
       gate: open
-      method: none
+      method: assertion
       mechanisms: single
       secret: matches
       assertion: good
@@ -3184,9 +3188,26 @@ scenarios:
       refresh: active
       issuance: scopesWithheld
     vars:
+      codeClient: token-admin
       codeScopes: '["qauth:admin:read"]'
     setup:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
     walks: [[REDEEM_CODE]]
 
   resourceWithoutKey:

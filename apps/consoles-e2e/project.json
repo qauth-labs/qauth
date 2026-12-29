@@ -1,0 +1,79 @@
+{
+  "name": "consoles-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/consoles-e2e/src",
+  "projectType": "application",
+  "tags": ["scope:consoles-e2e", "type:testing"],
+  "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "externalDependencies": ["vitest"]
+        },
+        {
+          "env": "CI"
+        },
+        "{workspaceRoot}/tsconfig.base.json",
+        "{workspaceRoot}/vitest.config.mts",
+        "{workspaceRoot}/scripts/console-clients.mjs",
+        "{workspaceRoot}/apps/docs-site/src/content/docs/operate/consoles.md"
+      ],
+      "metadata": {
+        "description": "The project's own unit tests, without Docker: its configuration, the reader of the docs page's commands on the page itself, and scripts/console-clients.mjs, whose manifest must parse as a seed manifest and register the account console as the migration runner does. The page and the script are inputs because the tests read them."
+      }
+    },
+    "test-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/apps/docs-site/src/content/docs/operate/consoles.md",
+        "{workspaceRoot}/scripts/console-clients.mjs",
+        "{workspaceRoot}/docker-compose.yml",
+        "{workspaceRoot}/docker-compose.consoles.yml",
+        "{workspaceRoot}/.env.docker.example",
+        "{workspaceRoot}/deploy/local/**/*",
+        "{workspaceRoot}/deploy/reference/proxy/nginx.conf",
+        "{workspaceRoot}/deploy/reference/proxy/qauth/**/*",
+        "{workspaceRoot}/apps/*/Dockerfile",
+        "{workspaceRoot}/apps/account-console/src/routes/signed-out.tsx",
+        "{workspaceRoot}/apps/account-console/src/server/**/*",
+        "{workspaceRoot}/apps/admin-console/src/routes/signed-out.tsx",
+        "{workspaceRoot}/apps/admin-console/src/server/**/*",
+        "{workspaceRoot}/apps/auth-server/esbuild.config.cjs",
+        "{workspaceRoot}/apps/auth-server/src/app/app.ts",
+        "{workspaceRoot}/apps/auth-server/src/config/**/*",
+        "{workspaceRoot}/apps/auth-server/src/break-glass.ts",
+        "{workspaceRoot}/apps/auth-server/src/seed-oauth-clients.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/admin/listener.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/admin/pipeline.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/admin-enrolment.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/authorization-*.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/interaction*.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/routes/auth/admin-enrolment.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/routes/interaction-*.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/routes/oauth/authorize.ts",
+        "{workspaceRoot}/apps/ceremony-app/src/**/*",
+        "{workspaceRoot}/apps/migration-runner/src/**/*",
+        "{workspaceRoot}/libs/infra/db/drizzle/**/*",
+        "{workspaceRoot}/libs/infra/db/src/scripts/**/*",
+        "{workspaceRoot}/libs/server/config/src/**/*",
+        "!{workspaceRoot}/apps/**/*.test.ts",
+        "!{workspaceRoot}/apps/**/*.test.tsx",
+        "!{workspaceRoot}/libs/**/*.test.ts",
+        "{projectRoot}/src/suites/*.consoles.test.ts"
+      ],
+      "options": {
+        "command": "vitest run --config vitest.consoles.config.mts",
+        "cwd": "apps/consoles-e2e",
+        "forwardAllArgs": true
+      },
+      "metadata": {
+        "description": "Follow the docs page operate/consoles on a copy of the checkout (#1601): run the commands of its walkthrough as the page shows them, check that the auth server gets the switches of .env and that no published port reaches the admin API, enrol the first admin from the printed link, and sign in to the admin console and the account console with the passkey, in headless Chromium with a virtual authenticator. Builds docker-compose.yml's images from the checkout. Needs Docker with Compose 2.24.4 or later, openssl, the ports 3000 to 3004, 5432 and 6379, and the browser of the pinned Playwright (`pnpm exec playwright install chromium-headless-shell`), which the run installs itself on CI. CI's `integration` job runs it when a change reaches its inputs. See apps/consoles-e2e/README.md."
+      }
+    }
+  }
+}

@@ -26,6 +26,10 @@ export default defineConfig({
       // `scripts/upgrade-test/upgrade-test.sh` run, against packages the
       // workspace no longer has.
       'tmp/**',
+      // The browser tests (#1556) run in Chromium, not here: each UI project's
+      // own config runs them (`browserProject`, vitest.browser.mts), and
+      // `vitest.unit.config.mts` runs them beside every other unit test.
+      '**/*.browser.test.{ts,tsx}',
       // Docker-backed repository integration suite (#167). Kept out of the
       // fast unit run so CI needs no Postgres/Redis; run it via the dedicated
       // `test-integration` target instead.
@@ -36,7 +40,7 @@ export default defineConfig({
       '**/*.wire.test.ts',
       // The upgrade test (#475) talks to a RUNNING baseline release and then to
       // the new build. `apps/upgrade-test/vitest.upgrade.config.mts` runs it,
-      // through the `upgrade-test:populate`, `:verify` and `:smoke` targets and
+      // through the `upgrade-test:populate`, `:verify-upgrade` and `:smoke` targets and
       // the `upgrade-test` CI job.
       '**/*.upgrade.test.ts',
       // The distributed end-to-end suites (#543) start the reference
@@ -44,6 +48,11 @@ export default defineConfig({
       // `apps/distributed-e2e/vitest.distributed.config.mts` runs them, through
       // the `distributed-e2e:test-integration` target and CI's `integration` job.
       '**/*.distributed.test.ts',
+      // The consoles' end-to-end suite (#1601) runs the commands of the docs page
+      // operate/consoles with Docker Compose, and signs in to both consoles.
+      // `apps/consoles-e2e/vitest.consoles.config.mts` runs it, through the
+      // `consoles-e2e:test-integration` target and CI's `integration` job.
+      '**/*.consoles.test.ts',
       // The proxy-headers suite (#575) runs the reference proxy in front of
       // the ceremony-app image in Docker.
       // `deploy/reference/proxy/vitest.proxy-headers.config.mts` runs it,
@@ -73,6 +82,8 @@ export default defineConfig({
         '**/*.integration.test.ts',
         '**/__tests__/**',
         '**/test/**',
+        // Data, not code. The browser loads it as a module, which v8 lists.
+        '**/*.json',
       ],
       // Modest global gate: comfortably below today's numbers (statements
       // ~80%, branches ~66%) so it passes now and fails CI on a real

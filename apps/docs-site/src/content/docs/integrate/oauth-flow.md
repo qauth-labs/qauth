@@ -186,13 +186,19 @@ issued to your client, verified with the realm's keys and accepted expired,
 and names its `sub`. When both are sent, `id_token_hint` decides. A hint only
 picks among the accounts this browser is already signed in to: it never
 signs anyone in, and an `id_token_hint` that does not verify, or was issued
-to another client, names no signed-in account. `max_age` applies to the
+to another client, names no signed-in account. When the person signs in to
+another account than the one a valid `id_token_hint` names, your client gets
+`login_required` and no code; to go on with that account, ask again without the
+hint. `prompt=create` reads no hint. `max_age` applies to the
 account chosen. The errors go to the `redirect_uri` with `state` and `iss`,
 as any authorization error does. Under `prompt=none`, a `login_hint` whose
-account needs a sign-in, a consent or another interaction, or for which the
-request is refused, gets the same `login_required` as one that names no
-signed-in account, so a guess tells a
-client nothing about the browser's accounts. The account a request goes on
+account needs a sign-in, a consent or another interaction gets the same
+`login_required` as one that names no signed-in account, so a guess tells a
+client nothing about the browser's accounts. For the same reason, a request your
+client may not make (an agent scope above its cap, a QAuth API audience it does
+not list) is refused before QAuth reads the browser's accounts, and a request
+whose consent screen cannot be shown ends on a page of QAuth, with a link back to
+your `redirect_uri`. The account a request goes on
 with becomes the one the browser acts as once a code is issued for it, or the
 consent page shows it: a request answered with an error leaves the browser
 as it was.
@@ -235,7 +241,9 @@ client's allowlist as its ceiling.
 `redirect_uri` and each `resource` are absolute URIs of at most 2048
 characters, written in ASCII as RFC 3986 requires: an internationalised host in
 its `xn--` form, any other non-ASCII character percent-encoded. A raw Unicode
-character or a space is refused with `400`.
+character or a space is refused: with `400` in `redirect_uri`, and with
+`invalid_request` at your `redirect_uri` in a `resource`
+([Errors](#errors)).
 
 #### Routing to an upstream provider
 
@@ -268,7 +276,9 @@ the account gives after it adds `["pop","mfa"]` beside the claim.
 
 `qauth_link=<type>` links an account of one of the realm's upstream identity
 providers to the person's QAuth account (#670), as the account console's
-"Link an account" does. The browser goes to that provider first, then the
+"Link an account" does. The browser goes to that provider first. A hosted page
+then says which account there it is, in a short form (`a…@gmail.com`, or `a…`
+when the provider did not verify the address), and the
 person signs in to their QAuth account again, under its MFA policy, whatever
 session the browser already has: a session never links an account on its own
 (NIST SP 800-63C-4 §5.4). That sign-in takes the account's own factors, or
@@ -311,7 +321,7 @@ to learn whether one was added. The request is refused, by a redirect to your
 | `prompt=none`: a set-up always signs the person in                                       | `login_required`      |
 
 Only an operator gives a client the account API's audience. Any other value of
-the parameter is refused with `400`, never redirected. QAuth-defined, so other
+the parameter is refused the same way, with `invalid_request`. QAuth-defined, so other
 authorization servers ignore it. [Account API from a backend](/integrate/account-api-backend/#adding-a-passkey)
 shows the request a console sends.
 
@@ -321,8 +331,9 @@ shows the request a console sends.
 (#1507), so that they can sign in with it. The person signs in again, with the
 account's strongest factor, whatever session the browser already has. Then the
 hosted pages run the [wallet link](/integrate/wallet-login/#account-linking-238)
-on the realm's own origin, for a wallet on the same device alone, and the
-request goes on to the consent or the code as after any sign-in.
+on the realm's own origin, for a wallet on the same device alone: the person
+confirms the credential the wallet sent before it is linked. The request then goes
+on to the consent or the code as after any sign-in.
 
 The code comes back whether or not a wallet was linked: one that was refused, or
 that another account already has, is said on the hosted page, which then goes
@@ -434,7 +445,9 @@ apps: a **loopback** redirect may carry **any port**.
 QAuth flow: if there's no active session it shows the **login** page; then a
 **consent** screen for the requested scopes, naming each requested `resource`
 as the audience (skipped if a prior consent already covers those scopes for
-every requested `resource`). See [Hosted UI](/integrate/hosted-ui/) for the
+every requested `resource`, but
+[never for some clients](/integrate/hosted-ui/#a-stored-consent-that-does-not-skip-the-screen),
+among them a public client on a loopback redirect URI, as here). See [Hosted UI](/integrate/hosted-ui/) for the
 screens and how the browser moves through them. On approval it redirects:
 
 ```
@@ -501,7 +514,9 @@ Notes:
   row they can review and revoke in the account console. A client registered for
   `authorization_code` alone gets no refresh token, however its consent was
   given: the `refresh_token` grant would refuse it with `unauthorized_client`.
-  A consent remembered for one resource server does not cover another. If they
+  A consent remembered for one resource server does not cover another. One
+  consent remembers at most 100 resources, and about 64 KiB of them; past that
+  it forgets others, and the user is asked again when you next name one. If they
   untick **Remember this decision** on the consent screen, the approval is
   one-time: the member is absent, and you send them through `/oauth/authorize`
   again once the access token expires. For an AI agent client (`is_agent`)
@@ -532,16 +547,16 @@ Notes:
 Beyond the standard `iss` / `sub` / `aud` / `exp` / `iat`, `id_token` carries
 (all via `signIdToken`, `libs/server/jwt/src/lib/jwt-service.ts:176-226`):
 
-| Claim            | Present when                                                                                                                                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nonce`          | The authorize request sent one (OIDC Core §3.1.3.6) — echoed back unmodified.                                                                                                      |
-| `auth_time`      | A sign-in backs the code: the session's real authentication time, epoch seconds. Not after a registration or a reset.                                                              |
-| `amr`            | A sign-in backs the code and stored its methods: RFC 8176 values, `["pwd"]` for a password. Not after a registration or a reset, nor for a session from before QAuth stored them.  |
-| `qauth_upstream` | The sign-in that backs the code completed with an upstream provider's proof: that provider's type, as `qauth_upstream` routes to it (`oidc_corp`). Absent for every other sign-in. |
-| `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                              |
-| `name`           | The granted scope includes `profile` **and** the user has a `firstName` and/or `lastName` set.                                                                                     |
-| `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                      |
-| `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                             |
+| Claim            | Present when                                                                                                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nonce`          | The authorize request sent one (OIDC Core §3.1.3.6) — echoed back unmodified.                                                                                                                                           |
+| `auth_time`      | A sign-in backs the code: the session's real authentication time, epoch seconds. Not after a registration or a reset, nor for a sign-in through an upstream provider that did not show when the person signed in there. |
+| `amr`            | A sign-in backs the code and stored its methods: RFC 8176 values, `["pwd"]` for a password. Not after a registration or a reset, nor for a session from before QAuth stored them.                                       |
+| `qauth_upstream` | The sign-in that backs the code completed with an upstream provider's proof: that provider's type, as `qauth_upstream` routes to it (`oidc_corp`). Absent for every other sign-in.                                      |
+| `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                                                                   |
+| `name`           | The granted scope includes `profile` **and** the account has a [display name](#the-name-claim).                                                                                                                         |
+| `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                                                           |
+| `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                                                                  |
 
 `sid` names the browser session the user signed in with on the auth server, and
 is what back-channel logout will name when that session ends (ADR-019 Decisions
@@ -560,6 +575,33 @@ token and [UserInfo](#userinfo-oidc) use, so all three never disagree within
 one issuance. `name` follows the rule UserInfo applies (OIDC Core §5.4), so a
 client that asks only for `openid` gets no `name` from either.
 
+#### The `name` claim
+
+`name` is what a person is called. It is what the account holds in the `name`
+field of the realm's [user profile](/integrate/hosted-ui/#the-display-name): the
+person gives it when they sign up, or when the realm requires it and they have
+none, and changes it in the account console. Until they give one, it is the first
+and last name an admin or an import gave the account, joined with a space. An
+account with neither has no `name` claim, so treat it as optional. A name a person
+gives is one line of plain text in Unicode NFC, up to 100 characters unless the
+realm set another limit; a first and last name may be longer. A person may write
+any name there, so never decide from it who somebody is: that is `iss` and `sub`.
+
+A changed name is in the next ID token and the next [UserInfo](#userinfo-oidc)
+response. A refresh issues no ID token, so an app that keeps the name reads UserInfo
+again, for example each time it refreshes.
+
+A person's own change is also the event
+[`user.profile_changed`](/reference/events/#userprofile_changed-v1-rc0), which the
+realm's admin may send to a [webhook](/integrate/webhooks/). It names the account
+(`subject.id`, the `sub`) and the fields that changed, never a value: when `fields`
+holds `name`, read UserInfo with that user's access token. A webhook is the realm's,
+not one app's: it gets the event for **every** account, whether or not the person
+uses the app or shared their profile with it, with the address and browser the change
+came from. Send it only to a receiver of the realm's operator, never to a third
+party's app. An admin's change of the first or last name is in the realm's admin
+events instead.
+
 The **access token** follows the same `email` rule on every grant
 (`authorization_code`, `refresh_token`, token exchange, `jwt-bearer`): it
 carries `email`/`email_verified` only when its own `scope` includes `email`
@@ -572,7 +614,9 @@ The access token of the code flow also carries the ID token's `auth_time`,
 `amr` and `qauth_upstream`, and every refresh of its family keeps them as they
 were (RFC 9068 §2.2.1): they say when and how the user signed in, not when the
 token was issued, so a resource server can require a recent sign-in, a given
-method or a given upstream provider. Discovery lists the three in
+method or a given upstream provider. A token with no `auth_time` says nothing of
+when the user signed in: a resource server that requires a recent sign-in asks
+for a new one. Discovery lists the three in
 `claims_supported`. The tokens of the other grants carry none of them.
 
 Every access token also carries the client's `client_name` beside its
@@ -760,7 +804,9 @@ curl -s -X POST http://localhost:3000/oauth/token \
   (`client_credentials_scopes` in the seed manifest): a scope outside that list
   is refused with `invalid_scope` even though the client holds it, so the
   scopes its users grant it never reach a token that names no user. A client
-  without the list may request any scope of `scopes`, except a CIMD client,
+  without the list may request any scope of `scopes`. Its owner cannot add the
+  grant to a client that holds a scope or an audience an operator gave it; an
+  administrator adds it, with the list. The exception is a CIMD client,
   whose document chose the grant: it gets no `client_credentials` token until
   the operator lists the scopes in its `cimd_clients` entry
   ([Tokens a CIMD client gets as itself](/operate/docker/#tokens-a-cimd-client-gets-as-itself)).
@@ -1114,6 +1160,9 @@ Rules and guarantees:
   confidential-client requirement, this prevents an attacker from minting a
   delegated token from any captured user token plus a known agent `client_id`.
   The subject user must also exist and be enabled.
+  A CIMD agent's `client_id` is a URL, which any client may name as its
+  `resource`, so for it that is not enough: the token must be its own, or of a
+  client whose configured audience, which an operator sets, lists the agent.
 - **Down-scoping only.** `scope` must be a subset of the subject token's scope
   (else `invalid_scope`); omit it to inherit the full set. `resource` /
   `audience` must fall within the subject token's `aud` (else `invalid_target`).
@@ -1145,7 +1194,8 @@ The revocation and introspection endpoints take the same assertion, under the
 same rules, and list `private_key_jwt` in their own
 `revocation_endpoint_auth_methods_supported` and
 `introspection_endpoint_auth_methods_supported`, each with its
-`…_auth_signing_alg_values_supported` member.
+`…_auth_signing_alg_values_supported` member. The revocation endpoint lists
+`none` too, for [public clients](#token-revocation-rfc-7009).
 
 The practical motivation is CIMD: a client identified by an HTTPS URL was never
 issued a secret, so assertion-based authentication is the only confidential
@@ -1373,7 +1423,8 @@ What happens:
   session ends at once: QAuth revokes it, takes it out of the session cookie,
   which keeps the browser's other accounts signed in (#548) and is cleared
   when none is left, and goes back to the registered URI with `state`, or
-  shows "You are signed out". The hint's `sid` must be that session's: a
+  shows "You are signed out", or, while the browser keeps other accounts, "This
+  account is signed out" with a link to sign out of them too. The hint's `sid` must be that session's: a
   hint from another session of the account,
   or one without `sid` (an ID token minted before ID tokens carried it), is
   suspect (§2) and gets the confirmation step. So does a hint of an app that
@@ -1483,11 +1534,14 @@ resolves.
 
 ## Token Revocation (RFC 7009)
 
-`POST /oauth/revoke` invalidates an access or refresh token. Requires
-**confidential** client authentication, by the method the client registered:
+`POST /oauth/revoke` invalidates an access or refresh token. A client revokes
+only its own tokens. A confidential client authenticates by the method it
+registered:
 `client_secret_basic` (header), `client_secret_post` (body) or `private_key_jwt`
 (a [client assertion](#client-authentication-with-private_key_jwt-rfc-7523-22)
-in the body). The route rejects a request using none of them, or more than one.
+in the body). The route rejects its request if it uses none of them, or more
+than one. A public client, registered with `token_endpoint_auth_method` `none`,
+sends its `client_id` alone.
 
 ```bash
 curl -s -X POST http://localhost:3000/oauth/revoke \
@@ -1498,35 +1552,49 @@ curl -s -X POST http://localhost:3000/oauth/revoke \
 # → HTTP/1.1 200 OK  (empty body)
 ```
 
+A public client:
+
+```bash
+curl -s -X POST http://localhost:3000/oauth/revoke \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d client_id=CLIENT_ID \
+  -d token=REFRESH_TOKEN -i
+```
+
 | Field                                       | Required | Notes                                                                                                         |
 | ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
 | `token`                                     | Yes      | The access or refresh token to revoke.                                                                        |
 | `token_type_hint`                           | No       | `access_token` or `refresh_token`. **Advisory only** (§2.1) — the server determines the real type regardless. |
-| `client_id`                                 | No       | Only when authenticating via `client_secret_post`; optional beside an assertion.                              |
+| `client_id`                                 | No       | A public client's own, or with `client_secret_post`; optional beside an assertion.                            |
 | `client_secret`                             | No       | Only when authenticating via `client_secret_post`.                                                            |
 | `client_assertion_type`, `client_assertion` | No       | Only when authenticating via `private_key_jwt`.                                                               |
 
 **It always returns `200` with an empty body on success** — including when the
 token was already expired, already revoked, or simply never existed (RFC 7009
 §2.2). That is deliberate: a distinguishable response would let a caller probe
-which tokens are valid. The **only** non-200 outcome is `invalid_client` (§2.2.1)
-when client authentication fails.
+which tokens are valid. The non-200 outcomes are `invalid_client` (§2.2.1)
+when client authentication fails, and `503` `temporarily_unavailable` with
+`Retry-After` when the server cannot check the token now: it may still be valid,
+so send the request again.
 
 Revoking a refresh token also revokes its whole rotation family, so a stolen
-descendant cannot be replayed.
+descendant cannot be replayed. When it was the last live refresh token of a
+[native app's sign-in](/integrate/first-party-login/#signing-out), the
+logout-only session that sign-in left ends with it, and the other clients on
+that session are told by back-channel logout. A browser's session stays.
 
 ### What revocation reaches
 
 Every way of ending a grant stops new tokens being minted from it:
 
-| Revocation                                                          | Ends                                                                                                                              |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                |
-| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code (denylisted by `jti` until it would have expired) |
-| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                               |
-| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                      |
-| "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)    | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token            |
-| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                      |
+| Revocation                                                          | Ends                                                                                                                                                                       |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                                                         |
+| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code, and those an agent exchanged for them (denylisted by `jti` until they would have expired) |
+| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                                                                        |
+| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                                                               |
+| "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)    | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token                                                     |
+| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                                                               |
 
 **Otherwise, access tokens already issued under the grant are not reached.**
 They are stateless JWTs and stay valid until `exp` wherever they are accepted:
@@ -1619,13 +1687,14 @@ Return the authenticated end user's claims for a user-context access token:
 ```bash
 curl -s http://localhost:3000/oauth/userinfo \
   -H "Authorization: Bearer ACCESS_TOKEN" | jq
-# → { "sub": "…", "email": "…", "email_verified": true }
+# → { "sub": "…", "email": "…", "email_verified": true, "name": "…" }
 ```
 
 > `email`/`email_verified` require the `email` scope AND a **verified** email
 > attribute (ADR-002 trust order). With no verified email on record, **both
 > claims are omitted entirely** — treat `email` as optional. When present,
-> `email_verified` is always `true`.
+> `email_verified` is always `true`. `name` requires the `profile` scope and is
+> omitted for an account with [no name](#the-name-claim).
 
 UserInfo accepts an access token only when it is addressed to UserInfo. Its
 `aud` must contain either:
@@ -1731,8 +1800,15 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > [error model](/integrate/api-reference/#error-model).
 >
 > `/oauth/authorize` is different by design. Once `client_id` and `redirect_uri`
-> validate it returns `invalid_scope`, `access_denied`, `login_required` and
-> `consent_required` as redirect query parameters built in the route itself.
+> validate it returns `invalid_request`, `invalid_scope`, `access_denied`,
+> `login_required` and `consent_required` as redirect query parameters, with
+> `state` and `iss`. A parameter that is missing, repeated, malformed or over
+> its bound is `invalid_request`, whichever it is: no `code_challenge`, a
+> `code_challenge_method` other than `S256`, a `response_type` other than
+> `code`, a `prompt` QAuth does not know
+> ([#1402](https://github.com/qauth-labs/qauth/issues/1402)). Its
+> `error_description` names the parameter. A `state` that is itself repeated or
+> longer than 2048 characters is not sent back.
 > The errors RFC 6749 §4.1.2.1 forbids redirecting — a `client_id` that names
 > no client, and a `redirect_uri` that is not registered or not permitted for
 > the environment — reach the caller in the JSON body instead, as
@@ -1752,12 +1828,12 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > It does the same for two refusals answered before the route runs
 > ([#1374](https://github.com/qauth-labs/qauth/issues/1374)): a request over
 > the endpoint's rate limit, which otherwise gets `temporarily_unavailable`
-> (HTTP `429`), goes there with `code=too_many_requests`; and a request the
-> endpoint's schema refuses, which otherwise gets `invalid_request` (HTTP
-> `400`), goes there with `reason=request` when its `client_id` or
-> `redirect_uri` is what the schema refuses, or with the reason the client
-> and redirect URI checks give when they refuse it. A request the schema
-> refuses whose client and redirect URI check out keeps its `400`.
+> (HTTP `429`), goes there with `code=too_many_requests`; and a request whose
+> `client_id` or `redirect_uri` is missing, repeated, malformed or over its
+> bound, which otherwise gets `invalid_request` (HTTP `400`), goes there with
+> `reason=request`. The `429` is never redirected to the client, even for a
+> valid request: the limit counts the address before QAuth reads anything in
+> the request.
 >
 > **Clients no operator provisioned.** RFC 9700 §4.11.2 lets an
 > authorization server redirect automatically only to a redirect URI it trusts.
@@ -1768,9 +1844,13 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > from a Client ID Metadata Document, and one a developer account created
 > through `POST /api/clients`. For such a client an error that would leave the
 > issuer before any QAuth page is shown (for example `login_required` for an
-> unauthenticated `prompt=none`) is rendered on an issuer page, with HTTP 400
+> unauthenticated `prompt=none`, or `invalid_request` for a missing
+> `code_challenge`) is rendered on an issuer page, with HTTP 400
 > and a link that carries the full error response to the redirect URI, instead
-> of a 302. An owner who changes the redirect URIs of an operator-provisioned
+> of a 302. The same holds for an error the request ends in after the user signed
+> in, which is shown at `/interaction/v1-rc.0/authorization-error/{errorId}`. What
+> the user answers goes to the redirect URI: a cancel, and a consent refused or
+> allowed. An owner who changes the redirect URIs of an operator-provisioned
 > client through `PATCH /api/clients/{id}` removes that trust.
 
 | Code                      | Meaning                                                                                                                                                                                                                                           |

@@ -17,8 +17,8 @@
 //! `ML_DSA_44`, `ML_DSA_65` or `ML_DSA_87`.
 
 use aws_lc_rs::signature::{
-    KeyPair, PqdsaKeyPair, UnparsedPublicKey, ML_DSA_44, ML_DSA_44_SIGNING, ML_DSA_65,
-    ML_DSA_65_SIGNING, ML_DSA_87, ML_DSA_87_SIGNING,
+    KeyPair, ML_DSA_44, ML_DSA_44_SIGNING, ML_DSA_65, ML_DSA_65_SIGNING, ML_DSA_87,
+    ML_DSA_87_SIGNING, PqdsaKeyPair, UnparsedPublicKey,
 };
 use napi::bindgen_prelude::{Error, Result, Uint8Array};
 use napi_derive::napi;
@@ -49,12 +49,7 @@ fn check_seed(name: &str, seed: &Uint8Array) -> Result<()> {
 
 /// Sign `message` with `kp` into a scratch buffer of `max_len` bytes, and
 /// return the signature alone.
-fn sign_with(
-    name: &str,
-    kp: &PqdsaKeyPair,
-    message: &[u8],
-    max_len: usize,
-) -> Result<Uint8Array> {
+fn sign_with(name: &str, kp: &PqdsaKeyPair, message: &[u8], max_len: usize) -> Result<Uint8Array> {
     let mut sig = vec![0u8; max_len];
     let n = kp
         .sign(message, &mut sig)

@@ -21,8 +21,10 @@ export interface SessionCookieParts {
 /** Split a session cookie value into its parts; throws when it is not `<kid>.<payload>.<mac>`. */
 export function sessionCookieParts(value: string): SessionCookieParts {
   const parts = value.split('.');
-  if (parts.length !== 3) throw new Error(`not a <kid>.<payload>.<mac> cookie value: ${value}`);
   const [kid, payload, mac] = parts;
+  if (kid === undefined || payload === undefined || mac === undefined || parts.length !== 3) {
+    throw new Error(`not a <kid>.<payload>.<mac> cookie value: ${value}`);
+  }
   const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
     s: string[];
     a: string;

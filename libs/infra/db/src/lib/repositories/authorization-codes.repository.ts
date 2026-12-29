@@ -1,14 +1,16 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, eq, getTableColumns, gt, gte, inArray, lt } from 'drizzle-orm';
+import { and, eq, getTableColumns, gt, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 
 import type {
   AuthorizationCode,
   AuthorizationCodesRepository,
   NewAuthorizationCode,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthClients } from '../schema/core';
 import { authorizationCodes } from '../schema/tokens';
+import { withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * Factory function that creates an authorization codes repository
@@ -29,8 +31,8 @@ export function createAuthorizationCodesRepository(
      */
     async create(data: NewAuthorizationCode, tx?: DbClient): Promise<AuthorizationCode> {
       const invoker = tx ?? defaultDb;
-      const [authCode] = await invoker.insert(authorizationCodes).values(data).returning();
-      return authCode;
+      const rows = await invoker.insert(authorizationCodes).values(data).returning();
+      return returnedRow(rows, 'authorizationCodes.create');
     },
 
     /**
@@ -40,7 +42,8 @@ export function createAuthorizationCodesRepository(
      * `authorization_codes` has no realm column (#489): the client the code
      * was issued to pins the realm, so the read joins it and filters on its
      * realm. A code of another realm is then no row at all, from the same
-     * single query an unknown code gets.
+     * single query an unknown code gets. Neither is a device's approval
+     * (`device_authorization`), which is no code of this grant.
      *
      * @param realmId - Realm the request was resolved to
      * @param code - Authorization code value
@@ -63,6 +66,7 @@ export function createAuthorizationCodesRepository(
           and(
             eq(oauthClients.realmId, realmId),
             eq(authorizationCodes.code, code),
+            ne(authorizationCodes.issuedVia, 'device_authorization'),
             eq(authorizationCodes.used, false),
             gt(authorizationCodes.expiresAt, now)
           )
@@ -101,7 +105,13 @@ export function createAuthorizationCodesRepository(
         .select(getTableColumns(authorizationCodes))
         .from(authorizationCodes)
         .innerJoin(oauthClients, eq(authorizationCodes.oauthClientId, oauthClients.id))
-        .where(and(eq(oauthClients.realmId, realmId), eq(authorizationCodes.code, code)))
+        .where(
+          and(
+            eq(oauthClients.realmId, realmId),
+            eq(authorizationCodes.code, code),
+            ne(authorizationCodes.issuedVia, 'device_authorization')
+          )
+        )
         .limit(1);
 
       return result;
@@ -188,7 +198,8 @@ export function createAuthorizationCodesRepository(
           and(
             eq(authorizationCodes.userId, userId),
             eq(authorizationCodes.used, false),
-            inArray(authorizationCodes.sessionId, [...sessionIds])
+            // One array, not a parameter for each: the protocol takes 65,535.
+            sql`${authorizationCodes.sessionId} = any(${sql.param([...sessionIds])}::uuid[])`
           )
         )
         .returning({ id: authorizationCodes.id });
@@ -205,17 +216,18 @@ export function createAuthorizationCodesRepository(
      * @returns Number of invalidated codes
      */
     async invalidateForClient(oauthClientId: string, tx?: DbClient): Promise<number> {
-      const invoker = tx ?? defaultDb;
-      const result = await invoker
-        .update(authorizationCodes)
-        .set({ used: true, usedAt: Date.now() })
-        .where(
-          and(
-            eq(authorizationCodes.oauthClientId, oauthClientId),
-            eq(authorizationCodes.used, false)
+      const result = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .update(authorizationCodes)
+          .set({ used: true, usedAt: Date.now() })
+          .where(
+            and(
+              eq(authorizationCodes.oauthClientId, oauthClientId),
+              eq(authorizationCodes.used, false)
+            )
           )
-        )
-        .returning({ id: authorizationCodes.id });
+          .returning({ id: authorizationCodes.id })
+      );
       return result.length;
     },
 
@@ -234,19 +246,51 @@ export function createAuthorizationCodesRepository(
       since: number | null,
       tx?: DbClient
     ): Promise<number> {
-      const invoker = tx ?? defaultDb;
-      const realmClients = invoker
-        .select({ id: oauthClients.id })
-        .from(oauthClients)
-        .where(eq(oauthClients.realmId, realmId));
-      const result = await invoker
+      const result = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .update(authorizationCodes)
+          .set({ used: true, usedAt: Date.now() })
+          .where(
+            and(
+              inArray(
+                authorizationCodes.oauthClientId,
+                invoker
+                  .select({ id: oauthClients.id })
+                  .from(oauthClients)
+                  .where(eq(oauthClients.realmId, realmId))
+              ),
+              eq(authorizationCodes.used, false),
+              since === null ? undefined : gte(authorizationCodes.createdAt, since)
+            )
+          )
+          .returning({ id: authorizationCodes.id })
+      );
+      return result.length;
+    },
+
+    /**
+     * Invalidate all unredeemed codes a user holds from sign-ins through one
+     * upstream provider. Same predicate as `invalidateForUser`, narrowed to
+     * the provider.
+     *
+     * @param userId - User ID whose codes should be invalidated
+     * @param upstream - The provider's type, as the code records it
+     * @param tx - Optional transaction client
+     * @returns Number of invalidated codes
+     */
+    async invalidateForUserAndUpstream(
+      userId: string,
+      upstream: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const result = await (tx ?? defaultDb)
         .update(authorizationCodes)
         .set({ used: true, usedAt: Date.now() })
         .where(
           and(
-            inArray(authorizationCodes.oauthClientId, realmClients),
-            eq(authorizationCodes.used, false),
-            since === null ? undefined : gte(authorizationCodes.createdAt, since)
+            eq(authorizationCodes.userId, userId),
+            eq(authorizationCodes.upstream, upstream),
+            eq(authorizationCodes.used, false)
           )
         )
         .returning({ id: authorizationCodes.id });
@@ -296,13 +340,14 @@ export function createAuthorizationCodesRepository(
      * @returns Count of deleted codes
      */
     async deleteExpired(tx?: DbClient): Promise<number> {
-      const invoker = tx ?? defaultDb;
       const now = Date.now();
 
-      const deleted = await invoker
-        .delete(authorizationCodes)
-        .where(lt(authorizationCodes.expiresAt, now))
-        .returning({ id: authorizationCodes.id });
+      const deleted = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .delete(authorizationCodes)
+          .where(lt(authorizationCodes.expiresAt, now))
+          .returning({ id: authorizationCodes.id })
+      );
 
       return deleted.length;
     },

@@ -1,5 +1,6 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -190,7 +191,7 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
       [code]
     );
     if (rows.length !== 1) throw new Error(`no code row for ${code}`);
-    return rows[0].session_id;
+    return defined(rows[0]).session_id;
   }
 
   it('gives an ID token whose sid is the session id the cookie carries', async () => {

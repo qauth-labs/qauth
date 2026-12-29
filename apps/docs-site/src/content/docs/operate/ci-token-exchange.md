@@ -95,9 +95,10 @@ that tells your jobs from theirs, since a job asks for any audience it likes.
   the CI platform can put the owner's and the repository's numeric ids into
   the subject, have it do so, and list the subject with them.
 
-An entry names its service account by name. Deleting the service account
-leaves the entry in the list: remove it too, or a later service account
-given the same name takes its trust.
+An entry names its service account by name. While one names it, the admin API
+refuses to delete the service account (`409` `conflict`), since a later one of
+the same name would take its trust: remove the entry first. To stop the account
+at once, disable it.
 
 The list is a realm policy, and changing it in any way is a security
 operation (effect `administration`): it needs `qauth:admin:security` and an
@@ -135,6 +136,17 @@ QAuth-Approval: <approval id>
   }
 }
 ```
+
+An entry gives its CI jobs everything its service account may do, so the
+admin that adds or changes one needs to hold, on each realm the account's
+grants cover, every permission they give; otherwise the change is refused
+(`403`), by a policy patch and by a realm-file import alike. An entry whose
+service account does not exist yet, or holds no grant yet, needs an admin
+that holds `security-admin` on every realm: create the service account and
+give it its grants first. Entries
+that stay as they were, and entries that go, need neither. A grant given to
+a service account later reaches the CI jobs its entries name too, so read
+the list before you give one.
 
 The list holds at most 20 entries, each issuer, audience and subject once.
 A removed entry stops being trusted on each node once its realm cache

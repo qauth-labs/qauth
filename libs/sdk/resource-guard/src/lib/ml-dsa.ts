@@ -24,20 +24,21 @@ interface MlDsaParameterSet {
  * 9964 spelling: ML-DSA-65 (NIST category 3) and ML-DSA-87 (category 5, #1198).
  * A `pqc_alg` not listed here is refused (step 4 of the carrier).
  */
-export const ML_DSA_PARAMETER_SETS: Readonly<Record<string, MlDsaParameterSet>> = Object.freeze({
-  'ML-DSA-65': Object.freeze({
-    publicKeyBytes: 1952,
-    signatureBytes: 3309,
-    verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
-      ml_dsa65.verify(signature, message, publicKey),
-  }),
-  'ML-DSA-87': Object.freeze({
-    publicKeyBytes: 2592,
-    signatureBytes: 4627,
-    verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
-      ml_dsa87.verify(signature, message, publicKey),
-  }),
-});
+export const ML_DSA_PARAMETER_SETS: Readonly<Record<MlDsaAlgorithm, MlDsaParameterSet>> =
+  Object.freeze({
+    'ML-DSA-65': Object.freeze({
+      publicKeyBytes: 1952,
+      signatureBytes: 3309,
+      verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
+        ml_dsa65.verify(signature, message, publicKey),
+    }),
+    'ML-DSA-87': Object.freeze({
+      publicKeyBytes: 2592,
+      signatureBytes: 4627,
+      verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
+        ml_dsa87.verify(signature, message, publicKey),
+    }),
+  });
 
 /** A parameter set a hybrid token's `pqc_alg` may name. */
 export type MlDsaAlgorithm = 'ML-DSA-65' | 'ML-DSA-87';

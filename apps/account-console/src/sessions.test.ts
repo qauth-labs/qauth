@@ -262,7 +262,7 @@ describe('the sessions page', () => {
     expect(callback.headers.get('location')).toBe(`/sessions?renewed=${back.id}`);
     expect(browser.cookies.get(SESSION_COOKIE)).not.toBe(oldCookie);
     expect(realm.browserSession(PERSON_SUBJECT)).toBe(own);
-    expect((await post({ action: 'resume', id: back.id })).body).toEqual({
+    expect((await post({ action: 'resume', id: back.id, confirmed: true })).body).toEqual({
       kind: 'done',
       name: 'sessions.endOthers',
       data: null,
@@ -288,14 +288,14 @@ describe('the sessions page', () => {
     // The new sign-in's token names the session; the resume makes the change.
     realm.nameSessionInTokens(true);
     await browser.signIn(first);
-    const resumed = await post({ action: 'resume', id: waiting.id });
+    const resumed = await post({ action: 'resume', id: waiting.id, confirmed: true });
     expect(resumed.body.kind).toBe('renewSignIn');
     expect(realm.liveSessions(PERSON_SUBJECT)).toEqual([own]);
     const second = (resumed.body as { url: string }).url;
     const renewed = comesBackWith(second);
     expect(renewed.parameter).toBe('renewed');
     await browser.signIn(second);
-    expect((await post({ action: 'resume', id: renewed.id })).body).toEqual({
+    expect((await post({ action: 'resume', id: renewed.id, confirmed: true })).body).toEqual({
       kind: 'done',
       name: 'sessions.endOthers',
       data: null,
@@ -310,7 +310,9 @@ describe('the sessions page', () => {
     const url = (run.body as { url: string }).url;
     await browser.signIn(url);
     // Once: it is not sent round again.
-    expect((await post({ action: 'resume', id: comesBackWith(url).id })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+    ).toEqual({
       kind: 'refused',
       status: 409,
       code: 'sign_in_not_renewed',

@@ -6,6 +6,7 @@ import {
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -104,7 +105,7 @@ interface TokenResponse {
 
 /** The claims of a compact JWT, unverified: the token endpoint signed it in this process. */
 function claimsOf(token: string): { aud: string | string[]; scope?: string } {
-  return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+  return JSON.parse(Buffer.from(defined(token.split('.')[1]), 'base64url').toString('utf8'));
 }
 
 /** A token's `aud`, as a list. */

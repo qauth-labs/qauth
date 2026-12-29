@@ -18,6 +18,7 @@ status: captured
 title: The Danger zone tab of a client's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ClientLifecycle.task }
 changes: { key: ClientLifecycle.changes }
 samples:
@@ -111,6 +112,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     tone: danger
     name: { key: ClientLifecycle.suspend }
     text: { key: ClientLifecycle.suspend }
@@ -191,6 +193,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     tone: danger
     name: { key: ClientLifecycle.delete }
     text: { key: ClientLifecycle.delete }
@@ -339,6 +342,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: a-deletion-is-typed

@@ -14,7 +14,7 @@
  */
 import { MAX_TOKEN_MAPPERS_PER_ATTACHMENT } from '@qauth-labs/shared-claim-mappers';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -64,6 +64,7 @@ describe('token mappers (real Postgres, #703)', () => {
       .db.insert(realms)
       .values({ name: `${name}-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 

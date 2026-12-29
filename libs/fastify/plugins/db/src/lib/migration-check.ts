@@ -1,7 +1,8 @@
 import {
   createDatabase,
+  type DatabasePoolConfig,
   describePending,
-  QAUTH_MIGRATIONS_FOLDER,
+  QAUTH_MIGRATIONS,
   readMigrationJournal,
   waitForMigrations,
 } from '@qauth-labs/infra-db';
@@ -13,8 +14,11 @@ export interface DatabaseMigrationCheckOptions {
   readonly connectionString: string;
   /** How long to wait for missing migrations, in milliseconds. `0` checks once. */
   readonly waitMs: number;
-  /** How long to wait for a connection, in milliseconds. */
-  readonly connectTimeoutMs?: number;
+  /**
+   * The server's pool settings: the check's connection gets its timeouts,
+   * limits and name. Its size does not apply: the check uses one connection.
+   */
+  readonly pool?: DatabasePoolConfig;
   /** The server's logger. */
   readonly log: FastifyBaseLogger;
   /** The migrations this release needs; the database library's own unless set. */
@@ -43,18 +47,15 @@ export interface DatabaseMigrationCheckOptions {
 export async function awaitDatabaseMigrations(
   options: DatabaseMigrationCheckOptions
 ): Promise<void> {
-  const entries = readMigrationJournal(options.migrationsFolder ?? QAUTH_MIGRATIONS_FOLDER);
+  const entries =
+    options.migrationsFolder === undefined
+      ? QAUTH_MIGRATIONS
+      : readMigrationJournal(options.migrationsFolder);
   // One connection, re-opened on the next look if the database drops it
   // while the check waits.
   const database = createDatabase({
     connectionString: options.connectionString,
-    pool: {
-      max: 1,
-      min: 0,
-      ...(options.connectTimeoutMs === undefined
-        ? {}
-        : { connectionTimeoutMillis: options.connectTimeoutMs }),
-    },
+    pool: { ...options.pool, max: 1, min: 0 },
     logger: options.log,
   });
 

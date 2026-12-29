@@ -6,10 +6,16 @@ import { awaitDatabaseMigrations } from '@qauth-labs/fastify-plugin-db';
 import { bootMlDsaBackend } from '@qauth-labs/fastify-plugin-signer';
 import { ServiceRoleBootError } from '@qauth-labs/server-config';
 import Fastify, { LogController } from 'fastify';
-import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
 
 import { createAdminServer } from './app/admin/listener';
 import { app } from './app/app';
+import { DEFAULT_BODY_LIMIT_BYTES } from './app/constants';
+import { databasePoolSettings } from './app/helpers/database-pool';
 import {
   answerClientError,
   answerFrameworkError,
@@ -70,6 +76,8 @@ const server = Fastify({
   routerOptions: {
     ignoreTrailingSlash: true,
   },
+  // The largest body a route takes unless it names its own bound.
+  bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
   // A request body is buffered until it is complete. Bound how long it may stay
   // incomplete (REQUEST_TIMEOUT_MS, 60 s by default): Fastify's default is for
   // ever, which let a caller park unfinished requests until the heap ran out.
@@ -277,7 +285,7 @@ async function start() {
     await awaitDatabaseMigrations({
       connectionString: env.DATABASE_URL,
       waitMs: env.DB_MIGRATION_WAIT_MS,
-      connectTimeoutMs: env.DB_POOL_CONNECTION_TIMEOUT,
+      pool: databasePoolSettings(env),
       log: server.log,
     });
 
@@ -363,4 +371,5 @@ async function closeAfterFailedStart(): Promise<void> {
   }
 }
 
-start();
+// Never rejects: a failed start is logged and exits inside.
+void start();

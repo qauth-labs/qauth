@@ -24,7 +24,7 @@ export {
 } from './lib/client.js';
 export type { ClientAuthentication } from './lib/client-auth.js';
 export type { AuthorizationServerMetadata } from './lib/discovery.js';
-export { type DpopAlgorithm, type DpopKey } from './lib/dpop.js';
+export type { DpopAlgorithm, DpopKey } from './lib/dpop.js';
 export {
   ConfigurationError,
   type IdTokenFailure,

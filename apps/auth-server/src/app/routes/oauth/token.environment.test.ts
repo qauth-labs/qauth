@@ -34,6 +34,8 @@ vi.mock('../../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { testPolicyStore } from '../../../testing/realm-policies';
 import { testRealm } from '../../../testing/request-realm';
 import type { RealmRow } from '../../helpers/request-realm';
@@ -52,13 +54,17 @@ const PLUGIN_REFRESH_LIFESPAN = 604_800;
 /** The realm argument of every token the route signs: the request's (#491). */
 const IN_REQUEST_REALM = expect.objectContaining({ id: 'realm-1' });
 
+/** What a test hands the captured handler: only the realm is read by the stub itself. */
+type StubRequest = Record<string, unknown> & { realm?: ReturnType<typeof testRealm> };
+type StubHandler = (request: StubRequest, reply: unknown) => Promise<unknown>;
+
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: StubHandler;
 }
 
 function createReply(onSend?: (body: unknown) => void) {
-  const reply: any = {
-    header(_k: string, _v: string) {
+  const reply = {
+    header(_k: string, _v: string): unknown {
       return reply;
     },
     send(body: unknown) {
@@ -88,9 +94,9 @@ function makeAuthCodeStub(opts: {
     maxEnvironmentLaxity: opts.realmEnv as RealmRow['maxEnvironmentLaxity'],
     policiesVersion: 1,
   });
-  const fastify: any = {
+  const fastify: Record<string, unknown> = {
     withTypeProvider: () => ({
-      post: (_url: string, _o: unknown, handler: any) => {
+      post: (_url: string, _o: unknown, handler: StubHandler) => {
         ctx.handler = (request, reply) => {
           // The realm resolver's decoration (#486): a request reaches its
           // handler with the realm of its host, ceiling included.
@@ -144,7 +150,7 @@ function makeAuthCodeStub(opts: {
         create: vi.fn().mockResolvedValue(undefined),
       },
       // No registered protected resource (#1087): the client's list alone.
-      protectedResources: { listByRealm: async () => [] },
+      protectedResources: { listForRequest: async () => [] },
       realmScopes: { listByRealm: async () => [] },
       // No token mapper (#703): the claim step adds nothing.
       tokenMappers: { listForToken: vi.fn().mockResolvedValue([]) },
@@ -198,7 +204,7 @@ function makeAuthCodeStub(opts: {
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     metrics: { tokensIssued: { inc: vi.fn() } },
   };
-  return { fastify: fastify as FastifyInstance, ctx };
+  return { fastify: fastify as unknown as FastifyInstance, ctx };
 }
 
 function authCodeRequest() {
@@ -220,13 +226,13 @@ describe('token endpoint — environment-aware access-token lifespan (#197)', ()
   it('production client gets the SHORT lifespan baseline', async () => {
     const { fastify, ctx } = makeAuthCodeStub({ realmEnv: 'production', clientEnv: 'production' });
     await tokenRoute(fastify);
-    let body: any;
-    await ctx.handler!(
+    let body: { expires_in?: number } | undefined;
+    await defined(ctx.handler)(
       authCodeRequest(),
-      createReply((b) => (body = b))
+      createReply((b) => (body = b as { expires_in: number }))
     );
 
-    expect(body.expires_in).toBe(SHORT_LIFESPAN);
+    expect(body?.expires_in).toBe(SHORT_LIFESPAN);
     expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
       expect.objectContaining({ expiresInOverride: SHORT_LIFESPAN })
@@ -239,13 +245,13 @@ describe('token endpoint — environment-aware access-token lifespan (#197)', ()
       clientEnv: 'development',
     });
     await tokenRoute(fastify);
-    let body: any;
-    await ctx.handler!(
+    let body: { expires_in?: number } | undefined;
+    await defined(ctx.handler)(
       authCodeRequest(),
-      createReply((b) => (body = b))
+      createReply((b) => (body = b as { expires_in: number }))
     );
 
-    expect(body.expires_in).toBe(LONG_LIFESPAN);
+    expect(body?.expires_in).toBe(LONG_LIFESPAN);
     expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
       expect.objectContaining({ expiresInOverride: LONG_LIFESPAN })
@@ -258,7 +264,7 @@ describe('token endpoint — environment-aware access-token lifespan (#197)', ()
       clientEnv: 'development',
     });
     await tokenRoute(fastify);
-    await ctx.handler!(authCodeRequest(), createReply());
+    await defined(ctx.handler)(authCodeRequest(), createReply());
 
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
@@ -276,9 +282,11 @@ describe('token endpoint — environment-aware access-token lifespan (#197)', ()
       });
       await tokenRoute(fastify);
       const before = Date.now();
-      await ctx.handler!(authCodeRequest(), createReply());
+      await defined(ctx.handler)(authCodeRequest(), createReply());
 
-      const stored = (fastify.repositories.refreshTokens.create as Mock).mock.calls[0][0] as {
+      const stored = defined(
+        (fastify.repositories.refreshTokens.create as Mock).mock.calls[0]
+      )[0] as {
         familyCreatedAt: number;
         expiresAt: number;
       };
@@ -291,34 +299,34 @@ describe('token endpoint — environment-aware access-token lifespan (#197)', ()
   it('staging client keeps the SHORT lifespan (security/operational baseline)', async () => {
     const { fastify, ctx } = makeAuthCodeStub({ realmEnv: 'staging', clientEnv: 'staging' });
     await tokenRoute(fastify);
-    let body: any;
-    await ctx.handler!(
+    let body: { expires_in?: number } | undefined;
+    await defined(ctx.handler)(
       authCodeRequest(),
-      createReply((b) => (body = b))
+      createReply((b) => (body = b as { expires_in: number }))
     );
-    expect(body.expires_in).toBe(SHORT_LIFESPAN);
+    expect(body?.expires_in).toBe(SHORT_LIFESPAN);
   });
 
   it('a PRODUCTION realm caps a development client back to the SHORT lifespan (ceiling wins)', async () => {
     const { fastify, ctx } = makeAuthCodeStub({ realmEnv: 'production', clientEnv: 'development' });
     await tokenRoute(fastify);
-    let body: any;
-    await ctx.handler!(
+    let body: { expires_in?: number } | undefined;
+    await defined(ctx.handler)(
       authCodeRequest(),
-      createReply((b) => (body = b))
+      createReply((b) => (body = b as { expires_in: number }))
     );
-    expect(body.expires_in).toBe(SHORT_LIFESPAN);
+    expect(body?.expires_in).toBe(SHORT_LIFESPAN);
   });
 
   it('an UNSET client/realm environment fails safe to the short (production) lifespan', async () => {
     const { fastify, ctx } = makeAuthCodeStub({ realmEnv: 'bogus', clientEnv: 'also-bogus' });
     await tokenRoute(fastify);
-    let body: any;
-    await ctx.handler!(
+    let body: { expires_in?: number } | undefined;
+    await defined(ctx.handler)(
       authCodeRequest(),
-      createReply((b) => (body = b))
+      createReply((b) => (body = b as { expires_in: number }))
     );
-    expect(body.expires_in).toBe(SHORT_LIFESPAN);
+    expect(body?.expires_in).toBe(SHORT_LIFESPAN);
   });
 });
 
@@ -331,7 +339,9 @@ describe('token endpoint — HARD FLOORS hold even for a development client (#19
       codeChallenge: '',
     });
     await tokenRoute(fastify);
-    await expect(ctx.handler!(authCodeRequest(), createReply())).rejects.toThrow(InvalidGrantError);
+    await expect(defined(ctx.handler)(authCodeRequest(), createReply())).rejects.toThrow(
+      InvalidGrantError
+    );
     // No token is minted on a downgrade attempt.
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
@@ -342,13 +352,13 @@ describe('token endpoint — HARD FLOORS hold even for a development client (#19
       clientEnv: 'development',
     });
     await tokenRoute(fastify);
-    await ctx.handler!(authCodeRequest(), createReply());
+    await defined(ctx.handler)(authCodeRequest(), createReply());
     // The argon2 hash is compared — never a plaintext equality, in any environment.
     expect(fastify.passwordHasher.verifyPassword).toHaveBeenCalledWith(
       'argon2-hash',
       'the-secret',
       {
-        shedWhenQueueFull: true,
+        queue: 'client_secret',
       }
     );
   });
@@ -359,7 +369,7 @@ describe('token endpoint — HARD FLOORS hold even for a development client (#19
       clientEnv: 'development',
     });
     await tokenRoute(fastify);
-    await ctx.handler!(authCodeRequest(), createReply());
+    await defined(ctx.handler)(authCodeRequest(), createReply());
     // aud is bound to the code's resource, not widened by the dev profile.
     expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,

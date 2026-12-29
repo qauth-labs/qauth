@@ -469,7 +469,7 @@ export const upstreamLink = defineStep({
   summary:
     'Asks whether an upstream identity QAuth does not know starts a new account or joins an existing one.',
   description:
-    'Shown once an upstream identity provider proved an identity no account of the realm holds (#670; ADR-020 §3). The person picks a new account with that identity, which is offered only where the realm allows sign-up and the new account can be verified (`create`), or the account they already have, which they then sign in to in this interaction under its MFA policy: the `identifier` step, and every step that account’s sign-in asks for. That sign-in offers the realm’s other upstream providers beside its first step, never the one being linked (#1080): one proves the account only through an identity the account already holds, a passkey the account holds is still asked for after it, and an identity no account holds signs in to nothing and creates nothing. No password reset is offered. The identity joins that account only once that sign-in completes, in the same browser and the same interaction. A link refused when it would be written comes back to this step with its reason as `error`, the reason `user.upstream_link_failed` records (#1081): `already_linked`, another account holds the identity; `provider_linked`, the account signed in to already holds an identity of this provider; `account_unavailable`, that account can no longer take a link. Nothing was linked and nothing went to the client. The step then offers no choice: `create` is `false`, an answer is refused with `invalid_answer`, and the page says why and offers the cancel, which ends the authorization request with `access_denied`. Where the sign-in to the account had already finished the interaction, the step is the first of a new interaction for the same request, and the answer that finished it leads to that interaction’s ceremony page. Nothing on the step names the identity or the account: no address and no hint, and no account is ever found by an attribute such as an email address. Works without JavaScript: each choice is a button of a plain form post.',
+    'Shown once an upstream identity provider proved an identity no account of the realm holds (#670; ADR-020 §3). The person picks a new account with that identity, which is offered only where the realm allows sign-up and the new account can be verified (`create`), or the account they already have, which they then sign in to in this interaction under its MFA policy: the `identifier` step, and every step that account’s sign-in asks for. That sign-in offers the realm’s other upstream providers beside its first step, never the one being linked (#1080): one proves the account only through an identity the account already holds, a passkey the account holds is still asked for after it, and an identity no account holds signs in to nothing and creates nothing. No password reset is offered. The identity joins that account only once that sign-in completes, in the same browser and the same interaction. A link refused when it would be written comes back to this step with its reason as `error`, the reason `user.upstream_link_failed` records (#1081): `already_linked`, another account holds the identity; `provider_linked`, the account signed in to already holds an identity of this provider; `account_unavailable`, that account can no longer take a link. Nothing was linked and nothing went to the client. The step then offers no choice: `create` is `false`, an answer is refused with `invalid_answer`, and the page says why and offers the cancel, which ends the authorization request with `access_denied`. Where the sign-in to the account had already finished the interaction, the step is the first of a new interaction for the same request, and the answer that finished it leads to that interaction’s ceremony page. A link the authorization request asked for (`qauth_link`) shows this step too, with `create` `false`, before the sign-in to the account. The step’s params name neither the identity nor the account; the account at the provider, shortened, is in the personal data (`account`), for the browser that proved it alone. No account is ever found by an attribute such as an email address. Works without JavaScript: each choice is a button of a plain form post.',
   params: object(
     {
       provider: object(
@@ -491,7 +491,16 @@ export const upstreamLink = defineStep({
     },
     ['provider', 'create']
   ),
-  personal: EMPTY_OBJECT,
+  personal: object(
+    {
+      account: displayText(
+        'account',
+        254,
+        'The account at the provider the page is about, shortened: what the provider gave with the identity, its email address, else its user name, else its name. An email address the provider verified keeps its domain (`a…@gmail.com`); anything else is its first character alone (`a…`). The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown.'
+      ),
+    },
+    []
+  ),
   answer: closedObject(
     {
       decision: closedEnum(
@@ -505,6 +514,7 @@ export const upstreamLink = defineStep({
   amr: [],
   example: {
     params: { provider: { provider: 'oidc_corp', name: 'Example Corp' }, create: true },
+    personal: { account: 'a…@example.com' },
     answer: { decision: 'link' },
     next: { step: 'identifier' },
   },
@@ -551,7 +561,7 @@ export const addAccount = defineStep({
   transports: ['interaction'],
   summary: 'Signs in to another account, keeping the ones signed in.',
   description:
-    'A path marker (#548): “Use another account” beside a consent, or beside a sign-in the app asked for again (`max_age`, `prompt=login`, a dangerous scope), next to “Not you?”, which is the `identifier` step offered beside the same step. Answering it ends the interaction and starts a new one for the same authorization request at the `identifier` step, and the result is a redirect to the ceremony app’s page of the new interaction, as “Not you?” does; unlike “Not you?”, it ends no session: the account the screen shows and every other account the browser is signed in to stay signed in (ADR-019 Decision 3), and the account the person signs in to next joins them, up to five on one browser. Nothing proved for the first account carries over (#592). The page shows it as “Use another account”. Works without JavaScript.',
+    'A path marker (#548): “Use another account” beside a consent, or beside a sign-in the app asked for again (`max_age`, `prompt=login`, a dangerous scope), next to “Not you?”, which is the `identifier` step offered beside the same step. Answering it ends the interaction and starts a new one for the same authorization request at the sign-in’s first step (the passkey while the realm or the client asks for it first, else the `identifier` step), and the result is a redirect to the ceremony app’s page of the new interaction, as “Not you?” does; unlike “Not you?”, it ends no session: the account the screen shows and every other account the browser is signed in to stay signed in (ADR-019 Decision 3), and the account the person signs in to next joins them, up to five on one browser. Nothing proved for the first account carries over (#592). The page shows it as “Use another account”. Works without JavaScript.',
   params: EMPTY_OBJECT,
   personal: EMPTY_OBJECT,
   answer: EMPTY_CLOSED_OBJECT,

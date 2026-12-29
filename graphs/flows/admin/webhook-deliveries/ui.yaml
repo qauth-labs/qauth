@@ -20,6 +20,7 @@ status: captured
 title: The deliveries of a webhook in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Deliveries.task }
 changes: { key: Deliveries.changes }
 samples:

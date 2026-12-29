@@ -1,6 +1,7 @@
 import {
   InvalidClientError,
   JWTInvalidError,
+  JWTKeyUncheckedError,
   PqcSignatureUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
@@ -45,10 +46,16 @@ vi.mock('../../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import revokeRoute from './revoke';
 
+/** What a test hands the captured handler: only the realm is read by the stub itself. */
+type StubRequest = Record<string, unknown> & { realm?: ReturnType<typeof testRealm> };
+type StubHandler = (request: StubRequest, reply: unknown) => Promise<unknown>;
+
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: StubHandler;
 }
 
 const ISSUER = 'https://auth.example.com';
@@ -62,7 +69,7 @@ function createFastifyStub() {
   // The transactions whose callback returned: what a real database commits.
   const committed: unknown[] = [];
 
-  const fastify: any = {
+  const fastify: Record<string, unknown> = {
     db: {
       transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
         const result = await callback(TX);
@@ -71,11 +78,7 @@ function createFastifyStub() {
       }),
     },
     withTypeProvider: () => ({
-      post: (
-        _url: string,
-        _opts: unknown,
-        handler: (request: any, reply: any) => Promise<unknown>
-      ) => {
+      post: (_url: string, _opts: unknown, handler: StubHandler) => {
         ctx.handler = (request, reply) => {
           // The realm resolver's decoration (#486): a request reaches its
           // handler with the realm of its host.
@@ -93,6 +96,7 @@ function createFastifyStub() {
       refreshTokens: {
         findByTokenHashIncludingRevoked: vi.fn(),
         revokeFamily: vi.fn().mockResolvedValue(1),
+        findLogoutOnlySessionLeftBy: vi.fn().mockResolvedValue(undefined),
       },
       users: {
         // The realm's users: `user-1` only.
@@ -110,6 +114,7 @@ function createFastifyStub() {
     },
     redis: {
       setex: vi.fn().mockResolvedValue('OK'),
+      del: vi.fn().mockResolvedValue(1),
       exists: vi.fn().mockResolvedValue(0),
       // `SET … NX` as Redis answers it: the burn of a client assertion's
       // `jti` (RFC 7523 §3) fails for a key already written.
@@ -119,11 +124,12 @@ function createFastifyStub() {
         return 'OK';
       }),
     },
+    sessionService: { revoke: vi.fn().mockResolvedValue({ outcome: 'ended' }) },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
   const written = new Map<string, string>();
 
-  return { fastify: fastify as FastifyInstance, ctx, committed };
+  return { fastify: fastify as unknown as FastifyInstance, ctx, committed };
 }
 
 const client = {
@@ -135,7 +141,7 @@ const client = {
 };
 
 function makeReply() {
-  const replies: any[] = [];
+  const replies: unknown[] = [];
   let statusCode = 200;
   const reply = {
     code(c: number) {
@@ -169,7 +175,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     });
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -221,7 +227,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
           ip: '127.0.0.1',
@@ -237,8 +243,119 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       'client_revocation',
       TX
     );
-    expect(emitUserEventMock.mock.calls[0][3]).toMatchObject({ tx: TX });
+    expect(emitUserEventMock.mock.calls[0]?.[3]).toMatchObject({ tx: TX });
     expect(committed).toEqual([]);
+  });
+
+  describe('the logout-only session of a native app’s sign-in', () => {
+    const LOGOUT_ONLY_SID = '01a00000-0000-7000-8000-000000000001';
+
+    async function revokeFamilyToken(
+      setUp: (fastify: FastifyInstance) => void
+    ): Promise<{ fastify: FastifyInstance; statusCode: number }> {
+      const { fastify, ctx } = createFastifyStub();
+      await revokeRoute(fastify);
+      vi.mocked(
+        fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue(client);
+      (
+        fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue({
+        id: 'rt-1',
+        oauthClientId: client.id,
+        familyId: 'fam-1',
+        userId: 'user-1',
+      });
+      setUp(fastify);
+      const { reply } = makeReply();
+      await defined(ctx.handler)(
+        {
+          body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+        },
+        reply
+      );
+      return { fastify, statusCode: reply.statusCode };
+    }
+    const leftBy = (fastify: FastifyInstance) =>
+      fastify.repositories.refreshTokens.findLogoutOnlySessionLeftBy as unknown as Mock;
+
+    it('ends with its last refresh token, as a sign-out by its user', async () => {
+      const { fastify, statusCode } = await revokeFamilyToken((server) =>
+        leftBy(server).mockResolvedValue({ id: LOGOUT_ONLY_SID, userId: 'user-1' })
+      );
+      expect(statusCode).toBe(200);
+      expect(leftBy(fastify)).toHaveBeenCalledWith('realm-1', 'fam-1');
+      expect(fastify.sessionService.revoke).toHaveBeenCalledWith({
+        realmId: 'realm-1',
+        sid: LOGOUT_ONLY_SID,
+        reason: 'sign_out',
+        actor: { type: 'user', id: 'user-1' },
+        userId: 'user-1',
+      });
+      expect(emitUserEventMock).toHaveBeenLastCalledWith(
+        expect.anything(),
+        'urn:qauth:event:user.signed_out:v1-rc.0',
+        { sid: LOGOUT_ONLY_SID },
+        { realmId: 'realm-1', userId: 'user-1', clientId: client.clientId, actor: 'user' }
+      );
+    });
+
+    it('ends on a retry too, when the family was revoked already', async () => {
+      const { fastify } = await revokeFamilyToken((server) => {
+        (server.repositories.refreshTokens.revokeFamily as unknown as Mock).mockResolvedValue(0);
+        leftBy(server).mockResolvedValue({ id: LOGOUT_ONLY_SID, userId: 'user-1' });
+      });
+      expect(fastify.sessionService.revoke).toHaveBeenCalledTimes(1);
+    });
+
+    it('is recorded once: another request that ended it first recorded it', async () => {
+      await revokeFamilyToken((server) => {
+        leftBy(server).mockResolvedValue({ id: LOGOUT_ONLY_SID, userId: 'user-1' });
+        (server.sessionService.revoke as unknown as Mock).mockResolvedValue({
+          outcome: 'already_ended',
+        });
+      });
+      expect(emitUserEventMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays while it keeps another live token, and so does a browser’s session', async () => {
+      const { fastify } = await revokeFamilyToken(() => undefined);
+      expect(fastify.sessionService.revoke).not.toHaveBeenCalled();
+    });
+  });
+
+  it('takes a public client by its client_id alone, for its own tokens only', async () => {
+    const PUBLIC = { ...client, clientSecretHash: null, tokenEndpointAuthMethod: 'none' };
+    for (const [owner, revoked] of [
+      [PUBLIC.id, 1],
+      ['client-row-2', 0],
+    ] as const) {
+      const { fastify, ctx } = createFastifyStub();
+      await revokeRoute(fastify);
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+        PUBLIC
+      );
+      (
+        fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue({
+        id: 'rt-1',
+        oauthClientId: owner,
+        familyId: 'fam-1',
+        userId: 'user-1',
+      });
+      (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
+        new JWTInvalidError('not a JWT')
+      );
+      const { reply } = makeReply();
+      await defined(ctx.handler)(
+        { body: { token: 'rt-token', client_id: PUBLIC.clientId }, ip: '127.0.0.1', headers: {} },
+        reply
+      );
+      expect(reply.statusCode).toBe(200);
+      expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledTimes(revoked);
+    }
   });
 
   it('names no user when the family was revoked already, so no second SET is sent (§2.2)', async () => {
@@ -257,7 +374,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     (fastify.repositories.refreshTokens.revokeFamily as unknown as Mock).mockResolvedValue(0);
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -383,7 +500,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     );
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: { token: 'rt-token', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -410,7 +527,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     );
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: { token: 'garbage', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -438,7 +555,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: { token: 'a.b.c', client_id: client.clientId, client_secret: 'secret' },
           ip: '127.0.0.1',
@@ -463,7 +580,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: { token: 'a.b.c', client_id: client.clientId, client_secret: 'secret' },
           ip: '127.0.0.1',
@@ -473,6 +590,30 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       )
     ).rejects.toMatchObject({ statusCode: 503 });
     expect(fastify.redis.setex).not.toHaveBeenCalled();
+  });
+
+  it('fails with 503, rather than answering 200, when the signing key cannot be checked now', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    await revokeRoute(fastify);
+
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
+      new JWTKeyUncheckedError()
+    );
+
+    const { reply } = makeReply();
+    await expect(
+      defined(ctx.handler)(
+        {
+          body: { token: 'a.b.c', client_id: client.clientId, client_secret: 'secret' },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+        },
+        reply
+      )
+    ).rejects.toMatchObject({ statusCode: 503, retryAfterSeconds: expect.any(Number) });
+    expect(fastify.redis.setex).not.toHaveBeenCalled();
+    expect(emitUserEventMock).not.toHaveBeenCalled();
   });
 
   it('denylists the jti of an owned access token with its remaining TTL', async () => {
@@ -493,7 +634,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     });
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: {
           token: 'access-token',
@@ -514,7 +655,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       'access-token'
     );
     expect(fastify.redis.setex).toHaveBeenCalledTimes(1);
-    const [key, ttl] = (fastify.redis.setex as unknown as Mock).mock.calls[0];
+    const [key, ttl] = defined((fastify.redis.setex as unknown as Mock).mock.calls[0]);
     expect(key).toBe('revoked-access-token:jti-123');
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(600);
@@ -547,7 +688,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: {
             token: 'access-token',
@@ -585,7 +726,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     });
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: {
           token: 'access-token',
@@ -625,7 +766,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     });
 
     const { reply } = makeReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         body: {
           token: 'access-token',
@@ -652,7 +793,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     const { reply } = makeReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           body: { token: 'whatever', client_id: client.clientId, client_secret: 'wrong' },
           ip: '127.0.0.1',
@@ -747,7 +888,7 @@ describe('POST /oauth/revoke — private_key_jwt client authentication (RFC 7009
     headers: Record<string, string> = {}
   ) {
     const { reply } = makeReply();
-    const pending = ctx.handler!(
+    const pending = defined(ctx.handler)(
       { id: 'req-1', body, ip: '127.0.0.1', headers: { 'user-agent': 'vitest', ...headers } },
       reply
     );

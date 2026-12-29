@@ -13,6 +13,8 @@ vi.mock('../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { createEventTelemetry, type EventTelemetry } from '../helpers/event-telemetry';
 import metricsRoute from '../internal/routes/metrics';
 import metricsPlugin from './metrics';
@@ -137,15 +139,19 @@ function readScrape(body: string): Scrape {
     if (line === '' || line.startsWith('# HELP ')) continue;
     const type = /^# TYPE (\S+) (\S+)$/.exec(line);
     if (type !== null) {
-      expect(types.has(type[1]), `${type[1]} has a single TYPE line`).toBe(false);
-      types.set(type[1], type[2]);
+      expect(types.has(defined(type[1])), `${type[1]} has a single TYPE line`).toBe(false);
+      types.set(defined(type[1]), defined(type[2]));
       continue;
     }
     const sample = /^([a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{(.*)\})? \S+$/.exec(line);
     expect(sample, `"${line}" is a sample line`).not.toBeNull();
     if (sample === null) continue;
     const labels = [...(sample[2] ?? '').matchAll(/([a-zA-Z_][a-zA-Z0-9_]*)="(?:[^"\\]|\\.)*"/g)];
-    samples.push({ line, name: sample[1], labels: labels.map((match) => match[1]) });
+    samples.push({
+      line,
+      name: defined(sample[1]),
+      labels: labels.map((match) => defined(match[1])),
+    });
   }
   return { types, samples };
 }
@@ -164,11 +170,12 @@ function familyOf(
   if (type !== undefined) return { family: sample.name, added: [] };
   const suffix = /^(.*)_(bucket|sum|count)$/.exec(sample.name);
   if (suffix === null) return undefined;
-  const parentType = types.get(suffix[1]);
+  const parentType = types.get(defined(suffix[1]));
   if (parentType === 'histogram') {
-    return { family: suffix[1], added: suffix[2] === 'bucket' ? ['le'] : [] };
+    return { family: defined(suffix[1]), added: suffix[2] === 'bucket' ? ['le'] : [] };
   }
-  if (parentType === 'summary' && suffix[2] !== 'bucket') return { family: suffix[1], added: [] };
+  if (parentType === 'summary' && suffix[2] !== 'bucket')
+    return { family: defined(suffix[1]), added: [] };
   return undefined;
 }
 

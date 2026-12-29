@@ -2,11 +2,19 @@ import { randomUUID } from 'node:crypto';
 
 import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
+import {
+  clearArrivalCookie,
+  comesFromAnotherSite,
+  followsSignIn,
+  onwardAddress,
+  openedBy,
+} from './arrival';
 import { answerBrandLogoImage, brandLogoInputOf, runBrandLogoAction } from './brand-logo';
 import { BRAND_LOGO_ACTION_PATH, brandLogoSchemeOf } from './brand-logo-path';
 import { answerClientLogoImage, clientLogoInputOf, runClientLogoAction } from './client-logo';
 import { CLIENT_LOGO_ACTION_PATH, clientOfLogoPath } from './client-logo-path';
 import {
+  BACKCHANNEL_LOGOUT_PATH,
   CALLBACK_PATH,
   type ConsoleAuth,
   LOGIN_PATH,
@@ -15,10 +23,11 @@ import {
   type SignedInAdmin,
 } from './console-auth';
 import { isCsrfValue } from './csrf';
-import { errorResponse } from './error-document';
+import { arrivalResponse, errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { MAX_PROVIDER_TEST_BODY_BYTES, PROVIDER_TEST_ACTION_PATH } from './identity-provider-path';
 import { providerTestInputOf, runProviderTest } from './identity-providers';
+import { canonicalAddress } from './ip-address';
 import { consoleLogger, type Logger } from './log';
 import { MAPPER_PREVIEW_ACTION_PATH, MAX_MAPPER_PREVIEW_BODY_BYTES } from './mapper-preview-path';
 import { mapperPreviewInputOf, runMapperPreview } from './mappers';
@@ -158,6 +167,8 @@ export interface ConsoleHandlerOptions {
   readonly stepUp?: StepUp;
   /** The limit on the sign-ins a browser starts (`sign-in-limit.ts`); one of its own by default. */
   readonly signInLimit?: SignInLimit;
+  /** The limit on the sign-ins a browser finishes, of the same size; one of its own by default. */
+  readonly callbackLimit?: SignInLimit;
 }
 
 /** The client's address as srvx reports it: the TCP peer, or a trusted proxy's `X-Forwarded-For`. */
@@ -173,15 +184,20 @@ const json = (status: number, body: unknown) =>
   });
 
 /**
- * Whether `request` comes from the console's own pages: its `Origin` is the
- * console's, or, from a browser that sends none, `Sec-Fetch-Site` says the
- * same origin. A post with neither is refused: every browser the console
- * supports sends one of them.
+ * Whether `request` comes from the console's own pages, by the headers a
+ * browser sets and a page cannot, as the auth server reads them
+ * (`comesFromRealmOrigin`, ADR-019 Decision 6): when the browser sent
+ * `Sec-Fetch-Site`, it decides, and must be `same-origin`; only when it did
+ * not, `Origin` must be the console's. A post with neither is refused.
+ * `Sec-Fetch-Site` decides alone because the sign-out's form post, from a page
+ * whose referrer policy is `no-referrer`, carries `Origin: null` (Fetch,
+ * "append a request Origin header"), and a sandboxed frame's says
+ * `cross-site`.
  */
 function fromOwnPages(request: Request, origin: string): boolean {
-  const given = request.headers.get('origin');
-  if (given !== null) return given === origin;
-  return request.headers.get('sec-fetch-site') === 'same-origin';
+  const site = request.headers.get('sec-fetch-site');
+  if (site !== null) return site === 'same-origin';
+  return request.headers.get('origin') === origin;
 }
 
 const plain = (status: number, body: string, headers: Record<string, string> = {}) =>
@@ -212,7 +228,9 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    Start's endpoint for server functions is left unreached.
  * 6. The sign-in routes (`console-auth.ts`): `GET /auth/login` and
  *    `GET /auth/callback`, and `POST /auth/logout`, which must come from the
- *    console's own pages (`Origin`) and carry the session's check value.
+ *    console's own pages and carry the session's check value.
+ *    `POST /auth/backchannel-logout` comes from the realm's server instead:
+ *    the signed logout token it carries is checked, and nothing else counts.
  * 7. `POST /actions/step-up`, the step-up function (`step-up.ts`): JSON of
  *    128 KiB at most, from the console's own pages, with the session's check
  *    value; it answers JSON. It starts and continues a security operation,
@@ -240,7 +258,10 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    `GET /clients/<id>/logo`, a stored logo's PNG (`brand-logo.ts`, #695;
  *    `client-logo.ts`, #1511), each made from the console's
  *    own pages or typed by the admin (`Sec-Fetch-Site`), for a signed-in admin.
- * 10. Everything else is a page: `render` answers it, `no-store`. A signed-in
+ * 10. Everything else is a page: `render` answers it, `no-store`. When another
+ *    site opened it (`Sec-Fetch-Site: cross-site` or `same-site`) and the request has a session,
+ *    a page with a link to it comes first, which calls no API (`arrival.ts`); the
+ *    page a sign-in returns to is let through. A signed-in
  *    page redirects to the signed-out page while the request has no session.
  *    A page that fails gets a `500` error page and a log line.
  *
@@ -263,6 +284,12 @@ export function createConsoleHandler(
   const { auth } = options;
   const stepUp = options.stepUp ?? createStepUp();
   const signInLimit = options.signInLimit ?? createSignInLimit();
+  const callbackLimit = options.callbackLimit ?? createSignInLimit();
+  // The realm's origin, where the sign-in and sign-out forms are redirected
+  // to (`headers.ts`); none when the realm is the console's own origin.
+  const realmOrigin = auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
+  const formTargets =
+    realmOrigin === undefined || realmOrigin === auth?.settings.publicOrigin ? [] : [realmOrigin];
 
   return (request) => {
     const traceId = makeTraceId();
@@ -275,10 +302,11 @@ export function createConsoleHandler(
     const context = {
       traceId,
       locale,
+      clientAddress: canonicalAddress((clientAddress(request) ?? '').toLowerCase()),
       nonce,
       log,
       url: new URL(request.url),
-      fetchSite: request.headers.get('sec-fetch-site'),
+      fetchSite: openedBy(request),
       signedIn: () => {
         signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
         return signedIn;
@@ -298,7 +326,7 @@ export function createConsoleHandler(
         });
         response = errorResponse('unavailable', 500, traceId, locale);
       }
-      return withSecurityHeaders(response, nonce);
+      return withSecurityHeaders(response, nonce, formTargets);
     });
   };
 
@@ -319,6 +347,7 @@ export function createConsoleHandler(
 
     const posts =
       pathname === LOGOUT_PATH ||
+      pathname === BACKCHANNEL_LOGOUT_PATH ||
       pathname === STEP_UP_PATH ||
       pathname === BRAND_LOGO_ACTION_PATH ||
       pathname === CLIENT_LOGO_ACTION_PATH ||
@@ -327,6 +356,12 @@ export function createConsoleHandler(
       pathname === INSPECT_TOKEN_ACTION_PATH ||
       pathname === MAPPER_PREVIEW_ACTION_PATH ||
       pathname === PROVIDER_TEST_ACTION_PATH;
+    if (request.method === 'POST' && pathname === BACKCHANNEL_LOGOUT_PATH) {
+      // The realm's own server posts it, not a page of the console: the signed
+      // token decides, not the session's check value or the request's origin.
+      if (auth === undefined) return errorResponse('not-found', 404, traceId, locale);
+      return auth.backchannelLogout(request);
+    }
     if (request.method === 'POST' && posts) {
       return pathname === LOGOUT_PATH
         ? signOut(request, traceId, locale, signedIn)
@@ -353,20 +388,25 @@ export function createConsoleHandler(
       if (auth === undefined || request.method !== 'GET') {
         return errorResponse('not-found', 404, traceId, locale);
       }
-      if (pathname === LOGIN_PATH) {
-        // Each start keeps a pending login, of which the store holds a bounded
-        // number: a browser may start only so many.
-        const decision = signInLimit(clientAddress(request));
-        if (!decision.allowed) {
-          if (decision.firstRefusal) {
-            log('warn', 'a browser started too many sign-ins', { traceId });
-          }
-          return plain(429, 'Too many sign-ins started. Try again in a minute.', {
-            'retry-after': String(decision.retryAfterSeconds),
+      // Each start keeps a pending login, of which the store holds a bounded
+      // number, and each callback makes a token request to the realm: a browser
+      // may make only so many of either.
+      const starts = pathname === LOGIN_PATH;
+      if (starts && comesFromAnotherSite(request) && (await signedIn()) !== undefined) {
+        return arrivalAt(request, auth, locale);
+      }
+      const decision = (starts ? signInLimit : callbackLimit)(clientAddress(request));
+      if (!decision.allowed) {
+        if (decision.firstRefusal) {
+          log('warn', `a browser ${starts ? 'started' : 'finished'} too many sign-ins`, {
+            traceId,
           });
         }
-        return auth.login(request);
+        return plain(429, 'Too many sign-ins. Try again in a minute.', {
+          'retry-after': String(decision.retryAfterSeconds),
+        });
       }
+      if (starts) return auth.login(request);
       return auth.callback(request);
     }
 
@@ -383,6 +423,38 @@ export function createConsoleHandler(
     const pictured = clientOfLogoPath(pathname);
     if (pictured !== undefined) return answerClientLogoImage(request, pictured, traceId, locale);
 
+    // A signed-in page calls the admin API, so another site's link gets a page
+    // that leads on to it instead; a sign-in's return goes through, once.
+    const secure = auth !== undefined && auth.settings.publicOrigin.startsWith('https:');
+    const arrives = auth !== undefined && followsSignIn(request, secure);
+    if (
+      auth !== undefined &&
+      !arrives &&
+      pathname !== SIGNED_OUT_PATH &&
+      comesFromAnotherSite(request) &&
+      (await signedIn()) !== undefined
+    ) {
+      return arrivalAt(request, auth, locale);
+    }
+
+    const page = await renderPage(request, pathname, traceId, locale);
+    if (arrives) page.headers.append('set-cookie', clearArrivalCookie(secure));
+    return page;
+  }
+
+  /** The page that leads on to the address of `request`, which another site opened. */
+  function arrivalAt(request: Request, { settings }: ConsoleAuth, locale: string): Response {
+    const { pathname, search } = new URL(request.url);
+    return arrivalResponse(onwardAddress(`${settings.publicOrigin}${pathname}${search}`), locale);
+  }
+
+  /** The page `render` answers, `no-store`; the `500` error page when it fails. */
+  async function renderPage(
+    request: Request,
+    pathname: string,
+    traceId: string,
+    locale: string
+  ): Promise<Response> {
     let response: Response;
     try {
       response = await options.render(request);

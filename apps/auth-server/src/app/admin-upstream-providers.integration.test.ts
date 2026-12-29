@@ -15,9 +15,10 @@ import {
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { PNG } from 'pngjs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -38,7 +39,9 @@ import {
   pkcePair,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
+import { destinationChecksOf } from '../testing/idle-pool';
 import { formAnswerTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
@@ -238,6 +241,7 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       return;
     }
     await resetE2eState(booted.app);
+    await withoutProfileFields(booted.app);
     answers = [];
     // Imported once the boot reset the modules, as the engine is.
     const { createTestApprovalFactor } = await import('../testing/approval-factor');
@@ -316,7 +320,10 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     const response = await admin().inject({
       method,
       url,
-      headers: { ...(await adminCallHeaders(token, method, url.split('?')[0])), ...headers },
+      headers: {
+        ...(await adminCallHeaders(token, method, defined(url.split('?')[0]))),
+        ...headers,
+      },
       ...(payload === undefined
         ? {}
         : { payload: method === 'PATCH' ? JSON.stringify(payload) : (payload as object) }),
@@ -929,6 +936,32 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     expect(refused.body).toContain('/oidc/issuer');
   });
 
+  it('holds no database connection while it looks up a host an admin names', async () => {
+    const by = await adminWith('security-admin');
+    const checks = await destinationChecksOf(app(), async () => {
+      // One check at the creation, whose filing reads no state; then one at
+      // the filing of the change and one at the change.
+      await addProvider(by);
+      await change(by, 'update', {
+        oidc: { issuer: second.issuer },
+        clientSecret: await sealed(by, 'update', SECRET),
+      });
+    });
+    expect(checks).toEqual([true, true, true]);
+  }, 120_000);
+
+  it('decodes an uploaded icon on a thread of its own, never on the one that serves requests', async () => {
+    const by = await adminWith('security-admin');
+    const decoded = vi.spyOn(PNG.sync, 'read');
+    try {
+      await addProvider(by, { icon: { image: pngOf(48).toString('base64') } });
+      await change(by, 'update', { icon: { image: pngOf(47).toString('base64') } });
+      expect(decoded).not.toHaveBeenCalled();
+    } finally {
+      decoded.mockRestore();
+    }
+  });
+
   // Acceptance criterion: an uploaded icon of the wrong type is refused.
   it('refuses an icon that is no PNG, and serves an uploaded one re-encoded from the realm origin', async () => {
     const securityAdmin = await adminWith('security-admin');
@@ -951,7 +984,7 @@ describe('upstream providers through the admin API (#714, real containers)', () 
 
     const uploaded = Buffer.concat([pngOf(24), Buffer.from('bytes after the end')]);
     await change(securityAdmin, 'update', { icon: { image: uploaded.toString('base64') } });
-    const [{ icon }] = await listedProviders();
+    const { icon } = defined((await listedProviders())[0]);
     if (icon === undefined) throw new Error('the login step lists no icon');
     expect(icon.startsWith(`${ORIGIN}/`)).toBe(true);
     const served = await app().inject({ method: 'GET', url: new URL(icon).pathname });
@@ -965,7 +998,7 @@ describe('upstream providers through the admin API (#714, real containers)', () 
 
     // A built-in one replaces it, and the uploaded one is served no more.
     await change(securityAdmin, 'update', { icon: { builtin: 'building' } });
-    const [{ icon: builtin }] = await listedProviders();
+    const { icon: builtin } = defined((await listedProviders())[0]);
     expect(builtin).toBeDefined();
     expect(builtin).not.toBe(icon);
     expect((await app().inject({ method: 'GET', url: new URL(icon).pathname })).statusCode).toBe(

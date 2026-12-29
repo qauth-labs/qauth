@@ -70,7 +70,7 @@ describe('the Vault client', () => {
       body: { role_id: 'r', secret_id: 's' },
     });
 
-    expect(requests[0].headers).toEqual({ 'X-Vault-Request': 'true' });
+    expect(requests[0]?.headers).toEqual({ 'X-Vault-Request': 'true' });
   });
 
   it("passes a call's own answer size cap to the transport, and none otherwise", async () => {
@@ -85,7 +85,7 @@ describe('the Vault client', () => {
     });
     await client.send('encrypt', { method: 'POST', path: 'transit/encrypt/qauth-kek', body: {} });
 
-    expect(requests[0].maxResponseBytes).toBe(1024 * 1024);
+    expect(requests[0]?.maxResponseBytes).toBe(1024 * 1024);
     expect(requests[1]).not.toHaveProperty('maxResponseBytes');
   });
 

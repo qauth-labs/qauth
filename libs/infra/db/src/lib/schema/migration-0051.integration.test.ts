@@ -22,6 +22,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -78,7 +79,7 @@ describe('migration 0051 — oauth_clients.client_credentials_scopes (seed-then-
     const {
       rows: [realm],
     } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
-    return realm.id;
+    return defined(realm).id;
   }
 
   /** A client as the previous release writes one: it does not name the new column. */
@@ -92,7 +93,7 @@ describe('migration 0051 — oauth_clients.client_credentials_scopes (seed-then-
                '["authorization_code", "refresh_token", "client_credentials"]') RETURNING id`,
       [realmId, clientId]
     );
-    return client.id;
+    return defined(client).id;
   }
 
   /** Write the column as raw JSON text, or NULL. */
@@ -121,8 +122,8 @@ describe('migration 0051 — oauth_clients.client_credentials_scopes (seed-then-
       `SELECT ${ROW_WITHOUT_LIST} AS row, client_credentials_scopes FROM oauth_clients WHERE id = $1`,
       [id]
     );
-    expect(afterRow.row).toEqual(beforeRow.row);
-    expect(afterRow.client_credentials_scopes).toBeNull();
+    expect(defined(afterRow).row).toEqual(defined(beforeRow).row);
+    expect(defined(afterRow).client_credentials_scopes).toBeNull();
   });
 
   it('adds a nullable column with no default, so the previous release keeps writing clients', async () => {
@@ -147,7 +148,7 @@ describe('migration 0051 — oauth_clients.client_credentials_scopes (seed-then-
       `SELECT client_credentials_scopes FROM oauth_clients WHERE id = $1`,
       [id]
     );
-    expect(row.client_credentials_scopes).toEqual(['ssf:stream']);
+    expect(defined(row).client_credentials_scopes).toEqual(['ssf:stream']);
   });
 
   it('holds NULL or a JSON array, and refuses any other JSON value', async () => {

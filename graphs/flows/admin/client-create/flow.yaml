@@ -43,6 +43,12 @@ scope:
     - "the admin API's own checks of the create: the permissions, the members' rules, the realm's environment ceiling,
       and the client and the secret it makes"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/clients
+  admin-console:
+    - /clients/new
+
 context:
   form:
     values: [wizard, advanced]
@@ -310,7 +316,7 @@ states:
       CLOSE:
         target: clientOpened
         say: "the admin closes the reveal: the console loads the client's page with ?done=created"
-        source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:314
+        source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:315
 
   # The outcomes.
 

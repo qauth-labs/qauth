@@ -43,6 +43,8 @@ vi.mock('./session-side-record', () => ({ readSessionSideRecord }));
 vi.mock('./user-events', () => ({ emitUserEvent }));
 vi.mock('./wallet-login-request', () => ({ resolveWalletLoginCapabilityIn }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import { MINT_TRANSACTION } from '../constants';
@@ -168,12 +170,13 @@ const fastify = {
   policyStore: testPolicyStore(),
   repositories: {
     // No registered protected resource (#1087): the client's list alone.
-    protectedResources: { listByRealm: async () => [] },
+    protectedResources: { listForRequest: async () => [] },
     realmScopes: { listByRealm: async () => [] },
     // No audience mapper (#703): the consent shows the client's own audience.
     tokenMappers: { listForToken: async () => [] },
     oauthConsents: { upsertGrant },
     users: { findById: findUser },
+    userRequiredActions: { listForUser: async () => [] },
     userSessionEpochs: { find: findEpoch },
     // The realm's upstream providers (#639): none.
     realmUpstreamProviders: { listByRealm: async () => [], find: async () => undefined },
@@ -598,12 +601,19 @@ describe('authorizationInteractionStart', () => {
   });
 
   describe('the first step of the interaction a user switch starts (#619)', () => {
+    const REPLY = {} as FastifyReply;
+
     it('is the identifier step the endpoint starts the request with, with no prefill and no session', async () => {
-      const step = await switchedSignInStep(fastify, realmRequest, {
-        ...REQUEST,
-        login_hint: 'alice@example.com',
-      } as InteractionRequest);
-      expect(step).toEqual({ name: stepUrn('identifier'), params: {}, alternatives: [] });
+      const start = await switchedSignInStep(
+        fastify,
+        realmRequest,
+        REPLY,
+        { ...REQUEST, login_hint: 'alice@example.com' } as InteractionRequest,
+        undefined
+      );
+      expect(start).toEqual({
+        step: { name: stepUrn('identifier'), params: {}, alternatives: [] },
+      });
       expect(checkAuthorizationRequest).toHaveBeenCalledWith(fastify, realmRequest, {
         ...REQUEST,
         login_hint: 'alice@example.com',
@@ -617,15 +627,46 @@ describe('authorizationInteractionStart', () => {
         client: CLIENT,
         params: { error: 'invalid_request' },
       });
-      const step = await switchedSignInStep(fastify, realmRequest, REQUEST);
-      expect(step).toMatchObject({ name: stepUrn('identifier') });
+      const start = await switchedSignInStep(fastify, realmRequest, REPLY, REQUEST, undefined);
+      expect(start).toMatchObject({ step: { name: stepUrn('identifier') } });
+    });
+
+    it('is the engine’s first round, as at the endpoint, while passkey sign-in is on (#651)', async () => {
+      const first = {
+        step: { name: stepUrn('webauthn_get'), params: {}, alternatives: [stepUrn('identifier')] },
+        personal: {},
+        signInTransaction: { v: 1 },
+      };
+      const passkeyFirst = vi.fn(async () => first as never);
+      const held = { ...REQUEST, login_hint: 'alice@example.com' } as InteractionRequest;
+      const start = await switchedSignInStep(fastify, realmRequest, REPLY, held, passkeyFirst);
+      expect(start).toBe(first);
+      // The switch pre-fills nothing, whatever the request's `login_hint`.
+      expect(passkeyFirst).toHaveBeenCalledWith(
+        realmRequest,
+        REPLY,
+        expect.anything(),
+        held,
+        false
+      );
+    });
+
+    it('is the identifier step when that round offers none', async () => {
+      const start = await switchedSignInStep(
+        fastify,
+        realmRequest,
+        REPLY,
+        REQUEST,
+        async () => null
+      );
+      expect(start).toMatchObject({ step: { name: stepUrn('identifier') } });
     });
 
     it('fails, changing nothing, when the client no longer qualifies', async () => {
       checkAuthorizationRequest.mockRejectedValueOnce(new InvalidRequestError('gone'));
-      await expect(switchedSignInStep(fastify, realmRequest, REQUEST)).rejects.toBeInstanceOf(
-        InvalidRequestError
-      );
+      await expect(
+        switchedSignInStep(fastify, realmRequest, REPLY, REQUEST, undefined)
+      ).rejects.toBeInstanceOf(InvalidRequestError);
     });
   });
 
@@ -939,7 +980,7 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
         }
       ),
     }) as FastifyInstance;
-    const { read } = await startOf(HOSTILE_CLIENTS[1][1], {}, [], server);
+    const { read } = await startOf(defined(HOSTILE_CLIENTS[1])[1], {}, [], server);
     expect(read.client).toMatchObject({
       kind: 'cimd',
       verifiedDomain: { host: 'notes.example.com', registrableDomain: 'example.com' },
@@ -949,7 +990,7 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
   });
 
   it('shows the whole client id URL beside the host in a realm that takes any host (#917)', async () => {
-    const { read } = await startOf(HOSTILE_CLIENTS[1][1], {}, []);
+    const { read } = await startOf(defined(HOSTILE_CLIENTS[1])[1], {}, []);
     expect(read.client).toMatchObject({
       kind: 'cimd',
       verifiedDomain: { host: 'notes.example.com', registrableDomain: 'example.com' },
@@ -976,7 +1017,7 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
   });
 
   it('marks a dynamically registered client in its badge window as new', async () => {
-    const { read } = await startOf(HOSTILE_CLIENTS[2][1], {}, []);
+    const { read } = await startOf(defined(HOSTILE_CLIENTS[2])[1], {}, []);
     expect(read.client).toMatchObject({ kind: 'unverified', newClient: true });
   });
 });
@@ -1042,6 +1083,35 @@ describe('finishAuthorization', () => {
     }
   });
 
+  it('gives no code when another account than the hinted one signed in', async () => {
+    const held = { ...REQUEST, hinted_sub: 'user-alice' } as InteractionRequest;
+    const bob = { ...finished({ userId: 'user-1', sid: 'sid-1', amr: ['pwd'] }), request: held };
+
+    const location = new URL(await finishAuthorization(fastify, request, reply, bob));
+
+    expect(`${location.origin}${location.pathname}`).toBe(REQUEST.redirect_uri);
+    expect(location.searchParams.get('error')).toBe('login_required');
+    expect(location.searchParams.get('state')).toBe(REQUEST.state);
+    expect(location.searchParams.get('code')).toBeNull();
+    expect(decideAuthorization).not.toHaveBeenCalled();
+    expect(emitUserEvent).toHaveBeenCalledWith(
+      request,
+      'urn:qauth:event:step_up.required:v1-rc.0',
+      { reason: 'id_token_hint_other_account', error: 'login_required' },
+      { realmId: REALM.id, userId: 'user-1', clientId: 'notes-app', actor: 'user' }
+    );
+  });
+
+  it('goes on for the hinted account', async () => {
+    const held = { ...REQUEST, hinted_sub: 'user-1' } as InteractionRequest;
+    await finishAuthorization(fastify, request, reply, {
+      ...finished({ userId: 'user-1', sid: 'sid-1', amr: ['pwd'] }),
+      request: held,
+    });
+
+    expect(decideAuthorization).toHaveBeenCalledOnce();
+  });
+
   it('redirects to the client with the error, its state and iss', async () => {
     decideAuthorization.mockResolvedValue({
       kind: 'error',
@@ -1073,6 +1143,57 @@ describe('finishAuthorization', () => {
     expect(location.searchParams.get('error')).toBe('invalid_request');
     expect(decideAuthorization).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      'the checks now refuse',
+      () =>
+        checkAuthorizationRequest.mockResolvedValue({
+          kind: 'refused',
+          client: { ...TARGET.client, provisionedByOperator: false },
+          params: { error: 'invalid_request', state: REQUEST.state, iss: ISS },
+        }),
+      'invalid_request',
+    ],
+    [
+      'that is decided as an error',
+      () => {
+        checkAuthorizationRequest.mockResolvedValue({
+          kind: 'checked',
+          target: { ...TARGET, client: { ...TARGET.client, provisionedByOperator: false } },
+        });
+        decideAuthorization.mockResolvedValue({
+          kind: 'error',
+          params: { error: 'invalid_scope', state: REQUEST.state, iss: ISS },
+        });
+      },
+      'invalid_scope',
+    ],
+  ])(
+    'shows the error on the issuer for a request %s, when no operator provisioned the client',
+    async (_name, arrange, error) => {
+      arrange();
+      const set = vi.fn().mockResolvedValue('OK');
+
+      const location = await finishAuthorization(
+        { ...fastify, redis: { set } } as never,
+        { realm: REALM } as FastifyRequest,
+        reply,
+        finished({ amr: [] })
+      );
+
+      const id = location.slice(location.lastIndexOf('/') + 1);
+      expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(location).toBe(`${ISS}/interaction/v1-rc.0/authorization-error/${id}`);
+      const [key, kept, unit, ttl] = set.mock.calls[0] ?? [];
+      expect(key).toBe(`authorization-error:${REALM.id}:${id}`);
+      expect([unit, ttl]).toEqual(['EX', 600]);
+      const to = new URL(JSON.parse(kept as string).location);
+      expect(`${to.origin}${to.pathname}`).toBe(REQUEST.redirect_uri);
+      expect(to.searchParams.get('error')).toBe(error);
+      expect(to.searchParams.get('state')).toBe(REQUEST.state);
+    }
+  );
 
   it('throws what the checks throw: no redirect to a URI the client no longer holds', async () => {
     const refused = new Error('redirect_uri is no longer registered');

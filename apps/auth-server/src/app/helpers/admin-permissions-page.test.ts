@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -137,7 +138,10 @@ describe('the admin permissions page (#507)', () => {
     const published = [
       ...tableRows(sectionOf(COMMITTED_PAGE, 'Permissions')),
       ...tableRows(sectionOf(COMMITTED_PAGE, 'Retired permissions')),
-    ].map(([id, permissionClass]) => ({ id: id.replace(/`/g, ''), class: permissionClass }));
+    ].map(([id, permissionClass]) => ({
+      id: defined(id).replace(/`/g, ''),
+      class: permissionClass,
+    }));
     expect(published.length).toBeGreaterThan(0);
     const changed = published.filter(
       (entry) => PERMISSION_REGISTRY.get(entry.id)?.class !== entry.class
@@ -148,14 +152,11 @@ describe('the admin permissions page (#507)', () => {
     ).toEqual([]);
   });
 
-  // No admin route reads the catalog yet (#517 adds the first): the page
-  // states the rule the admin API will enforce, never that it protects today.
-  // The route that starts enforcing it changes this sentence and this test.
-  it('says that no admin API route enforces the rule yet', () => {
-    expect(page.replace(/\s+/g, ' ')).toContain(
-      'No admin API route reads the catalog yet, so the rule protects nothing today'
-    );
-    expect(page).not.toMatch(/The admin API authorizes/);
+  // The admin pipeline reads this registry for every operation (admin/pipeline.ts).
+  it('says that the admin API enforces the rule', () => {
+    const prose = page.replace(/\s+/g, ' ');
+    expect(prose).toContain('The admin API authorizes each request by scope and by role');
+    expect(prose).toContain('A permission is effective for a request when both hold');
   });
 
   // ADR-018 §5: no QAuth-defined identifier is promised before 1.0.0.

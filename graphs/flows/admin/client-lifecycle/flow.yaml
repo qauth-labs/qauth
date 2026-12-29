@@ -46,6 +46,14 @@ scope:
       approval, the If-Match, and the tokens, codes, consents and roles a suspension refuses or a deletion removes"
     - 'the client list the deletion leads to (flows/admin/clients)'
 
+claims:
+  api:
+    - DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}
+    - POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/enable
+    - POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable
+  admin-console:
+    - /clients/{clientId}
+
 context:
   status:
     values: [enabled, disabled, suspended]

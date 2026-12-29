@@ -196,9 +196,11 @@ export function checkUpstreamOidcPreset(
   const response: Record<string, string> = {};
   for (const [name, map] of Object.entries(checked.responseMembers ?? {})) {
     if (scenario.response === undefined || !Object.hasOwn(scenario.response, name)) continue;
+    const member = scenario.response[name];
+    if (member === undefined) continue;
     let value: string | undefined;
     try {
-      value = map(scenario.response[name]);
+      value = map(member);
     } catch {
       problems.push(`responseMembers.${name} throws for the scenario's value`);
       continue;

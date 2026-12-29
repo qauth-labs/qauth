@@ -249,7 +249,7 @@ function ResourceServerList({
               </code>
             )}
           </div>
-          <p className="text-muted-foreground text-sm sm:text-right">
+          <p className="text-muted-foreground text-sm sm:text-end">
             {statusName(server.status)}
             <br />
             <ResourceServerOwner

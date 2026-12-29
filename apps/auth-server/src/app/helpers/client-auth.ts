@@ -7,6 +7,9 @@ import {
 import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
+import { OAUTH_CLIENT_ID_MAX_LENGTH } from '../constants/security';
+import { hasOnlyClientIdCharacters } from '../schemas/common';
+import { CLIENT_SECRET_MAX_LENGTH } from '../schemas/oauth';
 import { isSelfRegisteredClient, mayHoldAdminAudience } from './admin-audience';
 import { isAgentClient } from './client-resolution';
 import { systemClientId } from './oauth-client';
@@ -59,6 +62,8 @@ export type OAuthClientLike = {
    * every stored row carries it.
    */
   notValidBefore?: number | null;
+  /** Since when a CIMD client has been stored without obtaining a token; see `ResolvedClient`. */
+  unusedSince?: number | null;
   grantTypes: string[];
   scopes: string[];
   /**
@@ -206,15 +211,20 @@ function parseBasicAuthHeader(
   authHeader: string | undefined
 ): { clientId: string; clientSecret: string } | null {
   if (!authHeader) return null;
-  const match = authHeader.match(/^Basic\s+([A-Za-z0-9+/]+={0,2})$/);
-  if (!match) return null;
+  const encoded = /^Basic\s+([A-Za-z0-9+/]+={0,2})$/.exec(authHeader)?.[1];
+  if (encoded === undefined) return null;
   try {
-    const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+    const decoded = Buffer.from(encoded, 'base64').toString('utf8');
     const sep = decoded.indexOf(':');
     if (sep === -1) return null;
     const clientId = decodeURIComponent(decoded.slice(0, sep).replace(/\+/g, ' '));
     const clientSecret = decodeURIComponent(decoded.slice(sep + 1).replace(/\+/g, ' '));
     if (!clientId || !clientSecret) return null;
+    // The rules the body's `client_id` and `client_secret` have.
+    if (clientId.length > OAUTH_CLIENT_ID_MAX_LENGTH || !hasOnlyClientIdCharacters(clientId)) {
+      return null;
+    }
+    if (clientSecret.length > CLIENT_SECRET_MAX_LENGTH) return null;
     return { clientId, clientSecret };
   } catch {
     return null;
@@ -416,7 +426,7 @@ export interface AgentScopeContext {
  * fails closed to `null` for any unrecognised value.
  */
 export function toAgentScopeContext(
-  client: { isAgent?: boolean; maxAgentMode?: string | AgentMode | null } | null | undefined
+  client: { isAgent?: boolean; maxAgentMode?: string | null } | null | undefined
 ): AgentScopeContext {
   return {
     isAgent: isAgentClient(client),
@@ -460,7 +470,7 @@ export function enforceAgentScopeCap(
  */
 export function findExceedingAgentScopesForClient(
   requestedScopeString: string | undefined,
-  client: { isAgent?: boolean; maxAgentMode?: string | AgentMode | null } | null | undefined
+  client: { isAgent?: boolean; maxAgentMode?: string | null } | null | undefined
 ): string[] {
   const requested = (requestedScopeString ?? '').split(/\s+/).filter((s) => s.length > 0);
   const ctx = toAgentScopeContext(client);
@@ -507,6 +517,12 @@ export function validateScopes(
   return requested;
 }
 
+/** An `aud` value: the one audience as a string, several as a list. */
+function audienceClaim(audience: readonly string[]): string | string[] {
+  const [only] = audience;
+  return only !== undefined && audience.length === 1 ? only : [...audience];
+}
+
 /**
  * Resolve the `aud` JWT claim for a client.
  *
@@ -525,13 +541,13 @@ export function validateScopes(
  */
 export function resolveAudience(client: OAuthClientLike, resource?: string[]): string | string[] {
   if (resource && resource.length > 0) {
-    return resource.length === 1 ? resource[0] : resource;
+    return audienceClaim(resource);
   }
   const parsed = audienceSchema.safeParse(client.audience);
   if (!parsed.success || parsed.data.length === 0) {
     return client.clientId;
   }
-  return parsed.data.length === 1 ? parsed.data[0] : parsed.data;
+  return audienceClaim(parsed.data);
 }
 
 /**
@@ -557,7 +573,7 @@ export function resolveUserGrantAudience(
   if (resource !== undefined && resource.length > 0) return resolveAudience(client, resource);
   const audience = userGrantDefaultAudience(client);
   if (audience.length === 0) return client.clientId;
-  return audience.length === 1 ? audience[0] : [...audience];
+  return audienceClaim(audience);
 }
 
 /**

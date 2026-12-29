@@ -321,6 +321,8 @@ const linkedIdentityFields = {
    * a record without it links an identity with none.
    */
   label: z.string().min(1).max(UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH).optional(),
+  /** The label is an email address the provider verified (`labelsVerifiedAddress`). */
+  labelVerified: z.literal(true).optional(),
 };
 
 /**
@@ -411,8 +413,9 @@ export function keptMappedAttributes(
  * - `requested`: the authorization request asked to link an account of
  *   `provider` (`qauth_link`), before the provider proved one;
  * - `choosing`: the provider proved an identity no account holds, and the
- *   `upstream_link` step asks whether it starts a new account or joins an
- *   existing one;
+ *   `upstream_link` step says which account at the provider it is and asks
+ *   whether it starts a new account or joins an existing one; for a
+ *   `requested` link it offers the existing one alone;
  * - `signing_in`: the person signs in to the existing account in this
  *   interaction. The identity attaches once that sign-in finishes the
  *   interaction (`routes/interaction-api.ts`).
@@ -427,6 +430,8 @@ export const upstreamLinkSchema = z.discriminatedUnion('state', [
     ...linkedIdentityFields,
     /** Whether the step offered a new account: the realm allowed sign-up when it was shown. */
     create: z.boolean(),
+    /** The provider showed that it signed the person in for this start (`helpers/new-sign-in.ts`). */
+    fresh: z.literal(true).optional(),
     /** The provider's attributes, for a new account; none when it is not offered. */
     attributes: keptAttributesSchema,
     /** What the provider's claim mappers gave (#713), for the account either choice leads to. */
@@ -442,8 +447,18 @@ export const upstreamLinkSchema = z.discriminatedUnion('state', [
 
 export type UpstreamLink = z.infer<typeof upstreamLinkSchema>;
 
-/** The validated authorization request an interaction is for (ADR-019 Decision 6, #628). */
-export type InteractionRequest = z.infer<typeof authorizeQuerySchema>;
+/**
+ * The validated authorization request an interaction is for (ADR-019 Decision 6, #628),
+ * with the `sub` its `id_token_hint` named once the endpoint verified it: the ID
+ * token is not held. The request is finished for that account alone (OpenID
+ * Connect Core 1.0 §3.1.2.1). No request parameter sets it: the endpoint's own
+ * schema drops every name it does not know.
+ */
+export const interactionRequestSchema = authorizeQuerySchema.extend({
+  hinted_sub: z.string().min(1).max(255).optional(),
+});
+
+export type InteractionRequest = z.infer<typeof interactionRequestSchema>;
 
 /** The checked logout request a `logout` interaction is for (#675). */
 export type { LogoutRequest } from '../schemas/end-session';
@@ -543,7 +558,7 @@ const recordFields = {
 const authorizationRecordSchema = z.strictObject({
   ...recordFields,
   purpose: z.literal('authorization'),
-  request: authorizeQuerySchema,
+  request: interactionRequestSchema,
   /** An upstream identity on its way to an existing account (#670), while there is one. */
   upstreamLink: upstreamLinkSchema.optional(),
 });
@@ -629,8 +644,11 @@ const deviceUserCodeSchema = z.string().regex(/^[BCDFGHJKLMNPQRSTVWXZ]{8}$/);
  * `clientId`: the device's client, once the entry named it, when the browser's
  * sign-in did not meet that client's own sign-in policy (#1511): this sign-in
  * runs under it. Absent, it runs under the realm's alone.
+ * `newSignIn`: the code entry sent the browser back for a sign-in recent enough
+ * to grant what the device asks, so it must be a new one.
  */
 export const accountDeviceEntrySchema = z.strictObject({
+  newSignIn: z.literal(true).optional(),
   userCode: deviceUserCodeSchema.optional(),
   clientId: z.string().min(1).max(255).optional(),
 });
@@ -1289,8 +1307,10 @@ export interface ExpiredInteraction extends ExpiryIndexEntry {
 /** An index member's parts, or `null` for one this module did not write. */
 function parseIndexMember(member: string): { realmId: string; ref: string; idHash: string } | null {
   const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-  const match = new RegExp(`^(${uuid}):(${uuid}):([0-9a-f]{64})$`).exec(member);
-  return match ? { realmId: match[1], ref: match[2], idHash: match[3] } : null;
+  const [, realmId, ref, idHash] =
+    new RegExp(`^(${uuid}):(${uuid}):([0-9a-f]{64})$`).exec(member) ?? [];
+  if (realmId === undefined || ref === undefined || idHash === undefined) return null;
+  return { realmId, ref, idHash };
 }
 
 /** Up to `limit` index entries whose expiry is at or before `now`, soonest first. */
@@ -1310,7 +1330,9 @@ export async function expiredInteractionEntries(
   );
   const entries: ExpiryIndexEntry[] = [];
   for (let index = 0; index + 1 < flat.length; index += 2) {
-    entries.push({ member: flat[index], expiresAt: Number(flat[index + 1]) });
+    const member = flat[index];
+    if (member === undefined) break;
+    entries.push({ member, expiresAt: Number(flat[index + 1]) });
   }
   return entries;
 }

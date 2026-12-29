@@ -52,7 +52,7 @@ const MORE_FIXTURES: readonly { readonly name: string; readonly body: Record<str
     },
     {
       name: 'lengthens the lockout',
-      body: { bruteForce: { lockoutSeconds: 1800 } },
+      body: { bruteForce: { lockoutSeconds: 7_200 } },
     },
     {
       name: 'loosens a field no change of which is a security change',

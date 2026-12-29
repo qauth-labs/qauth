@@ -46,7 +46,7 @@ reads holds `viewer`:
 ```sh
 # The public half only; the private key never leaves the job's secrets.
 docker compose cp svc-drift-check.jwks.json auth-server:/tmp/svc-drift-check.jwks.json
-docker compose exec auth-server tsx src/service-accounts.ts create --name svc-drift-check \
+docker compose exec auth-server node service-accounts.js create --name svc-drift-check \
   --client-id svc-drift-check --jwks /tmp/svc-drift-check.jwks.json --grant viewer@master
 ```
 

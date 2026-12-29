@@ -264,34 +264,32 @@ On Luna 7, AES-GCM takes the caller's IV only with HSM policy 12 (non-FIPS algor
 it off, see [An HSM that draws the IV itself](#mechanisms). Check the same for your HSM in its
 vendor's documentation.
 
-Vendor libraries are usually built for glibc, while the auth-server image is Alpine (musl). A
-glibc library does not load in a musl process, and the auth server's native modules and this
-binding, compiled on Alpine, do not load on glibc. For such a library, build the signer's image
-with both stages on a glibc base, such as `node:26-bookworm-slim`, in place of `node:26-alpine`,
-with `apt-get` in place of `apk` for the build tools (the auth-server Dockerfile installs
-`build-base cmake linux-headers rustup`, and this package also needs `python3`) and for the
-runner's user. Everything native is then compiled for glibc, where the vendor's library loads.
+Vendor libraries are usually built for glibc, which the auth-server image has: it is Debian 13
+(`node:26-trixie-slim`). A library built for musl (Alpine) does not load there. Releases up to
+0.3.1 are built on Alpine, where it is the other way round.
 
 ## Installing
 
 The auth-server image does not contain this package. Add it where the auth server resolves
-packages: `node_modules/@qauth-labs/keys-pkcs11` beside the deployed server, with its binding
-compiled. pnpm does not compile pkcs11js at install (`allowBuilds` in `pnpm-workspace.yaml`), so
+packages: `node_modules/@qauth-labs/keys-pkcs11` beside the server, with its binding
+compiled. Node strips no types there, so the sources cannot run: `keys-pkcs11:bundle` compiles the
+package into one folder, `dist/libs/keys/pkcs11`, and copies pkcs11js into it as it is, so compile
+the binding first. pnpm does not compile pkcs11js at install (`allowBuilds` in `pnpm-workspace.yaml`), so
 no install, image or job that does not use an HSM needs a C++ toolchain; build it where the
 adapter is deployed, on the same libc as the runner. For example, in a copy of
-`apps/auth-server/Dockerfile`, for an Alpine signer (SoftHSM, or a vendor library built for musl;
-for a glibc one, see [A real HSM](#a-real-hsm)):
+`apps/auth-server/Dockerfile`:
 
 ```dockerfile
-# builder stage, after the auth server's `pnpm deploy`
-RUN apk add --no-cache python3
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm --filter @qauth-labs/keys-pkcs11 deploy --prod \
-    --store-dir /pnpm/store /kek-adapter \
- && node /kek-adapter/scripts/build-binding.mjs
+# builder stage, after the auth server's own build
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends python3 && \
+    rm -rf /var/lib/apt/lists/*
+RUN node libs/keys/pkcs11/scripts/build-binding.mjs
+RUN NX_DAEMON=false NX_NO_CLOUD=true \
+    pnpm nx run keys-pkcs11:bundle --skip-nx-cache --exclude-task-dependencies
 
-# runner stage, after `COPY --from=builder ... /deploy ./`
-COPY --from=builder --chown=nodejs:nodejs /kek-adapter ./node_modules/@qauth-labs/keys-pkcs11
+# runner stage, after `COPY --from=builder ... /app/dist/apps/auth-server/ ./`
+COPY --from=builder --chown=nodejs:nodejs /app/dist/libs/keys/pkcs11/ ./node_modules/@qauth-labs/keys-pkcs11/
 ```
 
 `scripts/build-binding.mjs` compiles the addon with the node-gyp inside Node's own npm, against
@@ -299,7 +297,7 @@ the headers of the Node that runs it, so nothing is downloaded. It needs Python 
 compiler (the auth-server builder stage has make and g++). In the repository,
 `pnpm exec nx run keys-pkcs11:binding` does the same. The addon uses Node-API, so a later Node
 major loads it without a rebuild. Add the vendor's library and its configuration to the runner
-stage, and see [A real HSM](#a-real-hsm) about the base image.
+stage, and see [A real HSM](#a-real-hsm) about its C library.
 
 Then set `KEK_PROVIDER=pkcs11` and the settings above. Without the package, `KEK_PROVIDER=pkcs11`
 stops the boot with "KEK_PROVIDER names a KEK provider whose package is not installed"; with the

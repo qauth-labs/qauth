@@ -62,7 +62,7 @@ export function leavingUrlOf(realm: RealmUrlSource, location: string): string | 
   // The refresh parser reads a URL that starts with a quote up to the next
   // one, and ends nothing else; a serialized URL starts with its scheme and
   // holds no whitespace, but the page never relies on that alone.
-  if (href.startsWith('"') || href.startsWith("'") || [...href].some(isBlankOrControl)) {
+  if (href.startsWith('"') || href.startsWith("'") || Array.from(href).some(isBlankOrControl)) {
     return undefined;
   }
   return href;

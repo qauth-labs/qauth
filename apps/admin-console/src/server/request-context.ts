@@ -24,6 +24,8 @@ export interface RequestContext {
    * parameter chooses it.
    */
   readonly locale: string;
+  /** The visitor's address in its one written form (`canonicalAddress`), when it is known. */
+  readonly clientAddress?: string;
   /**
    * The nonce of this answer's `script-src` (`headers.ts`): Start writes it on
    * every inline script of the page, and no other answer gets the same one.
@@ -36,7 +38,8 @@ export interface RequestContext {
   /**
    * The request's `Sec-Fetch-Site`, or `null` when it carries none: `same-origin` for a link or a
    * form of the console's own pages, `none` for an address typed or a bookmark, `cross-site` or
-   * `same-site` for a link from another page.
+   * `same-site` for a link from another page. `cross-site` too for a page the admin went on to from
+   * the one another site's link opens (`arrival.ts`).
    */
   readonly fetchSite?: string | null;
   /**
@@ -55,6 +58,11 @@ const storage = new AsyncLocalStorage<RequestContext>();
 /** Run `fn` as the handling of one request. */
 export function runInRequest<T>(context: RequestContext, fn: () => T): T {
   return storage.run(context, fn);
+}
+
+/** The address of the visitor whose request is being answered, when there is one and it is known. */
+export function requestAddress(): string | undefined {
+  return storage.getStore()?.clientAddress;
 }
 
 /**

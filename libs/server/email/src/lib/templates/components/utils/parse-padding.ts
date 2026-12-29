@@ -27,11 +27,10 @@ export function convertToPx(value: PaddingType) {
     return value;
   }
 
-  const matches = /^([\d.]+)(px|em|rem|%)$/.exec(value);
+  const [, amount, unit] = /^([\d.]+)(px|em|rem|%)$/.exec(value) ?? [];
 
-  if (matches && matches.length === 3) {
-    const numValue = Number.parseFloat(matches[1]);
-    const unit = matches[2];
+  if (amount !== undefined) {
+    const numValue = Number.parseFloat(amount);
 
     switch (unit) {
       case 'px':

@@ -139,7 +139,7 @@ describe('runVectorFile', () => {
       return outcome;
     });
     expect(describeFailures(report)).toEqual([]);
-    expect(file.cases[0].input).toEqual({ a: 1, b: 2 });
+    expect(file.cases[0]?.input).toEqual({ a: 1, b: 2 });
   });
 
   it('runs one case at a time, in file order', async () => {

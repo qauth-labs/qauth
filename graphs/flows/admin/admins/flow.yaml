@@ -45,6 +45,16 @@ scope:
     - 'the enrolment the new admin does through the link, on the realm (flows/core/admin-enrolment)'
     - 'the next page of the list, a link to the same page with the cursor the admin API answered'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/admins
+    - POST /admin/v1-rc.0/realms/{realmId}/admins
+    - DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}
+    - POST /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants
+    - DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants/{grantId}
+  admin-console:
+    - /admins
+
 context:
   pageRealm:
     values: [operator, other]
@@ -118,12 +128,12 @@ initial: idle
 states:
   idle:
     title: Wait for the admins page to open
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:44
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:45
     on:
       OPEN_PAGE:
         target: readingAdmins
         say: "a signed-in admin opens the console's /admins"
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:45
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:46
 
   readingAdmins:
     title: Read the realm's admins through the admin API, as the admin
@@ -158,23 +168,23 @@ states:
       a date and time in UTC, or never: its roles approve nothing, or it is disabled or a service account), its state
       when it is disabled, and its roles, each with where it applies and a Remove button. Each card has Grant a role,
       and the page Add an admin.
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:415
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:418
     on:
       ADD:
         target: choosingGrant
         effect: [chooseAdd]
         say: 'the admin presses Add an admin'
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:340
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:356
       GRANT:
         target: choosingGrant
         effect: [chooseGrant]
         say: "the admin presses an account's Grant a role"
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:531
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:534
       REMOVE:
         target: reviewing
         effect: [chooseRemove]
         say: "the admin presses Remove beside one of an account's roles"
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:516
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:519
 
   choosingGrant:
     title: Choose the role and where it applies
@@ -249,62 +259,62 @@ states:
 
   choosingOutcome:
     title: Say what the change did
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:114
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:120
     always:
       - guard: adding
         target: added
         say: 'an admin was added'
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:170
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:176
       - guard: granting
         target: granted
         say: 'a role was granted'
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:206
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:212
       - guard: deleting
         target: deleted
         say: 'an account was deleted'
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:272
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:278
       - guard: removesLast
         target: removedLast
         say: "the account's last role was removed"
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:249
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:255
       - target: removed
         say: 'a role was removed, and the account keeps another'
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:249
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:255
 
   removedLast:
     title: Say the account holds no role now, and offer to delete it
     description: >-
       The outcome says the role was removed and that the account is no longer an admin, and offers Delete the
       account; the list no longer shows it. An account that holds a role is never offered for deletion.
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:392
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:395
     on:
       DELETE:
         target: reviewing
         effect: [chooseDelete]
         say: 'the admin presses Delete the account'
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:399
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:402
       ADD:
         target: choosingGrant
         effect: [chooseAdd]
         say: 'the admin presses Add an admin instead'
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:340
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:356
       GRANT:
         target: choosingGrant
         effect: [chooseGrant]
         say: "the admin presses another account's Grant a role"
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:531
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:534
       REMOVE:
         target: reviewing
         effect: [chooseRemove]
         say: "the admin presses Remove beside another account's role"
-        source: apps/admin-console/src/routes/_signed-in/admins.tsx:516
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:519
 
   # The outcomes of a change, which take the focus.
 
   added:
     type: final
     title: Show the new admin's enrolment link, once
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:368
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:386
     response:
       body:
         outcome: >-
@@ -315,21 +325,21 @@ states:
   granted:
     type: final
     title: Say the role was granted
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:386
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:389
     response:
       body: { outcome: "granted: the account's card shows the role, and from when it may approve" }
 
   removed:
     type: final
     title: Say the role was removed
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:391
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:394
     response:
       body: { outcome: "removed: the account's card no longer shows the role" }
 
   deleted:
     type: final
     title: Say the account was deleted
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:410
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:413
     response:
       body: { outcome: 'deleted: the account and its credentials are gone' }
 
@@ -338,7 +348,7 @@ states:
   admins_page.refused:
     type: final
     title: Tell an admin their role does not let them see the admins
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:69
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:70
     response:
       status: 200
       headers:
@@ -349,7 +359,7 @@ states:
   admins_page.failed:
     type: final
     title: Say the admins could not be read
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:69
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:70
     response:
       status: 200
       headers:
@@ -371,7 +381,7 @@ assertions:
   - id: delete-only-without-a-role
     never: "change == 'delete' and not lastRole"
     say: 'The page offers to delete an account only once its last role was removed'
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:392
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:395
   - id: a-change-only-through-the-step-up
     never: "state in ['added', 'granted', 'removed', 'removedLast', 'deleted'] and change == 'none'"
     say: 'Every outcome is of a change the admin chose, reviewed and ran through the step-up'

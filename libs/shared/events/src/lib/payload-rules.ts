@@ -171,10 +171,9 @@ const COMPACT_RUN = /[A-Za-z0-9_.-]+/g;
  */
 function hasCompactJose(value: string): boolean {
   for (const [run] of value.matchAll(COMPACT_RUN)) {
-    const segments = run.split('.');
-    for (let i = 0; i + 2 < segments.length; i++) {
-      const at = segments[i].indexOf('eyJ');
-      if (at !== -1 && at + 3 < segments[i].length) return true;
+    for (const segment of run.split('.').slice(0, -2)) {
+      const at = segment.indexOf('eyJ');
+      if (at !== -1 && at + 3 < segment.length) return true;
     }
   }
   return false;
@@ -211,8 +210,8 @@ export function classifyFieldName(
   options: PayloadScanOptions = {}
 ): Exclude<PayloadRule, 'secret_value'> | null {
   const words = fieldNameWords(name);
-  if (words.length === 0) return null;
-  const last = words[words.length - 1];
+  const last = words.at(-1);
+  if (last === undefined) return null;
 
   const describesSecret = words.length > 1 && DESCRIPTOR_WORDS.has(last);
   const secretWord = words.some((word) => SECRET_WORDS.has(word));

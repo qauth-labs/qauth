@@ -31,8 +31,9 @@ export function rsaModulusBits(jwk: Readonly<Record<string, unknown>>): number |
   // non-conforming producer wrote anyway.
   let start = 0;
   while (start < modulus.length && modulus[start] === 0) start += 1;
-  if (start === modulus.length) return undefined;
-  return (modulus.length - start - 1) * 8 + (32 - Math.clz32(modulus[start]));
+  const lead = modulus[start];
+  if (lead === undefined) return undefined;
+  return (modulus.length - start - 1) * 8 + (32 - Math.clz32(lead));
 }
 
 /** Whether an RSA public JWK is shorter than {@link RECOMMENDED_RSA_MODULUS_BITS}. */

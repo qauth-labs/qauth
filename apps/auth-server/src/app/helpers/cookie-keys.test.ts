@@ -130,7 +130,7 @@ describe('createCookieKeyRing (#493)', () => {
 
     const { current } = await ring.keys(REALM_A);
 
-    expect(handedOut[0].equals(Buffer.alloc(32))).toBe(true);
+    expect(handedOut[0]?.equals(Buffer.alloc(32))).toBe(true);
     // The imported key still holds the secret.
     expect(mac(current, 'x')).toBe(createHmac('sha256', secret).update('x').digest('base64url'));
   });

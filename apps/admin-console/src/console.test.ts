@@ -72,7 +72,11 @@ describe('signing in', () => {
     expect(session).toMatch(/; HttpOnly/i);
     expect(session).toMatch(/; Secure/i);
     expect(session).toMatch(/; SameSite=Lax/i);
-    expect([...browser.cookies.keys()]).toEqual([SESSION_COOKIE]);
+    // The other cookie says only that a sign-in just finished (`server/arrival.ts`).
+    expect(Object.fromEntries(browser.cookies)).toEqual({
+      [SESSION_COOKIE]: expect.any(String),
+      '__Host-qauth-arrival': '1',
+    });
 
     // The token request authenticated the console with its key and bound the tokens to a DPoP key.
     const tokenRequest = realm.requests.find(
@@ -101,6 +105,36 @@ describe('signing in', () => {
     ).browser.fetch('/auth/login?returnTo=https%3A%2F%2Fattacker.example%2F');
     expect(elsewhere.status).toBe(303);
     expect(elsewhere.headers.get('location')).toBe('/signed-out?failed=true');
+  });
+
+  it('refuses a browser that finishes too many, before it asks the realm again', async () => {
+    const { newBrowser, realm } = await createSignedInApp();
+    const busy = newBrowser('203.0.113.7');
+    for (let n = 0; n < 20; n += 1) {
+      expect((await busy.fetch('/auth/callback?code=x&state=y')).status).toBe(303);
+    }
+    const asked = realm.requests.length;
+    const refused = await busy.fetch('/auth/callback?code=x&state=y');
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(realm.requests).toHaveLength(asked);
+    expect((await newBrowser('198.51.100.4').signIn()).status).toBe(303);
+  });
+
+  it('tells the realm which visitor each token request is for', async () => {
+    const { newBrowser, realm } = await createSignedInApp();
+    await newBrowser('203.0.113.7').signIn();
+    // An IPv4 address in IPv6 form is sent as IPv4, and what the visitor claims is not sent.
+    const second = newBrowser('::ffff:198.51.100.4');
+    const start = await second.fetch('/auth/login');
+    const callback = new URL(realm.authorize(start.headers.get('location') ?? ''));
+    await second.fetch(`${callback.pathname}${callback.search}`, {
+      headers: { 'x-forwarded-for': '192.0.2.99' },
+    });
+    const sent = realm.requests
+      .filter(({ method, url }) => method === 'POST' && url.endsWith('/oauth/token'))
+      .map(({ headers }) => headers.get('x-forwarded-for'));
+    expect(sent).toEqual(['203.0.113.7', '198.51.100.4']);
   });
 
   it('refuses a browser that starts too many, without keeping their pending logins', async () => {
@@ -305,6 +339,69 @@ describe('a call to the admin API', () => {
   });
 });
 
+describe('a page another site opened', () => {
+  const crossSite: RequestInit = { headers: { 'sec-fetch-site': 'cross-site' } };
+
+  it('calls no admin API before the admin goes on from a page of the console', async () => {
+    const { browser, realm } = await createSignedInApp();
+    await browser.signIn();
+    await browser.fetch('/');
+    const before = adminRequests(realm.requests).length;
+
+    const answer = await browser.fetch('/users?realm=x&q="><b>', crossSite);
+
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('cache-control')).toBe('no-store');
+    const html = await answer.text();
+    expect(html).toContain(en.t('admin.arrival.title'));
+    expect(html).toContain(`href="${CONSOLE_ORIGIN}/users?realm=x&amp;q=`);
+    expect(html).not.toContain('"><b>');
+    // An address that starts with two slashes stays on the console.
+    expect(
+      await (await browser.fetch(`${CONSOLE_ORIGIN}//other.example/x`, crossSite)).text()
+    ).toContain(`href="${CONSOLE_ORIGIN}//other.example/x?opened-by=another-site"`);
+    expect(adminRequests(realm.requests)).toHaveLength(before);
+
+    const own = await browser.fetch('/', { headers: { 'sec-fetch-site': 'same-origin' } });
+    expect(await own.text()).toContain(ADMIN_NAME);
+    expect(adminRequests(realm.requests).length).toBeGreaterThan(before);
+  });
+
+  it('opens at once when the realm sends the browser back from a sign-in, and only then', async () => {
+    const { browser } = await createSignedInApp();
+    await browser.signIn();
+
+    const returned = await browser.fetch('/', crossSite);
+    expect(await returned.text()).toContain(ADMIN_NAME);
+
+    expect(await (await browser.fetch('/', crossSite)).text()).toContain(
+      en.t('admin.arrival.title')
+    );
+  });
+
+  it('starts no sign-in for a browser with a session, and takes a sibling host for another site', async () => {
+    const { browser, realm } = await createSignedInApp();
+    await browser.signIn();
+    await browser.fetch('/');
+    const before = adminRequests(realm.requests).length;
+
+    const login = await browser.fetch('/auth/login?returnTo=/users', crossSite);
+    expect(login.status).toBe(200);
+    expect(await login.text()).toContain(
+      `href="${CONSOLE_ORIGIN}/auth/login?returnTo=%2Fusers&amp;opened-by=another-site"`
+    );
+    const sibling = await browser.fetch('/', { headers: { 'sec-fetch-site': 'same-site' } });
+    expect(await sibling.text()).toContain(en.t('admin.arrival.title'));
+    expect(adminRequests(realm.requests)).toHaveLength(before);
+  });
+
+  it('leads a browser with no session to the signed-out page, as any page does', async () => {
+    const { browser } = await createSignedInApp();
+    expect((await browser.fetch('/', crossSite)).status).toBe(307);
+    expect((await browser.fetch('/signed-out', crossSite)).status).toBe(200);
+  });
+});
+
 describe('signing out', () => {
   async function signedIn() {
     const setup = await createSignedInApp();
@@ -349,7 +446,79 @@ describe('signing out', () => {
       body: new URLSearchParams({ csrf }).toString(),
     });
     expect(noOrigin.status).toBe(403);
+    // A browser's own word on where the post came from decides: another
+    // site's form carries the console's Origin in vain.
+    const crossSite = await browser.fetch('/auth/logout', {
+      method: 'POST',
+      headers: {
+        origin: CONSOLE_ORIGIN,
+        'sec-fetch-site': 'cross-site',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ csrf }).toString(),
+    });
+    expect(crossSite.status).toBe(403);
     expect((await browser.fetch('/')).status).toBe(200);
+  });
+
+  it('takes the form post a browser sends from the console’s page, whose Origin is null', async () => {
+    const { browser, csrf } = await signedIn();
+    const out = await browser.fetch('/auth/logout', {
+      method: 'POST',
+      headers: {
+        origin: 'null',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ csrf }).toString(),
+    });
+    expect(out.status).toBe(303);
+    const location = new URL(out.headers.get('location') ?? '');
+    expect(`${location.origin}${location.pathname}`).toBe(`${TEST_ISSUER}/oauth/end-session`);
+  });
+
+  /** The realm's server posting `token`: no cookie, no Origin, no Sec-Fetch-Site. */
+  const logoutPost = (token: string): RequestInit => ({
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ logout_token: token }).toString(),
+  });
+
+  it('ends the session the realm’s logout token names, and no other', async () => {
+    const { app, browser, newBrowser, realm } = await signedIn();
+    const other = newBrowser();
+    await other.signIn();
+
+    const answer = await app.fetch(
+      '/auth/backchannel-logout',
+      logoutPost(await realm.logoutToken())
+    );
+
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('cache-control')).toContain('no-store');
+    const page = await other.fetch('/');
+    expect(page.status).toBe(307);
+    expect(page.headers.get('location')).toContain('/signed-out');
+    expect((await browser.fetch('/')).status).toBe(200);
+  });
+
+  it.each([
+    ['for another client', { aud: 'another-client' }],
+    ['with no session', { sid: undefined, sub: 'an-admin' }],
+    ['past its time', { exp: 1 }],
+  ])('ends nothing for a logout token %s', async (_name, claims) => {
+    const { app, browser, realm } = await signedIn();
+    const token = await realm.logoutToken(claims);
+    expect((await app.fetch('/auth/backchannel-logout', logoutPost(token))).status).toBe(400);
+    expect((await browser.fetch('/')).status).toBe(200);
+  });
+
+  it('lets its forms lead on to the realm, whose answers they are redirected to', async () => {
+    const { browser } = await signedIn();
+    for (const path of ['/', '/signed-out']) {
+      const policy = (await browser.fetch(path)).headers.get('content-security-policy') ?? '';
+      expect(policy, path).toContain(`form-action 'self' ${TEST_ISSUER};`);
+    }
   });
 });
 

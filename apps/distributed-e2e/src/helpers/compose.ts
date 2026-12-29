@@ -131,14 +131,26 @@ export interface DeploymentCertificates {
 
 /** One run of the deployment. */
 export class Deployment {
+  readonly settings: DeploymentSettings;
+  /** Where the scripts wrote the secrets and certificates. */
+  readonly workDir: string;
+  private readonly envFile: string;
+  readonly certificates: DeploymentCertificates;
+  private readonly ports: ReadonlyMap<string, number>;
+
   private constructor(
-    readonly settings: DeploymentSettings,
-    /** Where the scripts wrote the secrets and certificates. */
-    readonly workDir: string,
-    private readonly envFile: string,
-    readonly certificates: DeploymentCertificates,
-    private readonly ports: ReadonlyMap<string, number>
-  ) {}
+    settings: DeploymentSettings,
+    workDir: string,
+    envFile: string,
+    certificates: DeploymentCertificates,
+    ports: ReadonlyMap<string, number>
+  ) {
+    this.settings = settings;
+    this.workDir = workDir;
+    this.envFile = envFile;
+    this.certificates = certificates;
+    this.ports = ports;
+  }
 
   /**
    * Make the secrets and certificates with the deployment's own scripts, and
@@ -427,8 +439,8 @@ export class Deployment {
         '--env',
         `DATABASE_URL=postgresql://qauth:${password}@postgres:5432/qauth`,
         'api-1',
-        'tsx',
-        'src/seed-oauth-clients.ts',
+        'node',
+        'seed-oauth-clients.js',
         `--manifest=${manifest}`,
       ])
     );

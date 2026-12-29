@@ -1,9 +1,21 @@
 import * as accountContract from '@qauth-labs/shared-account-contract';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   allowConsentStep,
   answerPasswordSignIn,
@@ -202,6 +214,7 @@ describe('browser sessions on the session service (#488, real containers)', () =
     const rows = await sessionRows(app);
     expect(rows).toHaveLength(1);
     const [row] = rows;
+    assert.isDefined(row);
     expect(row).toMatchObject({
       id: sidOf(jar),
       realm_id: realm.id,
@@ -222,6 +235,7 @@ describe('browser sessions on the session service (#488, real containers)', () =
     await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
     const jar = await signIn(app);
     const [session] = await sessionRows(app);
+    assert.isDefined(session);
     const lookups = vi.spyOn(app.sessionService, 'get');
 
     const pkce = pkcePair();
@@ -273,6 +287,7 @@ describe('browser sessions on the session service (#488, real containers)', () =
     expect(await app.redis.hgetall(sideKey)).toEqual({ identifier: EMAIL });
     // It expires with the session's absolute end, never later.
     const [session] = await sessionRows(app);
+    assert.isDefined(session);
     const expiresAt = await app.redis.pexpiretime(sideKey);
     expect(expiresAt).toBe(Number(session.expires_at));
     // Nothing of it reached Postgres: the row is the session's columns only.
@@ -280,7 +295,7 @@ describe('browser sessions on the session service (#488, real containers)', () =
       'SELECT to_jsonb(s)::text AS row FROM sessions s'
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0].row).not.toContain(EMAIL);
+    expect(defined(rows[0]).row).not.toContain(EMAIL);
 
     const callback = new URL(await allowConsentStep(app, cookie, authorize));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
@@ -340,7 +355,8 @@ describe('browser sessions on the session service (#488, real containers)', () =
     await app.redis.del(index);
 
     // The account console's backend signs the user out everywhere.
-    const accountToken = await app.jwtUtils.signAccessToken(
+    const accountToken = await signTestAccessToken(
+      app,
       { id: realm.id },
       {
         sub: userId,

@@ -65,7 +65,7 @@ function stepFilePart(step: (typeof STEPS)[number], part: string) {
   const ajv = strictValidator();
   ajv.addSchema(file);
   const validate = ajv.getSchema(
-    part === '' ? String(file['$id']) : `${file['$id']}#/$defs/${part}`
+    part === '' ? String(file['$id']) : `${String(file['$id'])}#/$defs/${part}`
   );
   if (validate === undefined) throw new Error(`${step.name}: no ${part}`);
   return validate;

@@ -197,7 +197,8 @@ function clientIdOf(type: InspectedTokenType, claims: Record<string, unknown>): 
     const azp = stringClaim(claims['azp']);
     if (azp !== null) return azp;
     const audience = audienceOf(claims);
-    return audience.length === 1 ? audience[0] : null;
+    const [only] = audience;
+    return only !== undefined && audience.length === 1 ? only : null;
   }
   return null;
 }

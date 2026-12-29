@@ -13,6 +13,7 @@ import {
   tokenInspectionBody,
   tokenInspectionSchema,
 } from '../../helpers/token-inspection';
+import { pathIdSchema } from '../path-id';
 import { ADMIN_SECURITY_SCHEME, adminTransaction, requestAdminCaller } from '../pipeline';
 import { SEARCH_OPERATION_IDS } from './operations';
 
@@ -36,7 +37,7 @@ import { SEARCH_OPERATION_IDS } from './operations';
 const SEARCH_PATH = '/admin/v1-rc.0/realms/:realmId/search';
 const INSPECT_PATH = '/admin/v1-rc.0/realms/:realmId/tokens/inspect';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 /** What the inspector answers for a token the realm did not issue: that, and nothing of it. */
 const notIssuedByRealmSchema = z.object({ issuedByRealm: z.literal(false) }).meta({

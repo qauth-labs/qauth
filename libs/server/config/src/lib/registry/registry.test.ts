@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import * as schemas from '../schemas';
@@ -53,7 +53,7 @@ function portalKeys(): Set<string> {
         for (const match of source.matchAll(
           /process\.env(?:\[\s*['"]([A-Z0-9_]+)['"]\s*\]|\.([A-Z0-9_]+))/g
         )) {
-          keys.add(match[1] ?? match[2]);
+          keys.add(match[1] ?? match[2] ?? '');
         }
       }
     }
@@ -62,18 +62,23 @@ function portalKeys(): Set<string> {
   return keys;
 }
 
+const [SAMPLE_KEY] = defineKeys([
+  {
+    name: 'SAMPLE_KEY',
+    tier: 'advanced',
+    role: 'deployment',
+    owner: 'server',
+    default: null,
+    since: '0.1.0',
+    docs: 'A key for this test.',
+  },
+]);
+assert.isDefined(SAMPLE_KEY);
+const sampleKey: ConfigKey = SAMPLE_KEY;
+
 const entry = (name: string, extra: Partial<ConfigKey> = {}): ConfigKey => ({
-  ...defineKeys([
-    {
-      name,
-      tier: 'advanced',
-      role: 'deployment',
-      owner: 'server',
-      default: null,
-      since: '0.1.0',
-      docs: 'A key for this test.',
-    },
-  ])[0],
+  ...sampleKey,
+  name,
   ...extra,
 });
 

@@ -45,8 +45,8 @@ describe('every realm policy field', () => {
       expect(file, `${path}: ${field.doc.link}`).toBeDefined();
       if (anchor === undefined || file === undefined) continue;
       const body = page === 'reference/realm-policies' ? generated : readFileSync(file, 'utf8');
-      const anchors = [...body.matchAll(/^#{2,6} (.+)$/gm)].map((match) =>
-        match[1]
+      const anchors = [...body.matchAll(/^#{2,6} (.+)$/gm)].map(([, heading = '']) =>
+        heading
           .replace(/`/g, '')
           .toLowerCase()
           .replace(/[^a-z0-9 _-]/g, '')

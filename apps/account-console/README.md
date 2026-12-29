@@ -58,6 +58,14 @@ an error with no message into the page's state for the browser, and the cause go
 (`src/router.tsx`). Every page is `libs/ui`'s `AppShell`, phone first (ADR-020 §5, criterion 7).
 The messages are `libs/ui/locales/en.json`'s `account.*`, English only.
 
+A realm may write its own text for one of them, or for a `ui.*` message of the components the
+console shares (#1599). The root route reads the texts on the server for each page
+(`src/server/text-overrides.ts`), from the account API with the person's own token
+(`account.textOverrides.get`), and gives those of the page's locale to `I18nProvider`; the browser
+gets them with the page and asks for nothing. A text that cannot be formatted shows the catalog's
+message. A page with nobody signed in, the signed-out page above all, has no token to ask with and
+shows the catalog's messages, and so does a page whose read fails, which logs one warning.
+
 ## Profile and email address
 
 `/profile` (`src/components/profile.tsx`) reads `account.profile.get` and `account.addresses.get` on
@@ -456,9 +464,13 @@ console's own pages, with the check value:
   `{ "kind": "signInAgain", "url": … }`: the console's sign-in with that `maxAge`, coming back to
   the page with `?resume=<id>`. An input larger than 8 KiB as JSON
   is refused (`413`), before the action runs.
-- `{ "action": "resume", "id": "…" }` runs the kept action once, back on the page after the new
-  sign-in: the shell does it (`src/components/account-action.tsx`). An id that is unknown,
-  expired, used, another person's or another browser's answers `closed`.
+- `{ "action": "resume", "id": "…" }` asks for the kept action, back on the page after the new
+  sign-in: the shell does it (`src/components/account-action.tsx`). An action that waited for a
+  challenge is not run by the sign-in: it answers `{ "kind": "confirm", "id": …, "name": … }` (with
+  `detail`, such as the new address of an address change), and the shell says what the change is and
+  asks. `"confirmed": true`, the person's word, runs it once; `{ "action": "cancel", "id": "…" }`
+  drops it and answers `cancelled`. An id that is unknown, expired, used, another person's or
+  another browser's answers `closed`.
 
 A kept action, or a kept result, belongs to the console session that kept it. The sign-in callback
 moves it to the session that replaces that one in the same browser (`src/server/console-auth.ts`),
@@ -469,7 +481,8 @@ link whose fresh sign-in would make it.
 An action that needs a token from a new sign-in before it changes anything (`sessions.endOthers`,
 whose token must name this browser's session) throws `SignInRenewalNeeded`: the console keeps it
 as it keeps a challenged one and answers `renewSignIn` with `?resume=<id>`, the console's sign-in
-with no `maxAge`, and the resume runs it. A resumed run that needs one again is refused
+with no `maxAge`, and the resume runs it unasked, since the realm's own session signs the same
+person in. A resumed run that needs one again is refused
 (`409 sign_in_not_renewed`), never sent round again.
 
 An action that sends the person to a set-up on the realm (`setUp`: `passkeys.add`,
@@ -540,11 +553,12 @@ never says the change was not made: it says it may have been, and to reload the 
 
 Every answer carries these headers (`src/server/headers.ts`), whichever rule gave it:
 
-| Header                    | Value                                                                                                                                                                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Content-Security-Policy` | `default-src 'none'; script-src 'self' 'nonce-<new for each answer>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self' <realm origin>; base-uri 'none'; object-src 'none'; frame-ancestors 'none'` |
-| `Referrer-Policy`         | `no-referrer`                                                                                                                                                                                                                               |
-| `X-Content-Type-Options`  | `nosniff`                                                                                                                                                                                                                                   |
+| Header                       | Value                                                                                                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Security-Policy`    | `default-src 'none'; script-src 'self' 'nonce-<new for each answer>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self' <realm origin>; base-uri 'none'; object-src 'none'; frame-ancestors 'none'` |
+| `Referrer-Policy`            | `no-referrer`                                                                                                                                                                                                                               |
+| `Cross-Origin-Opener-Policy` | `same-origin`                                                                                                                                                                                                                               |
+| `X-Content-Type-Options`     | `nosniff`                                                                                                                                                                                                                                   |
 
 `form-action` names the realm's origin when sign-in is set up and the realm is on another origin:
 Chromium and WebKit apply it to the redirects that follow a form submission too, and the sign-out
@@ -593,7 +607,7 @@ pnpm nx build account-console        # dist/apps/account-console: server/index.m
 ACCOUNT_CONSOLE_SESSION_SECRET="$(openssl rand -base64 48)" pnpm nx start account-console
 pnpm nx test account-console         # the routes, sign-in, sessions, passkeys and actions, against a fake realm
 pnpm nx lint account-console
-pnpm nx ui-checks account-console    # axe, keyboard, phone, links and visual (apps/ui-checks)
+pnpm nx ui-checks account-console    # axe, keyboard, phone and links (apps/ui-checks)
 ```
 
 The unit tests render the app's own routes through the router's server renderer, behind the same
@@ -620,6 +634,8 @@ In `docker-compose.yml` the `account-console` service sits behind the `consoles`
 set `ACCOUNT_CONSOLE_SESSION_SECRET` in `.env`, then `docker compose --profile consoles up -d account-console`.
 It starts with sign-in not set up until the sign-in settings are given too.
 Without a service name the command starts both consoles, and the other one needs its own secret.
+[Consoles](https://docs.qauth.dev/operate/consoles/) sets both up with sign-in, step by step, with
+`docker-compose.consoles.yml` on top of that file; `apps/consoles-e2e` runs its commands.
 
 ## Imports
 

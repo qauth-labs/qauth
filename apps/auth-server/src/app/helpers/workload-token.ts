@@ -203,7 +203,9 @@ export function matchWorkloadEntry(
   if (new Set(chosen.map((entry) => entry.serviceAccount)).size > 1) {
     return { refusal: 'ambiguous_service_account' };
   }
-  return { entry: chosen[0], audience: chosen[0].audience };
+  const [entry] = chosen;
+  if (entry === undefined) return { refusal: 'subject_not_listed' };
+  return { entry, audience: entry.audience };
 }
 
 /**
@@ -268,10 +270,11 @@ function decodeUnverified(
   token: string
 ): { header: Record<string, unknown>; payload: Record<string, unknown> } | undefined {
   const parts = token.split('.');
-  if (parts.length !== 3) return undefined;
+  const [headerPart, payloadPart] = parts;
+  if (headerPart === undefined || payloadPart === undefined || parts.length !== 3) return undefined;
   try {
-    const header: unknown = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    const payload: unknown = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    const header: unknown = JSON.parse(Buffer.from(headerPart, 'base64url').toString('utf8'));
+    const payload: unknown = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8'));
     if (typeof header !== 'object' || header === null || Array.isArray(header)) return undefined;
     if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return undefined;
     return {

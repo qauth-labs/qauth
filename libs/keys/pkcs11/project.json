@@ -5,6 +5,29 @@
   "projectType": "library",
   "tags": ["scope:server", "type:kek-adapter"],
   "targets": {
+    "bundle": {
+      "executor": "@nx/esbuild:esbuild",
+      "outputs": ["{options.outputPath}"],
+      "cache": false,
+      "options": {
+        "platform": "node",
+        "outputPath": "dist/libs/keys/pkcs11",
+        "outputFileName": "index.js",
+        "format": ["cjs"],
+        "bundle": true,
+        "thirdParty": true,
+        "declaration": false,
+        "skipTypeCheck": true,
+        "main": "libs/keys/pkcs11/src/index.ts",
+        "tsConfig": "libs/keys/pkcs11/tsconfig.lib.json",
+        "external": ["pkcs11js"],
+        "assets": [],
+        "esbuildConfig": "libs/keys/esbuild.config.cjs"
+      },
+      "metadata": {
+        "description": "Compile the adapter into the package folder an operator installs beside the auth server's bundle, dist/libs/keys/pkcs11 (#1549, the README's \"Installing\"). Node strips no types under node_modules, so the sources cannot run there. Its native binding, pkcs11js, is copied beside it as it is, so compile that first (`keys-pkcs11:binding`); git ignores the compiled addon, so the output is never cached. The type check is `typecheck`'s."
+      }
+    },
     "test": {
       "inputs": [
         "default",
@@ -14,7 +37,7 @@
           "fields": ["compilerOptions"]
         },
         {
-          "externalDependencies": ["vitest", "oxlint", "@nx/oxlint", "nx", "typescript", "pkcs11js"]
+          "externalDependencies": ["vitest", "oxlint", "@nx/js", "nx", "typescript", "pkcs11js"]
         },
         {
           "env": "CI"
@@ -24,12 +47,13 @@
           "transitive": true
         },
         "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/tools/oxlint/*.mjs",
         {
           "env": "SOFTHSM2_MODULE"
         }
       ],
       "metadata": {
-        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `boundaries.test.ts` runs Nx's module-boundaries rule through Oxlint with the options of `.oxlintrc.json`, so a change to `.oxlintrc.json`, to Oxlint, @nx/oxlint, Nx or TypeScript must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared. The SoftHSM suite skips without SoftHSM or the built binding outside CI, so where SoftHSM is (`SOFTHSM2_MODULE`) is an input too."
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `boundaries.test.ts` runs the module-boundaries rule of `tools/oxlint` through Oxlint with the options of `.oxlintrc.json`, so a change to either, to Oxlint, @nx/js, Nx or TypeScript must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared. The SoftHSM suite skips without SoftHSM or the built binding outside CI, so where SoftHSM is (`SOFTHSM2_MODULE`) is an input too."
       }
     },
     "binding": {

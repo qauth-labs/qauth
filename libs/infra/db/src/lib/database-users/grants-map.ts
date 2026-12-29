@@ -111,10 +111,11 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // every call made with one. Written once: no role updates or deletes it.
   admin_act_sessions: { api: S, admin: SI },
   // Approval requests for security operations (#512): filed, approved,
-  // consumed and expired on the admin listener. The approval page (#617),
+  // consumed and expired on the admin listener, and deleted by its purge job,
+  // 90 days after they expired (#903). The approval page (#617),
   // on `web`, reads and decides them through the functions of migration 0093
   // alone (FUNCTION_GRANTS below), and holds nothing here.
-  admin_approvals: { admin: SIU },
+  admin_approvals: { admin: SIUD },
   // The admin audit log (#448): appended in the admin pipeline's
   // transaction; its trigger reads the chain head and the checkpoints. The
   // account API (`api`) appends the row of each call an admin makes with an
@@ -221,7 +222,8 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   protected_resources: { web: S, api: SIUD, admin: SIUD },
   // Each realm's AuthMethod plugins (#600): enabled and configured by admin,
   // which also deletes a plugin's state when it deletes the provider the
-  // plugin is in the realm (#714).
+  // plugin is in the realm (#714). `api` reads the verified switch alone
+  // (COLUMN_GRANTS below).
   realm_auth_method_plugins: { web: S, admin: SIUD },
   // Each realm's brand logos (#695): the admin API stores, lists, reads and
   // deletes them. The roles whose mail carries the logo read it (#693); the
@@ -296,7 +298,7 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // deletion's cascade removes the rows.
   sessions: { web: SIUD, api: SIU, admin: SU },
   // The SSF streams (#410): managed on `api`, read by the delivery route.
-  ssf_stream_subjects: { api: SID },
+  ssf_stream_subjects: { api: SIUD },
   ssf_streams: { api: SIUD, delivery: S },
   // A realm's token mappers (#703): the claim step of the token and userinfo
   // endpoints, on `api`, reads the ones that apply to a token, and the
@@ -437,6 +439,9 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
     ],
   },
   realm_auth_method_plugins: {
+    // Whether a plugin's verified switch is on: the claims of an account
+    // assert an attribute the plugin's provider verified only while it is.
+    api: ['realm_id', 'plugin_type', 'marks_verified'],
     signer: [
       'realm_id',
       'plugin_type',
@@ -458,7 +463,9 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
     ],
     signer: ['realm_id', 'type', 'enabled', 'config'],
   },
-  ssf_stream_subjects: { delivery: ['stream_id', 'event_subject_type', 'event_subject_id'] },
+  ssf_stream_subjects: {
+    delivery: ['stream_id', 'event_subject_type', 'event_subject_id', 'ended_at'],
+  },
   // What the admin API's user list and read of an account show and filter of
   // its credentials (#1322): each one's type, whether it is the primary
   // identity or disabled, when it was made, and the identifier it answers to
@@ -542,6 +549,9 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // Whether an event about a user can still reach an SSF stream (migration
   // 0055): the subject sweep, an `api` job.
   '"ssf_subject_events_pending"(uuid, text)': ['api'],
+  // Whether the fan-out has yet to pass an event about a user (migration
+  // 0131): the same job.
+  '"ssf_subject_fan_out_pending"(uuid, text)': ['api'],
   // The node list (migration 0077, #499): every node, whatever its roles,
   // registers itself at boot, marks itself seen every 30 seconds, removes
   // itself when it closes and lists the live nodes to compare its
@@ -643,6 +653,10 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // A reset link's redemption (#1388), in the transaction that replaces the
   // account's password through it.
   '"user_invitations_redeem_reset"(uuid, uuid, uuid, bigint, uuid)': ['web'],
+  // The end of the unused link of an account whose password is replaced
+  // (migration 0133): by the person's own change, on `api`, or by a reset, on
+  // `web` and at the authorization challenge endpoint, on `api`.
+  '"user_invitations_end"(uuid, uuid)': ['web', 'api'],
   // The first mailbox proof ends an unclaimed account (migration 0104, #641;
   // ADR-017 Decision 8): the account and its password credential locked while
   // it is unclaimed, and its deletion with the API keys and clients it owns
@@ -664,6 +678,10 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"admin_enrolments_issue"(uuid, uuid, bytea, bigint, bigint)': ['admin'],
   '"admin_enrolments_reissue"(uuid, uuid, bytea, bigint, bigint)': ['admin'],
   '"admin_credentials_remove"(uuid, uuid, uuid)': ['admin'],
+  // What a change of an admin's credentials ends beside them (migration
+  // 0137): the enrolment nobody used, and the recovery codes.
+  '"admin_enrolments_withdraw"(uuid, uuid)': ['admin'],
+  '"admin_recovery_codes_delete"(uuid, uuid)': ['admin'],
   '"admin_grants_insert"(uuid, uuid, text, uuid, uuid, uuid)': ['admin'],
   '"admin_grants_revoke"(uuid, uuid)': ['admin'],
   '"admin_roles_create"(uuid, text, jsonb)': ['admin'],

@@ -61,6 +61,17 @@ scope:
     - 'what the catalog does at the authorization endpoint and the consent step (flows/oauth/authorize,
       flows/core/consent)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/scopes
+    - GET /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}
+    - POST /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}/preview
+  admin-console:
+    - /scopes
+    - /scopes/{scopeId}
+
 context:
   found:
     values: [true, false]
@@ -232,7 +243,7 @@ states:
         - guard: entryInvalid
           target: createRefused
           say: 'the admin presses Review the change with an entry the admin API would refuse'
-          source: apps/admin-console/src/components/scopes.tsx:356
+          source: apps/admin-console/src/components/scopes.tsx:377
         - target: reviewingCreate
           say: 'the admin presses Review the change'
           source: apps/admin-console/src/routes/_signed-in/scopes.tsx:105
@@ -246,7 +257,7 @@ states:
     description: >-
       Under each part that does not pass, what it takes, and its fields are marked invalid: the value's rule, the
       consent texts' rule, or the number of clients listed. Nothing is sent.
-    source: apps/admin-console/src/components/scopes.tsx:388
+    source: apps/admin-console/src/components/scopes.tsx:409
     on:
       TYPE:
         target: createRefused
@@ -256,7 +267,7 @@ states:
         - guard: entryInvalid
           target: createRefused
           say: 'the admin presses Review the change again, with the same entry'
-          source: apps/admin-console/src/components/scopes.tsx:356
+          source: apps/admin-console/src/components/scopes.tsx:377
         - target: reviewingCreate
           say: 'the admin presses Review the change with an entry that passes'
           source: apps/admin-console/src/routes/_signed-in/scopes.tsx:105
@@ -326,15 +337,15 @@ states:
     description: >-
       scopes.get on the realm the pages act on, with the scope's version, and, for a scope that is not a system scope,
       the realm's clients for the client picker.
-    source: apps/admin-console/src/server/scopes.ts:194
+    source: apps/admin-console/src/server/scopes.ts:225
     always:
       - guard: scopeGone
         target: scopeNotFound
         say: "the realm's catalog holds no scope with that id"
-        source: apps/admin-console/src/server/scopes.ts:224
+        source: apps/admin-console/src/server/scopes.ts:255
       - target: scopeShown
         say: 'the admin API answers the scope'
-        source: apps/admin-console/src/server/scopes.ts:211
+        source: apps/admin-console/src/server/scopes.ts:242
 
   scopeShown:
     title: Show the scope's page
@@ -351,7 +362,7 @@ states:
         - guard: refusedEdit
           target: updateRefused
           say: 'the admin presses Review the change with an entry the admin API would refuse'
-          source: apps/admin-console/src/components/scopes.tsx:356
+          source: apps/admin-console/src/components/scopes.tsx:377
         - guard: unchangedEdit
           target: scopeShown
           effect: [sayUnchanged]
@@ -379,7 +390,7 @@ states:
     title: Say what the scope form's entry lacks
     description: >-
       Under each part that does not pass, what it takes, and its fields are marked invalid. Nothing is sent.
-    source: apps/admin-console/src/components/scopes.tsx:398
+    source: apps/admin-console/src/components/scopes.tsx:419
     on:
       TYPE:
         target: updateRefused
@@ -389,7 +400,7 @@ states:
         - guard: entryInvalid
           target: updateRefused
           say: 'the admin presses Review the change again, with the same entry'
-          source: apps/admin-console/src/components/scopes.tsx:356
+          source: apps/admin-console/src/components/scopes.tsx:377
         - guard: nothingChanged
           target: scopeShown
           effect: [sayUnchanged]
@@ -643,7 +654,7 @@ assertions:
       (state in ['reviewingCreate', 'savingScope', 'createNotMade', 'created'] or (state in ['previewing', 'reviewing',
       'steppingUp', 'notMade', 'updated'] and change == 'update')) and entry == 'invalid'
     say: 'A scope is added or changed only from an entry that passes the form’s checks'
-    source: apps/admin-console/src/components/scopes.tsx:356
+    source: apps/admin-console/src/components/scopes.tsx:377
   - id: no-change-without-the-scopes-version
     never: "state in ['previewing', 'confirmingDelete', 'reviewing'] and (version == 'none' or moved)"
     say: 'No change or removal of a scope is asked while the page holds no current version of it to name in If-Match'
@@ -655,4 +666,4 @@ assertions:
   - id: no-preview-of-a-change-said-to-be-none
     never: "state in ['previewing', 'reviewing', 'steppingUp', 'notMade'] and change == 'update' and saidUnchanged"
     say: 'The form says nothing changed only while no preview or review of a change of the scope is open'
-    source: apps/admin-console/src/components/scopes.tsx:358
+    source: apps/admin-console/src/components/scopes.tsx:379

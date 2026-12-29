@@ -17,6 +17,7 @@ import {
   SecondFactorRequiredError,
 } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import type { EngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
 import { recoveryCodeSetSchema, toRecoveryCodeSet } from './recovery-code-set';
@@ -140,7 +141,7 @@ export function registerAccountTotpRoutes(
       'x-qauth-errors': [400, 401, 403, 409, 503],
       response: { 201: totpEnrollmentSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const started = await startTotpEnrolment(fastify, request, factors, ownerOf(request));
       if (started.kind === 'conflict') throw new AccountFactorConflictError(started.reason);
@@ -170,7 +171,7 @@ export function registerAccountTotpRoutes(
       body: totpConfirmBodySchema,
       response: { 200: totpConfirmResultSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const owner = ownerOf(request);
       const result = await confirmTotpEnrolment(
@@ -208,7 +209,7 @@ export function registerAccountTotpRoutes(
       'x-qauth-errors': [400, 401, 403, 404, 409, 503],
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const owner = ownerOf(request);
       const result = await removeCredential(fastify, request, owner, { type: 'totp' }, mailer);

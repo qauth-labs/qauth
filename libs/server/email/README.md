@@ -111,7 +111,7 @@ await provider.sendEmail({
   `concurrent_idempotent_requests` are tried again up to three times, after 2 s, 4 s and 8 s or the
   longer wait a `Retry-After` asks for (up to 10 s; a longer one ends the send). Every other answer,
   the daily and monthly quotas included, is final. Each attempt is aborted after 10 s.
-- A content-based idempotency key, the same on every attempt, so a retry never sends the mail twice
+- An idempotency key of its own for each send, the same on every attempt, so a retry never sends the mail twice
 - A failure's `error` names Resend's status and error name, never its message, which can quote an
   address
 
@@ -141,6 +141,10 @@ await provider.sendEmail({
 });
 ```
 
+Each mail's name lookup and SMTP session run in a process of their own, which is
+killed if the mail is not sent within 60 seconds. `processes` takes a set of
+limits of your own (`createSmtpProcesses`).
+
 **Features**:
 
 - Support for STARTTLS and direct SSL/TLS
@@ -154,6 +158,10 @@ from the vendored components of `src/lib/templates/components/` and rendered
 to HTML and to plain text. A duration in a mail's text comes from
 `formatDuration`, given the lifetime the caller enforces, so the text cannot
 promise a window the server does not honour.
+
+Each template imports `React`, although nothing in it names it and the bundles do
+not need it: `tsx`, which runs the server from its source in the boot tests, turns
+JSX into `React.createElement`.
 
 ## API Reference
 

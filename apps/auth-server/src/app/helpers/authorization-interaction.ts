@@ -13,7 +13,7 @@ import { accountPoliciesOf } from './account-policies';
 import { accountCredentialRefusal } from './account-validity';
 import { asksForSetUp, asksForWalletLink } from './authorization-actions';
 import { mintAuthorizationCode } from './authorization-code';
-import type { AuthorizationErrorParams } from './authorization-error';
+import { authorizationErrorLocation, type AuthorizationErrorParams } from './authorization-error';
 import {
   type AuthorizationOutcome,
   type AuthorizationTarget,
@@ -42,6 +42,7 @@ import {
   continueInteraction,
   type InteractionContinuation,
   type StartInteractionInput,
+  type SwitchedSignInStart,
 } from './interaction';
 import {
   IDENTIFIER_STEP,
@@ -54,6 +55,7 @@ import { interactionCancelRedirect } from './interaction-redirect';
 import { asksForSignInAgain } from './interaction-switch';
 import { consentAudienceOf } from './mapped-audiences';
 import { buildRedirectUrl } from './oauth-redirect';
+import type { PasskeyFirstStarter } from './passkey-first';
 import {
   grantRequestedScopes,
   registeredResourcesOf,
@@ -211,11 +213,13 @@ async function carriedSessionPrefill(
 }
 
 /**
- * The first step of the interaction a user switch starts (#619): the
- * identifier step `/oauth/authorize` starts the request's sign-in with
- * ({@link authorizationInteractionStart}, for a browser with no session),
- * with the realm's upstream providers and the switch to a registration under
- * its gate, read now. The request is checked again first, as the endpoint
+ * How the interaction a user switch starts begins (#619): as
+ * `/oauth/authorize` starts the request's sign-in for a browser with no
+ * session. That is the engine's first round while passkey sign-in is on
+ * (`passkeyFirst`, #651), so the passkey is offered here too, else the
+ * identifier step ({@link authorizationInteractionStart}), with the realm's
+ * upstream providers and the switch to a registration under its gate, read
+ * now. The request is checked again first, as the endpoint
  * checks it, for the client the gate reads; a request the checks now refuse
  * (a `dpop_jkt` that DPoP, switched on since, cannot read) still switches,
  * and is refused when it finishes. Its personal data, the request's
@@ -227,8 +231,10 @@ async function carriedSessionPrefill(
 export async function switchedSignInStep(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  held: InteractionRequest
-): Promise<InteractionStep> {
+  reply: FastifyReply,
+  held: InteractionRequest,
+  passkeyFirst: PasskeyFirstStarter | undefined
+): Promise<SwitchedSignInStart> {
   const checked = await checkAuthorizationRequest(fastify, request, held);
   const realm = requestRealm(request);
   const target =
@@ -244,7 +250,8 @@ export async function switchedSignInStep(
   );
   // `authorizationInteractionStart` answers an error only for a consent.
   if ('error' in start) throw new Error('a sign-in start is never refused');
-  return start.step;
+  const first = await passkeyFirst?.(request, reply, realm, held, false);
+  return first ?? { step: start.step };
 }
 
 /**
@@ -512,7 +519,7 @@ export async function authorizationInteractionStart(
   // A registered protected resource's own words for its scopes (#1087), and
   // the realm's scope catalog's for every other scope it holds (#702), in the
   // request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
-  const registered = await registeredResourcesOf(fastify, target.realm.id);
+  const registered = await registeredResourcesOf(fastify, target.realm.id, outcome);
   const catalog = await scopeCatalogOf(fastify, target.realm.id);
   const locales = uiLocalesOf(query.ui_locales);
   const step = consentStep(outcome.scopes, outcome.resources, {
@@ -522,7 +529,6 @@ export async function authorizationInteractionStart(
       realmId: target.realm.id,
       client,
       scopes: outcome.scopes,
-      registered,
       defaultAudience: userGrantDefaultAudience(client),
       resources: outcome.resources,
     }),
@@ -648,9 +654,11 @@ async function transactionSubject(
  *
  * - the client's `redirect_uri` with the code, `state` and `iss` (RFC 9207),
  *   minted by `mintAuthorizationCode` under the consent and the session;
- * - the client's `redirect_uri` with an error, `state` and `iss`. The person
- *   has interacted with QAuth, so it is a redirect, as a cancel's
- *   `access_denied` is;
+ * - the client's `redirect_uri` with an error, `state` and `iss`, for a client
+ *   an operator provisioned; for any other client, the issuer's own page that
+ *   shows the error, as at the endpoint ({@link authorizationErrorLocation}).
+ *   What the person answered themselves, a cancel or a consent, goes to the
+ *   `redirect_uri`;
  * - the ceremony page of the request's next interaction, when the person must
  *   act again: a consent after the sign-in, a sign-in again when the session
  *   ended meanwhile, or the wallet link the request asks for
@@ -668,20 +676,63 @@ export async function finishAuthorization(
 ): Promise<string> {
   // A registration's request is an ordinary one from here (#640), and so is
   // one whose account was chosen (#657).
-  const finished = {
+  const finished: FinishedAuthorization = {
     ...finishedInteraction,
     request: withoutSelectAccountPrompt(withoutCreatePrompt(finishedInteraction.request)),
   };
   const query = finished.request;
   const checked = await checkAuthorizationRequest(fastify, request, query);
-  if (checked.kind === 'refused') return buildRedirectUrl(query.redirect_uri, checked.params);
+  if (checked.kind === 'refused') {
+    return authorizationErrorLocation(
+      fastify,
+      request,
+      checked.client,
+      query.redirect_uri,
+      checked.params
+    );
+  }
   const { target } = checked;
   const session = await transactionSubject(fastify, target.realm.id, finished.transaction);
+  if (session !== null && query.hinted_sub !== undefined && query.hinted_sub !== session.userId) {
+    return hintedAccountMismatch(fastify, request, target, query, session);
+  }
   if (asksForWalletLink(query) && session !== null && !isRegisteredSubject(session)) {
     return continueAtWalletLink(request, reply, finished, target, session);
   }
   const outcome = await decideAuthorization(fastify, request, target, query, session);
   return continueAuthorization(fastify, request, reply, finished, target, session, outcome);
+}
+
+/**
+ * The answer to a request whose `id_token_hint` names another account than the
+ * one that finished its interaction: `login_required`, and no code (OpenID
+ * Connect Core 1.0 §3.1.2.1). The person stays signed in here; the client asks
+ * again without the hint to go on with that account.
+ */
+async function hintedAccountMismatch(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  target: AuthorizationTarget,
+  query: InteractionRequest,
+  session: AuthorizationSubject
+): Promise<string> {
+  await emitUserEvent(
+    request,
+    'urn:qauth:event:step_up.required:v1-rc.0',
+    { reason: 'id_token_hint_other_account', error: 'login_required' },
+    {
+      realmId: target.realm.id,
+      userId: session.userId,
+      clientId: target.client.clientId,
+      actor: 'user',
+    }
+  );
+  return authorizationErrorLocation(fastify, request, target.client, query.redirect_uri, {
+    error: 'login_required',
+    error_description: 'another account than the one the id_token_hint names signed in',
+    state: query.state ?? undefined,
+    iss: target.iss,
+  });
 }
 
 /**
@@ -719,8 +770,9 @@ async function continueAtWalletLink(
 
 /**
  * Where the browser goes for what the request of a finished interaction came
- * to: the client's `redirect_uri` with the code or an error, or the ceremony
- * page of the request's next interaction, started on the same reply
+ * to: the client's `redirect_uri` with the code or an error, the issuer's page
+ * of an error ({@link authorizationErrorLocation}), or the ceremony page of the
+ * request's next interaction, started on the same reply
  * ({@link continueInteraction}).
  */
 async function continueAuthorization(
@@ -737,7 +789,13 @@ async function continueAuthorization(
     case 'code':
       return outcome.location;
     case 'error':
-      return buildRedirectUrl(query.redirect_uri, outcome.params);
+      return authorizationErrorLocation(
+        fastify,
+        request,
+        target.client,
+        query.redirect_uri,
+        outcome.params
+      );
     case 'sign_in':
     case 'consent': {
       const start = await authorizationInteractionStart(fastify, outcome, query, target, session);
@@ -745,7 +803,13 @@ async function continueAuthorization(
         // `authorizationInteractionStart` answers an error only for a consent,
         // which is always for a session.
         if (session !== null) await recordUnshowableConsent(request, target, session, start.error);
-        return buildRedirectUrl(query.redirect_uri, start.error);
+        return authorizationErrorLocation(
+          fastify,
+          request,
+          target.client,
+          query.redirect_uri,
+          start.error
+        );
       }
       const next = await continueInteraction(request, reply, finished.continuation, {
         request: query,
@@ -952,7 +1016,7 @@ export async function finishConsent(
   // operator who closed the resource to the client, gets no code for it. So
   // does one whose realm's scope catalog closed a scope to the client (#702).
   const scopes = shownScopes(step);
-  const registered = await registeredResourcesOf(fastify, realm.id);
+  const registered = await registeredResourcesOf(fastify, realm.id, { resources, scopes });
   const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
   if (!sameSet(grantRequestedScopes(scopes.join(' '), ceiling, resources, registered), scopes)) {
     return refuse(

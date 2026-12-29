@@ -16,6 +16,7 @@ import {
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
 import {
+  ADMIN_APPROVAL_CLOSED_STATUSES,
   ADMIN_APPROVAL_OPEN_STATUSES,
   type AdminApprovalClassification,
   type AdminApprovalDisplay,
@@ -25,6 +26,7 @@ import {
   type AdminApprovalStatus,
 } from '../schema/admin-approvals';
 import { isAdminRecordId } from './admin-roles.repository';
+import { returnedRow } from './returned-row';
 
 /** A stored approval request (issue #512). */
 export type AdminApproval = InferSelectModel<typeof adminApprovals>;
@@ -126,7 +128,9 @@ export interface AdminApprovalListFilter {
  * denied), and the expiry sweep ({@link AdminApprovalsRepository.expireLapsed}),
  * overwrite its nonce with random bytes in the same `UPDATE`: once no approval
  * can be given or used, the stored `op_hash`, and the audit log's copy of it,
- * can no longer be tested against a guessed body. No job removes approvals.
+ * can no longer be tested against a guessed body. A closed approval is
+ * deleted once its retention has passed
+ * ({@link AdminApprovalsRepository.deleteClosed}, #903).
  */
 export interface AdminApprovalsRepository {
   /** File an approval request, `pending`, with no approval yet. */
@@ -257,6 +261,18 @@ export interface AdminApprovalsRepository {
    * @returns how many it marked
    */
   expireLapsed(now: number, limit: number): Promise<number>;
+
+  /**
+   * Delete at most `limit` closed approvals (consumed, cancelled, denied or
+   * `expired`) of any realm whose `expires_at` is before `expiredBefore`, in
+   * epoch milliseconds, the earliest first (#903). An approval still stored
+   * `pending` or `approved` is never deleted, however old: the expiry sweep
+   * ({@link expireLapsed}) closes it first. One another transaction holds is
+   * skipped, and found again by the next call.
+   *
+   * @returns how many it deleted
+   */
+  deleteClosed(expiredBefore: number, limit: number): Promise<number>;
 }
 
 /** The row of one approval of the realm. */
@@ -424,7 +440,7 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
 
   return {
     async create(approval, tx) {
-      const [record] = await (tx ?? defaultDb)
+      const records = await (tx ?? defaultDb)
         .insert(adminApprovals)
         // The fields a new approval has, named one by one: its id, status,
         // approvals and time of use are the table's, never the caller's.
@@ -451,7 +467,7 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
           },
         })
         .returning();
-      return record;
+      return returnedRow(records, 'adminApprovals.create');
     },
 
     async findById(realmId, id, tx) {
@@ -666,6 +682,33 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
         )
         .returning({ id: adminApprovals.id });
       return marked.length;
+    },
+
+    async deleteClosed(expiredBefore, limit) {
+      // Claimed with SKIP LOCKED, so the purge never waits on a row the
+      // deletion of its realm or its requester holds, and cannot deadlock
+      // with it. The claim is a CTE, which Postgres runs once: as a subquery
+      // of the DELETE it could run again and take more than `limit`.
+      const doomed = defaultDb.$with('doomed').as(
+        defaultDb
+          .select({ id: adminApprovals.id })
+          .from(adminApprovals)
+          .where(
+            and(
+              inArray(adminApprovals.status, [...ADMIN_APPROVAL_CLOSED_STATUSES]),
+              lt(adminApprovals.expiresAt, expiredBefore)
+            )
+          )
+          .orderBy(adminApprovals.expiresAt)
+          .limit(limit)
+          .for('update', { skipLocked: true })
+      );
+      const deleted = await defaultDb
+        .with(doomed)
+        .delete(adminApprovals)
+        .where(inArray(adminApprovals.id, defaultDb.select({ id: doomed.id }).from(doomed)))
+        .returning({ id: adminApprovals.id });
+      return deleted.length;
     },
   };
 }

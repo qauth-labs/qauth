@@ -391,7 +391,7 @@ function ProfileFieldsControl({
               key={profileField.name}
               data-profile-field={profileField.name}
               {...(stored?.includes(profileField.name) ? { 'data-has-values': '' } : {})}
-              className="border-border flex flex-col gap-1.5 border-l-2 pl-3"
+              className="border-border flex flex-col gap-1.5 border-s-2 ps-3"
             >
               <p className="text-foreground text-sm font-medium">
                 {profileField.label} <code className="font-mono">{profileField.name}</code>

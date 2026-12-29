@@ -8,7 +8,7 @@
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createProtectedResourcesRepository, createRealmsRepository } from '../lib/repositories';
 import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
@@ -116,6 +116,7 @@ describe('applyResourceEntry (real Postgres)', () => {
       .insert(users)
       .values({ realmId: alpha.id })
       .returning({ id: users.id });
+    assert.isDefined(ann);
     const repo = createProtectedResourcesRepository(db());
     const anns = await repo.create(alpha.id, RESOURCE, {
       scopes: [{ scope: 'x', text: { en: 'X' }, sensitive: false }],

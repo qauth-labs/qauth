@@ -21,6 +21,7 @@ status: captured
 title: The new-client page of the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ClientCreate.task }
 changes: { key: ClientCreate.changes }
 samples:
@@ -201,7 +202,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/clients.tsx:1560
+    source: apps/admin-console/src/components/clients.tsx:1563
   descriptionField:
     type: field
     component: TextField
@@ -211,7 +212,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/clients.tsx:1573
+    source: apps/admin-console/src/components/clients.tsx:1576
   methodSelect:
     type: field
     component: Select
@@ -221,14 +222,14 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/clients.tsx:1585
+    source: apps/admin-console/src/components/clients.tsx:1588
   grantsLegend:
     type: text
     component: Text
     text: { key: ClientCreate.grants }
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
-    source: apps/admin-console/src/components/clients.tsx:1621
+    source: apps/admin-console/src/components/clients.tsx:1624
   grantCheckbox:
     type: field
     component: Checkbox
@@ -237,7 +238,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/clients.tsx:1625
+    source: apps/admin-console/src/components/clients.tsx:1628
   redirectsField:
     type: field
     component: TextField
@@ -247,7 +248,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/clients.tsx:1639
+    source: apps/admin-console/src/components/clients.tsx:1642
   scopesField:
     type: field
     component: TextField
@@ -257,7 +258,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/clients.tsx:1651
+    source: apps/admin-console/src/components/clients.tsx:1654
   environmentSelect:
     type: field
     component: Select
@@ -266,7 +267,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/clients.tsx:1663
+    source: apps/admin-console/src/components/clients.tsx:1666
   reviewChange:
     type: action
     component: Button

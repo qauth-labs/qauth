@@ -123,6 +123,14 @@ const SCOPES = ['openid', 'email', 'profile'];
 /** The same client, as a wallet sign-in's authorization request names it. */
 const CLIENT = { clientId: CLIENT_ID, redirectUri: REDIRECT_URI, scopes: SCOPES };
 
+/**
+ * The port a spoofed `x-forwarded-port` names, as a URL carries it: after a
+ * host and a colon, encoded inside a query. The bare digits would also match
+ * the ids, nonces and codes of the same text, which are random and now and
+ * then hold `8443`; none of them holds a colon or a percent sign.
+ */
+const FORGED_PORT = /[a-z0-9](?::|%3A)8443/i;
+
 const CREDENTIAL_CLAIMS = {
   given_name: 'Alice',
   family_name: 'Doe',
@@ -1134,7 +1142,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       for (const response of [...flow.responses, fetched, posted]) {
         for (const text of [response.body, JSON.stringify(response.headers)]) {
           expect(text).not.toContain('evil.example.net');
-          expect(text).not.toContain('8443');
+          expect(text).not.toMatch(FORGED_PORT);
         }
       }
     });

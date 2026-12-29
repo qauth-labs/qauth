@@ -439,17 +439,16 @@ export function PasswordScreen({ data, view }: PolicyScreenProps) {
 }
 
 /**
- * The brute-force screen: the realm's thresholds within the floor, and the bot challenge; then
- * what the server fixes: the floor itself, the failure ladder (a wait that grows with each wrong
- * password, never a permanent lockout) and the deployment's bot challenge provider.
+ * The brute-force screen: when the realm's password failure ladder starts to make attempts wait and
+ * its longest wait (#1603), within the floor, and the bot challenge; then what the server fixes: the
+ * floor itself, the rest of the ladder (the first wait, and the disable at its ceiling, never a
+ * permanent lockout) and the deployment's bot challenge provider.
  */
 export function BruteForceScreen({ data, view }: PolicyScreenProps) {
   const { t } = useTranslator();
   const { bruteForceFloor: floor, ladder } = SIGN_IN_FACTS;
   const labels = {
-    'bruteForce.enabled': t('admin.brute-force.enabled'),
     'bruteForce.maxAttempts': t('admin.brute-force.max-attempts'),
-    'bruteForce.windowSeconds': t('admin.brute-force.window'),
     'bruteForce.lockoutSeconds': t('admin.brute-force.lockout'),
     'botChallenge.requiredAtSignUp': t('admin.brute-force.challenge-at-sign-up'),
     'botChallenge.difficulty': t('admin.brute-force.difficulty'),
@@ -461,8 +460,11 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
     labels,
     checks: {
       'bruteForce.maxAttempts': integerCheck(t, 1, floor.maxAttempts),
-      'bruteForce.windowSeconds': integerCheck(t, floor.minWindowSeconds, 86_400),
-      'bruteForce.lockoutSeconds': integerCheck(t, floor.minLockoutSeconds, 86_400),
+      'bruteForce.lockoutSeconds': integerCheck(
+        t,
+        floor.minLockoutSeconds,
+        floor.maxLockoutSeconds
+      ),
       'botChallenge.difficulty': integerCheck(t, 1, 32),
     },
   });
@@ -479,19 +481,6 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
         body={t('admin.brute-force.section-body')}
       >
         <RealmSettingRow
-          path="bruteForce.enabled"
-          label={labels['bruteForce.enabled']}
-          value={editor.saved('bruteForce.enabled')}
-          control={(field) => (
-            <BooleanControl
-              field={field}
-              value={editor.value('bruteForce.enabled')}
-              onChange={(value) => editor.set('bruteForce.enabled', value)}
-              text={t('admin.brute-force.enabled-text')}
-            />
-          )}
-        />
-        <RealmSettingRow
           path="bruteForce.maxAttempts"
           label={labels['bruteForce.maxAttempts']}
           value={editor.saved('bruteForce.maxAttempts')}
@@ -507,21 +496,6 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
           )}
         />
         <RealmSettingRow
-          path="bruteForce.windowSeconds"
-          label={labels['bruteForce.windowSeconds']}
-          value={editor.saved('bruteForce.windowSeconds')}
-          error={editor.errorOf('bruteForce.windowSeconds')}
-          control={(field) => (
-            <IntegerControl
-              field={field}
-              value={editor.value('bruteForce.windowSeconds')}
-              onChange={(value) => editor.set('bruteForce.windowSeconds', value)}
-              min={floor.minWindowSeconds}
-              max={86_400}
-            />
-          )}
-        />
-        <RealmSettingRow
           path="bruteForce.lockoutSeconds"
           label={labels['bruteForce.lockoutSeconds']}
           value={editor.saved('bruteForce.lockoutSeconds')}
@@ -532,7 +506,7 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
               value={editor.value('bruteForce.lockoutSeconds')}
               onChange={(value) => editor.set('bruteForce.lockoutSeconds', value)}
               min={floor.minLockoutSeconds}
-              max={86_400}
+              max={floor.maxLockoutSeconds}
             />
           )}
         />
@@ -594,7 +568,6 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
           label={t('admin.brute-force.floor')}
           value={t('admin.brute-force.floor-value', {
             attempts: floor.maxAttempts,
-            window: floor.minWindowSeconds,
             lockout: floor.minLockoutSeconds,
           })}
           summary={t('admin.brute-force.floor-summary')}
@@ -604,11 +577,10 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
           fact="ladder"
           label={t('admin.brute-force.ladder')}
           value={t('admin.brute-force.ladder-value', {
-            free: ladder.freeFailures,
             first: ladder.firstWaitSeconds,
-            longest: ladder.maxWaitSeconds / 60,
+            ceiling: ladder.hardCeiling,
           })}
-          summary={t('admin.brute-force.ladder-summary', { ceiling: ladder.hardCeiling })}
+          summary={t('admin.brute-force.ladder-summary')}
           docs={docsOf('bruteforce')}
         />
       </SettingsSection>

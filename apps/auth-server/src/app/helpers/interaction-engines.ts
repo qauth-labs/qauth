@@ -14,8 +14,10 @@ import {
   type RepositoryAccountResets,
   type RepositoryRecoveryCodes,
   RESET_NOT_ALLOWED,
+  RESET_REFRESH_REVOCATION_REASON,
   type RoundContext,
   type RoundResult,
+  SIGN_IN_NOT_FRESH,
   type SignInEngine,
   type SignInHooks,
   storedStepOf,
@@ -31,9 +33,10 @@ import { env } from '../../config/env';
 import { accountPoliciesOf } from './account-policies';
 import { authSessionRoundOf, endUserAuthSessions } from './auth-session';
 import { actionRoundOf, asksForSetUp } from './authorization-actions';
-import { type BackgroundTasks } from './background-tasks';
+import type { BackgroundTasks } from './background-tasks';
 import { createServerBotChallenge, registrationChallengeRequired } from './bot-challenge';
 import { endBrowserSessions } from './browser-session';
+import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
 import { type CodeMail, createEngineMailer, type EngineMailer } from './engine-mail';
 import { createServerFactorPorts } from './factor-ports';
 import { firstPartyFlowAllowed } from './first-party-gate';
@@ -47,13 +50,14 @@ import {
   createServerLadderParts,
   passwordFailureClearing,
 } from './password-attempts';
-import { resetAllowed, signInNotBefore } from './password-reset';
+import { endSignInsInProgress, resetAllowed, signInNotBefore } from './password-reset';
 import { createServerAccountProfiles } from './profile-step';
 import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
 import { createServerPasswordRehash, createServerPasswordUpdates } from './server-passwords';
 import { signInPolicyReaderOf } from './sign-in-policy';
+import { noteRoundStart } from './sign-in-round-start';
 import { createServerUnclaimedAccounts } from './unclaimed-accounts';
 import { upstreamProviderDirectory } from './upstream-providers';
 import { emitUserEvent, type EventTransaction } from './user-events';
@@ -133,7 +137,7 @@ export interface InteractionEngines {
    * once. The account API's regeneration runs over ports of its own (#1109,
    * `account-factors.ts`).
    */
-  readonly recoveryCodes: RepositoryRecoveryCodes;
+  readonly recoveryCodes: RepositoryRecoveryCodes<EventTransaction>;
   /**
    * The engine's mail of the process: the link of an upstream account
    * (#670) tells the owner through it.
@@ -456,6 +460,7 @@ export function createInteractionEngines(
         return fipa ? firstPartyFlowAllowed(client, 'reset') : resetAllowed(client);
       },
       hash: (password) => fastify.passwordHasher.hashPassword(password),
+      verify: (hash, password) => fastify.passwordHasher.verifyPassword(hash, password),
       recorded: async ({ realmId, clientId, userId }, tx) => {
         const request = roundRequests.getStore();
         if (request === undefined) {
@@ -476,6 +481,9 @@ export function createInteractionEngines(
             actor: 'user',
           }
         );
+        // Before the commit too: a sign-in's forced update reads the new
+        // password only with the cutoff that ends it.
+        await endSignInsInProgress(fastify, realmId, userId);
       },
       // None of these can undo the reset, and none may fail it: each failure
       // is logged. The epoch in Postgres refuses every older session and
@@ -496,8 +504,15 @@ export function createInteractionEngines(
         await after('epoch_cache', () =>
           fastify.sessionEpochs.publish({ realmId, userId, advancedAt })
         );
+        // The reset's own time is from before its commit. A sign-in that came in
+        // between proved the old password: this cutoff, from after it, ends it.
+        await after('sign_ins_in_progress', () => endSignInsInProgress(fastify, realmId, userId));
         await after('browser_sessions', () =>
           endBrowserSessions(fastify, realmId, userId, { reason: 'reset' })
+        );
+        // Before this reset's own code is minted, which it would end.
+        await after('opened_meanwhile', () =>
+          sweepAfterSessionsEnded(fastify, userId, RESET_REFRESH_REVOCATION_REASON)
         );
         // Every live auth_session of the account but the one this round
         // runs on, if any (ADR-017 Decision 8, #647).
@@ -559,7 +574,9 @@ export function createInteractionEngines(
     if (checks === undefined) throw new Error('a FiPA round without its request checks');
     return checks(round);
   };
-  const profiles = createServerAccountProfiles(fastify);
+  const profiles = createServerAccountProfiles(fastify, {
+    requestOf: () => roundRequests.getStore(),
+  });
   const build = (requireVerifiedAccount: boolean) =>
     createCheckedSignInEngine({
       accounts: createRepositoryAccountDirectory(
@@ -601,7 +618,8 @@ export function createInteractionEngines(
       // its account's last reset ends, as does one that began before the
       // person last changed its password (#844).
       sessionEpochs: {
-        notBefore: ({ realmId, userId }) => signInNotBefore(fastify, realmId, userId),
+        notBefore: ({ realmId, userId, ownChange }) =>
+          signInNotBefore(fastify, realmId, userId, ownChange),
       },
       hooks: { ladder: ladder.ladder, limits, ...(fipa ? { request: fipaRequestChecks } : {}) },
       steps: [captcha],
@@ -620,7 +638,10 @@ export function createInteractionEngines(
     checkRequest: (request, checks) => {
       roundRequestChecks.set(request, checks);
     },
-    forRequest: (request, rounds) => roundRequests.run(request, rounds),
+    forRequest: async (request, rounds) => {
+      await noteRoundStart(request);
+      return roundRequests.run(request, rounds);
+    },
     recoveryCodes,
     mailer,
     linkResets: resets,
@@ -664,7 +685,13 @@ export function requestRoundFlagsOf(
   linking: boolean
 ): Pick<
   RoundContext,
-  'flow' | 'switchFlows' | 'freshSignIn' | 'withheldUpstream' | 'enrol' | 'serves'
+  | 'flow'
+  | 'switchFlows'
+  | 'freshSignIn'
+  | 'strongestFactor'
+  | 'withheldUpstream'
+  | 'enrol'
+  | 'serves'
 > {
   if (state.purpose === 'mailed_pass') {
     return state.request.flow === 'register'
@@ -771,6 +798,14 @@ export function decisionOf(
             ? {}
             : { newCredentialIds: [...result.signIn.newCredentials] }),
           ...(result.signIn.upstream === undefined ? {} : { upstream: result.signIn.upstream }),
+          ...(result.signIn.silent === true ? { silentSignIn: true as const } : {}),
+          ...(result.signIn.ownPasswordChange === undefined
+            ? {}
+            : { ownPasswordChange: result.signIn.ownPasswordChange }),
+          // What a wallet's credential established (#237), which `acr` says.
+          ...(result.signIn.wallet === undefined
+            ? {}
+            : { assuranceLevel: result.signIn.wallet.assuranceLevel ?? null }),
         },
       };
     case 'refused':
@@ -788,7 +823,11 @@ export function decisionOf(
           // The realm or the client stopped allowing registration (#640), or
           // the client a reset (#642), since the interaction started: it ends
           // as an expired one does, and nothing was created or changed.
-          if (result.code === REGISTRATION_NOT_ALLOWED || result.code === RESET_NOT_ALLOWED) {
+          if (
+            result.code === REGISTRATION_NOT_ALLOWED ||
+            result.code === RESET_NOT_ALLOWED ||
+            result.code === SIGN_IN_NOT_FRESH
+          ) {
             throw new InteractionExpiredError();
           }
           throw new Error(`the sign-in engine refused a round: ${result.code}`);

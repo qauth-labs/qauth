@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, eq, exists, gte, inArray, ne, or, sql } from 'drizzle-orm';
 
 import type {
   DeniedRealmKey,
@@ -7,7 +7,7 @@ import type {
   RealmPublicKeysRepository,
   RealmRsaKeyInUse,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { realms } from '../schema/core';
 import type { RealmKeyStatus } from '../schema/enums';
 import { realmKeyDenylist, realmPublicKeys } from '../schema/keys';
@@ -22,6 +22,16 @@ import { realmKeyDenylist, realmPublicKeys } from '../schema/keys';
  * retirement (#551) is read here too, by every role, and so is what the admin
  * API shows of every key (#1510), by the admin role alone.
  */
+
+/**
+ * How long a denied `kid` stays on the list the nodes read, in ms: 30 days.
+ * The list covers what a node holds in memory when a key is retired: the
+ * stores themselves give a key marked compromised to no reader, so once every
+ * node has read them again the `kid` names a key nobody holds. A node reads
+ * them within seconds, and the longest access token lives a day. The rows
+ * stay, as the record of the retirements.
+ */
+export const KEY_DENYLIST_WINDOW_MS = 30 * 86_400_000;
 
 /**
  * How long a read of the denylist waits for a lock, and runs at most, in ms.
@@ -92,6 +102,23 @@ export function createRealmPublicKeysRepository(defaultDb: DbClient): RealmPubli
         invoker
           .select()
           .from(realmKeyDenylist)
+          .where(
+            or(
+              gte(realmKeyDenylist.deniedAt, Date.now() - KEY_DENYLIST_WINDOW_MS),
+              exists(
+                invoker
+                  .select({ kid: realmPublicKeys.kid })
+                  .from(realmPublicKeys)
+                  .where(
+                    and(
+                      eq(realmPublicKeys.realmId, realmKeyDenylist.realmId),
+                      eq(realmPublicKeys.kid, realmKeyDenylist.kid),
+                      ne(realmPublicKeys.status, 'compromised')
+                    )
+                  )
+              )
+            )
+          )
           .orderBy(asc(realmKeyDenylist.realmId), asc(realmKeyDenylist.kid));
       // In the caller's transaction, its own limits apply.
       if (tx !== undefined) return read(tx);
@@ -103,6 +130,15 @@ export function createRealmPublicKeysRepository(defaultDb: DbClient): RealmPubli
         );
         return read(innerTx);
       });
+    },
+
+    async countRetirementsSince(realmId: string, since: number, tx?: DbClient): Promise<number> {
+      // The keys of one retirement carry its one time.
+      const [row] = await (tx ?? defaultDb)
+        .select({ retirements: countDistinct(realmKeyDenylist.deniedAt) })
+        .from(realmKeyDenylist)
+        .where(and(eq(realmKeyDenylist.realmId, realmId), gte(realmKeyDenylist.deniedAt, since)));
+      return row?.retirements ?? 0;
     },
 
     async listMetadata(realmId: string, tx?: DbClient): Promise<RealmKeyMetadata[]> {

@@ -25,6 +25,15 @@
       },
       "description": "Rust supply-chain gates for the native addon (#277): RustSec advisories plus cargo-deny bans/licenses/sources, covering the aws-lc-sys cmake/cc build-time surface. Requires cargo-audit + cargo-deny."
     },
+    "lint-native": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": ["cargo fmt --check", "cargo clippy --locked -- -D warnings"],
+        "parallel": false,
+        "cwd": "libs/core/crypto-native"
+      },
+      "description": "Format and lints of the native addon's Rust code (#1554), the two checks of the crypto-native workflow's `lint` job: cargo fmt, then clippy with every warning an error. Clippy builds the dependencies first. Requires a Rust toolchain and a C compiler."
+    },
     "test": {
       "inputs": [
         "default",

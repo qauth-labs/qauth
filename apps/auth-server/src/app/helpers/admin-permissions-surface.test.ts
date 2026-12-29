@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -56,12 +57,12 @@ describe('the admin permission catalog surface (#507)', () => {
     const schema = renderAdminPermissionsSurface(registry) as unknown as CatalogSchema;
     expect(schema.required).toEqual(registry.all.map((permission) => permission.id));
     for (const permission of registry.all) {
-      const entry = schema.properties[permission.id];
+      const entry = defined(schema.properties[permission.id]);
       expect(entry.required).toEqual(['class']);
       expect(entry.properties.class.enum).toEqual([permission.class]);
     }
-    expect(schema.properties['widgets.list'].properties.retiredIn?.enum).toEqual(['v0.3.0']);
-    expect(schema.properties['realms.read'].properties.retiredIn).toBeUndefined();
+    expect(schema.properties['widgets.list']?.properties.retiredIn?.enum).toEqual(['v0.3.0']);
+    expect(defined(schema.properties['realms.read']).properties.retiredIn).toBeUndefined();
   });
 
   it('is registered with the stable-surface check as a stable output schema', () => {

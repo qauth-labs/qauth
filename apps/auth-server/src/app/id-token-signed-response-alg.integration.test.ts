@@ -19,11 +19,11 @@ import {
 } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import type { CookieJar } from '../testing/e2e-harness';
 import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  CookieJar,
   decodeJwtClaims,
   E2E_REALM_NAME,
   type E2eInfrastructure,

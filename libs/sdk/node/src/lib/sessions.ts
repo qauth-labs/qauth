@@ -14,7 +14,7 @@ import {
   serializeLoginCookie,
 } from './cookie.js';
 import { asksForNonce, DpopNonces, dpopProof } from './dpop.js';
-import { randomToken } from './encoding.js';
+import { base64urlEncode, randomToken, sha256 } from './encoding.js';
 import {
   ConfigurationError,
   LoginError,
@@ -156,7 +156,9 @@ export interface SessionManager {
   /**
    * Start the app session of a finished sign-in, under a new random id. The
    * session the request's cookie names, if any, is dropped, so a session id
-   * from before the sign-in never survives it.
+   * from before the sign-in never survives it. A sign-in whose `sid` ended
+   * after its tokens were issued starts none (`SessionError`
+   * `session_ended`): sign the user in again.
    */
   create(login: LoginCallbackResult, request?: Request): Promise<SessionStartResult>;
   /** The live session the request's cookie names, or `undefined`. */
@@ -179,14 +181,18 @@ export interface SessionManager {
   logout(session: Session | string, options?: LogoutOptions): Promise<LogoutResult>;
   /** Verify a back-channel logout token: the client's `verifyLogoutToken`. */
   verifyLogoutToken(token: string): Promise<LogoutTokenClaims>;
-  /** End every session of the authorization server's session `sid`: how many ended. */
-  endSessionBySid(sid: string): Promise<number>;
+  /**
+   * End every session of the authorization server's session `sid`: how many
+   * ended. `endedAt`, in Unix seconds, is when it ended, by default now: pass
+   * the `iat` of the logout token, whose clock is the server's.
+   */
+  endSessionBySid(sid: string, endedAt?: number): Promise<number>;
   /**
    * The back-channel logout URI (openid-connect-backchannel-1_0@live §2.5 to
    * §2.8): a POST with a `logout_token`, verified, and the sessions of its
    * `sid` ended. `200` when they did; `400` for a token that fails a check or
-   * names no `sid`; `503` when the issuer's keys cannot be read, so the
-   * server tries again.
+   * names no `sid`; `503` when the issuer's keys cannot be read or the store
+   * fails, so the server tries again.
    */
   backchannelLogout(request: Request): Promise<Response>;
   /**
@@ -212,6 +218,12 @@ const REFRESH_CALLS = 3;
 
 /** The time a refresh's lock leaves for the store's reads and writes around those calls, in milliseconds. */
 const REFRESH_STORE_MS = 1000;
+
+/**
+ * How long an ended `sid` is remembered, in seconds: longer than any sign-in
+ * takes from its tokens to its session.
+ */
+const ENDED_SID_SECONDS = 600;
 
 /** The largest back-channel logout request body read, in bytes. */
 const MAX_LOGOUT_REQUEST_BYTES = 64 * 1024;
@@ -288,7 +300,46 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     throw new ConfigurationError('invalid_config', 'createSessionManager needs a client');
   }
   const { client, logger } = options;
-  const store = options.store ?? createMemorySessionStore();
+  const given = options.store ?? createMemorySessionStore();
+  /**
+   * A call of the store, with its own error left out: a client such as
+   * ioredis puts the refused command on its error, and so the session's
+   * tokens and its DPoP key.
+   */
+  const guarded =
+    <Args extends unknown[], Result>(
+      operation: string,
+      call: (...args: Args) => Promise<Result> | Result
+    ) =>
+    async (...args: Args): Promise<Result> => {
+      try {
+        return await call(...args);
+      } catch {
+        logger?.warn('qauth session store failed', { operation });
+        throw new SessionError('store_unavailable');
+      }
+    };
+  const store: SessionStore = {
+    get: guarded('get', (id: string) => given.get(id)),
+    set: guarded('set', (id: string, record: SessionRecord, seconds: number) =>
+      given.set(id, record, seconds)
+    ),
+    replace: guarded('replace', (id: string, record: SessionRecord, seconds: number) =>
+      given.replace(id, record, seconds)
+    ),
+    delete: guarded('delete', (id: string) => given.delete(id)),
+    findBySid: guarded('findBySid', (sid: string) => given.findBySid(sid)),
+    lock: guarded('lock', (id: string, ms: number) => given.lock(id, ms)),
+    unlock: guarded('unlock', (id: string, token: string) => given.unlock(id, token)),
+    ...(given.markEnded === undefined || given.endedAt === undefined
+      ? {}
+      : {
+          markEnded: guarded('markEnded', (key: string, at: number, seconds: number) =>
+            given.markEnded?.(key, at, seconds)
+          ),
+          endedAt: guarded('endedAt', (key: string) => given.endedAt?.(key)),
+        }),
+  };
   const ttl = bounded(options.ttlSeconds, 'ttlSeconds', 300, 2_592_000, 86_400);
   const skew = bounded(options.refreshSkewSeconds, 'refreshSkewSeconds', 0, 600, 60);
   // The lock outlasts the longest refresh: one that lapsed while the token
@@ -565,6 +616,13 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     });
     if (record === undefined) throw new TypeError('the sign-in result cannot start a session');
     await store.set(id, record, ttl);
+    // Read after the write, as a logout marks the sid before it looks for
+    // sessions: whichever comes first, one of the two sees the other.
+    if (record.sid !== undefined && (await endedSince(record.sid, login.claims?.iat))) {
+      await store.delete(id);
+      logger?.warn('qauth session ended', { reason: 'sid_ended' });
+      throw new SessionError('session_ended');
+    }
     return { session: sessionOf(id, record), cookie: serializeLoginCookie(cookie, id, ttl) };
   }
 
@@ -634,9 +692,35 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     };
   }
 
-  async function endSessionBySid(sid: string): Promise<number> {
+  /** The store's key of what it remembers of `sid`: a sid is unique per issuer only. */
+  const endedKeyOf = async (sid: string): Promise<string> =>
+    base64urlEncode(await sha256(JSON.stringify([client.issuer, client.clientId, sid])));
+
+  /**
+   * Whether `sid` ended at or after `issuedAt`, the `iat` of a sign-in's ID
+   * token. A later sign-in under the same sid is a new one: the server may
+   * end only this client's part of a session.
+   */
+  async function endedSince(sid: string, issuedAt: number | undefined): Promise<boolean> {
+    if (store.markEnded === undefined || store.endedAt === undefined) return false;
+    const at = await store.endedAt(await endedKeyOf(sid));
+    return at !== undefined && (issuedAt === undefined || issuedAt <= at);
+  }
+
+  /** End the sessions of `sid`, which ended at `at` in Unix seconds, and those still being started. */
+  async function endSid(sid: string, at: number): Promise<number> {
     // No record holds a longer sid (asSessionRecord), so none is skipped.
     if (typeof sid !== 'string' || sid === '' || sid.length > MAX_SID_LENGTH) return 0;
+    let markFailure: unknown;
+    if (store.markEnded !== undefined && store.endedAt !== undefined) {
+      try {
+        await store.markEnded(await endedKeyOf(sid), at, ENDED_SID_SECONDS);
+      } catch (error) {
+        // A full Redis refuses the mark and still deletes: the live sessions
+        // end first, and the failure is reported after.
+        markFailure = error;
+      }
+    }
     // The index is shared by every app of the store: only this issuer's and
     // client's sessions of `sid` end.
     let ended = 0;
@@ -645,6 +729,7 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       await store.delete(id);
       ended += 1;
     }
+    if (markFailure !== undefined) throw markFailure;
     return ended;
   }
 
@@ -683,7 +768,14 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       logger?.warn('qauth logout token refused', { code: 'logout_token_invalid', reason: 'sid' });
       return plainResponse(400, 'invalid_request');
     }
-    await endSessionBySid(claims.sid);
+    try {
+      // The token's own time: the ID tokens it is compared with have the same clock.
+      await endSid(claims.sid, claims.iat);
+    } catch (error) {
+      if (!(error instanceof SessionError)) throw error;
+      // The store failed, so sessions may be left: the server sends it again.
+      return plainResponse(503, 'temporarily_unavailable');
+    }
     return plainResponse(200);
   }
 
@@ -709,7 +801,7 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     getAccessToken,
     logout,
     verifyLogoutToken: (token) => client.verifyLogoutToken(token),
-    endSessionBySid,
+    endSessionBySid: (sid, endedAt = nowSeconds()) => endSid(sid, endedAt),
     backchannelLogout,
     exchangeToken,
     clearCookie: () => clearLoginCookie(cookie),

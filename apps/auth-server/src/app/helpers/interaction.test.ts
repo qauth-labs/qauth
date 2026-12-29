@@ -14,7 +14,7 @@ import Fastify, {
   type LightMyRequestResponse,
 } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
   env: {
@@ -30,6 +30,9 @@ vi.mock('./user-events', async (importOriginal) => {
   const { checkedEmitUserEvent } = await import('../../testing/user-events');
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
+
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 
 import { buildLoggerOptions } from '../../config/logger';
 import {
@@ -151,6 +154,8 @@ type DecisionSpec =
       personal?: Record<string, unknown>;
       /** The sign-in took a recovery code (#650, #663). */
       recoveryCodeUsed?: boolean;
+      /** When the answer that completed it came in, as the engines give it. */
+      issuedAt?: number;
     }
   /** A registration (#640) or a reset (#642) finished the interaction. */
   | { kind: 'registered'; userId: string; sessionEpoch: number }
@@ -298,6 +303,7 @@ async function buildHarness(): Promise<Harness> {
             ...(decision.recoveryCodeUsed === undefined
               ? {}
               : { recoveryCodeUsed: decision.recoveryCodeUsed }),
+            ...(decision.issuedAt === undefined ? {} : { issuedAt: decision.issuedAt }),
           },
           ...(decision.step === undefined ? {} : { step: decision.step }),
           ...(decision.personal === undefined ? {} : { personal: decision.personal }),
@@ -406,10 +412,12 @@ async function buildHarness(): Promise<Harness> {
       via,
       answer: { csrf, fields: fields ?? { type: stepUrn(via), csrf } },
       firstStep: async () => ({
-        name: IDENTIFIER_STEP,
-        params: {},
-        alternatives: [stepUrn('upstream')],
-        alternativeParams: { [stepUrn('upstream')]: { providers: [] } },
+        step: {
+          name: IDENTIFIER_STEP,
+          params: {},
+          alternatives: [stepUrn('upstream')],
+          alternativeParams: { [stepUrn('upstream')]: { providers: [] } },
+        },
       }),
     });
   });
@@ -427,6 +435,7 @@ class Browser {
     const header = response.headers['set-cookie'];
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       const name = pair.slice(0, eq);
       const value = pair.slice(eq + 1);
@@ -635,6 +644,26 @@ describe("a new recovery-code set's codes, shown once (#650)", () => {
     expect(answered.statusCode, answered.body).toBe(200);
     return id;
   };
+
+  // outside replay: the set is on the page of one sign-in, which no address opens again
+  it('core.recovery-code: the first read takes the codes, and a later one gets none', async () => {
+    const plan = { from: 'offeringSet', events: ['SHOW', 'SHOW'], ends: 'offeringSet' };
+    await flowWalks('core/recovery-code').walk(plan, async () => {
+      const owner = new Browser();
+      const id = await atSet(owner);
+      const taken = ((await shownOnce(owner, id)).json() as { data: unknown }).data;
+      expect(taken).toEqual({ codes: CODES });
+      const later = await shownOnce(owner, id);
+      expect(later.json()).toMatchObject({ code: 'already_shown' });
+
+      // The step stays, in the graph's words: its short name, and the codes the first read took.
+      const { step } = defined((await stored(id)) ?? undefined);
+      expect(step.name).toBe(stepUrn('recovery_codes'));
+      const { params, alternatives } = step;
+      const current = { step: 'recovery_codes', params };
+      return { kind: 'step', body: { current, alternatives, personal: taken } };
+    });
+  });
 
   it('gives the codes to the first read that takes them, and refuses every later one', async () => {
     const owner = new Browser();
@@ -934,6 +963,35 @@ describe('a sign-in that finishes the interaction (#616)', () => {
     expect(outcomes).toEqual(['finished']);
   });
 
+  it('leaves no session when the password changed or was reset while the answer was checked', async () => {
+    const changedKey = REDIS_KEYS.PASSWORD_CHANGED(REALM.id, USER_A);
+    for (const overtake of [
+      async () => {
+        await harness.app.redis.set(changedKey, String(Date.now()));
+      },
+      async () => {
+        await harness.app.redis.del(changedKey);
+        harness.sessions.epochs.reset(REALM.id, USER_A, Date.now());
+      },
+    ]) {
+      const owner = new Browser();
+      const id = await owner.start();
+      const decision: DecisionSpec = {
+        kind: 'authenticated',
+        userId: USER_A,
+        amr: ['pwd'],
+        issuedAt: Date.now(),
+      };
+      harness.duringDecide.action = overtake;
+
+      const answered = await owner.answerWithCsrf(id, await owner.csrf(id), decision);
+
+      expect(answered.statusCode, answered.body).toBe(410);
+      expect(owner.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
+      expect(harness.logs.join('')).toContain('"interactionRefused":"session_ended"');
+    }
+  });
+
   it('keeps the sign-in engine transaction of a step and drops it once a sign-in completes', async () => {
     const owner = new Browser();
     const id = await owner.start();
@@ -1038,7 +1096,7 @@ describe('the profile details of a sign-in its account no longer takes (#1506)',
   };
 
   /** A sign-in at the profile step, begun at `createdAt`, whose account goes by Ali. */
-  async function atProfile(createdAt: number) {
+  async function atProfile(createdAt: number, ownPasswordChange?: number) {
     const listForAccount = vi.fn(async () => [
       { key: 'nickname', source: 'self_reported', value: 'Ali', expiresAt: null },
     ]);
@@ -1065,6 +1123,7 @@ describe('the profile details of a sign-in its account no longer takes (#1506)',
         authTime: createdAt,
         identifier: 'alice@example.com',
         verified: [{ step: 'password', params: {} }],
+        ...(ownPasswordChange !== undefined && { ownPasswordChange }),
       },
     });
     expect(answered.statusCode, answered.body).toBe(200);
@@ -1093,12 +1152,22 @@ describe('the profile details of a sign-in its account no longer takes (#1506)',
     expect(listForAccount).not.toHaveBeenCalled();
   });
 
+  it('are read after the password update the sign-in made itself, not after another', async () => {
+    const began = Date.now() - 60_000;
+    const own = began + 30_000;
+    const { personal } = await atProfile(began, own);
+    await recordPasswordChange(harness.app, REALM.id, USER_A, own);
+    expect((await personal()).statusCode).toBe(200);
+    await recordPasswordChange(harness.app, REALM.id, USER_A, own + 5_000);
+    expect((await personal()).statusCode).toBe(410);
+  });
+
   it('are not read once its password was reset or changed', async () => {
     const began = Date.now() - 60_000;
     const { personal, listForAccount } = await atProfile(began);
     await recordPasswordChange(harness.app, REALM.id, USER_A, began + 30_000);
     expect((await personal()).statusCode).toBe(410);
-    await recordPasswordChange(harness.app, REALM.id, USER_A, began - 1);
+    await recordPasswordChange(harness.app, REALM.id, USER_A, began - 2_000);
     expect((await personal()).statusCode).toBe(200);
     listForAccount.mockClear();
     harness.sessions.epochs.reset(REALM.id, USER_A, began + 30_000);
@@ -2028,7 +2097,7 @@ describe('authentication (#592)', () => {
     });
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, before)).split('=')[1]
+      defined((await sessionCookie(harness.app, before)).split('=')[1])
     );
     const id = await owner.start();
     const flowBefore = owner.cookies.get(FLOW_COOKIE);
@@ -2313,7 +2382,7 @@ describe("the user switch ends the first user's browser session (#896)", () => {
     const { session } = await harness.sessions.signIn({ realmId: REALM.id, userId: USER_B });
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, session)).split('=')[1]
+      defined((await sessionCookie(harness.app, session)).split('=')[1])
     );
     const id = await owner.start();
 
@@ -2334,7 +2403,10 @@ describe("the user switch ends the first user's browser session (#896)", () => {
       realmId: REALM.id,
       userId: USER_B,
     });
-    owner.cookies.set(SESSION_COOKIE_NAME, (await sessionCookie(harness.app, later)).split('=')[1]);
+    owner.cookies.set(
+      SESSION_COOKIE_NAME,
+      defined((await sessionCookie(harness.app, later)).split('=')[1])
+    );
 
     const switched = await switchUser(owner, id);
 
@@ -2355,7 +2427,10 @@ describe("the user switch ends the first user's browser session (#896)", () => {
       realmId: REALM.id,
       userId: USER_A,
     });
-    owner.cookies.set(SESSION_COOKIE_NAME, (await sessionCookie(harness.app, later)).split('=')[1]);
+    owner.cookies.set(
+      SESSION_COOKIE_NAME,
+      defined((await sessionCookie(harness.app, later)).split('=')[1])
+    );
 
     const switched = await switchUser(owner, id);
 
@@ -2386,7 +2461,10 @@ describe("the user switch ends the first user's browser session (#896)", () => {
       realmId: REALM.id,
       userId: USER_A,
     });
-    owner.cookies.set(SESSION_COOKIE_NAME, (await sessionCookie(harness.app, later)).split('=')[1]);
+    owner.cookies.set(
+      SESSION_COOKIE_NAME,
+      defined((await sessionCookie(harness.app, later)).split('=')[1])
+    );
     harness.app.log.level = 'fatal';
     harness.sessions.service.get.mockRejectedValueOnce(new Error('session store down'));
 
@@ -2475,9 +2553,11 @@ describe('a user switch for a browser that was signed in when the interaction st
       });
       owner.cookies.set(
         SESSION_COOKIE_NAME,
-        (
-          await browserSessionsCookie(harness.app, REALM.id, [second.sid, first.sid], second.sid)
-        ).split('=')[1]
+        defined(
+          (
+            await browserSessionsCookie(harness.app, REALM.id, [second.sid, first.sid], second.sid)
+          ).split('=')[1]
+        )
       );
       return { owner, first, second };
     }
@@ -2538,7 +2618,7 @@ describe('a user switch for a browser that was signed in when the interaction st
     const { session } = await harness.sessions.signIn({ realmId: REALM.id, userId });
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, session)).split('=')[1]
+      defined((await sessionCookie(harness.app, session)).split('=')[1])
     );
     return { owner, session };
   }
@@ -2547,7 +2627,7 @@ describe('a user switch for a browser that was signed in when the interaction st
   async function cookieNames(owner: Browser, session: { sid: string }) {
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, session as never)).split('=')[1]
+      defined((await sessionCookie(harness.app, session as never)).split('=')[1])
     );
   }
 
@@ -2868,7 +2948,7 @@ describe('the switch the Interaction API makes (#619)', () => {
     const { session } = await harness.sessions.signIn({ realmId: REALM.id, userId });
     owner.cookies.set(
       SESSION_COOKIE_NAME,
-      (await sessionCookie(harness.app, session)).split('=')[1]
+      defined((await sessionCookie(harness.app, session)).split('=')[1])
     );
     return { owner, session };
   }

@@ -247,6 +247,15 @@ export const ASSERTION_MAX_LENGTH = 8192;
 /** Maximum length of an assertion *type* URN parameter. */
 export const ASSERTION_TYPE_MAX_LENGTH = 256;
 
+/** Upper bound on a presented `client_secret`, far above any secret QAuth issues. */
+export const CLIENT_SECRET_MAX_LENGTH = 1024;
+
+/** Upper bound on a presented authorization `code`, far above any code QAuth issues. */
+const AUTHORIZATION_CODE_MAX_LENGTH = 512;
+
+/** Upper bound on the `token` a caller introspects or revokes: more than a request header can carry. */
+const PRESENTED_TOKEN_MAX_LENGTH = 32 * 1024;
+
 /**
  * The JWS algorithms QAuth will verify an assertion with — RFC 7523 client
  * assertions (`private_key_jwt`) and ID-JAG assertions from a trusted issuer
@@ -311,7 +320,7 @@ export type AssertionSigningAlg = (typeof ASSERTION_SIGNING_ALG_VALUES_SUPPORTED
  */
 export const clientAuthenticationFields = {
   client_id: clientIdParamSchema.optional(),
-  client_secret: z.string().min(1).optional(),
+  client_secret: z.string().min(1).max(CLIENT_SECRET_MAX_LENGTH).optional(),
   client_assertion_type: z.string().min(1).max(ASSERTION_TYPE_MAX_LENGTH).optional(),
   client_assertion: z.string().min(1).max(ASSERTION_MAX_LENGTH).optional(),
 } as const;
@@ -441,7 +450,7 @@ export type AuthorizeQuery = z.infer<typeof authorizeQuerySchema>;
  */
 export const tokenExchangeAuthCodeBodySchema = z.object({
   grant_type: z.literal('authorization_code'),
-  code: z.string().min(1),
+  code: z.string().min(1).max(AUTHORIZATION_CODE_MAX_LENGTH),
   // Optional here, required by the code (ADR-017 Decision 10): a code of the
   // redirect flow wants the URI its authorization request named, exactly; a
   // code of the authorization challenge endpoint names none, and takes the
@@ -808,7 +817,7 @@ export type DeviceAuthorizationResponse = z.infer<typeof deviceAuthorizationResp
  * that exactly one mechanism is used, and refuses a request with none.
  */
 export const introspectRequestSchema = z.object({
-  token: z.string().min(1),
+  token: z.string().min(1).max(PRESENTED_TOKEN_MAX_LENGTH),
   token_type_hint: z.string().max(64).optional(),
   ...clientAuthenticationFields,
 });
@@ -821,11 +830,11 @@ export type IntrospectRequest = z.infer<typeof introspectRequestSchema>;
  * as at the token endpoint (#626): `client_secret_post` (body),
  * `client_secret_basic` (Authorization header) or the RFC 7523 §2.2
  * `private_key_jwt` assertion; the route enforces that exactly one mechanism
- * is used. `token_type_hint` is advisory only (§2.1): the server still
+ * is used. A public client sends its `client_id` alone. `token_type_hint` is advisory only (§2.1): the server still
  * determines the actual token type.
  */
 export const revokeRequestSchema = z.object({
-  token: z.string().min(1),
+  token: z.string().min(1).max(PRESENTED_TOKEN_MAX_LENGTH),
   token_type_hint: z.enum(['access_token', 'refresh_token']).optional(),
   ...clientAuthenticationFields,
 });

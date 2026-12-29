@@ -18,6 +18,7 @@ import {
 import { DEFAULT_SYSTEM_CLIENT_ID } from '../system-client/provision';
 import { publicJwkSchema } from '../system-client/public-jwk';
 import { unusableSecretHash } from '../unusable-secret-hash';
+import { returnedRow } from './returned-row';
 
 /** A stored service account (issue #522). */
 export type ServiceAccount = InferSelectModel<typeof serviceAccounts>;
@@ -274,7 +275,7 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
           );
         }
         try {
-          const [client] = await db
+          const clients = await db
             .insert(oauthClients)
             .values({
               realmId: realm.id,
@@ -296,6 +297,7 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
               enabled: true,
             })
             .returning({ id: oauthClients.id, clientId: oauthClients.clientId });
+          const client = returnedRow(clients, 'serviceAccounts.create');
           // The account (no credential, so it signs in nowhere, and marked a
           // service account's for good) and the row that binds it to the
           // client, through the function of migration 0096: the admin role

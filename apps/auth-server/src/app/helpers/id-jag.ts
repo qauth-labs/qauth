@@ -253,10 +253,11 @@ function decodeUnverified(
   token: string
 ): { header: Record<string, unknown>; payload: Record<string, unknown> } | undefined {
   const parts = token.split('.');
-  if (parts.length !== 3) return undefined;
+  const [headerPart, payloadPart] = parts;
+  if (headerPart === undefined || payloadPart === undefined || parts.length !== 3) return undefined;
   try {
-    const header: unknown = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    const payload: unknown = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    const header: unknown = JSON.parse(Buffer.from(headerPart, 'base64url').toString('utf8'));
+    const payload: unknown = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8'));
     if (typeof header !== 'object' || header === null || Array.isArray(header)) return undefined;
     if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return undefined;
     return {
@@ -567,7 +568,7 @@ export async function validateIdJagAssertion(
     typeof verified.claims === 'object' &&
     verified.claims !== null &&
     'cnf' in verified.claims &&
-    !isDpopConfirmation(verified.claims.cnf)
+    !isDpopConfirmation(verified.claims['cnf'])
   ) {
     throw new IdJagValidationError(
       'unsupported_confirmation',

@@ -125,11 +125,13 @@ const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.
  * approval is filed for it.
  */
 export class AccountAdministrationConflictError extends Error {
+  readonly refusal: AccountAdministrationRefusal;
   readonly statusCode = 409;
   readonly code = 'CONFLICT';
 
-  constructor(readonly refusal: AccountAdministrationRefusal) {
+  constructor(refusal: AccountAdministrationRefusal) {
     super(MESSAGES[refusal]);
+    this.refusal = refusal;
     this.name = 'AccountAdministrationConflictError';
   }
 }

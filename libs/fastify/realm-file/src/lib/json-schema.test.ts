@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   fixtures,
@@ -155,7 +155,9 @@ describe('a URL with a user name or password', () => {
       const value = structuredClone(full) as Record<string | number, unknown>;
       let parent: Record<string | number, unknown> = value;
       for (const token of path.slice(0, -1)) parent = parent[token] as typeof parent;
-      parent[path[path.length - 1]] = credentialed;
+      const last = path.at(-1);
+      assert.isDefined(last);
+      parent[last] = credentialed;
       const result = safeParseRealmFile(value);
       expect(result.success).toBe(false);
       if (!result.success) {

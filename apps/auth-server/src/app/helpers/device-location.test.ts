@@ -52,7 +52,7 @@ describe('locationOf', () => {
       region: 'bRegion/b',
     });
     const long = locationOf({ subdivisions: [{ names: { en: 'x'.repeat(100) } }] });
-    expect([...(long?.region ?? '')]).toHaveLength(64);
+    expect(Array.from(long?.region ?? '')).toHaveLength(64);
     expect(locationOf(undefined)).toBeUndefined();
     expect(locationOf('NL')).toBeUndefined();
   });

@@ -1,9 +1,11 @@
 import { type EventEnvelope, parseEvent, scanPayload } from '@qauth-labs/shared-events';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   allowConsentStep,
   answerInteractionStep,
@@ -25,6 +27,7 @@ import {
   resetE2eState,
   signInWithPassword,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
 
@@ -143,6 +146,7 @@ describe('user events go to the event store (real containers)', () => {
     try {
       booted = await bootAuthServer(baseEnvironment(infra, jwt));
       await resetE2eState(booted.app);
+      await withoutProfileFields(booted.app);
       const secrets = new Set<string>([E2E_PASSWORD, REGISTERED_PASSWORD, AGENT_SECRET]);
       await body(booted.app, secrets);
       await expectNoSecretInAnyEvent(booted.app, secrets);
@@ -373,11 +377,11 @@ describe('user events go to the event store (real containers)', () => {
       );
       expect(identified.statusCode, identified.body).toBe(200);
       await vi.waitFor(() => expect(codes).toHaveLength(1), { timeout: 5_000 });
-      options.secrets?.add(codes[0]);
+      options.secrets?.add(defined(codes[0]));
       const coded = await answerInteractionStep(
         app,
         browser,
-        { type: stepUrn('email_code'), otp: codes[0] },
+        { type: stepUrn('email_code'), otp: defined(codes[0]) },
         send
       );
       expect(coded.statusCode, coded.body).toBe(200);
@@ -415,6 +419,7 @@ describe('user events go to the event store (real containers)', () => {
       const signIns = await eventsOfType(app, 'urn:qauth:event:user.signed_in:v1-rc.0');
       expect(signIns).toHaveLength(1);
       const [signIn] = signIns;
+      assert.isDefined(signIn);
       expect(signIn).toMatchObject({
         realm: realmId,
         category: 'user',
@@ -553,7 +558,8 @@ describe('user events go to the event store (real containers)', () => {
       await codeFlowTokens(app, jar, appClient, secrets);
 
       // As the account console's backend revokes it (#691).
-      const accountToken = await app.jwtUtils.signAccessToken(
+      const accountToken = await signTestAccessToken(
+        app,
         { id: realmId },
         {
           sub: userId,
@@ -580,7 +586,7 @@ describe('user events go to the event store (real containers)', () => {
         client: { id: APP_CLIENT_ID },
         data: { consentId: consent.id },
       });
-      expect(revoked[0].actor).not.toHaveProperty('delegationChain');
+      expect(defined(revoked[0]).actor).not.toHaveProperty('delegationChain');
 
       // The event and the revocation share one transaction: the refresh token
       // the revocation updated carries, as its row version's xmin, the 32-bit
@@ -594,9 +600,9 @@ describe('user events go to the event store (real containers)', () => {
          FROM events e, refresh_tokens t
          WHERE e.type = 'urn:qauth:event:consent.revoked:v1-rc.0' AND t.revoked`
       );
-      expect(rows[0].revoked).toBeGreaterThan(0);
-      expect(rows[0].same).toBe(rows[0].revoked);
-      expect(revoked[0].data['revokedRefreshCount']).toBe(rows[0].revoked);
+      expect(rows[0]?.revoked).toBeGreaterThan(0);
+      expect(rows[0]?.same).toBe(defined(rows[0]).revoked);
+      expect(revoked[0]?.data['revokedRefreshCount']).toBe(defined(rows[0]).revoked);
     });
   }, 120_000);
 
@@ -646,7 +652,7 @@ describe('user events go to the event store (real containers)', () => {
         const { rows: after } = await app.dbPool.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM users`
         );
-        expect(after[0].n).toBe(before[0].n);
+        expect(after[0]?.n).toBe(defined(before[0]).n);
         const { rows: credentials } = await app.dbPool.query(
           `SELECT 1 FROM user_credentials WHERE external_sub = 'events-register-rollback@example.test'`
         );
@@ -675,7 +681,7 @@ describe('user events go to the event store (real containers)', () => {
 
       const registered = await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0');
       expect(registered).toHaveLength(1);
-      expect(registered[0].request?.userAgent).toBeUndefined();
+      expect(defined(registered[0]).request?.userAgent).toBeUndefined();
     });
   }, 120_000);
 
@@ -755,7 +761,8 @@ describe('user events go to the event store (real containers)', () => {
       expect(registered.json(), registered.body).toMatchObject({ result: 'redirect' });
 
       // "Sign out everywhere", as the account console's backend asks for it.
-      const accountToken = await app.jwtUtils.signAccessToken(
+      const accountToken = await signTestAccessToken(
+        app,
         { id: await defaultRealmId(app) },
         {
           sub: userId,

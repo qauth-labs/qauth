@@ -11,7 +11,15 @@
         "^default",
         { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
         {
-          "externalDependencies": ["vitest", "oxlint", "typescript", "oxfmt", "ajv", "ajv-formats"]
+          "externalDependencies": [
+            "vitest",
+            "oxlint",
+            "typescript",
+            "oxfmt",
+            "ajv",
+            "ajv-formats",
+            "esbuild"
+          ]
         },
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true },
@@ -27,8 +35,10 @@
         "{workspaceRoot}/apps/docs-site/src/content/docs/reference/admin-permissions.md",
         "{workspaceRoot}/apps/docs-site/src/content/docs/reference/security-operations.md",
         "{workspaceRoot}/apps/docs-site/public/schemas/admin-permissions.json",
+        "{workspaceRoot}/apps/docs-site/public/first-party/v1-rc.0/wire.json",
         "{workspaceRoot}/libs/shared/admin-settings/src/lib/admin-permissions.json",
         "{workspaceRoot}/libs/shared/admin-settings/src/lib/sign-in-facts.json",
+        "{workspaceRoot}/apps/admin-console/src/components/sign-in-settings.tsx",
         "{workspaceRoot}/stable-surface/surfaces.json",
         "{workspaceRoot}/.oxlintrc.json",
         "{workspaceRoot}/tools/oxlint/qauth-plugin.mjs",
@@ -37,10 +47,11 @@
         "{workspaceRoot}/apps/cli/src/commands/realm/plan-text.ts",
         "{workspaceRoot}/apps/cli/src/text.ts",
         "{workspaceRoot}/graphs/fixtures/seed-manifest.json",
-        "{workspaceRoot}/apps/wire-suite/seed/clients.json"
+        "{workspaceRoot}/apps/wire-suite/seed/clients.json",
+        "{workspaceRoot}/libs/keys/**/*"
       ],
       "metadata": {
-        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which cover only this project's files. The API conventions tests (#506) read three files outside it: openapi-conventions.test.ts checks stable-surface/openapi.json and apps/docs-site/public/openapi.json, and problem.test.ts compares the code table of apps/docs-site/src/content/docs/reference/api-conventions.md with PROBLEM_CODES. The realm-by-host lint guard test (default-realm-rule.test.ts, #487) lints samples with blocks of `.oxlintrc.json`, so that file and Oxlint itself (and TypeScript, which reads the configuration's comments) are inputs too; the request-authority guard test (request-authority-rule.test.ts, #490) and the egress guard test (egress-rule.test.ts, #481) also load the local plugin that implements their rules, `tools/oxlint/qauth-plugin.mjs`. experimental-surface.test.ts (#477) generates apps/wire-suite/src/fixtures/experimental.ts from apps/docs-site/public/openapi.json and formats it with Oxfmt and `.oxfmtrc.json`, so the generated file, the formatter and its configuration are inputs as well. admin-permissions-page.test.ts (#507) generates apps/docs-site/src/content/docs/reference/admin-permissions.md from the admin permission registry the same way (`pnpm nx test auth-server -- -u` rewrites it), so that page is an input too, and admin-permissions-surface.test.ts compares apps/docs-site/public/schemas/admin-permissions.json, which `auth-server:admin-permissions-export` writes, with the registry and checks that stable-surface/surfaces.json registers it; admin-permissions-metadata.test.ts (#679) generates libs/shared/admin-settings/src/lib/admin-permissions.json, the admin console's copy of the catalog, the same way, so that file is an input too. sign-in-facts-metadata.test.ts (#696) generates libs/shared/admin-settings/src/lib/sign-in-facts.json, the fixed sign-in values the console shows, the same way, so that file is an input too. admin-operations-page.test.ts (#508) generates apps/docs-site/src/content/docs/reference/security-operations.md from the admin operation registry in the same way. Without them a change to one of those files would replay a cached pass. Setting `inputs` replaces the inferred array, so the first six entries are the inferred defaults re-declared, with `oxlint`, `typescript` and `oxfmt` added to the external dependencies. account-contract.test.ts (#588) validates the account API contract against the official OpenAPI 3.1 schema with Ajv, hence `ajv` and `ajv-formats`; the contract itself is a dependency, so its changes are already inputs. family-documents.test.ts (#525) validates the six committed family documents (docs/api-baseline/openapi-<family>.json and apps/docs-site/public/openapi-<family>.json) against the same schema and the conventions check, and compares them with the cut of the two whole documents, so those six files are inputs too. render.test.ts (#532) loads the operator CLI's text of an import plan, apps/cli/src/commands/realm/plan-text.ts and the apps/cli/src/text.ts it imports, by path and holds it to the server's renderPlan, so both are inputs. seed.test.ts (#533) holds every seed manifest the repository ships to the rows the seed wrote before it applied them through the import; the two outside a dependency, graphs/fixtures/seed-manifest.json and apps/wire-suite/seed/clients.json, are inputs too."
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which cover only this project's files. The API conventions tests (#506) read three files outside it: openapi-conventions.test.ts checks stable-surface/openapi.json and apps/docs-site/public/openapi.json, and problem.test.ts compares the code table of apps/docs-site/src/content/docs/reference/api-conventions.md with PROBLEM_CODES. The realm-by-host lint guard test (default-realm-rule.test.ts, #487) lints samples with blocks of `.oxlintrc.json`, so that file and Oxlint itself (and TypeScript, which reads the configuration's comments) are inputs too; the request-authority guard test (request-authority-rule.test.ts, #490) and the egress guard test (egress-rule.test.ts, #481) also load the local plugin that implements their rules, `tools/oxlint/qauth-plugin.mjs`. experimental-surface.test.ts (#477) generates apps/wire-suite/src/fixtures/experimental.ts from apps/docs-site/public/openapi.json and formats it with Oxfmt and `.oxfmtrc.json`, so the generated file, the formatter and its configuration are inputs as well. admin-permissions-page.test.ts (#507) generates apps/docs-site/src/content/docs/reference/admin-permissions.md from the admin permission registry the same way (`pnpm nx test auth-server -- -u` rewrites it), so that page is an input too, and admin-permissions-surface.test.ts compares apps/docs-site/public/schemas/admin-permissions.json, which `auth-server:admin-permissions-export` writes, with the registry and checks that stable-surface/surfaces.json registers it; admin-permissions-metadata.test.ts (#679) generates libs/shared/admin-settings/src/lib/admin-permissions.json, the admin console's copy of the catalog, the same way, so that file is an input too. sign-in-facts-metadata.test.ts (#696) generates libs/shared/admin-settings/src/lib/sign-in-facts.json, the fixed sign-in values the console shows, the same way, so that file is an input too. admin-operations-page.test.ts (#508) generates apps/docs-site/src/content/docs/reference/security-operations.md from the admin operation registry in the same way. Without them a change to one of those files would replay a cached pass. Setting `inputs` replaces the inferred array, so the first six entries are the inferred defaults re-declared, with `oxlint`, `typescript` and `oxfmt` added to the external dependencies. account-contract.test.ts (#588) validates the account API contract against the official OpenAPI 3.1 schema with Ajv, hence `ajv` and `ajv-formats`; the contract itself is a dependency, so its changes are already inputs. family-documents.test.ts (#525) validates the six committed family documents (docs/api-baseline/openapi-<family>.json and apps/docs-site/public/openapi-<family>.json) against the same schema and the conventions check, and compares them with the cut of the two whole documents, so those six files are inputs too. render.test.ts (#532) loads the operator CLI's text of an import plan, apps/cli/src/commands/realm/plan-text.ts and the apps/cli/src/text.ts it imports, by path and holds it to the server's renderPlan, so both are inputs. seed.test.ts (#533) holds every seed manifest the repository ships to the rows the seed wrote before it applied them through the import; the two outside a dependency, graphs/fixtures/seed-manifest.json and apps/wire-suite/seed/clients.json, are inputs too. first-party-vectors.test.ts (#717) holds the parameters the published wire schema of the authorization challenge endpoint names to those the endpoint reads, so apps/docs-site/public/first-party/v1-rc.0/wire.json is an input too. bundle.test.ts and kek-adapter-boot.test.ts (#1549) run the builds of the server and of the KEK adapters in libs/keys, which the server does not depend on, so esbuild and those packages are inputs. realm-policy-readers.test.ts (#1603) holds each setting the admin console's brute-force page draws to a reader of the server, so the screen's source, apps/admin-console/src/components/sign-in-settings.tsx, is an input."
       }
     },
     "test-integration": {
@@ -82,104 +93,75 @@
       "executor": "@nx/esbuild:esbuild",
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
+      "inputs": [
+        "...",
+        {
+          "runtime": "node -e \"for(const f of require('fs').globSync('libs/core/crypto-native/*.node.sha256').sort())console.log(require('fs').readFileSync(f,'utf8'))\""
+        }
+      ],
+      "metadata": {
+        "description": "Bundle the server into one folder that Node runs alone, dist/apps/auth-server, which is what the image ships (#1549): main.js, one file for each operator command (`node keys-create.js`), egress-exchange.js, the program of the egress pool's fetch processes, smtp-session.js, the program of the SMTP processes, and png-reencode.js, the program of the thread that re-encodes uploaded pictures. Each holds every library and npm package it uses. What a bundle cannot hold lies beside them, put there by esbuild.config.cjs: zod, which a plugin takes from the server, the native Argon2 and ML-DSA bindings, and the files of Swagger UI and of the server's own pages. The ML-DSA binding is ignored by git, so its checksum is an input of its own: a build made before the binding was compiled is not replayed after. The development configuration, which `serve` runs, leaves the type check to `typecheck`, adds source maps and holds pino-pretty (LOG_PRETTY), which the image does without."
+      },
       "options": {
         "platform": "node",
         "outputPath": "dist/apps/auth-server",
         "format": ["cjs"],
-        "bundle": false,
+        "bundle": true,
+        "thirdParty": true,
+        "declaration": false,
         "main": "apps/auth-server/src/main.ts",
+        "additionalEntryPoints": [
+          "apps/auth-server/src/break-glass.ts",
+          "apps/auth-server/src/import-users.ts",
+          "apps/auth-server/src/keys-create.ts",
+          "apps/auth-server/src/keys-retire.ts",
+          "apps/auth-server/src/keys-rewrap.ts",
+          "apps/auth-server/src/seed-oauth-clients.ts",
+          "apps/auth-server/src/service-accounts.ts"
+        ],
         "tsConfig": "apps/auth-server/tsconfig.app.json",
-        "assets": ["apps/auth-server/src/assets"],
-        "generatePackageJson": true,
-        "esbuildOptions": {
-          "sourcemap": true,
-          "outExtension": {
-            ".js": ".js"
-          }
-        }
+        "external": ["@node-rs/argon2", "pg-native", "pino-pretty", "zod"],
+        "assets": [],
+        "esbuildConfig": "apps/auth-server/esbuild.config.cjs"
       },
       "configurations": {
-        "development": {},
-        "production": {
-          "esbuildOptions": {
-            "sourcemap": false,
-            "outExtension": {
-              ".js": ".js"
-            }
-          }
-        }
+        "development": {
+          "skipTypeCheck": true,
+          "external": ["@node-rs/argon2", "pg-native", "zod"],
+          "sourcemap": true
+        },
+        "production": {}
       }
-    },
-    "prune-lockfile": {
-      "dependsOn": ["build"],
-      "cache": true,
-      "executor": "@nx/js:prune-lockfile",
-      "outputs": [
-        "{workspaceRoot}/dist/apps/auth-server/package.json",
-        "{workspaceRoot}/dist/apps/auth-server/pnpm-lock.yaml",
-        "{workspaceRoot}/dist/apps/auth-server/pnpm-workspace.yaml",
-        "{workspaceRoot}/dist/apps/auth-server/patches",
-        "{workspaceRoot}/dist/apps/auth-server/local_path_modules"
-      ],
-      "options": {
-        "buildTarget": "build"
-      },
-      "inputs": [
-        "default",
-        "^default",
-        "{workspaceRoot}/pnpm-workspace.yaml",
-        "{workspaceRoot}/package.json",
-        {
-          "runtime": "node -e \"try{console.log('pnpm major '+require('child_process').execSync('pnpm --version',{stdio:['ignore','pipe','ignore']}).toString().trim().split('.')[0])}catch{console.log('pnpm major unavailable')}\""
-        }
-      ]
-    },
-    "copy-workspace-modules": {
-      "dependsOn": ["build"],
-      "cache": true,
-      "outputs": ["{workspaceRoot}/dist/apps/auth-server/workspace_modules"],
-      "executor": "@nx/js:copy-workspace-modules",
-      "options": {
-        "buildTarget": "build"
-      }
-    },
-    "prune": {
-      "dependsOn": ["prune-lockfile", "copy-workspace-modules"],
-      "executor": "nx:noop"
     },
     "keys:create": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/keys-create.ts",
-        "cwd": "apps/auth-server",
-        "forwardAllArgs": true
+        "script": "src/keys-create.ts",
+        "cwd": "apps/auth-server"
       },
       "description": "Create one key for a realm, purpose and algorithm in the realm's encrypted key store (ADR-019 Decision 9, #485), for example an RS256 signing key for an OpenID Foundation run: `pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256`. Run it on a host that holds the KEK, with the server's environment (DATABASE_URL, KEK or KEK_PATH, SIGNING_ALGORITHM_MODE, HYBRID_SIGNING_ENABLED, DEFAULT_REALM_NAME)."
     },
     "keys:rewrap": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/keys-rewrap.ts",
-        "cwd": "apps/auth-server",
-        "forwardAllArgs": true
+        "script": "src/keys-rewrap.ts",
+        "cwd": "apps/auth-server"
       },
       "description": "Rotate the KEK (ADR-019 Decision 9, #545): re-wrap every stored key's data key from the old KEK to the new one, then print the stored keys per kek_ref and whether KEK_PREVIOUS can be removed. `pnpm nx run auth-server:keys:rewrap --status` counts the keys per kek_ref; `--from=<old kek_ref>` re-wraps them. Run it on a host that holds both KEKs, with the server's environment (DATABASE_URL, the new KEK as KEK or KEK_PATH and the old one as KEK_PREVIOUS or KEK_PREVIOUS_PATH)."
     },
     "keys:retire": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/keys-retire.ts",
-        "cwd": "apps/auth-server",
-        "forwardAllArgs": true
+        "script": "src/keys-retire.ts",
+        "cwd": "apps/auth-server"
       },
       "description": "Retire a token-signing key at once because it may be compromised (ADR-019 Decision 9, #551): mark it and its hybrid partner compromised, drop them from the JWKS, deny their kids at every verifier, sign with a new key, revoke the realm's refresh token families and end its sessions used since the key began to sign. `pnpm nx run auth-server:keys:retire --kid=<kid> --yes`; `--realm=<name>` for a realm other than DEFAULT_REALM_NAME. Run it on a host that holds the KEK, with the server's environment (DATABASE_URL of a role that may write the keys, tokens, sessions and audit log, REDIS_*, KEK or KEK_PATH)."
     },
     "service-accounts": {
-      "executor": "nx:run-commands",
+      "executor": "./tools/operator-tool:run",
       "options": {
-        "command": "tsx src/service-accounts.ts",
-        "cwd": "apps/auth-server",
-        "forwardAllArgs": true
+        "script": "src/service-accounts.ts",
+        "cwd": "apps/auth-server"
       },
       "description": "Create a service account for the admin API in the operator realm, list them, or disable or enable one (ADR-019 Decision 7, #522): `pnpm nx run auth-server:service-accounts -- create --name=ci --client-id=ci --jwks-uri=https://ci.example.com/jwks.json --grant=security-admin@*`. The account authenticates with private_key_jwt and a DPoP proof; no secret is made. Run it on a host that holds the database credentials, with DATABASE_URL of a role that may write users, OAuth clients, service accounts, admin grants and the admin audit log."
     },
@@ -198,6 +180,7 @@
     "api-baseline": {
       "executor": "nx:run-commands",
       "options": {
+        "forwardAllArgs": false,
         "command": "tsx src/openapi-export.ts --surface default",
         "cwd": "apps/auth-server"
       },
@@ -215,7 +198,6 @@
       "continuous": true,
       "executor": "@nx/js:node",
       "defaultConfiguration": "development",
-      "dependsOn": ["build"],
       "options": {
         "buildTarget": "auth-server:build",
         "runBuildTargetDependencies": false

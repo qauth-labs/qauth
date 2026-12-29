@@ -301,6 +301,16 @@ export interface UpstreamStartRequest {
    * the provider's own pages (`ui_locales`). Empty when none is known.
    */
   readonly uiLocales: readonly string[];
+  /**
+   * The sign-in must be a new one: the request asks for it, or what follows
+   * needs it. The method asks the provider to sign the person in again,
+   * whatever session they have there, and says when that happened in its
+   * identity's `authenticatedAt`. Absent, a session at the provider is
+   * enough. The host does not rely on the provider doing what it was asked:
+   * without a recent `authenticatedAt` it does not take the sign-in as a new
+   * one.
+   */
+  readonly freshSignIn?: boolean;
 }
 
 /**

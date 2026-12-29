@@ -122,3 +122,15 @@ export const MAX_DECOMPRESSED_STATUS_LIST_BYTES = 16 * 1024 * 1024;
  * `x5c` chain.
  */
 export const MAX_STATUS_LIST_TOKEN_BYTES = 6 * 1024 * 1024;
+
+/**
+ * The oldest a Status List Token without `exp` may be, in seconds from its
+ * `iat`, unless the operator sets another age (`OID4VP_STATUS_LIST_MAX_AGE`).
+ *
+ * QAuth's own bound: draft-14 §13.7 leaves the reasonable one to the Relying
+ * Party. Two days leave an issuer that signs once a day room to be late.
+ */
+export const DEFAULT_STATUS_LIST_MAX_AGE_SECONDS = 2 * 24 * 60 * 60;
+
+/** How far ahead of this server's clock an `iat` may be, in seconds. */
+export const STATUS_LIST_ISSUE_TIME_TOLERANCE_SECONDS = 60;

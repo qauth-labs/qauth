@@ -10,7 +10,7 @@ import {
   startUpstreamStep,
   type UpstreamStart,
 } from '@qauth-labs/server-federation';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import {
   createFakeProvider,
@@ -194,6 +194,34 @@ describe('start()', () => {
     }
   });
 
+  it('asks for a new sign-in, and when it was, only where one is needed', async () => {
+    const claims = '{"id_token":{"auth_time":{"essential":true}}}';
+    const sent = async (s: Setup, freshSignIn?: boolean) => {
+      const request =
+        freshSignIn === undefined ? { uiLocales: [] } : { uiLocales: [], freshSignIn };
+      const start = await startUpstreamStep(s.method, request, s.host.context);
+      const { searchParams } = new URL(start.redirectTo);
+      return ['prompt', 'max_age', 'claims'].map((name) => searchParams.get(name));
+    };
+    const s = await setup();
+    expect(await sent(s, true)).toEqual(['login', '0', claims]);
+    expect(await sent(s, false)).toEqual([null, null, null]);
+    expect(await sent(s)).toEqual([null, null, null]);
+  });
+
+  it.each([
+    ['no auth_time', {}, undefined],
+    ['the auth_time', { auth_time: 1_790_000_000 }, 1_790_000_000_000],
+    ['an auth_time that is text', { auth_time: '1790000000' }, undefined],
+    ['an auth_time that is not a time', { auth_time: -1 }, undefined],
+  ])('says when the person signed in as the ID token does: %s', async (_name, claims, at) => {
+    const s = await setup();
+    const { outcome } = await signIn(s, { ...PERSON, claims: { ...PERSON.claims, ...claims } });
+    if (outcome.kind !== 'result') throw new Error(`a ${outcome.kind}`);
+    const identity = await s.method.verify(outcome.result);
+    expect(identity.authenticatedAt).toBe(at);
+  });
+
   it('asks for form_post when the config says so', async () => {
     const s = await setup('client_secret_basic', { responseMode: 'form_post' });
     const start = await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
@@ -309,6 +337,7 @@ describe('the callback', () => {
       ]);
 
       const [form] = s.provider.tokenRequests;
+      assert.isDefined(form);
       expect(form.get('grant_type')).toBe('authorization_code');
       expect(form.get('redirect_uri')).toBe(REDIRECT_URI);
       expect(s256(form.get('code_verifier') ?? '')).toBe(
@@ -357,8 +386,11 @@ describe('the callback', () => {
         },
       },
     ]);
-    const claims = s.host.signerCalls[0].request?.['claims'] as Record<string, number>;
-    expect(claims['exp'] - claims['iat']).toBe(60);
+    const claims = s.host.signerCalls[0]?.request?.['claims'] as {
+      exp: number;
+      iat: number;
+    };
+    expect(claims.exp - claims.iat).toBe(60);
     // What the method holds: a signer of two operations, and no key material.
     expect(Object.keys(s.host.context.signer).sort()).toEqual([
       'getUpstreamJwks',
@@ -378,7 +410,7 @@ describe('the callback', () => {
     expect(s.host.signerCalls).toHaveLength(1);
     // The request the signer received, not the JWT header: the test signer
     // signs with its own key whatever it is asked.
-    expect(s.host.signerCalls[0].request?.['algorithm']).toBe('ES256');
+    expect(s.host.signerCalls[0]?.request?.['algorithm']).toBe('ES256');
   });
 
   it('asks the egress client to follow no redirect on every call', async () => {

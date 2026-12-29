@@ -170,7 +170,7 @@ describe('the PKCS#11 settings', () => {
     read({ ...SETTINGS, KEK: 'a2V5', KEK_PREVIOUS_PATH: '/k' }, warnings);
 
     expect(warnings.map((warning) => warning.variable)).toEqual(['KEK', 'KEK_PREVIOUS_PATH']);
-    expect(warnings[0].message).toMatch(/does not read it/);
+    expect(warnings[0]?.message).toMatch(/does not read it/);
   });
 });
 

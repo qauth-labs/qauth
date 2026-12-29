@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 import { verify } from '@node-rs/argon2';
 import { safeParseRealmFile } from '@qauth-labs/realm-file';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 import { runCli } from '../../cli';
 import { EXIT } from '../../exit-codes';
@@ -73,6 +73,9 @@ async function converted(fixture: string, ...flags: string[]): Promise<Output> {
   const [realm, json, markdown] = ['realm.json', 'report.json', 'report.md'].map((name) =>
     readFileSync(join(out, name), 'utf8')
   );
+  assert.isDefined(realm);
+  assert.isDefined(json);
+  assert.isDefined(markdown);
   return {
     file: JSON.parse(realm) as Output['file'],
     report: JSON.parse(json) as MigrationReport,
@@ -223,7 +226,7 @@ describe.each(EXPORTS)(
       expect(file['policies']).toMatchObject({
         tokens: { accessTokenLifespanSeconds: 300, refreshTokenLifespanSeconds: 36_000 },
         accounts: { allowSignUp: true, requireVerifiedAccount: true },
-        bruteForce: { enabled: true, maxAttempts: 30, windowSeconds: 43_200, lockoutSeconds: 900 },
+        bruteForce: { maxAttempts: 5, lockoutSeconds: 900 },
         password: { minLength: 16 },
         mail: {
           provider: 'smtp',
@@ -240,7 +243,7 @@ describe.each(EXPORTS)(
         browserFlow: 'needs-operator',
         verifyEmail: 'mapped',
         failureFactor: 'changed',
-        maxDeltaTimeSeconds: 'changed',
+        maxDeltaTimeSeconds: 'dropped',
         maxFailureWaitSeconds: 'changed',
         'smtpServer.host': 'mapped',
         'smtpServer.password': 'needs-secret',
@@ -367,7 +370,7 @@ describe.each(EXPORTS)(
     it('converts the protocol mappers, and says what became of each', async () => {
       const { file, report } = await converted(fixture);
       const mappers = (file['mappers'] as Record<string, unknown>[]).map(
-        ({ client_id, scope, name }) => `${client_id ?? scope}/${name}`
+        ({ client_id, scope, name }) => `${String(client_id ?? scope)}/${String(name)}`
       );
       expect(mappers.sort()).toEqual([
         'orders/approval limit',
@@ -382,9 +385,13 @@ describe.each(EXPORTS)(
       ]);
       expect(file['policies']).toMatchObject({
         userProfile: {
-          fields: ['department', 'lastName', 'firstName', 'costCenter'].map((name) =>
-            expect.objectContaining({ name, editor: 'admin' })
-          ),
+          fields: [
+            // Every new realm's own (#1094), which the person edits.
+            expect.objectContaining({ name: 'name', editor: 'user' }),
+            ...['department', 'lastName', 'firstName', 'costCenter'].map((name) =>
+              expect.objectContaining({ name, editor: 'admin' })
+            ),
+          ],
         },
       });
       const statuses = Object.fromEntries(
@@ -439,8 +446,15 @@ describe.each(EXPORTS)(
       expect(status('billing', 'attributes["pkce.code.challenge.method"]')).toBe('changed');
       // An algorithm QAuth does not sign ID tokens with.
       expect(status('billing', 'attributes["id.token.signed.response.alg"]')).toBe('changed');
-      // What a later issue converts.
-      expect(lineOf(report.realm, 'identityProviders["partner"]').issue).toBe(1339);
+      // What the report says of a provider, beside its entry in the file.
+      expect(lineOf(report.realm, 'identityProviders["partner"]').status).toBe('changed');
+      expect(lineOf(report.realm, 'identityProviders["partner"].redirectUri')).toMatchObject({
+        status: 'needs-operator',
+        value: 'https://<realm host>/upstream/oidc_partner/callback',
+      });
+      expect(lineOf(report.realm, 'identityProviderMappers["partner/department"]').status).toBe(
+        'changed'
+      );
       // What the realm holds for one client is among the client's lines.
       expect(status('orders', 'serviceAccount.roles')).toBe('needs-operator');
       expect(status('web-app', 'clientScopeMappings')).toBe('dropped');
@@ -601,6 +615,31 @@ describe.each(EXPORTS)(
       }
     });
 
+    // Written out in each release's own way: 26 has `hideOnLogin`, 24 and 25 a setting in `config`.
+    it('writes the identity provider with its mapper, and the field that writes', async () => {
+      const { file } = await converted(fixture);
+      expect(file['identityProviders']).toEqual([
+        {
+          alias: 'partner',
+          display_name: 'partner',
+          order: 2,
+          hidden: true,
+          enabled: true,
+          marks_verified: true,
+          issuer: 'https://login.partner.example',
+          client_id: 'acme-at-partner',
+          token_endpoint_auth_method: 'client_secret_post',
+          scopes: ['email', 'openid'],
+          fetch_userinfo: true,
+          mappers: [
+            { name: 'department', definition: { claim: ['department'], attribute: 'department' } },
+          ],
+        },
+      ]);
+      const { userProfile } = file['policies'] as { userProfile: { fields: { name: string }[] } };
+      expect(userProfile.fields.map(({ name }) => name)).toContain('department');
+    });
+
     it('copies no secret, and names each one an app or a server needs', async () => {
       const { everything, report, users } = await converted(fixture);
       const secrets = textsOf(fixture).flatMap((text) => secretsOf(JSON.parse(text)));
@@ -660,7 +699,7 @@ describe.each(EXPORTS)(
       const orders = markdown.split('### ').find((part) => part.startsWith('`orders`')) ?? '';
       expect(orders).toContain('In `realm.json`.');
       expect(orders.indexOf('| needs-operator |')).toBeLessThan(orders.indexOf('| mapped |'));
-      expect(markdown).toContain('([#1339](https://github.com/qauth-labs/qauth/issues/1339))');
+      expect(markdown).toContain('([#409](https://github.com/qauth-labs/qauth/issues/409))');
     });
   }
 );

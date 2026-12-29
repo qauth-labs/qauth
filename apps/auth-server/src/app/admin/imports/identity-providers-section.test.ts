@@ -450,7 +450,7 @@ describe('the identityProviders section (#714)', () => {
       expect.arrayContaining(['upstreamProviders.security', 'upstreamProviders.mappers.security'])
     );
     expect(plan.secretsToSet).toEqual(['identityProviders.corp.client_secret']);
-    expect(plan.changes[0].after).toMatchObject({
+    expect(plan.changes[0]?.after).toMatchObject({
       alias: 'corp',
       order: 0,
       hidden: false,
@@ -469,7 +469,7 @@ describe('the identityProviders section (#714)', () => {
     ]);
     expect(plan.secretsToSet).toEqual([]);
     expect(plan.changes[0]).toMatchObject({ needsSecret: false });
-    expect(plan.changes[0].after).toMatchObject({ token_endpoint_auth_signing_alg: 'RS256' });
+    expect(plan.changes[0]?.after).toMatchObject({ token_endpoint_auth_signing_alg: 'RS256' });
   });
 
   it('changes each member that differs, and only it', () => {
@@ -648,7 +648,7 @@ describe('the identityProviders section (#714)', () => {
       ['another', undefined],
       ['corp', 'key'],
     ]);
-    expect(file.identityProviders?.[1].mappers?.map(({ name }) => name)).toEqual([
+    expect(file.identityProviders?.[1]?.mappers?.map(({ name }) => name)).toEqual([
       'Title',
       'Department',
     ]);

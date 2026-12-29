@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { runCli } from '../../cli';
 import { EXIT } from '../../exit-codes';
@@ -243,6 +243,7 @@ describe('qauth realm import', () => {
     });
     expect(result.code).toBe(EXIT.ok);
     const [apply] = result.admin('/imports/apply');
+    assert.isDefined(apply);
     expect(bodyOf(apply)).toEqual({
       mode: 'apply',
       prune: false,
@@ -313,7 +314,7 @@ describe('qauth realm import', () => {
     expect(result.admin(`/approvals/${APPROVAL_ID}`)).toHaveLength(3);
     const applies = result.admin('/imports/apply');
     expect(applies).toHaveLength(2);
-    expect(applies[1].headers['qauth-approval']).toBe(APPROVAL_ID);
+    expect(applies[1]?.headers['qauth-approval']).toBe(APPROVAL_ID);
     expect(bodyOf(applies[1])).toEqual(bodyOf(applies[0]));
     expect(result.stderr()).toContain(`Waiting for the approval ${APPROVAL_ID}`);
     expect(APPROVAL_POLL_INTERVAL_MS).toBe(5000);

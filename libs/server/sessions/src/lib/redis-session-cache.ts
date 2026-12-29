@@ -19,7 +19,7 @@ export interface SessionRedisClient {
  * release, which never holds it, is read as a miss and the session is read
  * from Postgres, rather than served as a session that names no provider.
  */
-const ENTRY_VERSION = 2;
+const ENTRY_VERSION = 3;
 
 const lifetimeSeconds = z.number().nullable();
 
@@ -39,6 +39,7 @@ const entrySchema = z.object({
       .string()
       .regex(/^[a-z][a-z0-9_]{0,62}$/)
       .nullable(),
+    silentSignIn: z.boolean(),
     assuranceLevel: z.enum(['substantial', 'high']).nullable(),
     expiresAt: z.number(),
     createdAt: z.number(),

@@ -52,7 +52,7 @@ export function fakeServer(routes: Record<string, Handler>) {
       json(200, { access_token: 'admin-token', token_type: 'DPoP', expires_in: 900 }),
     ...Object.fromEntries(
       Object.entries(routes).map(([route, handler]) => {
-        const [method, path] = route.split(' ');
+        const [method, path = ''] = route.split(' ');
         return [`${method} ${path.startsWith('/') ? `${ADMIN_URL}${path}` : path}`, handler];
       })
     ),
@@ -128,7 +128,7 @@ export function verifiedJws(
   jwk: Record<string, unknown>,
   options: { dsaEncoding?: 'ieee-p1363'; digest?: string | null } = {}
 ) {
-  const [header, payload, signature] = token.split('.');
+  const [header = '', payload = '', signature = ''] = token.split('.');
   const key = createPublicKey({ key: jwk, format: 'jwk' } as Parameters<typeof createPublicKey>[0]);
   const ok = verify(
     options.digest === undefined ? 'sha256' : options.digest,

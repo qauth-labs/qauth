@@ -15,13 +15,22 @@ The checks that compare the docs with the code of the libraries (#1044):
   registry and event types of the event registry, every identifier in its inline code and every
   guard mode it names is defined in the file `pqc-runbook-page.test.ts` lists for it, and the log
   lines that test lists are quoted as the code writes them (#1202);
+- the tokens of delurio's kit for `libs/ui` (`graphs/kits/libs-ui`) are those of `libs/ui`, every
+  UI graph names that kit, the pinned delurio rejects each copy of the replay's fixture graph
+  (`apps/ui-checks/fixtures/replay/graphs`) that breaks one UI rule, and every action a graph draws as dangerous carries the intent that holds
+  it to a confirmation (#561);
+- the graph guide, `graphs/README.md`, does what it says: its example passes the graph checks and
+  fails as shown once its field is added, every command it names is a target, and the delurio it names
+  and links to is the pinned one (#570);
+- `CONTRIBUTING.md` and the pull request template have the same definition-of-done line for a flow or
+  a screen (#569, #570);
 - no project but the docs site and this one names a docs file in its Nx inputs, beyond the eight
   pages a project generates or checks itself, which `docs-inputs.test.ts` lists with the reason
   for each.
 
 ```bash
 pnpm nx test docs-checks        # run the checks
-pnpm nx test docs-checks -- -u  # regenerate the three pages after a registry change
+pnpm nx test docs-checks -- -u  # regenerate the pages after a registry change, the kit's tokens after a token
 ```
 
 ## Why a project of its own
@@ -36,4 +45,4 @@ nothing else.
 
 The libraries' own tests still check what each registry renders; this project checks the committed
 files. CI runs these tests in the `coverage` job's repository-wide Vitest run, like every other unit
-test.
+test, or in the `docs-checks` job when a pull request changes prose alone.

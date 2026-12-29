@@ -83,7 +83,7 @@ describe('PasswordProvider (ADR-003)', () => {
         emailVerified: false,
       });
 
-      expect(provider.extractAttributes(identity)[0].verified).toBe(false);
+      expect(provider.extractAttributes(identity)[0]?.verified).toBe(false);
     });
 
     it('rejects rawClaims without the email produced by verify()', () => {

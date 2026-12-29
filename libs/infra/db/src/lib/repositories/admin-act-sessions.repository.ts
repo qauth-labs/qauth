@@ -4,6 +4,7 @@ import type { DbClient } from '../../types';
 import { ADMIN_ACT_SESSION_MAX_LIFETIME_MS, adminActSessions } from '../schema/admin-act-sessions';
 import { adminApprovals } from '../schema/admin-approvals';
 import { isAdminRecordId } from './admin-roles.repository';
+import { returnedRow } from './returned-row';
 
 /** An act-chain token issued to an admin who acts for a user (issue #523). */
 export type AdminActSession = InferSelectModel<typeof adminActSessions>;
@@ -100,7 +101,7 @@ export function createAdminActSessionsRepository(defaultDb: DbClient): AdminActS
       ) {
         throw new RangeError('admin act session: a token lives at most ten minutes');
       }
-      const [row] = await tx
+      const rows = await tx
         .insert(adminActSessions)
         .values({
           realmId: session.realmId,
@@ -117,7 +118,7 @@ export function createAdminActSessionsRepository(defaultDb: DbClient): AdminActS
           expiresAt: session.expiresAt,
         })
         .returning();
-      return row;
+      return returnedRow(rows, 'adminActSessions.create');
     },
 
     async findLive(realmId, jti, now) {

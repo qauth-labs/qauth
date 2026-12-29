@@ -57,6 +57,9 @@ export const DEFAULT_EVENT_LOG_QUEUE_LIMITS: EventLogQueueLimits = Object.freeze
 
 /** A log record processor with a bounded queue that drops its oldest record when full. */
 export class DropOldestLogRecordProcessor implements LogRecordProcessor {
+  private readonly exporter: LogRecordExporter;
+  private readonly limits: EventLogQueueLimits;
+  private readonly onDropped: (count: number, reason: DroppedLogReason) => void;
   private readonly queue: ReadableLogRecord[] = [];
   private timer: NodeJS.Timeout | undefined;
   /** When the pending timer fires, in epoch milliseconds. */
@@ -74,10 +77,14 @@ export class DropOldestLogRecordProcessor implements LogRecordProcessor {
    * @param onDropped - told how many records were dropped, and why
    */
   constructor(
-    private readonly exporter: LogRecordExporter,
-    private readonly limits: EventLogQueueLimits,
-    private readonly onDropped: (count: number, reason: DroppedLogReason) => void
-  ) {}
+    exporter: LogRecordExporter,
+    limits: EventLogQueueLimits,
+    onDropped: (count: number, reason: DroppedLogReason) => void
+  ) {
+    this.exporter = exporter;
+    this.limits = limits;
+    this.onDropped = onDropped;
+  }
 
   /** How many records wait to be exported, the batch being sent excluded. */
   get queueLength(): number {

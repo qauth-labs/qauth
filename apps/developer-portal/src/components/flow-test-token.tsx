@@ -31,7 +31,7 @@ export function FlowTestToken({ label, token }: { label: string; token: string }
   return (
     <section aria-label={`Test token: ${label}`} className="space-y-3">
       <h3 className="text-foreground text-base font-medium">
-        <span className="rounded-control bg-warning-surface text-warning mr-2 px-2 py-0.5 text-xs font-semibold tracking-wide uppercase">
+        <span className="rounded-control bg-warning-surface text-warning me-2 px-2 py-0.5 text-xs font-semibold tracking-wide uppercase">
           Test token
         </span>
         {label.charAt(0).toUpperCase() + label.slice(1)}

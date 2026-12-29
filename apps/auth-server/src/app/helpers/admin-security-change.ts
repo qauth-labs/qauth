@@ -16,9 +16,9 @@ import type { FastifyInstance } from 'fastify';
  * the event is where the change is recorded too ({@link SECURITY_CHANGE_EVENTS},
  * called by `emitUserEvent`): the account API, the hosted pages, the sign-in
  * flows and the admin API alike, and a later path that makes the change
- * records it by recording its event. The one change whose store keeps its
- * own transaction, a new set of recovery codes, records it before the set
- * is written (`regenerateRecoveryCodes`). The automatic disable of a password or
+ * records it by recording its event. A new set of recovery codes, whose
+ * event follows its transaction, records it in the one that writes the set
+ * (`regenerateRecoveryCodes`). The automatic disable of a password or
  * an authenticator app after too many wrong attempts (ADR-017 Decision 7) is
  * not a change of the account's credentials, and records nothing.
  */

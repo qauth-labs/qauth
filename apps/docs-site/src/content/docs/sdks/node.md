@@ -9,7 +9,8 @@ lastVerified: '2026-12-15'
 > **Package:** `@qauth-labs/node`, at QAuth's version: 0.2.11 on npm's `latest` and 0.3.0-rc.0
 > on `next` at this page's last check, both with everything this page shows. **Stability:** stable from QAuth 1.0
 > ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §6); before 1.0 a minor release
-> may change it. Its `/first-party` subpath is [experimental and planned](/sdks/first-party/).
+> may change it. Its `/first-party` subpath, for a native app's own
+> sign-in screens, is [experimental](/sdks/first-party/) and outside that promise.
 
 `@qauth-labs/node` signs users in to a server-side web app, or to the backend for frontend (BFF) of
 a browser app. It runs the authorization code flow with every check, keeps the tokens in a
@@ -127,6 +128,9 @@ user in again.
 With several instances, keep the sessions in Redis with `createRedisSessionStore(redis)`. The
 tokens in the store are credentials: keep it private to the app.
 
+`sessions.create` throws a `SessionError` with the code `session_ended` when the user's session at
+QAuth ended while the sign-in was completing: start the sign-in again.
+
 ## Sign out
 
 ```ts
@@ -206,7 +210,9 @@ accept DPoP-bound tokens: `resource-guard`'s `dpop` option at `accept` or `requi
 | `SessionError` | The session cannot go on, such as `session_ended` after a refused refresh                                                                           |
 | `TokenError`   | The token endpoint refused a refresh or an exchange: `code` is its error                                                                            |
 
-No error message carries a secret, a code, a state or a token.
+No error message carries a secret, a code, a state or a token. When your store fails, both
+`LoginError` and `SessionError` have the code `store_unavailable`, and the store's own error is not
+passed on, because it may hold the tokens it was writing: log it in the store's client.
 
 ## A whole BFF
 

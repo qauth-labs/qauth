@@ -772,14 +772,18 @@ function serialised(value: unknown): string {
         if (member instanceof Error) {
           if (seen.has(member)) return '[cycle]';
           seen.add(member);
-          return {
-            ...member,
-            name: member.name,
-            message: member.message,
-            stack: member.stack,
-            cause: member.cause,
-            ...(member instanceof AggregateError ? { errors: member.errors } : {}),
-          };
+          // Not a spread: the Error's own enumerable fields are wanted, and only those.
+          return Object.assign(
+            {},
+            member,
+            {
+              name: member.name,
+              message: member.message,
+              stack: member.stack,
+              cause: member.cause,
+            },
+            member instanceof AggregateError ? { errors: member.errors } : {}
+          );
         }
         if (typeof member === 'object' && member !== null) {
           if (seen.has(member)) return '[cycle]';
@@ -800,5 +804,7 @@ function describe(error: unknown): string {
 function describeOutcome(outcome: unknown): string {
   if (typeof outcome !== 'object' || outcome === null) return String(outcome);
   const { kind, reason } = outcome as Record<string, unknown>;
-  return reason === undefined ? String(kind) : `${String(kind)} (${String(reason)})`;
+  const text = (value: unknown): string =>
+    typeof value === 'string' ? value : (JSON.stringify(value) ?? typeof value);
+  return reason === undefined ? text(kind) : `${text(kind)} (${text(reason)})`;
 }

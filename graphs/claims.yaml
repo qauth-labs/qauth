@@ -1,429 +1,817 @@
-# Which API operations and UI routes each graph covers, or why one is exempt (ADR-021 §4). An operation is written
-# METHOD /path, and a flow is named by its directory under flows/.
+# Every API operation the OpenAPI documents list and every page of the UI apps, each with the flow graphs that cover it
+# or why none does (ADR-021 §4, #569). `nx run graphs:claims` fails when one has no entry, when an entry is for
+# something that is gone, and when a flow named here does not list the entry back (`claims` of its flow.yaml).
+# README.md, "Claims", says which class to give.
 #
-# Only the operations a graph claims so far are listed. #569 seeds every other operation and route with its class,
-# names the sources the check scans, and adds the check, once delurio defines the claims form
-# (delurio-labs/delurio#7). Until then nothing reads this file.
+# - `pending` is a debt, a flow with no graph yet, and may only shrink: a pull request that adds one fails.
+# - An operation is written METHOD /path, as the OpenAPI documents list it; a page is the path of its route tree.
+# - What no source lists has no entry, though a graph may cite its code: the auth server's routes that are hidden
+#   from the documents, an upstream provider's callback (/upstream/{type}/callback) among them, and what the admin
+#   and account consoles answer from their own servers, outside the route trees: /auth/*, /actions/* and a few
+#   downloads.
 schema: delurio-graph/0
 kind: claims
+id: qauth
+status: proposed
+title: The API operations and the pages QAuth's flow graphs cover
 
-operations:
-  GET /oauth/authorize: { flow: [authorization] }
-  POST /oauth/authorize: { flow: [authorization] }
-  POST /oauth/token: { flow: [token, token-exchange] }
-  GET /oauth/end-session: { flow: [logout] }
-  POST /oauth/end-session: { flow: [logout] }
-  GET /oauth/end-session/status: { flow: [logout] }
-  POST /oauth/device_authorization: { flow: [device-grant] }
-  GET /device: { flow: [device-grant] }
-  GET /device/status: { flow: [device-grant] }
-  POST /auth/admin-enrolment: { flow: [admin-enrolment] }
-  GET /auth/admin-enrolment/status: { flow: [admin-enrolment] }
-  GET /approvals/{realmId}/{approvalId}: { flow: [approval] }
-  GET /approvals/status: { flow: [approval] }
-  GET /interaction/v1-rc.0/upstream/{type}/start: { flow: [upstream-sign-in, upstream-link] }
-  GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}: { flow: [upstream-sign-in] }
-  GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}: { flow: [client-logo] }
-  GET /interaction/v1-rc.0/account/status: { flow: [account-end] }
-  GET /interaction/v1-rc.0/{interactionId}:
-    {
-      flow:
-        [
-          authorization,
-          consent,
-          logout,
-          upstream-link,
-          upstream-sign-in,
-          approval,
-          recovery-code,
-          profile-completion,
-          select-account,
-          wallet-sign-in,
-          wallet-link,
-        ],
-    }
-  GET /interaction/v1-rc.0/{interactionId}/personal:
-    {
-      flow:
-        [
-          consent,
-          logout,
-          approval,
-          recovery-code,
-          profile-completion,
-          select-account,
-          wallet-sign-in,
-          wallet-link,
-        ],
-    }
-  GET /interaction/v1-rc.0/{interactionId}/qr-code: { flow: [totp, wallet-sign-in] }
-  GET /interaction/v1-rc.0/{interactionId}/device-details: { flow: [device-grant] }
-  GET /interaction/v1-rc.0/{interactionId}/wallet-status: { flow: [wallet-sign-in, wallet-link] }
-  GET /interaction/v1-rc.0/wallet/link: { flow: [wallet-link] }
-  GET /interaction/v1-rc.0/wallet/return: { flow: [wallet-sign-in, wallet-link] }
-  GET /interaction/v1-rc.0/{interactionId}/recovery-codes: { flow: [recovery-code] }
-  POST /interaction/v1-rc.0/{interactionId}/answer:
-    {
-      flow:
-        [
-          authorization,
-          consent,
-          logout,
-          upstream-link,
-          upstream-sign-in,
-          approval,
-          recovery-code,
-          profile-completion,
-          select-account,
-          wallet-sign-in,
-          wallet-link,
-        ],
-    }
-  POST /interaction/v1-rc.0/{interactionId}/cancel:
-    {
-      flow:
-        [
-          authorization,
-          logout,
-          approval,
-          recovery-code,
-          profile-completion,
-          wallet-sign-in,
-          wallet-link,
-        ],
-    }
-  POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flow: [plugin-enable] }
-  POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable: { flow: [plugin-enable] }
-  GET /admin/v1-rc.0/realms/{realmId}/keys: { flow: [realm-keys] }
-  GET /admin/v1-rc.0/realms/{realmId}/keys/{kid}: { flow: [realm-keys] }
-  POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/rotate: { flow: [key-custody] }
-  POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/retire:
-    { flow: [key-custody, realm-sign-out-run] }
-  GET /admin/v1-rc.0/realms/{realmId}/sessions: { flow: [realm-sessions] }
-  POST /admin/v1-rc.0/realms/{realmId}/sessions/revoke-all:
-    { flow: [realm-sign-out, realm-sign-out-run] }
-  GET /admin/v1-rc.0/realms/{realmId}/session-revocations/{revocationId}: { flow: [realm-sessions] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flow: [account-delete] }
-  GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions: { flow: [user-data] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/{sessionId}: { flow: [user-data] }
-  POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all: { flow: [user-data] }
-  GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents: { flow: [user-data] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents/{consentId}: { flow: [user-data] }
-  GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts: { flow: [user-data] }
-  GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/export: { flow: [user-data] }
-  GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions:
-    { flow: [user-required-actions] }
-  POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions:
-    { flow: [user-required-actions] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions/{action}:
-    { flow: [user-required-actions] }
-  POST /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs:
-    { flow: [user-required-actions] }
-  GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs/{jobId}:
-    { flow: [user-required-actions] }
-  POST /admin/v1-rc.0/realms/{realmId}/realms: { flow: [realm-create] }
-  POST /admin/v1-rc.0/realms/{realmId}/sandbox: { flow: [realm-create] }
-  POST /admin/v1-rc.0/realms/{realmId}/split: { flow: [realm-split] }
-  DELETE /admin/v1-rc.0/realms/{realmId}: { flow: [realm-delete] }
-  POST /admin/v1-rc.0/realms/{realmId}/hosts: { flow: [realm-hosts] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}: { flow: [realm-hosts] }
-  POST /admin/v1-rc.0/realms/{realmId}/disable: { flow: [realm-disable] }
-  POST /admin/v1-rc.0/realms/{realmId}/enable: { flow: [realm-disable] }
-  GET /admin/v1-rc.0/realms/{realmId}/server-info: { flow: [server-info] }
-  GET /admin/v1-rc.0/realms/{realmId}/events: { flow: [events] }
-  GET /admin/v1-rc.0/realms/{realmId}/event-types: { flow: [events] }
-  GET /admin/v1-rc.0/realms/{realmId}/event-retention: { flow: [events] }
-  GET /admin/v1-rc.0/realms/{realmId}/search: { flow: [search] }
-  POST /admin/v1-rc.0/realms/{realmId}/tokens/inspect: { flow: [token-inspector] }
-  GET /admin/v1-rc.0/realms/{realmId}/brand/logos: { flow: [brand-logo] }
-  GET /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
-  PUT /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
-  GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo: { flow: [client-logo] }
-  PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo: { flow: [client-logo] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo: { flow: [client-logo] }
-  GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles:
-    { flow: [client-roles] }
-  PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}:
-    { flow: [client-roles] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}:
-    { flow: [client-roles] }
-  GET /admin/v1-rc.0/realms/{realmId}/mappers: { flow: [mappers] }
-  POST /admin/v1-rc.0/realms/{realmId}/mappers: { flow: [mappers] }
-  POST /admin/v1-rc.0/realms/{realmId}/mappers/dry-run: { flow: [mapper-preview] }
-  GET /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
-  PATCH /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
-  GET /admin/v1-rc.0/realms/{realmId}/upstream-providers: { flow: [upstream-providers] }
-  POST /admin/v1-rc.0/realms/{realmId}/upstream-providers: { flow: [upstream-providers] }
-  PUT /admin/v1-rc.0/realms/{realmId}/upstream-providers/order: { flow: [upstream-providers] }
-  GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}: { flow: [upstream-providers] }
-  PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}:
-    { flow: [upstream-providers] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}:
-    { flow: [upstream-providers] }
-  POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/enable:
-    { flow: [upstream-providers] }
-  POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/disable:
-    { flow: [upstream-providers] }
-  POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/test:
-    { flow: [upstream-providers] }
-  GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers:
-    { flow: [upstream-mappers] }
-  POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers:
-    { flow: [upstream-mappers] }
-  GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
-    { flow: [upstream-mappers] }
-  PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
-    { flow: [upstream-mappers] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
-    { flow: [upstream-mappers] }
-  GET /admin/v1-rc.0/realms/{realmId}/webhooks: { flow: [webhook-subscriptions] }
-  POST /admin/v1-rc.0/realms/{realmId}/webhooks: { flow: [webhook-subscriptions] }
-  GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}: { flow: [webhook-subscriptions] }
-  PATCH /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}: { flow: [webhook-subscriptions] }
-  DELETE /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}:
-    { flow: [webhook-subscriptions] }
-  POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret:
-    { flow: [webhook-subscriptions] }
-  POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test:
-    { flow: [webhook-subscriptions] }
-  GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries:
-    { flow: [webhook-subscriptions] }
-  POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver:
-    { flow: [webhook-subscriptions] }
-  DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}: { flow: [unlink-upstream] }
-  # account.wallets.list, as the account console calls it, and account.wallets.delete (#1507).
-  GET /account/v1-rc.1/wallets: { flow: [console-linked-sign-ins] }
-  DELETE /account/v1-rc.1/wallets/{walletId}: { flow: [unlink-wallet] }
-  # account.addresses.get, account.addressChange.create and account.addressChange.confirm, as the account console
-  # calls them (#690).
-  GET /account/v1-rc.1/addresses: { flow: [console-address] }
-  POST /account/v1-rc.1/address-change: { flow: [console-address] }
-  POST /account/v1-rc.1/address-change/confirm: { flow: [console-address] }
-  # account.profile.get and account.profile.update, as the account console calls them (#698).
-  GET /account/v1-rc.1/profile: { flow: [console-profile] }
-  PATCH /account/v1-rc.1/profile: { flow: [console-profile] }
-  # account.deletion.get, as the account console calls it, and account.deletion.create (#692).
-  GET /account/v1-rc.1/deletion: { flow: [console-account-deletion] }
-  POST /account/v1-rc.1/deletion: { flow: [delete-own-account, console-account-deletion] }
-  POST /oauth/register: { flow: [registration-dcr] }
-  GET /developer/v1-rc.1/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
-  POST /developer/v1-rc.1/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
-  DELETE /developer/v1-rc.1/clients/{clientId}/secrets/{secretId}:
-    { flow: [client-secret-rotation] }
-  GET /developer/v1-rc.1/clients/{clientId}/refresh-families: { flow: [client-sessions] }
-  DELETE /developer/v1-rc.1/clients/{clientId}/refresh-families/{familyId}:
-    { flow: [client-sessions] }
-  GET /developer/v1-rc.1/clients/{clientId}/sessions: { flow: [client-sessions] }
-  DELETE /developer/v1-rc.1/clients/{clientId}/sessions/{sessionId}: { flow: [client-sessions] }
-  POST /developer/v1-rc.1/clients/{clientId}/sessions/revoke-all: { flow: [client-sessions] }
-  POST /developer/v1-rc.1/clients: { flow: [add-app] }
-  POST /developer/v1-rc.1/cimd/validate: { flow: [cimd-validation] }
-  GET /developer/v1-rc.1/search: { flow: [portal-search] }
-  POST /developer/v1-rc.1/tokens/inspect: { flow: [token-inspection] }
-  POST /developer/v1-rc.1/resource-servers: { flow: [resource-server-registration] }
-  GET /developer/v1-rc.1/realm: { flow: [flow-test] }
+sources:
+  api:
+    openapi:
+      # With every switch that registers a route on, and as a default deployment serves it.
+      - apps/docs-site/public/openapi.json
+      - stable-surface/openapi.json
+      # One document per API family. The admin API's operations are in its own alone.
+      - apps/docs-site/public/openapi-admin.json
+      - apps/docs-site/public/openapi-account.json
+      - apps/docs-site/public/openapi-developer.json
+  admin-console: { tanstack: apps/admin-console/src/routeTree.gen.ts }
+  account-console: { tanstack: apps/account-console/src/routeTree.gen.ts }
+  developer-portal: { tanstack: apps/developer-portal/src/routeTree.gen.ts }
+  # The app is served under /ui, which its route tree leaves out. apps/ceremony-spike ships nowhere, so it is no source.
+  ceremony-app: { tanstack: apps/ceremony-app/src/routeTree.gen.ts }
 
-# The routes of the admin console (apps/admin-console, #677), by app: the console answers on its own origin, so its
-# paths are kept apart from the auth server's operations above.
-routes:
+claims:
+  api:
+    # Probes, and the documents about the server.
+    GET /.well-known/apple-app-site-association:
+      {
+        stateless: "the platform's association file, built from the configuration when the server starts",
+      }
+    GET /.well-known/assetlinks.json:
+      {
+        stateless: "the platform's association file, built from the configuration when the server starts",
+      }
+    GET /health: { system: the liveness probe }
+    GET /interaction/v1-rc.0/openapi.json:
+      { stateless: "the Interaction API's own contract, the same until the next release" }
+    GET /ready: { system: the readiness probe }
+    GET /: { system: "the server's name and version, for a person who opens the address" }
+    GET /.well-known/oauth-authorization-server:
+      {
+        stateless: 'the discovery document, the same for every caller until the configuration changes',
+      }
+    GET /.well-known/openid-configuration:
+      {
+        stateless: 'the discovery document, the same for every caller until the configuration changes',
+      }
+    GET /.well-known/jwks.json: { stateless: "the realm's public keys" }
+
+    # The OAuth and OpenID Connect endpoints. ADR-021 does not say whether introspection, revocation and userinfo need a
+    # statechart: until it does they are stateless, and the wire suite covers them.
+    POST /oauth/authorize-challenge: { flows: [core.authorization-challenge] }
+    GET /oauth/authorize:
+      {
+        flows:
+          [
+            core.authorization,
+            core.registration-cimd,
+            account.passkey-set-up,
+            account.wallet-set-up,
+            core.select-account,
+          ],
+      }
+    POST /oauth/authorize:
+      {
+        flows:
+          [
+            core.authorization,
+            core.registration-cimd,
+            account.passkey-set-up,
+            account.wallet-set-up,
+          ],
+      }
+    POST /oauth/device_authorization: { flows: [core.device-grant] }
+    GET /oauth/end-session: { flows: [core.logout] }
+    POST /oauth/end-session: { flows: [core.logout] }
+    GET /oauth/end-session/status: { flows: [core.logout] }
+    POST /oauth/introspect: { stateless: 'one token judged, one answer (RFC 7662)' }
+    POST /oauth/register: { flows: [core.registration-dcr] }
+    POST /oauth/revoke:
+      { stateless: 'one token revoked, the same answer whether or not it was live (RFC 7009)' }
+    POST /oauth/token: { flows: [core.token, core.token-exchange, core.device-grant] }
+    GET /oauth/userinfo: { stateless: the claims one access token may read }
+    POST /oauth/userinfo: { stateless: the claims one access token may read }
+    GET /pqc/signature:
+      { stateless: 'a published token signature by its digest, the same for whoever asks' }
+
+    # The sign-in pages: the Interaction API, and the addresses a browser opens.
+    GET /approvals/status: { flows: [core.approval] }
+    GET /approvals/{realmId}/{approvalId}: { flows: [core.approval] }
+    GET /device/status: { flows: [core.device-grant] }
+    GET /device: { flows: [core.device-grant] }
+    GET /interaction/v1-rc.0/account/status: { flows: [core.account-end] }
+    GET /interaction/v1-rc.0/{interactionId}:
+      {
+        flows:
+          [
+            core.authorization,
+            core.consent,
+            core.logout,
+            federation.upstream-link,
+            federation.upstream-sign-in,
+            core.approval,
+            core.recovery-code,
+            core.profile-completion,
+            core.select-account,
+            federation.wallet-sign-in,
+            federation.wallet-link,
+            core.realm-brand,
+            core.sign-in,
+            core.sign-up,
+            core.account-verification,
+            core.password-reset,
+            core.passkey,
+            core.passkey-sign-up,
+            core.totp,
+            core.account-setup,
+            core.device-grant,
+            core.admin-enrolment,
+          ],
+      }
+    GET /interaction/v1-rc.0/{interactionId}/personal:
+      {
+        flows:
+          [
+            core.consent,
+            core.logout,
+            core.approval,
+            core.recovery-code,
+            core.profile-completion,
+            core.select-account,
+            federation.wallet-sign-in,
+            federation.wallet-link,
+            core.authorization,
+            core.sign-in,
+            core.sign-up,
+            core.account-verification,
+            core.password-reset,
+            core.passkey,
+            core.passkey-sign-up,
+            core.totp,
+            core.account-setup,
+            core.device-grant,
+            core.admin-enrolment,
+            federation.upstream-link,
+          ],
+      }
+    GET /interaction/v1-rc.0/{interactionId}/recovery-codes: { flows: [core.recovery-code] }
+    GET /interaction/v1-rc.0/{interactionId}/qr-code:
+      { flows: [core.totp, federation.wallet-sign-in] }
+    GET /interaction/v1-rc.0/{interactionId}/totp-key: { flows: [core.totp] }
+    GET /interaction/v1-rc.0/{interactionId}/device-details: { flows: [core.device-grant] }
+    GET /interaction/v1-rc.0/{interactionId}/wallet-status:
+      { flows: [federation.wallet-sign-in, federation.wallet-link] }
+    POST /interaction/v1-rc.0/{interactionId}/answer:
+      {
+        flows:
+          [
+            core.authorization,
+            core.consent,
+            core.logout,
+            federation.upstream-link,
+            federation.upstream-sign-in,
+            core.approval,
+            core.recovery-code,
+            core.profile-completion,
+            core.select-account,
+            federation.wallet-sign-in,
+            federation.wallet-link,
+            core.sign-in,
+            core.sign-up,
+            core.account-verification,
+            core.password-reset,
+            core.passkey,
+            core.passkey-sign-up,
+            core.totp,
+            core.account-setup,
+            core.device-grant,
+            core.admin-enrolment,
+            account.passkey-set-up,
+            account.wallet-set-up,
+          ],
+      }
+    POST /interaction/v1-rc.0/{interactionId}/cancel:
+      {
+        flows:
+          [
+            core.authorization,
+            core.logout,
+            core.approval,
+            core.recovery-code,
+            core.profile-completion,
+            federation.wallet-sign-in,
+            federation.wallet-link,
+            core.account-setup,
+            core.device-grant,
+            core.admin-enrolment,
+            federation.upstream-link,
+            account.passkey-set-up,
+            account.wallet-set-up,
+          ],
+      }
+    # The language chosen on a sign-in page, which the interaction keeps (#1365).
+    POST /interaction/v1-rc.0/{interactionId}/locale: { pending: { issue: 558, until: 2027-03-31 } }
+    GET /interaction/v1-rc.0/authorization-error/{errorId}:
+      { flows: [core.authorization, core.consent] }
+    GET /interaction/v1-rc.0/brand/logo/{digest}: { flows: [admin.brand-logo] }
+    GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}: { flows: [admin.client-logo] }
+    GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}: { flows: [federation.upstream-sign-in] }
+    GET /interaction/v1-rc.0/upstream/{type}/start:
+      { flows: [federation.upstream-sign-in, federation.upstream-link] }
+    GET /interaction/v1-rc.0/wallet/return:
+      { flows: [federation.wallet-sign-in, federation.wallet-link] }
+    POST /interaction/v1-rc.0/wallet/link/confirm: { flows: [federation.wallet-link] }
+    GET /interaction/v1-rc.0/wallet/link: { flows: [federation.wallet-link] }
+    POST /auth/admin-enrolment: { flows: [core.admin-enrolment] }
+    GET /auth/admin-enrolment/status: { flows: [core.admin-enrolment] }
+    GET /auth/pass: { flows: [core.account-setup] }
+    GET /auth/security-log:
+      {
+        stateless: "a redirect to the realm's account console, the same for whoever opens the link",
+      }
+
+    # The requests of a wallet (OID4VP).
+    # The signed request a wallet fetches, and the intake of its answer: both wallet flows leave them out of view.
+    GET /oid4vp/request/{handle}: { pending: { issue: 727, until: 2027-06-30 } }
+    POST /oid4vp/response: { pending: { issue: 727, until: 2027-06-30 } }
+
+    # The Shared Signals transmitter.
+    GET /.well-known/ssf-configuration:
+      { stateless: "the Shared Signals transmitter's discovery document" }
+    GET /ssf/jwks.json: { stateless: "the public keys of the realm's Security Event Tokens" }
+    GET /ssf/stream: { resource: SsfStream }
+    POST /ssf/stream: { resource: SsfStream }
+    PUT /ssf/stream: { resource: SsfStream }
+    PATCH /ssf/stream: { resource: SsfStream }
+    DELETE /ssf/stream: { resource: SsfStream }
+    GET /ssf/status: { resource: SsfStream }
+    POST /ssf/status: { resource: SsfStream }
+    POST /ssf/subjects/add: { resource: SsfStreamSubject }
+    POST /ssf/subjects/remove: { resource: SsfStreamSubject }
+    # It asks for one verification event on the stream.
+    POST /ssf/verify: { resource: SsfStream }
+
+    # The account API.
+    GET /account/v1-rc.1/profile: { flows: [account.console-profile] }
+    PATCH /account/v1-rc.1/profile: { flows: [account.console-profile] }
+    GET /account/v1-rc.1/consents: { flows: [account.console-connected-apps] }
+    DELETE /account/v1-rc.1/consents/{consentId}: { flows: [account.console-connected-apps] }
+    GET /account/v1-rc.1/linked-accounts: { flows: [account.console-linked-sign-ins] }
+    DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}:
+      { flows: [account.unlink-upstream, account.console-linked-sign-ins] }
+    GET /account/v1-rc.1/wallets: { flows: [account.console-linked-sign-ins] }
+    DELETE /account/v1-rc.1/wallets/{walletId}:
+      { flows: [account.unlink-wallet, account.console-linked-sign-ins] }
+    GET /account/v1-rc.1/sign-in-methods:
+      {
+        flows:
+          [
+            account.console-security,
+            account.console-passkeys,
+            account.console-authenticator-app,
+            account.console-recovery-codes,
+            account.console-linked-sign-ins,
+          ],
+      }
+    POST /account/v1-rc.1/password/change: { flows: [account.console-security] }
+    GET /account/v1-rc.1/passkeys: { flows: [account.console-passkeys] }
+    GET /account/v1-rc.1/passkeys/{passkeyId}: { flows: [account.console-passkeys] }
+    PATCH /account/v1-rc.1/passkeys/{passkeyId}: { flows: [account.console-passkeys] }
+    DELETE /account/v1-rc.1/passkeys/{passkeyId}: { flows: [account.console-passkeys] }
+    POST /account/v1-rc.1/totp/enrollment: { flows: [account.console-authenticator-app] }
+    POST /account/v1-rc.1/totp/enrollment/confirm: { flows: [account.console-authenticator-app] }
+    DELETE /account/v1-rc.1/totp: { flows: [account.console-authenticator-app] }
+    GET /account/v1-rc.1/recovery-codes: { flows: [account.console-recovery-codes] }
+    POST /account/v1-rc.1/recovery-codes/regenerate: { flows: [account.console-recovery-codes] }
+    GET /account/v1-rc.1/sessions: { flows: [account.console-sessions] }
+    DELETE /account/v1-rc.1/sessions/{sessionId}: { flows: [account.console-sessions] }
+    POST /account/v1-rc.1/sessions/end-all: { flows: [account.console-sessions] }
+    GET /account/v1-rc.1/security-log: { flows: [account.console-security-log] }
+    POST /account/v1-rc.1/security-log/{entryId}/report: { flows: [account.console-security-log] }
+    GET /account/v1-rc.1/addresses: { flows: [account.console-address] }
+    POST /account/v1-rc.1/address-change: { flows: [account.console-address] }
+    POST /account/v1-rc.1/address-change/confirm: { flows: [account.console-address] }
+    GET /account/v1-rc.1/deletion: { flows: [account.console-account-deletion] }
+    POST /account/v1-rc.1/deletion:
+      { flows: [account.delete-own-account, account.console-account-deletion] }
+    # Which notices go out is the realm's setting.
+    GET /account/v1-rc.1/notification-preferences: { resource: Realm }
+    GET /account/v1-rc.1/text-overrides: { flows: [account.console-texts] }
+
+    # The developer API.
+    GET /developer/v1-rc.1/clients: { flows: [developer.flow-test] }
+    POST /developer/v1-rc.1/clients: { flows: [developer.add-app] }
+    GET /developer/v1-rc.1/clients/{clientId}: { flows: [developer.flow-test] }
+    PATCH /developer/v1-rc.1/clients/{clientId}: { resource: Client }
+    DELETE /developer/v1-rc.1/clients/{clientId}: { resource: Client }
+    # Deprecated: developer.client-secret-rotation draws the rotation that replaces it.
+    POST /developer/v1-rc.1/clients/{clientId}/regenerate-secret: { resource: Client }
+    GET /developer/v1-rc.1/clients/{clientId}/api-keys: { resource: ApiKey }
+    POST /developer/v1-rc.1/clients/{clientId}/api-keys: { resource: ApiKey }
+    DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId}: { resource: ApiKey }
+    GET /developer/v1-rc.1/clients/{clientId}/secrets: { flows: [developer.client-secret-rotation] }
+    POST /developer/v1-rc.1/clients/{clientId}/secrets:
+      { flows: [developer.client-secret-rotation] }
+    DELETE /developer/v1-rc.1/clients/{clientId}/secrets/{secretId}:
+      { flows: [developer.client-secret-rotation] }
+    GET /developer/v1-rc.1/clients/{clientId}/refresh-families:
+      { flows: [developer.client-sessions] }
+    DELETE /developer/v1-rc.1/clients/{clientId}/refresh-families/{familyId}:
+      { flows: [developer.client-sessions] }
+    GET /developer/v1-rc.1/clients/{clientId}/sessions: { flows: [developer.client-sessions] }
+    DELETE /developer/v1-rc.1/clients/{clientId}/sessions/{sessionId}:
+      { flows: [developer.client-sessions] }
+    POST /developer/v1-rc.1/clients/{clientId}/sessions/revoke-all:
+      { flows: [developer.client-sessions] }
+    POST /developer/v1-rc.1/cimd/validate: { flows: [developer.cimd-validation] }
+    GET /developer/v1-rc.1/resource-servers: { resource: ProtectedResource }
+    POST /developer/v1-rc.1/resource-servers: { flows: [developer.resource-server-registration] }
+    GET /developer/v1-rc.1/resource-servers/{resourceServerId}: { resource: ProtectedResource }
+    PATCH /developer/v1-rc.1/resource-servers/{resourceServerId}: { resource: ProtectedResource }
+    DELETE /developer/v1-rc.1/resource-servers/{resourceServerId}: { resource: ProtectedResource }
+    GET /developer/v1-rc.1/search: { flows: [developer.portal-search] }
+    POST /developer/v1-rc.1/tokens/inspect: { flows: [developer.token-inspection] }
+    GET /developer/v1-rc.1/realm: { flows: [developer.flow-test] }
+
+    # The client API the developer API replaces (#524).
+    GET /api/clients/: { resource: Client }
+    POST /api/clients/: { resource: Client }
+    GET /api/clients/{id}: { resource: Client }
+    PATCH /api/clients/{id}: { resource: Client }
+    DELETE /api/clients/{id}: { resource: Client }
+    POST /api/clients/{id}/regenerate-secret: { resource: Client }
+    GET /api/clients/{clientId}/api-keys: { resource: ApiKey }
+    POST /api/clients/{clientId}/api-keys: { resource: ApiKey }
+    DELETE /api/clients/{clientId}/api-keys/{keyId}: { resource: ApiKey }
+
+    # The admin API. A read no graph draws, such as the list a page opens with, is a `resource`.
+    GET /admin/v1-rc.0/realms/{realmId}/approvals: { flows: [admin.approvals] }
+    POST /admin/v1-rc.0/realms/{realmId}/approvals: { flows: [admin.console-step-up] }
+    GET /admin/v1-rc.0/realms/{realmId}/security-operations: { flows: [admin.two-admin] }
+    GET /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}: { flows: [admin.console-step-up] }
+    POST /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}/cancel: { flows: [admin.approvals] }
+    POST /admin/v1-rc.0/realms/{realmId}/secrets/seal:
+      { flows: [admin.realm-settings, admin.identity-provider-create, admin.identity-provider] }
+    GET /admin/v1-rc.0/realms/{realmId}:
+      {
+        flows:
+          [
+            admin.console-sign-in,
+            admin.realm-lifecycle,
+            admin.realm-settings,
+            admin.user-profile,
+            admin.two-admin,
+            admin.service-accounts,
+            admin.clients,
+            admin.client-settings,
+          ],
+      }
+    DELETE /admin/v1-rc.0/realms/{realmId}: { flows: [admin.realm-delete, admin.realm-lifecycle] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/policies:
+      {
+        flows:
+          [
+            admin.realm-settings,
+            admin.user-profile,
+            admin.two-admin,
+            admin.service-accounts,
+            admin.console-step-up,
+          ],
+      }
+    POST /admin/v1-rc.0/realms/{realmId}/policies/preview:
+      {
+        flows:
+          [
+            admin.realm-settings,
+            admin.user-profile,
+            admin.two-admin,
+            admin.service-accounts,
+            admin.console-step-up,
+          ],
+      }
+    GET /admin/v1-rc.0/realms/{realmId}/realms: { flows: [admin.console-sign-in] }
+    POST /admin/v1-rc.0/realms/{realmId}/realms: { flows: [admin.realm-create, admin.realms] }
+    POST /admin/v1-rc.0/realms/{realmId}/disable:
+      { flows: [admin.realm-disable, admin.realm-lifecycle] }
+    POST /admin/v1-rc.0/realms/{realmId}/enable:
+      { flows: [admin.realm-disable, admin.realm-lifecycle] }
+    POST /admin/v1-rc.0/realms/{realmId}/hosts:
+      { flows: [admin.realm-hosts, admin.realm-lifecycle] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}:
+      { flows: [admin.realm-hosts, admin.realm-lifecycle] }
+    GET /admin/v1-rc.0/realms/{realmId}/sandbox: { flows: [admin.realm-lifecycle] }
+    POST /admin/v1-rc.0/realms/{realmId}/sandbox:
+      { flows: [admin.realm-create, admin.realm-lifecycle] }
+    POST /admin/v1-rc.0/realms/{realmId}/split: { flows: [admin.realm-split] }
+    GET /admin/v1-rc.0/realms/{realmId}/brand/logos: { flows: [admin.brand-logo] }
+    GET /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flows: [admin.brand-logo] }
+    PUT /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flows: [admin.brand-logo] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flows: [admin.brand-logo] }
+    GET /admin/v1-rc.0/realms/{realmId}/plugins: { resource: RealmAuthMethodPlugin }
+    GET /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}: { resource: RealmAuthMethodPlugin }
+    # A plugin configured in the realm, its secrets sealed, behind an approval of the state it replaces.
+    POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/config:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flows: [admin.plugin-enable] }
+    POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable: { flows: [admin.plugin-enable] }
+    # An AuthMethod plugin's signing key: one that signs, one that waits as next, and the switch between them.
+    POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/keys:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/keys/activate:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    # An account an operator verifies, behind an approval of the account as it stands.
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    GET /admin/v1-rc.0/realms/{realmId}/users/{userId}:
+      { flows: [admin.user-access, admin.user-data, admin.user-required-actions] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flows: [admin.user-profile-values] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}:
+      { flows: [admin.account-delete, admin.user-delete] }
+    GET /admin/v1-rc.0/realms/{realmId}/users:
+      { flows: [admin.users, admin.user-profile, admin.mapper-preview] }
+    POST /admin/v1-rc.0/realms/{realmId}/users: { flows: [admin.user-invite] }
+    # An account disabled, which ends its sessions and revokes its tokens, and enabled again behind an approval.
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/disable:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/enable:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send:
+      { flows: [admin.user-sign-in-link] }
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/copy:
+      { flows: [admin.user-sign-in-link] }
+    PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/identifiers: { flows: [admin.user-address] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/passkeys/{credentialId}:
+      { flows: [admin.user-credential-remove] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/totp:
+      { flows: [admin.user-credential-remove] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts/{credentialId}:
+      { flows: [admin.user-credential-remove] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/recovery-codes:
+      { flows: [admin.user-credential-remove] }
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects:
+      { flows: [admin.user-enterprise-subject-link] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects/{credentialId}:
+      { flows: [admin.user-credential-remove] }
+    # A plan of many enterprise subject links and its apply, as realm-file draws them for a realm file.
+    POST /admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    POST /admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports/apply:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions: { flows: [admin.user-data] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/{sessionId}:
+      { flows: [admin.user-data] }
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all:
+      { flows: [admin.user-data] }
+    GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents: { flows: [admin.user-data] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents/{consentId}:
+      { flows: [admin.user-data] }
+    GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts: { flows: [admin.user-data] }
+    GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/export: { flows: [admin.user-data] }
+    GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions:
+      { flows: [admin.user-required-actions] }
+    POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions:
+      { flows: [admin.user-required-actions] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions/{action}:
+      { flows: [admin.user-required-actions] }
+    POST /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs:
+      { flows: [admin.user-required-actions] }
+    GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs/{jobId}:
+      { flows: [admin.user-required-actions] }
+    GET /admin/v1-rc.0/realms/{realmId}/clients: { flows: [admin.clients] }
+    POST /admin/v1-rc.0/realms/{realmId}/clients: { flows: [admin.client-create] }
+    GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}: { flows: [admin.client-settings] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/clients/{clientId}: { flows: [admin.client-settings] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}: { flows: [admin.client-lifecycle] }
+    POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/preview:
+      { flows: [admin.client-settings] }
+    POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/enable:
+      { flows: [admin.client-lifecycle] }
+    POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable:
+      { flows: [admin.client-lifecycle] }
+    GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets: { resource: ClientSecret }
+    POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets:
+      { flows: [admin.client-secrets] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets/{secretId}:
+      { flows: [admin.client-secrets] }
+    GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families:
+      { resource: RefreshToken }
+    DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families/{familyId}:
+      { flows: [admin.client-sessions] }
+    GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions: { resource: SessionClient }
+    DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/{sessionId}:
+      { flows: [admin.client-sessions] }
+    POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/revoke-all:
+      { flows: [admin.client-sessions] }
+    GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo: { flows: [admin.client-logo] }
+    PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo: { flows: [admin.client-logo] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo: { flows: [admin.client-logo] }
+    POST /admin/v1-rc.0/realms/{realmId}/cimd/validate:
+      { stateless: 'one verdict on the document at a URL, and nothing is stored' }
+    GET /admin/v1-rc.0/realms/{realmId}/search: { flows: [admin.search] }
+    POST /admin/v1-rc.0/realms/{realmId}/tokens/inspect: { flows: [admin.token-inspector] }
+    GET /admin/v1-rc.0/realms/{realmId}/resource-servers: { resource: ProtectedResource }
+    # A resource server an operator registers, behind an approval. admin.resource-servers draws what changes one.
+    POST /admin/v1-rc.0/realms/{realmId}/resource-servers:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    GET /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}:
+      { flows: [admin.resource-servers] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}:
+      { flows: [admin.resource-servers] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}:
+      { flows: [admin.resource-servers] }
+    POST /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}/preview:
+      { flows: [admin.resource-servers] }
+    GET /admin/v1-rc.0/realms/{realmId}/scopes: { resource: RealmScope }
+    POST /admin/v1-rc.0/realms/{realmId}/scopes: { flows: [admin.scopes] }
+    GET /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}: { flows: [admin.scopes] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}: { flows: [admin.scopes] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}: { flows: [admin.scopes] }
+    POST /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}/preview: { flows: [admin.scopes] }
+    GET /admin/v1-rc.0/realms/{realmId}/mappers: { flows: [admin.mappers] }
+    POST /admin/v1-rc.0/realms/{realmId}/mappers: { flows: [admin.mappers] }
+    GET /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flows: [admin.mappers] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flows: [admin.mappers] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flows: [admin.mappers] }
+    POST /admin/v1-rc.0/realms/{realmId}/mappers/dry-run: { flows: [admin.mapper-preview] }
+    GET /admin/v1-rc.0/realms/{realmId}/upstream-providers: { flows: [admin.upstream-providers] }
+    POST /admin/v1-rc.0/realms/{realmId}/upstream-providers:
+      { flows: [admin.upstream-providers, admin.identity-provider-create] }
+    GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}:
+      { flows: [admin.upstream-providers, admin.identity-provider] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}:
+      { flows: [admin.upstream-providers, admin.identity-provider] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}:
+      { flows: [admin.upstream-providers, admin.identity-provider] }
+    PUT /admin/v1-rc.0/realms/{realmId}/upstream-providers/order:
+      { flows: [admin.upstream-providers, admin.identity-providers] }
+    POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/enable:
+      { flows: [admin.upstream-providers, admin.identity-provider] }
+    POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/disable:
+      { flows: [admin.upstream-providers, admin.identity-provider] }
+    POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/test:
+      { flows: [admin.upstream-providers, admin.identity-provider] }
+    GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers:
+      { flows: [admin.upstream-mappers] }
+    POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers:
+      { flows: [admin.upstream-mappers, admin.identity-provider-mappers] }
+    GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
+      { flows: [admin.upstream-mappers] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
+      { flows: [admin.upstream-mappers, admin.identity-provider-mappers] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
+      { flows: [admin.upstream-mappers, admin.identity-provider-mappers] }
+    GET /admin/v1-rc.0/realms/{realmId}/roles: { resource: Role }
+    POST /admin/v1-rc.0/realms/{realmId}/roles: { flows: [admin.roles, admin.client-roles] }
+    GET /admin/v1-rc.0/realms/{realmId}/roles/{roleId}: { flows: [admin.roles] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/roles/{roleId}: { flows: [admin.roles] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/roles/{roleId}: { flows: [admin.roles] }
+    GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles: { flows: [admin.user-access] }
+    PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}:
+      { flows: [admin.user-access] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}:
+      { flows: [admin.user-access] }
+    GET /admin/v1-rc.0/realms/{realmId}/groups: { resource: Group }
+    POST /admin/v1-rc.0/realms/{realmId}/groups: { flows: [admin.groups] }
+    GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}:
+      { flows: [admin.groups, admin.user-required-actions] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/groups/{groupId}: { flows: [admin.groups] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}: { flows: [admin.groups] }
+    PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}: { flows: [admin.groups] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}:
+      { flows: [admin.groups] }
+    GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members: { resource: GroupMember }
+    PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}:
+      { flows: [admin.groups, admin.user-access] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}:
+      { flows: [admin.groups, admin.user-access] }
+    GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles:
+      { flows: [admin.client-roles] }
+    PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}:
+      { flows: [admin.client-roles] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}:
+      { flows: [admin.client-roles] }
+    POST /admin/v1-rc.0/realms/{realmId}/imports: { flows: [admin.realm-file] }
+    POST /admin/v1-rc.0/realms/{realmId}/imports/apply: { flows: [admin.realm-file] }
+    GET /admin/v1-rc.0/realms/{realmId}/realm-file: { flows: [admin.realm-file] }
+    GET /admin/v1-rc.0/realms/{realmId}/webhooks: { flows: [admin.webhook-subscriptions] }
+    POST /admin/v1-rc.0/realms/{realmId}/webhooks:
+      { flows: [admin.webhook-subscriptions, admin.webhook-create] }
+    GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}:
+      { flows: [admin.webhook-subscriptions] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}:
+      { flows: [admin.webhook-subscriptions, admin.webhook] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}:
+      { flows: [admin.webhook-subscriptions, admin.webhook] }
+    POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret:
+      { flows: [admin.webhook-subscriptions, admin.webhook] }
+    POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test:
+      { flows: [admin.webhook-subscriptions, admin.webhook] }
+    GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries:
+      { flows: [admin.webhook-subscriptions, admin.webhook-deliveries] }
+    POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver:
+      { flows: [admin.webhook-subscriptions, admin.webhook-deliveries] }
+    GET /admin/v1-rc.0/realms/{realmId}/event-types: { flows: [admin.events] }
+    GET /admin/v1-rc.0/realms/{realmId}/event-retention: { flows: [admin.events] }
+    GET /admin/v1-rc.0/realms/{realmId}/events: { flows: [admin.events] }
+    GET /admin/v1-rc.0/realms/{realmId}/admins:
+      { flows: [admin.admins, admin.approvals, admin.two-admin, admin.service-accounts] }
+    POST /admin/v1-rc.0/realms/{realmId}/admins: { flows: [admin.admins] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}: { flows: [admin.admins] }
+    # An admin's credentials removed, which ends its sessions, and the link core.admin-enrolment begins with.
+    POST /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/credentials:
+      { pending: { issue: 558, until: 2027-03-31 } }
+    POST /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants:
+      { flows: [admin.admins, admin.service-accounts] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants/{grantId}:
+      { flows: [admin.admins] }
+    GET /admin/v1-rc.0/realms/{realmId}/admin-roles: { flows: [admin.admin-roles] }
+    POST /admin/v1-rc.0/realms/{realmId}/admin-roles: { flows: [admin.admin-roles] }
+    PATCH /admin/v1-rc.0/realms/{realmId}/admin-roles/{roleId}: { flows: [admin.admin-roles] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/admin-roles/{roleId}: { flows: [admin.admin-roles] }
+    GET /admin/v1-rc.0/realms/{realmId}/service-accounts: { flows: [admin.service-accounts] }
+    POST /admin/v1-rc.0/realms/{realmId}/service-accounts: { flows: [admin.service-accounts] }
+    DELETE /admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}:
+      { flows: [admin.service-accounts] }
+    POST /admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}/disable:
+      { flows: [admin.service-accounts] }
+    POST /admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}/enable:
+      { flows: [admin.service-accounts] }
+    GET /admin/v1-rc.0/realms/{realmId}/server-info: { flows: [admin.server-info] }
+    GET /admin/v1-rc.0/realms/{realmId}/keys: { flows: [admin.realm-keys] }
+    GET /admin/v1-rc.0/realms/{realmId}/keys/{kid}: { flows: [admin.realm-keys] }
+    POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/rotate:
+      { flows: [admin.key-custody, admin.realm-keys] }
+    POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/retire:
+      { flows: [admin.key-custody, admin.realm-sign-out-run, admin.realm-keys] }
+    GET /admin/v1-rc.0/realms/{realmId}/sessions: { flows: [admin.realm-sessions] }
+    POST /admin/v1-rc.0/realms/{realmId}/sessions/revoke-all:
+      { flows: [admin.realm-sign-out, admin.realm-sign-out-run, admin.realm-sessions] }
+    GET /admin/v1-rc.0/realms/{realmId}/session-revocations/{revocationId}:
+      { flows: [admin.realm-sessions] }
+
   admin-console:
-    GET /auth/login: { flow: [console-sign-in] }
-    GET /auth/callback: { flow: [console-sign-in] }
-    POST /auth/logout: { flow: [console-sign-in] }
-    GET /signed-out: { flow: [console-sign-in] }
-    GET /: { flow: [console-sign-in] }
-    GET /users: { flow: [console-sign-in, users, user-invite] }
-    GET /users/{userId}:
+    /signed-out: { flows: [admin.console-sign-in] }
+    /: { flows: [admin.console-sign-in] }
+    /users: { flows: [admin.console-sign-in, admin.users, admin.user-invite] }
+    /users/{userId}:
       {
-        flow:
+        flows:
           [
-            console-sign-in,
-            user-delete,
-            user-credential-remove,
-            user-sign-in-link,
-            user-address,
-            user-enterprise-subject-link,
-            user-access,
-            user-data,
-            user-required-actions,
-            user-profile-values,
+            admin.console-sign-in,
+            admin.user-delete,
+            admin.user-credential-remove,
+            admin.user-sign-in-link,
+            admin.user-address,
+            admin.user-enterprise-subject-link,
+            admin.user-access,
+            admin.user-data,
+            admin.user-required-actions,
+            admin.user-profile-values,
           ],
       }
-    GET /users/{userId}/export: { flow: [user-data] }
-    GET /roles: { flow: [console-sign-in, roles] }
-    GET /roles/{roleId}: { flow: [console-sign-in, roles] }
-    GET /groups: { flow: [console-sign-in, groups] }
-    GET /groups/{groupId}: { flow: [console-sign-in, groups, user-required-actions] }
-    GET /sessions: { flow: [console-sign-in, realm-sessions] }
-    GET /clients: { flow: [console-sign-in, clients] }
-    GET /clients/new: { flow: [console-sign-in, client-create] }
-    GET /clients/{clientId}:
+    /roles: { flows: [admin.console-sign-in, admin.roles] }
+    /roles/{roleId}: { flows: [admin.console-sign-in, admin.roles] }
+    /groups: { flows: [admin.console-sign-in, admin.groups] }
+    /groups/{groupId}: { flows: [admin.console-sign-in, admin.groups, admin.user-required-actions] }
+    /sessions: { flows: [admin.console-sign-in, admin.realm-sessions] }
+    /clients: { flows: [admin.console-sign-in, admin.clients] }
+    /clients/new: { flows: [admin.console-sign-in, admin.client-create] }
+    /clients/{clientId}:
       {
-        flow:
+        flows:
           [
-            console-sign-in,
-            client-settings,
-            client-logo,
-            client-secrets,
-            client-sessions,
-            client-roles,
-            client-lifecycle,
-            mappers,
-            mapper-preview,
+            admin.console-sign-in,
+            admin.client-settings,
+            admin.client-logo,
+            admin.client-secrets,
+            admin.client-sessions,
+            admin.client-roles,
+            admin.client-lifecycle,
+            admin.mappers,
+            admin.mapper-preview,
           ],
       }
-    GET /clients/{clientId}/logo: { flow: [client-logo] }
-    GET /scopes: { flow: [console-sign-in, scopes] }
-    GET /scopes/{scopeId}: { flow: [console-sign-in, scopes, mappers, mapper-preview] }
-    GET /resource-servers: { flow: [console-sign-in, resource-servers] }
-    GET /resource-servers/{resourceServerId}: { flow: [console-sign-in, resource-servers] }
-    GET /identity-providers: { flow: [console-sign-in, identity-providers] }
-    GET /identity-providers/new: { flow: [console-sign-in, identity-provider-create] }
-    GET /identity-providers/{provider}:
-      { flow: [console-sign-in, identity-provider, identity-provider-mappers] }
-    GET /user-events: { flow: [console-sign-in, events] }
-    GET /admin-events: { flow: [console-sign-in, events] }
-    GET /webhooks: { flow: [console-sign-in, webhooks] }
-    GET /webhooks/new: { flow: [console-sign-in, webhook-create] }
-    GET /webhooks/{subscriptionId}: { flow: [console-sign-in, webhook, webhook-deliveries] }
-    GET /search: { flow: [console-sign-in, search] }
-    GET /token-inspector: { flow: [console-sign-in, token-inspector] }
-    GET /keys: { flow: [console-sign-in, realm-keys] }
-    GET /keys/{kid}: { flow: [console-sign-in, realm-keys] }
-    GET /admins: { flow: [console-sign-in, admins] }
-    GET /approvals: { flow: [console-sign-in, approvals] }
-    GET /admin-roles: { flow: [console-sign-in, admin-roles] }
-    GET /two-admin: { flow: [console-sign-in, two-admin] }
-    GET /realm-file: { flow: [console-sign-in, realm-file] }
-    GET /realm-file/import: { flow: [console-sign-in, realm-file] }
-    GET /realm-file/download: { flow: [realm-file] }
-    GET /settings/login: { flow: [console-sign-in, realm-settings] }
-    GET /settings/sign-in: { flow: [console-sign-in, realm-settings] }
-    GET /settings/password: { flow: [console-sign-in, realm-settings] }
-    GET /settings/brute-force: { flow: [console-sign-in, realm-settings] }
-    GET /settings/environment: { flow: [console-sign-in, realm-settings] }
-    GET /settings/self-registration: { flow: [console-sign-in, realm-settings] }
-    GET /settings/resource-servers: { flow: [console-sign-in, realm-settings] }
-    GET /settings/sessions: { flow: [console-sign-in, realm-settings] }
-    GET /settings/email: { flow: [console-sign-in, realm-settings] }
-    GET /settings/retention: { flow: [console-sign-in, realm-settings] }
-    GET /settings/brand: { flow: [console-sign-in, realm-settings, brand-logo] }
-    GET /settings/brand/logo/{scheme}: { flow: [brand-logo] }
-    GET /settings/localization: { flow: [console-sign-in, realm-settings] }
-    GET /settings/user-profile: { flow: [console-sign-in, user-profile] }
-    GET /settings/security-headers: { flow: [console-sign-in, security-headers] }
-    GET /service-accounts: { flow: [console-sign-in, service-accounts] }
-    GET /server-info: { flow: [console-sign-in, server-info] }
-    POST /actions/brand-logo: { flow: [brand-logo] }
-    POST /actions/client-logo: { flow: [client-logo] }
-    POST /actions/realm-import: { flow: [realm-file] }
-    POST /actions/search: { flow: [search] }
-    POST /actions/inspect-token: { flow: [token-inspector] }
-    POST /actions/mapper-preview: { flow: [mapper-preview] }
-    POST /actions/provider-test: { flow: [identity-provider] }
-    POST /actions/step-up:
-      {
-        flow:
-          [
-            console-step-up,
-            approvals,
-            admins,
-            admin-roles,
-            two-admin,
-            service-accounts,
-            user-invite,
-            user-delete,
-            user-credential-remove,
-            user-sign-in-link,
-            user-address,
-            user-enterprise-subject-link,
-            realm-sessions,
-            realm-keys,
-            roles,
-            groups,
-            user-access,
-            user-data,
-            user-required-actions,
-            realm-settings,
-            user-profile,
-            user-profile-values,
-            scopes,
-            resource-servers,
-            realm-file,
-            client-create,
-            client-settings,
-            client-secrets,
-            client-sessions,
-            client-roles,
-            client-lifecycle,
-            mappers,
-            identity-providers,
-            identity-provider-create,
-            identity-provider,
-            identity-provider-mappers,
-            webhook-create,
-            webhook,
-            webhook-deliveries,
-          ],
-      }
-  # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept
-  # apart from the auth server's operations.
+    /scopes: { flows: [admin.console-sign-in, admin.scopes] }
+    /scopes/{scopeId}:
+      { flows: [admin.console-sign-in, admin.scopes, admin.mappers, admin.mapper-preview] }
+    /resource-servers: { flows: [admin.console-sign-in, admin.resource-servers] }
+    /resource-servers/{resourceServerId}: { flows: [admin.console-sign-in, admin.resource-servers] }
+    /identity-providers: { flows: [admin.console-sign-in, admin.identity-providers] }
+    /identity-providers/new: { flows: [admin.console-sign-in, admin.identity-provider-create] }
+    /identity-providers/{provider}:
+      { flows: [admin.console-sign-in, admin.identity-provider, admin.identity-provider-mappers] }
+    /user-events: { flows: [admin.console-sign-in, admin.events] }
+    /admin-events: { flows: [admin.console-sign-in, admin.events] }
+    /webhooks: { flows: [admin.console-sign-in, admin.webhooks] }
+    /webhooks/new: { flows: [admin.console-sign-in, admin.webhook-create] }
+    /webhooks/{subscriptionId}:
+      { flows: [admin.console-sign-in, admin.webhook, admin.webhook-deliveries] }
+    /search: { flows: [admin.console-sign-in, admin.search] }
+    /token-inspector: { flows: [admin.console-sign-in, admin.token-inspector] }
+    /keys: { flows: [admin.console-sign-in, admin.realm-keys] }
+    /keys/{kid}: { flows: [admin.console-sign-in, admin.realm-keys] }
+    /admins: { flows: [admin.console-sign-in, admin.admins] }
+    /approvals: { flows: [admin.console-sign-in, admin.approvals] }
+    /admin-roles: { flows: [admin.console-sign-in, admin.admin-roles] }
+    /two-admin: { flows: [admin.console-sign-in, admin.two-admin] }
+    /realm-file: { flows: [admin.console-sign-in, admin.realm-file] }
+    /realm-file/import: { flows: [admin.console-sign-in, admin.realm-file] }
+    /settings/login: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/sign-in: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/password: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/brute-force: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/environment: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/self-registration: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/resource-servers: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/sessions: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/email: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/retention: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/brand: { flows: [admin.console-sign-in, admin.realm-settings, admin.brand-logo] }
+    /settings/localization: { flows: [admin.console-sign-in, admin.realm-settings] }
+    /settings/user-profile: { flows: [admin.console-sign-in, admin.user-profile] }
+    /settings/security-headers: { flows: [admin.console-sign-in, admin.security-headers] }
+    /service-accounts: { flows: [admin.console-sign-in, admin.service-accounts] }
+    /server-info: { flows: [admin.console-sign-in, admin.server-info] }
+    /realms: { flows: [admin.console-sign-in, admin.realms] }
+    /realms/new: { flows: [admin.console-sign-in, admin.realms] }
+    /realms/{realmId}: { flows: [admin.console-sign-in, admin.realm-lifecycle] }
+
   account-console:
-    GET /auth/login: { flow: [console-sign-in] }
-    GET /auth/callback: { flow: [console-sign-in] }
-    POST /auth/logout: { flow: [console-sign-in] }
-    GET /signed-out: { flow: [console-sign-in] }
-    GET /: { flow: [console-sign-in] }
-    GET /profile: { flow: [console-sign-in, console-address, console-profile] }
-    GET /profile/address: { flow: [console-sign-in, console-address] }
-    GET /security: { flow: [console-sign-in, console-security] }
-    GET /security/passkeys: { flow: [console-sign-in, console-passkeys] }
-    GET /security/authenticator-app: { flow: [console-sign-in, console-authenticator-app] }
-    GET /security/recovery-codes: { flow: [console-sign-in, console-recovery-codes] }
-    GET /security/linked-sign-ins: { flow: [console-sign-in, console-linked-sign-ins] }
-    GET /security/delete-account: { flow: [console-sign-in, console-account-deletion] }
-    GET /sessions: { flow: [console-sign-in, console-sessions] }
-    GET /security-log: { flow: [console-sign-in, console-security-log] }
-    GET /connected-apps: { flow: [console-sign-in, console-connected-apps] }
-    POST /actions/account:
+    /signed-out: { flows: [account.console-sign-in] }
+    /: { flows: [account.console-sign-in] }
+    /profile: { flows: [account.console-sign-in, account.console-address, account.console-profile] }
+    /profile/address: { flows: [account.console-sign-in, account.console-address] }
+    /security: { flows: [account.console-sign-in, account.console-security] }
+    /security/passkeys: { flows: [account.console-sign-in, account.console-passkeys] }
+    /security/authenticator-app:
+      { flows: [account.console-sign-in, account.console-authenticator-app] }
+    /security/recovery-codes: { flows: [account.console-sign-in, account.console-recovery-codes] }
+    /security/linked-sign-ins: { flows: [account.console-sign-in, account.console-linked-sign-ins] }
+    /security/delete-account: { flows: [account.console-sign-in, account.console-account-deletion] }
+    /sessions: { flows: [account.console-sign-in, account.console-sessions] }
+    /security-log: { flows: [account.console-sign-in, account.console-security-log] }
+    /connected-apps: { flows: [account.console-sign-in, account.console-connected-apps] }
+
+  developer-portal:
+    /auth/login: { flows: [developer.portal-sign-in] }
+    /auth/callback: { flows: [developer.portal-sign-in] }
+    /auth/logout: { flows: [developer.portal-sign-in] }
+    /login: { flows: [developer.portal-sign-in] }
+    /register: { flows: [developer.portal-sign-in] }
+    /: { flows: [developer.portal-dashboard] }
+    /dashboard: { flows: [developer.portal-sign-in, developer.portal-dashboard] }
+    /clients: { flows: [developer.portal-sign-in] }
+    /clients/new: { flows: [developer.portal-sign-in, developer.add-app] }
+    /clients/{clientId}: { flows: [developer.portal-sign-in, developer.client-sessions] }
+    /cimd: { flows: [developer.portal-sign-in, developer.cimd-validation] }
+    /search: { flows: [developer.portal-sign-in, developer.portal-search] }
+    /token-inspector: { flows: [developer.portal-sign-in, developer.token-inspection] }
+    /resource-servers: { flows: [developer.portal-sign-in] }
+    /resource-servers/new:
+      { flows: [developer.portal-sign-in, developer.resource-server-registration] }
+    /resource-servers/{resourceServerId}:
+      { flows: [developer.portal-sign-in, developer.resource-server-registration] }
+    /flow-test: { flows: [developer.portal-sign-in, developer.flow-test] }
+    /flow-test/callback: { flows: [developer.flow-test] }
+
+  ceremony-app:
+    /interaction/{interactionId}:
       {
-        flow:
+        flows:
           [
-            console-fresh-authentication,
-            console-security,
-            console-sessions,
-            console-passkeys,
-            console-authenticator-app,
-            console-recovery-codes,
-            console-linked-sign-ins,
-            console-address,
-            console-profile,
-            console-connected-apps,
-            console-account-deletion,
+            core.sign-in,
+            core.sign-up,
+            core.account-verification,
+            core.password-reset,
+            core.passkey,
+            core.passkey-sign-up,
+            core.totp,
+            core.recovery-code,
+            core.profile-completion,
+            core.select-account,
+            core.account-setup,
+            core.consent,
+            core.device-grant,
+            core.approval,
+            core.logout,
+            federation.upstream-sign-in,
+            federation.upstream-link,
+            federation.wallet-sign-in,
+            federation.wallet-link,
+            core.realm-brand,
           ],
       }
-    POST /actions/language: { flow: [console-language] }
-  # The routes of the developer portal (apps/developer-portal, #710), by app, as the consoles' above: its paths are kept
-  # apart from the auth server's operations.
-  developer-portal:
-    GET /auth/login: { flow: [portal-sign-in] }
-    GET /auth/callback: { flow: [portal-sign-in] }
-    POST /auth/logout: { flow: [portal-sign-in] }
-    GET /login: { flow: [portal-sign-in] }
-    GET /register: { flow: [portal-sign-in] }
-    GET /: { flow: [portal-dashboard] }
-    GET /dashboard: { flow: [portal-sign-in, portal-dashboard] }
-    GET /clients: { flow: [portal-sign-in] }
-    GET /clients/new: { flow: [portal-sign-in, add-app] }
-    GET /clients/{clientId}: { flow: [portal-sign-in, client-sessions] }
-    GET /cimd: { flow: [portal-sign-in, cimd-validation] }
-    GET /search: { flow: [portal-sign-in, portal-search] }
-    GET /token-inspector: { flow: [portal-sign-in, token-inspection] }
-    GET /resource-servers: { flow: [portal-sign-in] }
-    GET /resource-servers/new: { flow: [portal-sign-in, resource-server-registration] }
-    GET /resource-servers/{resourceServerId}:
-      { flow: [portal-sign-in, resource-server-registration] }
-    GET /flow-test: { flow: [portal-sign-in, flow-test] }
-    GET /flow-test/callback: { flow: [flow-test] }
+    /admin-enrolment: { flows: [core.admin-enrolment] }
+    /error:
+      {
+        flows:
+          [
+            core.authorization,
+            core.logout,
+            core.approval,
+            core.device-grant,
+            core.admin-enrolment,
+            core.account-end,
+          ],
+      }

@@ -3,7 +3,7 @@ import {
   type JsonSchema,
   stepNamed,
 } from '@qauth-labs/shared-interaction-contract';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { createFipaMapper, FIPA_SERVES_ALL, type FipaRoundContext } from './fipa-mapper';
 import { createInteractionMapper } from './interaction-mapper';
@@ -120,13 +120,14 @@ function schemaAt(
     return branch;
   }
   const [head, ...rest] = path;
+  assert.isDefined(head);
   if (branches !== undefined) {
     const branch = branches.find((candidate) => {
       const properties = (candidate['properties'] ?? {}) as Record<string, JsonSchema>;
       return Object.entries(value as object).every(
         ([key, member]) =>
           key in properties &&
-          (properties[key]['const'] === undefined || properties[key]['const'] === member)
+          (properties[key]?.['const'] === undefined || properties[key]['const'] === member)
       );
     });
     if (branch === undefined) throw new Error(`no branch describes ${JSON.stringify(value)}`);

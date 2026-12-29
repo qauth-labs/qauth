@@ -13,6 +13,8 @@ vi.mock('../../../config/env', () => ({
   env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, SESSION_COOKIE_TTL: 86_400, NODE_ENV: 'test' },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { AccountDeletionConflictError } from '../../helpers/account-deletion-errors';
 import { AccountVerificationConflictError } from '../../helpers/account-verification-errors';
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
@@ -750,7 +752,8 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
             ['/groups/{groupId}/required-action-jobs', 'post'],
             ['/groups/{groupId}/required-action-jobs/{jobId}', 'get'],
           ].map(([path, method]) => {
-            const operation = document.paths[`/admin/v1-rc.0/realms/{realmId}${path}`]?.[method];
+            const operation =
+              document.paths[`/admin/v1-rc.0/realms/{realmId}${path}`]?.[defined(method)];
             return [
               `${method} ${path}`,
               [
@@ -809,8 +812,9 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       expect(
         document.paths['/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports']?.['post']
       ).toMatchObject({ operationId: 'idJagSubjects.imports.plan', 'x-qauth-class': 'read' });
-      const verify =
-        document.paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/verification']['post'];
+      const verify = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/verification']?.['post']
+      );
       expect(verify).toMatchObject({
         operationId: 'users.verify',
         'x-qauth-class': 'security',
@@ -819,7 +823,9 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       });
       expect(JSON.stringify(verify['requestBody'])).toContain('AdminAccountVerificationRequest');
       expect(JSON.stringify(verify['responses'])).toContain('AdminAccountVerification');
-      const remove = document.paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}']['delete'];
+      const remove = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}']?.['delete']
+      );
       expect(remove).toMatchObject({
         operationId: 'users.delete',
         'x-qauth-class': 'security',
@@ -832,7 +838,7 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       const paths = document.paths;
       const operationsOf = (path: string) =>
         Object.fromEntries(
-          Object.entries(paths[`/admin/v1-rc.0/realms/{realmId}/users${path}`]).map(
+          Object.entries(defined(paths[`/admin/v1-rc.0/realms/{realmId}/users${path}`])).map(
             ([method, operation]) => [method, operation['operationId']]
           )
         );
@@ -844,14 +850,16 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       });
       expect(operationsOf('/{userId}/disable')).toEqual({ post: 'users.disable' });
       expect(operationsOf('/{userId}/enable')).toEqual({ post: 'users.enable' });
-      expect(paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/enable']['post']).toMatchObject({
+      expect(
+        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/enable']?.['post']
+      ).toMatchObject({
         'x-qauth-class': 'security',
         'x-qauth-permission': 'users.security',
         'x-qauth-effects': ['credential-path'],
       });
-      expect(paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/disable']['post']).toMatchObject(
-        { 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' }
-      );
+      expect(
+        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/disable']?.['post']
+      ).toMatchObject({ 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' });
       // The operations on a user's credentials (#1323): the send a write,
       // every other one a security operation, none of them a link's creation.
       expect(operationsOf('/{userId}/links/send')).toEqual({ post: 'users.links.send' });
@@ -868,7 +876,7 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         delete: 'users.linkedAccounts.delete',
       });
       expect(
-        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send']['post']
+        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send']?.['post']
       ).toMatchObject({ 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' });
       for (const path of [
         '/links/copy',
@@ -879,7 +887,7 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         '/linked-accounts/{credentialId}',
       ]) {
         for (const operation of Object.values(
-          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]
+          defined(paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`])
         )) {
           expect(operation, path).toMatchObject({
             'x-qauth-class': 'security',
@@ -908,18 +916,18 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       expect(operationsOf('/{userId}/export')).toEqual({ get: 'users.export' });
       for (const path of ['/sessions', '/consents', '/linked-accounts', '/export']) {
         expect(
-          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]['get'],
+          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]?.['get'],
           path
         ).toMatchObject({ 'x-qauth-class': 'read', 'x-qauth-permission': 'users.read' });
       }
       for (const path of ['/sessions/{sessionId}', '/consents/{consentId}']) {
         expect(
-          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]['delete'],
+          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]?.['delete'],
           path
         ).toMatchObject({ 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' });
       }
       expect(
-        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all']['post']
+        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all']?.['post']
       ).toMatchObject({
         'x-qauth-class': 'security',
         'x-qauth-permission': 'users.security',

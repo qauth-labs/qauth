@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -61,12 +62,15 @@ function realmRow(overrides: Partial<Realm> = {}): Realm {
   };
 }
 
+/** An insert that returns the row it wrote: the client answers it with one row of no values. */
+const INSERT_RETURNING = /^insert\b[\s\S]*\breturning\b/i;
+
 interface CapturedQuery {
   readonly text: string;
   readonly values: readonly unknown[];
 }
 
-/** A `pg` client that records queries and answers each with no row. */
+/** A `pg` client that records queries and answers each but such an insert with no row. */
 function createRecordingDb(): { db: DbClient; queries: CapturedQuery[] } {
   const queries: CapturedQuery[] = [];
   const client = {
@@ -74,7 +78,8 @@ function createRecordingDb(): { db: DbClient; queries: CapturedQuery[] } {
       const text = typeof config === 'string' ? config : (config.text ?? '');
       const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
       queries.push({ text, values: params });
-      return Promise.resolve({ rows: [], rowCount: 0, fields: [], command: '', oid: 0 });
+      const rows = INSERT_RETURNING.test(text) ? [[]] : [];
+      return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
     },
   };
   return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
@@ -85,7 +90,7 @@ function insertedValue(query: CapturedQuery, column: string): unknown {
   const columns = /insert into "realms" \(([^)]*)\)/.exec(query.text)?.[1];
   if (columns === undefined) throw new Error(`not an insert into realms: ${query.text}`);
   const names = columns.split(', ').map((name) => name.replaceAll('"', ''));
-  const values = /values \(([^)]*)\)/.exec(query.text)?.[1].split(', ') ?? [];
+  const values = defined(/values \(([^)]*)\)/.exec(query.text)?.[1]).split(', ') ?? [];
   const placeholder = values[names.indexOf(column)];
   if (placeholder === 'default') return 'default';
   const value = query.values[Number(placeholder?.slice(1)) - 1];
@@ -275,14 +280,14 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
 
     await createRealmsRepository(db, { seeds }).create({ name: 'seeded' });
 
-    expect(insertedValue(queries[0], 'access_token_lifespan')).toBe(900);
-    expect(insertedValue(queries[0], 'refresh_token_lifespan')).toBe(604800);
-    expect(insertedValue(queries[0], 'dynamic_registration_allowed_scopes')).toEqual([
+    expect(insertedValue(defined(queries[0]), 'access_token_lifespan')).toBe(900);
+    expect(insertedValue(defined(queries[0]), 'refresh_token_lifespan')).toBe(604800);
+    expect(insertedValue(defined(queries[0]), 'dynamic_registration_allowed_scopes')).toEqual([
       'openid',
       'profile',
     ]);
-    expect(insertedValue(queries[0], 'max_environment_laxity')).toBe('production');
-    expect(insertedValue(queries[0], 'policies')).toEqual({
+    expect(insertedValue(defined(queries[0]), 'max_environment_laxity')).toBe('production');
+    expect(insertedValue(defined(queries[0]), 'policies')).toEqual({
       tokens: {
         developmentAccessTokenLifespanSeconds: 28800,
         adminAccessTokenLifespanSeconds: 600,
@@ -290,8 +295,8 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
       registration: { cimd: { enabled: true } },
       password: { minScore: 2 },
     });
-    expect(insertedValue(queries[0], 'policy_schema_version')).toBe('1-rc.0');
-    expect(insertedValue(queries[0], 'policies_version')).toBe(1);
+    expect(insertedValue(defined(queries[0]), 'policy_schema_version')).toBe('1-rc.0');
+    expect(insertedValue(defined(queries[0]), 'policies_version')).toBe(1);
   });
 
   it('stores the seed of the column-backed fields whatever the creator passes', async () => {
@@ -309,14 +314,14 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
     await createRealmsRepository(db, { seeds }).create(forged);
     await createRealmsRepository(db).create(forged);
 
-    expect(insertedValue(queries[0], 'access_token_lifespan')).toBe(900);
-    expect(insertedValue(queries[0], 'refresh_token_lifespan')).toBe(604800);
-    expect(insertedValue(queries[0], 'dynamic_registration_allowed_scopes')).toEqual([
+    expect(insertedValue(defined(queries[0]), 'access_token_lifespan')).toBe(900);
+    expect(insertedValue(defined(queries[0]), 'refresh_token_lifespan')).toBe(604800);
+    expect(insertedValue(defined(queries[0]), 'dynamic_registration_allowed_scopes')).toEqual([
       'openid',
       'profile',
     ]);
-    expect(insertedValue(queries[0], 'max_environment_laxity')).toBe('production');
-    expect(insertedValue(queries[0], 'policies_version')).toBe(1);
+    expect(insertedValue(defined(queries[0]), 'max_environment_laxity')).toBe('production');
+    expect(insertedValue(defined(queries[0]), 'policies_version')).toBe(1);
     // Without the policy seed, the column defaults, until the boot step fills them.
     for (const column of [
       'access_token_lifespan',
@@ -324,7 +329,7 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
       'dynamic_registration_allowed_scopes',
       'max_environment_laxity',
     ]) {
-      expect(insertedValue(queries[1], column), column).toBe('default');
+      expect(insertedValue(defined(queries[1]), column), column).toBe('default');
     }
   });
 
@@ -365,7 +370,7 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
       realms.update(id, { enabled: false, policies: undefined } as unknown as UpdateRealm)
     ).rejects.toThrow('not found');
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toMatch(
+    expect(queries[0]?.text).toMatch(
       /^update "realms" set "enabled" = \$1, "updated_at" = \$2 where/
     );
   });
@@ -375,8 +380,8 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
 
     await createRealmsRepository(db).create({ name: 'plain' });
 
-    expect(insertedValue(queries[0], 'policies')).toBe('default');
-    expect(insertedValue(queries[0], 'policies_version')).toBe('default');
+    expect(insertedValue(defined(queries[0]), 'policies')).toBe('default');
+    expect(insertedValue(defined(queries[0]), 'policies_version')).toBe('default');
   });
 
   it('stores the seed whatever policies the creator passes, so nothing unparsed reaches realms.policies', async () => {
@@ -391,14 +396,14 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
     await createRealmsRepository(db, { seeds }).create(forged);
     await createRealmsRepository(db).create(forged);
 
-    expect(insertedValue(queries[0], 'policies')).toEqual(
+    expect(insertedValue(defined(queries[0]), 'policies')).toEqual(
       splitRealmPolicies(SEED_DOCUMENT).members
     );
-    expect(insertedValue(queries[0], 'policy_schema_version')).toBe('1-rc.0');
-    expect(insertedValue(queries[0], 'policies_version')).toBe(1);
+    expect(insertedValue(defined(queries[0]), 'policy_schema_version')).toBe('1-rc.0');
+    expect(insertedValue(defined(queries[0]), 'policies_version')).toBe(1);
     // Without the policy seed, the column defaults: no policies.
-    expect(insertedValue(queries[1], 'policies')).toBe('default');
-    expect(insertedValue(queries[1], 'policies_version')).toBe('default');
+    expect(insertedValue(defined(queries[1]), 'policies')).toBe('default');
+    expect(insertedValue(defined(queries[1]), 'policies_version')).toBe('default');
     expect(JSON.stringify(queries)).not.toContain('a-secret-value');
   });
 
@@ -421,11 +426,11 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
     );
 
     expect(written).toBeUndefined();
-    expect(queries[0].text).toMatch(
+    expect(queries[0]?.text).toMatch(
       /^update "realms" set .*"policies_version" = \$\d+.* where \("realms"."id" = \$\d+ and "realms"."policies_version" = \$\d+\) returning/
     );
-    expect(queries[0].values).toContain(4);
-    expect(queries[0].values.at(-1)).toBe(3);
+    expect(queries[0]?.values).toContain(4);
+    expect(queries[0]?.values.at(-1)).toBe(3);
   });
 
   it('refuses an expected counter that is not a whole number, 0 or more', async () => {

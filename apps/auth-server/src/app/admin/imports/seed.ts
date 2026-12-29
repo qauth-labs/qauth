@@ -329,11 +329,14 @@ export interface SeedResult {
  * it boots.
  */
 export class SeedPoliciesNotStoredError extends Error {
-  constructor(readonly realm: string) {
+  readonly realm: string;
+
+  constructor(realm: string) {
     super(
       `Realm "${realm}" has no stored policies yet. Start the auth server once against this ` +
         "database (it stores each realm's policies at boot), then run the seed again."
     );
+    this.realm = realm;
     this.name = 'SeedPoliciesNotStoredError';
   }
 }
@@ -343,8 +346,11 @@ export type SeedServer = ImportStateServer & Pick<FastifyInstance, 'db' | 'passw
 
 /** The realm the file names does not exist. */
 export class SeedRealmNotFoundError extends Error {
-  constructor(readonly realm: string) {
+  readonly realm: string;
+
+  constructor(realm: string) {
     super(`Realm "${realm}" not found`);
+    this.realm = realm;
     this.name = 'SeedRealmNotFoundError';
   }
 }

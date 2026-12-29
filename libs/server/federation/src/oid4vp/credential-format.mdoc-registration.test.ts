@@ -178,9 +178,9 @@ describe('registering a second Credential Format', () => {
     );
 
     expect(validated).toHaveLength(1);
-    expect(validated[0].format).toBe('mso_mdoc');
-    expect(validated[0].credentialType).toBe('org.iso.18013.5.1.mDL');
-    expect(ValidatedIssuer.isValidated(validated[0].issuer)).toBe(true);
+    expect(validated[0]?.format).toBe('mso_mdoc');
+    expect(validated[0]?.credentialType).toBe('org.iso.18013.5.1.mDL');
+    expect(ValidatedIssuer.isValidated(validated[0]?.issuer)).toBe(true);
   });
 
   it('still refuses a registered format the active profile forbids', async () => {

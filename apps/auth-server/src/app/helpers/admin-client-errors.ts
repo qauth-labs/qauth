@@ -1,7 +1,8 @@
 /**
- * An admin deletion of a client a service account binds (#522): the service
- * account is its client's, and goes first. 409, as the database's foreign key
- * would refuse the deletion anyway.
+ * An admin change or deletion of a client a service account binds (#522): the
+ * client is the service account's, which only the operations of service
+ * accounts manage. 409, as the database's foreign key would refuse the
+ * deletion anyway.
  */
 export class ClientOfServiceAccountError extends Error {
   readonly statusCode = 409;
@@ -9,7 +10,7 @@ export class ClientOfServiceAccountError extends Error {
 
   constructor() {
     super(
-      "The client is a service account's: remove or disable the service account first, and the client goes with it"
+      "The client is a service account's, so it is neither changed nor deleted on its own: disable the service account, or delete it and the client goes with it"
     );
     this.name = 'ClientOfServiceAccountError';
   }
@@ -35,11 +36,13 @@ const SERVICE_ACCOUNT_ROLE_REFUSALS: Readonly<Record<ServiceAccountRoleRefusal, 
  * `409`, the `conflict` problem document, saying what the client is.
  */
 export class ServiceAccountRolesConflictError extends Error {
+  readonly refusal: ServiceAccountRoleRefusal;
   readonly statusCode = 409;
   readonly code = 'CONFLICT';
 
-  constructor(readonly refusal: ServiceAccountRoleRefusal) {
+  constructor(refusal: ServiceAccountRoleRefusal) {
     super(SERVICE_ACCOUNT_ROLE_REFUSALS[refusal]);
+    this.refusal = refusal;
     this.name = 'ServiceAccountRolesConflictError';
   }
 }
@@ -53,13 +56,15 @@ export class ServiceAccountRolesConflictError extends Error {
  * instead. Its URL is the client's `client_id`, no secret.
  */
 export class ClientManagedByDocumentError extends Error {
+  readonly document: string;
   readonly statusCode = 409;
   readonly code = 'CONFLICT';
 
-  constructor(readonly document: string) {
+  constructor(document: string) {
     super(
       `The client's settings come from its Client ID Metadata Document, ${document}: change the document, not the client`
     );
+    this.document = document;
     this.name = 'ClientManagedByDocumentError';
   }
 }

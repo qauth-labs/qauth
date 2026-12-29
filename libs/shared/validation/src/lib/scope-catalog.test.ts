@@ -37,7 +37,8 @@ describe('the system scopes (#702)', () => {
   it('are frozen', () => {
     expect(Object.isFrozen(SYSTEM_SCOPES)).toBe(true);
     expect(Object.isFrozen(SYSTEM_SCOPES[0])).toBe(true);
-    expect(Object.isFrozen(SYSTEM_SCOPES[0].text)).toBe(true);
+    expect(SYSTEM_SCOPES[0]).toBeDefined();
+    expect(Object.isFrozen(SYSTEM_SCOPES[0]?.text)).toBe(true);
   });
 
   it('are matched exactly, as scopes are case-sensitive', () => {

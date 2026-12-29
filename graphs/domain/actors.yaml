@@ -1,0 +1,34 @@
+# QAuth's actors and the scopes each one holds (ADR-019 Decision 7, #564). An actor is the caller of one API family,
+# under the family's name in the code (API_FAMILIES). A policy names one in `actor` and one of its scopes in `needs`;
+# `nx run graphs:check` fails a policy whose scope its actor's note does not list (`scope-unknown`).
+#
+# The scopes are independent: a write scope reaches no read. The OAuth and OIDC flows run as the server for a protocol
+# caller, so their actions are internal and need no policy; a dynamic registration that carries a developer's token is
+# the exception, and client.yaml holds its policy. The policies of each entity come with the flows that touch it.
+schema: delurio-graph/0
+kind: domain
+id: qauth
+
+actors:
+  admin:
+    kind: human
+    title: an operator of the deployment
+    note: >-
+      Calls the admin API with qauth:admin:read, qauth:admin:write or qauth:admin:security: one scope per class of
+      permission, the last for security operations. A scope alone grants nothing: it is intersected with the caller's
+      admin roles. A service account calls the same API with the same scopes.
+    source: apps/auth-server/src/app/helpers/admin-scopes.ts:48
+  account:
+    kind: human
+    title: an end user, on their own account
+    note: >-
+      Calls the account API with qauth:account:read or qauth:account:write. Every operation acts on the token's own
+      user.
+    source: apps/auth-server/src/app/api-conventions/families.ts:84
+  developer:
+    kind: human
+    title: a developer, on the clients they own
+    note: >-
+      Calls the developer API with qauth:developer:read or qauth:developer:write. Every operation acts on what the
+      token's user owns.
+    source: apps/auth-server/src/app/api-conventions/families.ts:85

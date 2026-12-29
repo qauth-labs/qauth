@@ -63,11 +63,7 @@ export function storedScopeOf(entry: RealmFileScope): StoredScope {
   const clients = entry.clients ?? ANY_CLIENT;
   return {
     scope: entry.scope,
-    text: Object.fromEntries(
-      Object.keys(entry.text)
-        .sort(byCodeUnit)
-        .map((locale) => [locale, entry.text[locale]])
-    ),
+    text: Object.fromEntries(Object.entries(entry.text).sort(([a], [b]) => byCodeUnit(a, b))),
     sensitive: entry.sensitive === true,
     clients: clients === ANY_CLIENT ? ANY_CLIENT : [...new Set(clients)].sort(byCodeUnit),
   };

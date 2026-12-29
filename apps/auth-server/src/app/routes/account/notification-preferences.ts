@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { accountOperation } from '../../helpers/account-operation-guard';
 import { accountPoliciesOf } from '../../helpers/account-policies';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { requestRealm } from '../../helpers/request-realm';
 import { noticeAddressOf } from '../../helpers/security-notice';
 import { tokenUserIdOf } from './token-subject';
@@ -65,7 +66,7 @@ export function registerAccountNotificationPreferenceRoutes(fastify: FastifyInst
       'x-qauth-errors': [401, 403],
       response: { 200: notificationPreferencesSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request) => {
       const realm = requestRealm(request);
       const off = noticesSwitchedOff(accountPoliciesOf(fastify, realm).notices);

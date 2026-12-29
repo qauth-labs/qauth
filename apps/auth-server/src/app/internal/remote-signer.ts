@@ -2,6 +2,7 @@ import { createTlsKeyExchangeRecorder } from '@qauth-labs/core-crypto';
 import {
   createRemoteSigner,
   DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS,
+  DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT,
   type RemoteSignerEvent,
   type RemoteSignerOptions,
   SIGNER_MAX_ANSWER_BYTES,
@@ -83,19 +84,30 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   role_refused:
     "The signer service refused the call for the role this process's certificate maps to: either that role may not make it (SIGNER_POLICY), or the certificate maps to another role than the process serves (map its SAN to the process's role in the signer's INTERNAL_PEER_ROLES, and give each role a process and a certificate of its own)",
   rate_limited: 'The signer service refused a call for the rate of this peer',
+  busy: 'A signer call was not sent: its realm has too many calls running or waiting',
 });
 
 /** Write what the remote signer reports to `log`: never a value of a request. */
 export function logRemoteSignerEvent(log: FastifyBaseLogger, event: RemoteSignerEvent): void {
   switch (event.type) {
     case 'circuit_opened':
+      if (event.realmId !== undefined) {
+        log.error(
+          { failures: event.failures, openMs: event.openMs, realmId: event.realmId },
+          "The signer service answered none of a realm's calls in time: that realm's calls answer 503 at once until one gets through"
+        );
+        return;
+      }
       log.error(
         { failures: event.failures, openMs: event.openMs },
         'The signer service failed calls in a row: calls to it answer 503 at once until one gets through'
       );
       return;
     case 'circuit_closed':
-      log.info('The signer service answers again');
+      log.info(
+        event.realmId === undefined ? {} : { realmId: event.realmId },
+        'The signer service answers again'
+      );
       return;
     case 'call_failed': {
       const fields = {
@@ -141,6 +153,9 @@ export function createAppRemoteSigner(
     // client's is the same, so neither waits past it.
     timeoutMs: settings.limits?.attemptTimeoutMs ?? DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS,
     maxResponseBytes: SIGNER_MAX_ANSWER_BYTES,
+    // A connection for each call the remote signer lets run, so none waits
+    // for one inside its deadline.
+    maxSockets: DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT,
     allowX25519Downgrade: settings.tls.allowX25519Downgrade === true,
     // One line at the first connection, and one more only when the signer
     // service's key exchange changes (#1188).

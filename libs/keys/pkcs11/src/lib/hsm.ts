@@ -50,7 +50,7 @@ export async function callAsync<T>(operation: string, run: () => Promise<T>): Pr
 /** A `CK_ULONG` the binding returns as bytes in the platform's order (little-endian on every target QAuth builds for). */
 export function ulongOf(bytes: Buffer): bigint {
   let value = 0n;
-  for (let i = bytes.length - 1; i >= 0; i--) value = (value << 8n) | BigInt(bytes[i]);
+  for (let i = bytes.length - 1; i >= 0; i--) value = (value << 8n) | BigInt(bytes.readUInt8(i));
   return value;
 }
 
@@ -176,14 +176,19 @@ function unreadable(error: unknown): boolean {
   return returned(error, CKR.CKR_ATTRIBUTE_TYPE_INVALID, CKR.CKR_ATTRIBUTE_SENSITIVE);
 }
 
-/** A `CK_BBOOL` that is true: any byte other than zero. */
-function isTrue(value: Buffer): boolean {
-  return value.some((byte) => byte !== 0);
+/** A `CK_BBOOL` that is true: any byte other than zero. A missing value is not. */
+function isTrue(value: Buffer | undefined): boolean {
+  return value !== undefined && value.some((byte) => byte !== 0);
 }
 
 /** A `CK_BBOOL` that is false; a missing value is not. */
-function isFalse(value: Buffer): boolean {
-  return value.length > 0 && value.every((byte) => byte === 0);
+function isFalse(value: Buffer | undefined): boolean {
+  return value !== undefined && value.length > 0 && value.every((byte) => byte === 0);
+}
+
+/** Whether a `CK_ULONG` attribute is `expected`; a missing value is not. */
+function isUlong(value: Buffer | undefined, expected: bigint): boolean {
+  return value !== undefined && ulongOf(value) === expected;
 }
 
 /** The key ID as a number, for ordering: `0x0002` and `0x02` are the same version. */
@@ -220,11 +225,11 @@ function scanKeys(
   const read = handles.map((handle) => {
     // The ID alone first: a key whose other attributes cannot be read is
     // refused alone, not the whole label.
-    const id = Buffer.from(
-      call('C_GetAttributeValue', () =>
-        pkcs11.C_GetAttributeValue(session, handle, [{ type: binding.CKA_ID }])
-      )[0].value
+    const [idAttribute] = call('C_GetAttributeValue', () =>
+      pkcs11.C_GetAttributeValue(session, handle, [{ type: binding.CKA_ID }])
     );
+    if (idAttribute === undefined) throw new Pkcs11CallError('C_GetAttributeValue', undefined);
+    const id = Buffer.from(idAttribute.value);
     let values: Buffer[];
     try {
       values = call('C_GetAttributeValue', () =>
@@ -275,8 +280,8 @@ function scanKeys(
         ...(id.length > MAX_KEY_ID_BYTES
           ? [`has a CKA_ID longer than ${MAX_KEY_ID_BYTES} bytes`]
           : []),
-        ...(ulongOf(keyType) !== BigInt(binding.CKK_AES) ? ['is not an AES key'] : []),
-        ...(ulongOf(valueLength) !== 32n ? ['is not 256 bits long'] : []),
+        ...(!isUlong(keyType, BigInt(binding.CKK_AES)) ? ['is not an AES key'] : []),
+        ...(!isUlong(valueLength, 32n) ? ['is not 256 bits long'] : []),
         ...(isTrue(token) ? [] : ['is a session object, not a token object']),
         ...(isTrue(isPrivate) ? [] : ['is a public object, usable without logging in']),
       ],

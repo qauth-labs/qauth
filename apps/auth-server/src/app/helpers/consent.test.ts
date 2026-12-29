@@ -10,7 +10,7 @@ import {
   administrativeConsentFor,
   administrativeConsentScopes,
   administrativeConsentStands,
-  canSkipConsent,
+  canSkipConsent as canSkipConsentAt,
   describeDuration,
   filterRequestedScopes,
   forcesLoginPrompt,
@@ -36,6 +36,16 @@ function client(overrides: Partial<OAuthClientLike> = {}): OAuthClientLike {
     ...overrides,
   };
 }
+
+/** {@link canSkipConsentAt} for a code that goes to a web host. */
+const canSkipConsent = (
+  stored: Parameters<typeof canSkipConsentAt>[0],
+  of: OAuthClientLike,
+  scopes: string[],
+  resources: readonly string[],
+  userConsentOnly?: readonly string[]
+): boolean =>
+  canSkipConsentAt(stored, of, scopes, resources, 'https://app.example/callback', userConsentOnly);
 
 /** An operator-flagged `web_redirect` client, such as the portal (ADR-017 Decision 2). */
 function webRedirect(overrides: Partial<OAuthClientLike> = {}): OAuthClientLike {
@@ -195,6 +205,31 @@ describe('canSkipConsent', () => {
     expect(canSkipConsent(covering, agent, [], [])).toBe(false);
     expect(canSkipConsent(covering, client(), ['email'], [A])).toBe(true);
     expect(canSkipConsent(covering, agent, ['email'], [A])).toBe(false);
+  });
+
+  // draft-ietf-oauth-v2-1@17 §7.3.1: a request is processed as if nothing was
+  // approved before, unless the client's identity can be assured.
+  it.each([
+    'http://127.0.0.1:49152/callback',
+    'http://localhost:49152/callback',
+    'http://[::1]:49152/callback',
+    'https://localhost:8443/callback',
+    'com.example.notes:/callback',
+  ])('never skips the screen for a public client whose code goes to %s', (redirectUri) => {
+    const covering = consent({ scopes: ['email'], resourceScopes: { [A]: ['email'] } });
+    const native = client({ tokenEndpointAuthMethod: 'none' });
+    expect(canSkipConsentAt(covering, native, ['email'], [], redirectUri)).toBe(false);
+    expect(canSkipConsentAt(covering, native, [], [], redirectUri)).toBe(false);
+    expect(canSkipConsentAt(covering, native, ['email'], [A], redirectUri)).toBe(false);
+    // A client that authenticates when it redeems the code is another matter.
+    expect(canSkipConsentAt(covering, client(), ['email'], [], redirectUri)).toBe(true);
+  });
+
+  it('skips it for a public client whose code goes to a web host over https', () => {
+    const covering = consent({ scopes: ['email'] });
+    expect(
+      canSkipConsent(covering, client({ tokenEndpointAuthMethod: 'none' }), ['email'], [])
+    ).toBe(true);
   });
 
   // #656, draft-ietf-oauth-v2-1@17 §7.3.1: the CLI client scripts sign in

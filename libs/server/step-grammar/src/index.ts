@@ -22,6 +22,7 @@ export {
   MAX_INTERACTION_TYPES_SUPPORTED,
   NEVER_REDIRECTED,
 } from './lib/fipa-mapper';
+export { FIPA_WIRE_PATH, fipaWireSchema } from './lib/fipa-wire';
 export {
   type AnyGrammarStep,
   defineStep,

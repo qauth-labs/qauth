@@ -9,6 +9,7 @@ import {
   checkTokenMapper,
   MAX_TOKEN_MAPPERS_PER_ATTACHMENT,
 } from '@qauth-labs/shared-claim-mappers';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { exportRealmFile } from '../exports/realm-file';
@@ -161,9 +162,9 @@ describe('the mappers section (#704)', () => {
     expect(plan.approvalRequired).toBe(true);
     expect(plan.permissions).toEqual(['mappers.security']);
     // A created mapper is shown whole: its attachment, name and definition.
-    expect(plan.changes[2].after).toEqual({ scope: 'notes:read', name: 'Tier', definition: TIER });
-    expect(plan.changes[0].before).toEqual(ROLES);
-    expect(plan.changes[0].after).toEqual({ ...ROLES, client: 'notes-web' });
+    expect(plan.changes[2]?.after).toEqual({ scope: 'notes:read', name: 'Tier', definition: TIER });
+    expect(plan.changes[0]?.before).toEqual(ROLES);
+    expect(plan.changes[0]?.after).toEqual({ ...ROLES, client: 'notes-web' });
   });
 
   it('keeps a mapper the file leaves out unless the import prunes, and a file without the section changes none', () => {
@@ -546,14 +547,14 @@ describe('applying the mappers (#704)', () => {
 
     const forged: ImportPlan = {
       ...plan,
-      changes: [{ ...plan.changes[0], path: 'name', before: 'Roles', after: 'Other' }],
+      changes: [{ ...defined(plan.changes[0]), path: 'name', before: 'Roles', after: 'Other' }],
     };
     await expect(new FakeRealm().apply(forged)).rejects.toBeInstanceOf(ImportApplyError);
     const elsewhere: ImportPlan = {
       ...plan,
       changes: [
         {
-          ...plan.changes[0],
+          ...defined(plan.changes[0]),
           op: 'create',
           path: '',
           before: null,

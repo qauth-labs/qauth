@@ -9,6 +9,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -19,6 +20,7 @@ import {
   generateJwtPem,
   registerPasswordAccount,
   resetE2eState,
+  signedInSession,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 
@@ -265,17 +267,24 @@ describe('the account API’s sign-in methods and password change (#1107, real c
     return (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
   }
 
-  /** An account API token, as the code exchange mints it for the account console. */
+  /** An account API token, as the code exchange mints it for the account console: it
+   * names a live session of its sign-in, or none with `sid: null`, as a refreshed one.
+   */
   async function token(
     userId: string,
-    claims: {
+    {
+      sid,
+      ...claims
+    }: {
       authTime?: number;
       amr?: readonly string[];
-      sid?: string;
+      sid?: string | null;
       act?: { sub: string };
     } = {}
   ): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,
@@ -283,6 +292,7 @@ describe('the account API’s sign-in methods and password change (#1107, real c
         aud: ACCOUNT_AUDIENCE,
         scope: 'qauth:account:read qauth:account:write',
         ...claims,
+        ...(named === null ? {} : { sid: named }),
       }
     );
   }
@@ -518,6 +528,29 @@ describe('the account API’s sign-in methods and password change (#1107, real c
 
       expect(await passwordHashOf(userId)).toBe(stored);
       expect(await eventsOf(PASSWORD_CHANGED, userId)).toEqual([]);
+    });
+
+    it('refuses the current password as the new one, and keeps a required update', async () => {
+      const { userId } = await passwordAccount();
+      const stored = await passwordHashOf(userId);
+      await app().repositories.userRequiredActions.add({
+        realmId,
+        userId,
+        action: 'update_password',
+        source: 'admin',
+      });
+
+      const same = await change(await freshPasswordToken(userId), {
+        currentPassword: E2E_PASSWORD,
+        newPassword: E2E_PASSWORD,
+      });
+
+      expect(same.statusCode, same.body).toBe(422);
+      expect(same.json()).toMatchObject({ code: 'weak_password', reasons: ['blocklisted'] });
+      expect(await passwordHashOf(userId)).toBe(stored);
+      expect(
+        await app().repositories.userRequiredActions.listForUser(realmId, userId)
+      ).toHaveLength(1);
     });
 
     it('challenges a stale sign-in and refuses an act-chain token', async () => {

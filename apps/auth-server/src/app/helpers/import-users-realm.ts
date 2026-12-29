@@ -1,5 +1,9 @@
 import { UPSTREAM_OIDC_TYPE_PATTERN } from '@qauth-labs/fastify-plugin-federation';
-import { type ProfileField, profileValueProblem } from '@qauth-labs/shared-user-profile';
+import {
+  type ProfileField,
+  profileValueProblem,
+  storedProfileText,
+} from '@qauth-labs/shared-user-profile';
 
 import type { ImportRecord } from './import-users-record';
 
@@ -207,8 +211,9 @@ export function planExtras(
     return [];
   });
 
-  const attributes = Object.entries(record.attributes ?? {}).flatMap(([name, value]) => {
+  const attributes = Object.entries(record.attributes ?? {}).flatMap(([name, text]) => {
     const field = realm.fields.find((candidate) => candidate.name === name);
+    const value = field === undefined ? text : storedProfileText(field, text);
     const reason =
       field === undefined
         ? 'unknown_attribute'

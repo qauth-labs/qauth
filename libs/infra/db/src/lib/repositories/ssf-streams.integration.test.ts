@@ -20,10 +20,11 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { NOT_VALID_BEFORE_MARGIN_MS } from '@qauth-labs/shared-validation';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type {
   Database,
@@ -93,7 +94,7 @@ describe('SSF streams integration (real Postgres)', () => {
       `INSERT INTO realms (name, ssf_transmitter_enabled, issuer) VALUES ($1, $2, $3) RETURNING id`,
       [name, options.ssf ?? true, `https://${name}.example.com`]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   async function client(realmId: string): Promise<{ id: string; clientId: string }> {
@@ -103,7 +104,7 @@ describe('SSF streams integration (real Postgres)', () => {
        VALUES ($1, $2, 'x', 'receiver', '[]', '["ssf:stream"]') RETURNING id`,
       [realmId, clientId]
     );
-    return { id: rows[0].id, clientId };
+    return { id: defined(rows[0]).id, clientId };
   }
 
   function newStream(realmId: string, receiverClientId: string): NewSsfStream {
@@ -310,6 +311,7 @@ describe('SSF streams integration (real Postgres)', () => {
       maxAttempts: 2,
     };
     const [first] = await queue.claim({ ...pick, now: NOW });
+    assert.isDefined(first);
     await queue.record(
       first,
       { result: 'retry', nextAttemptAt: NOW + 30_000, statusCode: 503, errorClass: 'http_status' },
@@ -332,6 +334,7 @@ describe('SSF streams integration (real Postgres)', () => {
     // is left out, rather than shown with the running attempt counted and the
     // lease's times.
     const [second] = await queue.claim({ ...pick, now: NOW + 30_000 });
+    assert.isDefined(second);
     expect(await streams.deliveryStatus(stream.id, NOW + 30_000)).toEqual({ pending: 1 });
     // A lease that ran out (its worker died) shows again.
     expect(
@@ -361,12 +364,14 @@ describe('SSF streams integration (real Postgres)', () => {
     const receiver = await client(realmId);
     const other = await client(realmId);
     const user = async (inRealm = realmId) =>
-      (
-        await pool().query<{ id: string }>(
-          `INSERT INTO users (realm_id) VALUES ($1) RETURNING id::text AS id`,
-          [inRealm]
-        )
-      ).rows[0].id;
+      defined(
+        (
+          await pool().query<{ id: string }>(
+            `INSERT INTO users (realm_id) VALUES ($1) RETURNING id::text AS id`,
+            [inRealm]
+          )
+        ).rows[0]
+      ).id;
     const consent = (userId: string, clientRowId: string, revokedAt: number | null = null) =>
       pool().query(
         `INSERT INTO oauth_consents (realm_id, user_id, oauth_client_id, revoked_at)
@@ -432,12 +437,14 @@ describe('SSF streams integration (real Postgres)', () => {
       LIFESPAN_SECONDS,
     ]);
     const user = async (enabled = true) =>
-      (
-        await pool().query<{ id: string }>(
-          `INSERT INTO users (realm_id, enabled) VALUES ($1, $2) RETURNING id::text AS id`,
-          [realmId, enabled]
-        )
-      ).rows[0].id;
+      defined(
+        (
+          await pool().query<{ id: string }>(
+            `INSERT INTO users (realm_id, enabled) VALUES ($1, $2) RETURNING id::text AS id`,
+            [realmId, enabled]
+          )
+        ).rows[0]
+      ).id;
     const refresh = (
       userId: string,
       family: { createdAt: number; sessionExpiresAt?: number | null }
@@ -499,12 +506,14 @@ describe('SSF streams integration (real Postgres)', () => {
     // with it.
     const DISABLED_AT = NOW - 60_000;
     const user = async (notValidBefore: number | null) =>
-      (
-        await pool().query<{ id: string }>(
-          `INSERT INTO users (realm_id, not_valid_before) VALUES ($1, $2) RETURNING id::text AS id`,
-          [realmId, notValidBefore]
-        )
-      ).rows[0].id;
+      defined(
+        (
+          await pool().query<{ id: string }>(
+            `INSERT INTO users (realm_id, not_valid_before) VALUES ($1, $2) RETURNING id::text AS id`,
+            [realmId, notValidBefore]
+          )
+        ).rows[0]
+      ).id;
     const refresh = (userId: string, issued: { familyCreatedAt: number; createdAt: number }) =>
       pool().query(
         `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_created_at, created_at, expires_at, revoked)
@@ -566,12 +575,14 @@ describe('SSF streams integration (real Postgres)', () => {
   it('relates a user by no refresh token its client was issued before it was last suspended (#1111)', async () => {
     const realmId = await realm();
     const receiver = await client(realmId);
-    const userId = (
-      await pool().query<{ id: string }>(
-        `INSERT INTO users (realm_id) VALUES ($1) RETURNING id::text AS id`,
-        [realmId]
-      )
-    ).rows[0].id;
+    const userId = defined(
+      (
+        await pool().query<{ id: string }>(
+          `INSERT INTO users (realm_id) VALUES ($1) RETURNING id::text AS id`,
+          [realmId]
+        )
+      ).rows[0]
+    ).id;
     const refresh = (issued: { familyCreatedAt: number; createdAt: number }) =>
       pool().query(
         `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_created_at, created_at, expires_at, revoked)
@@ -621,7 +632,7 @@ describe('SSF streams integration (real Postgres)', () => {
        VALUES ($1, $2, 'x', 'client', '[]', '["ssf:stream"]', $3) RETURNING id`,
       [realmId, clientId, audience === null ? null : JSON.stringify(audience)]
     );
-    return { id: rows[0].id, clientId };
+    return { id: defined(rows[0]).id, clientId };
   }
 
   /** A user of `realmId`. */
@@ -630,7 +641,7 @@ describe('SSF streams integration (real Postgres)', () => {
       `INSERT INTO users (realm_id, enabled) VALUES ($1, $2) RETURNING id::text AS id`,
       [realmId, enabled]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   /** A refresh token issued to `clientRowId` for `userId`, live at NOW unless told otherwise. */
@@ -666,7 +677,7 @@ describe('SSF streams integration (real Postgres)', () => {
       `SELECT issuer FROM realms WHERE id = $1`,
       [realmId]
     );
-    const issuer = rows[0].issuer;
+    const issuer = defined(rows[0]).issuer;
     const API = 'https://api.notes.example';
     const ADMIN = 'urn:qauth:aud:admin:v1-rc.0';
     const LIFESPAN_SECONDS = 3600;
@@ -854,8 +865,31 @@ describe('SSF streams integration (real Postgres)', () => {
     // The other stream's receiver is not related to its user either; its
     // delivery is still pending there.
     expect(await kept(other.stream.id)).toEqual([pendingElsewhere]);
+    // What only a pending delivery keeps has ended: the fan-out no longer lists
+    // it, while the queued delivery still finds it. An event the fan-out has not
+    // read keeps its subject listed, so that event is still queued.
+    const listed = async (streamId: string) =>
+      (await streams.listDestinations())
+        .find((destination) => destination.id === streamId)
+        ?.subjects.map((subject) => subject.id)
+        .sort();
+    expect(await listed(stream.id)).toEqual(['notes-app', related, unread].sort());
+    expect(await listed(other.stream.id)).toEqual([]);
+    expect(await streams.hasSubject(stream.id, { type: 'user', id: pending })).toBe(true);
+    // Added again, it is listed again, also when the stream is full; the
+    // receiver is still not related to the user, so the next sweep ends it.
+    const again = {
+      subjectKey: pending,
+      subject: { format: 'opaque', id: pending },
+      eventSubject: { type: 'user', id: pending },
+      verified: true,
+    };
+    expect(await actors.streams.addSubject(stream.id, again, 1)).toBe('added');
+    expect(await actors.streams.addSubject(stream.id, again, 1)).toBe('present');
+    expect(await listed(stream.id)).toContain(pending);
     // Repeating it deletes nothing new.
     expect(await actors.streams.sweepUserSubjects(NOW)).toBe(0);
+    expect(await listed(stream.id)).not.toContain(pending);
 
     // Once the pending delivery finishes and the fan-out reads the last
     // event, those subjects end too.
@@ -1081,30 +1115,30 @@ describe('SSF streams integration (real Postgres)', () => {
       await Promise.all([...rolePools.values()].map((rolePool) => rolePool.end()));
     });
 
-    it('sweeps as api, which reads the event store only through the function of 0055', async () => {
+    it('sweeps as api, which reads the event store only through the functions of 0055 and 0131', async () => {
       await sweepScenario(actors);
     });
 
-    it('keeps the event store from api, and the function from every other role', async () => {
+    it('keeps the event store from api, and the functions from every other role', async () => {
       const api = rolePool(USERS.api);
       for (const table of ['events', 'event_delivery_positions']) {
         await expect(api.query(`SELECT 1 FROM ${table} LIMIT 1`), table).rejects.toMatchObject({
           code: '42501',
         });
       }
-      const { rows } = await api.query<{ pending: boolean }>(
-        `SELECT ssf_subject_events_pending($1, $2) AS pending`,
-        [randomUUID(), randomUUID()]
-      );
-      expect(rows).toEqual([{ pending: false }]);
-      for (const user of [USERS.web, USERS.admin, USERS.signer, USERS.delivery]) {
-        await expect(
-          rolePool(user).query(`SELECT ssf_subject_events_pending($1, $2)`, [
-            randomUUID(),
-            randomUUID(),
-          ]),
-          user
-        ).rejects.toMatchObject({ code: '42501' });
+      for (const name of ['ssf_subject_events_pending', 'ssf_subject_fan_out_pending']) {
+        const ids = [randomUUID(), randomUUID()];
+        const { rows } = await api.query<{ pending: boolean }>(
+          `SELECT ${name}($1, $2) AS pending`,
+          ids
+        );
+        expect(rows, name).toEqual([{ pending: false }]);
+        for (const user of [USERS.web, USERS.admin, USERS.signer, USERS.delivery]) {
+          await expect(
+            rolePool(user).query(`SELECT ${name}($1, $2)`, ids),
+            `${name} as ${user}`
+          ).rejects.toMatchObject({ code: '42501' });
+        }
       }
     });
   });

@@ -126,7 +126,7 @@ describe('readAwsKmsSettings', () => {
     );
 
     expect(warnings.map((warning) => warning.variable)).toEqual(['KEK', 'KEK_PREVIOUS_PATH']);
-    expect(warnings[0].message).toContain('KEK_PROVIDER=aws-kms does not read it');
+    expect(warnings[0]?.message).toContain('KEK_PROVIDER=aws-kms does not read it');
     expect(warnings.map((warning) => warning.message).join('\n')).not.toContain('a-kek');
   });
 });

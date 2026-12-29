@@ -161,15 +161,14 @@ export async function checkAdminActChain(
   }
   // The token is the admin's client's, in the admin's realm: a client
   // suspended since the act session began ends it, also once the suspension
-  // is lifted (#1111), and so does one suspended now. A client the realm no
-  // longer holds is left to the session's own end, as `tokenClientRefusal`
-  // leaves one.
+  // is lifted (#1111), and so does one suspended now, and one the realm no
+  // longer holds, as `tokenClientRefusal` refuses its tokens.
   const adminClient = await request.server.repositories.oauthClients.findByClientId(
     adminRealm.id,
     session.adminClientId
   );
   if (
-    adminClient !== undefined &&
+    adminClient === undefined ||
     clientCredentialRefusal(adminClient, session.createdAt) !== null
   ) {
     throw noLongerValid();

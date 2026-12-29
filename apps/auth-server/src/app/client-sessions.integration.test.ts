@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   ADMIN_LISTENER_ENVIRONMENT,
   adminCallHeaders,
@@ -270,7 +272,8 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
   /** A developer's token for the developer API, with both of its scopes. */
   async function developerToken(developerId: string): Promise<string> {
     const realm = await defaultRealm();
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realm.id },
       {
         sub: developerId,
@@ -310,7 +313,7 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     payload?: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     return admin().inject({
       method,
       url,
@@ -554,6 +557,47 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     expect(again.statusCode).toBe(404);
   });
 
+  it('spends an unredeemed code of the client in a session that never served it, and tells no one', async () => {
+    const owner = await account();
+    const user = await account();
+    const reports = await client(owner);
+    const mail = await client(owner);
+    const signedIn = await session(user, [mail.id]);
+    const token = await developerToken(owner);
+    const realm = await defaultRealm();
+    const { rows } = await app().dbPool.query<{ id: string }>(
+      `INSERT INTO authorization_codes
+         (code, oauth_client_id, user_id, redirect_uri, code_challenge, scopes, expires_at, session_id)
+       VALUES ($1, $2, $3, 'https://reports.example/callback', $4, '["openid"]'::jsonb, $5, $6)
+       RETURNING id`,
+      [
+        randomBytes(32).toString('hex'),
+        reports.id,
+        user,
+        randomBytes(32).toString('base64url'),
+        Date.now() + 600_000,
+        signedIn.id,
+      ]
+    );
+    const url = `${DEVELOPER}/clients/${reports.id}/sessions/${signedIn.id}`;
+
+    const done = await call('DELETE', url, token);
+
+    expect(done.statusCode, done.body).toBe(204);
+    const { rows: codes } = await app().dbPool.query(
+      'SELECT used FROM authorization_codes WHERE id = $1',
+      [rows[0]?.id]
+    );
+    expect(codes).toEqual([{ used: true }]);
+    expect(
+      (await app().repositories.sessions.findById(realm.id, signedIn.id))?.revokedAt
+    ).toBeNull();
+    const served = await app().repositories.sessions.listClientsForSession(realm.id, signedIn.id);
+    expect(served.map((entry) => entry.oauthClientId)).toEqual([mail.id]);
+    expect(await eventsOf(CLIENT_SESSION_ENDED)).toEqual([]);
+    expect((await call('DELETE', url, token)).statusCode).toBe(404);
+  });
+
   it("answers 404 to a developer for every operation on another developer's client, and changes nothing", async () => {
     const owner = await account();
     const stranger = await account();
@@ -597,7 +641,7 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
 
     const unconfirmed = await call('POST', path, token, { confirm: 'Reports' });
     expect(unconfirmed.statusCode, unconfirmed.body).toBe(400);
-    expect(await revokedState(families[0].familyId)).toEqual([
+    expect(await revokedState(defined(families[0]).familyId)).toEqual([
       { revoked: false, revoked_reason: null },
     ]);
 
@@ -729,7 +773,13 @@ describe('the developer portal, end to end (#625, real containers)', () => {
     data?: T;
     error?: { code: string; status: number };
   }
-  type PortalClient = Record<string, (...args: unknown[]) => Promise<PortalResult<never>>>;
+  type PortalClient = Record<
+    | 'listClientRefreshFamilies'
+    | 'listClientSessions'
+    | 'revokeAllClientAccess'
+    | 'revokeClientRefreshFamily',
+    (...args: unknown[]) => Promise<PortalResult<never>>
+  >;
 
   // Containers of its own: the default realm's issuer is permanent, and this
   // server's names the port it listens on.

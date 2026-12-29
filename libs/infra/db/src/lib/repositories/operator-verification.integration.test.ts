@@ -8,7 +8,7 @@
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { users } from '../schema/core';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -139,6 +139,7 @@ describe("users.verify's functions (real Postgres)", () => {
       await repository.recordOperatorVerification(realm.id, 'not-a-uuid', ADMIN)
     ).toBeUndefined();
     const [untouched] = await db().select().from(users).where(eq(users.id, elsewhere.user.id));
+    assert.isDefined(untouched);
     expect(untouched.operatorVerifiedAt).toBeNull();
   });
 });

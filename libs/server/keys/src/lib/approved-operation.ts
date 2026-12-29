@@ -530,8 +530,8 @@ function canonicalJson(value: RecordValue): string {
     if (!isWellFormed(value)) throw new TypeError('A record holds a lone surrogate');
     return JSON.stringify(value);
   }
-  const members = Object.keys(value).sort();
-  return `{${members.map((name) => `${JSON.stringify(name)}:${canonicalJson(value[name])}`).join(',')}}`;
+  const members = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${members.map(([name, member]) => `${JSON.stringify(name)}:${canonicalJson(member)}`).join(',')}}`;
 }
 
 /**
@@ -577,7 +577,7 @@ export function canonicalOperationBytes(record: SecurityOperationRecord): Buffer
   }
   if (record.op !== KEY_ROTATE_OPERATION) {
     throw new TypeError(
-      `A record is for '${KEY_ROTATE_OPERATION}', '${KEK_ROTATE_OPERATION}' or '${KEY_RETIRE_OPERATION}'`
+      `A record is for '${String(KEY_ROTATE_OPERATION)}', '${KEK_ROTATE_OPERATION}' or '${KEY_RETIRE_OPERATION}'`
     );
   }
   const built = keyRotationOperation({

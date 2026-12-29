@@ -52,8 +52,9 @@ import {
 } from '../../schemas/client-sessions';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
-import { requestApprovalRequirement } from '../approvals/two-admin';
+import { operationApprovalRequirement } from '../approvals/two-admin';
 import { changePreview, changePreviewSchema } from '../change-preview';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -77,6 +78,7 @@ import {
   CLIENT_OPERATION_IDS,
   clientCheckContext,
   readClientState,
+  refuseAdminClientChange,
   refuseDocumentClient,
   refuseServiceAccountClient,
 } from './operations';
@@ -163,8 +165,8 @@ const CLIENT_SESSIONS_REVOKE_ALL_PATH = `${CLIENT_SESSIONS_PATH}/revoke-all`;
 /** The cursors of the admin client list carry this name. */
 const CLIENT_LIST = 'admin.clients';
 
-const realmParams = z.object({ realmId: z.uuid() });
-const clientParams = z.object({ realmId: z.uuid(), clientId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
+const clientParams = z.object({ realmId: pathIdSchema, clientId: pathIdSchema });
 
 const listQuery = pageQuerySchema.extend({
   q: z.string().min(1).max(255).optional().meta({
@@ -776,7 +778,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Change a client',
         description:
-          "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document.",
+          "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 415, 422, 428],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: clientParams,
@@ -797,6 +799,8 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         clientId
       );
       refuseDocumentClient(state);
+      // Only the operations of service accounts manage theirs (#522).
+      await refuseServiceAccountClient(request, realmId, row.id);
       const applied = applyClientPatch(state, request.body);
       assertClientSettings(applied, await clientCheckContext(request, caller.targetRealm));
       requireWithin(
@@ -804,6 +808,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         state,
         classification
       );
+      await refuseAdminClientChange(request, state, applied.client);
 
       const changed = changedClientFields(state, applied.client);
       let after = state;
@@ -843,7 +848,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Preview a change of a client',
         description:
-          'Takes the JSON Merge Patch clients.update takes and answers what it would change and need, without saving it: each changed field before and after, tightening, loosening or neutral, its class, effects, permissions and scopes; for the whole patch, its class and scopes, whether it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the client’s current ETag, which the save names in If-Match. It is judged by the same field table and refused as the save is (400, 415, 422; 409 for a CIMD client, naming its document). It writes nothing and needs only clients.read.',
+          'Takes the JSON Merge Patch clients.update takes and answers what it would change and need, without saving it: each changed field before and after, tightening, loosening or neutral, its class, effects, permissions and scopes; for the whole patch, its class and scopes, whether it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the client’s current ETag, which the save names in If-Match. It is judged by the same field table and refused as the save is (400, 415, 422; 409 for a CIMD client, naming its document, and for a service account’s client). It writes nothing and needs only clients.read.',
         'x-qauth-errors': [400, 401, 403, 404, 409, 415, 422],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: clientParams,
@@ -857,6 +862,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       const tx = adminTransaction(request);
       const state = await readClientState(request.server, realmId, request.params.clientId, tx);
       refuseDocumentClient(state);
+      await refuseServiceAccountClient(request, realmId, state.id);
       const applied = applyClientPatch(state, request.body);
       assertClientSettings(applied, await clientCheckContext(request, caller.targetRealm));
       // Refused as the save is: an approver could not be shown it whole.
@@ -875,11 +881,18 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       const approval =
         preview.classification.class === 'security'
           ? {
-              twoAdmin: requestApprovalRequirement(request.server, {
-                operation: operations.update,
-                realm: caller.targetRealm,
-                body: request.body,
-              }).twoAdmin,
+              twoAdmin: (
+                await operationApprovalRequirement(
+                  request.server,
+                  {
+                    operation: operations.update,
+                    realm: caller.targetRealm,
+                    body: request.body,
+                    effects: preview.classification.effects,
+                  },
+                  tx
+                )
+              ).twoAdmin,
               eligibleApprovers: await eligibleApproverCount(request.server, {
                 targetRealm: caller.targetRealm,
                 requester: callerAccount(caller),
@@ -1079,7 +1092,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       return after;
     }
   );
-  const secretParams = clientParams.extend({ secretId: z.uuid() });
+  const secretParams = clientParams.extend({ secretId: pathIdSchema });
   /** The client of the request's realm and path, as the secrets service takes it. */
   const secretHolder = (realmId: string, row: OAuthClientRecord) => ({
     id: row.id,
@@ -1235,8 +1248,8 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
     caller: { kind: 'admin', actor: adminEventActor(requestAdminCaller(request)) },
     tx: adminTransaction(request),
   });
-  const familyParams = clientParams.extend({ familyId: z.uuid() });
-  const sessionParams = clientParams.extend({ sessionId: z.uuid() });
+  const familyParams = clientParams.extend({ familyId: pathIdSchema });
+  const sessionParams = clientParams.extend({ sessionId: pathIdSchema });
 
   typed.get(
     CLIENT_FAMILIES_PATH,

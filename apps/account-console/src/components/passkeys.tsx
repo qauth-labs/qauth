@@ -587,10 +587,10 @@ function PasskeyList({
           csrf={csrf}
           onClose={close}
           onRenamed={(renamed) => {
-            // The dialog closes and gives the focus back to Rename; the page says the new name.
+            // Closed first, so the focus returns to Rename; then the page says the new name.
+            flushSync(close);
             setNames((all) => new Map([...all, [renamed.id, renamed.nickname]]));
             setOutcome({ kind: 'renamed', nickname: renamed.nickname });
-            close();
           }}
         />
       ) : null}

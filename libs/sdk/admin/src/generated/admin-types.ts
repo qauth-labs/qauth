@@ -207,7 +207,7 @@ export interface AdminUpstreamProviderCreateRequestInput {
   hidden?: boolean;
   /** Whether anyone can sign in through it. */
   enabled?: boolean;
-  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is. */
+  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is, and an address stored as verified before is asserted no more while it stays off. */
   marksVerified?: boolean;
   oidc: AdminUpstreamProviderOidcSettingsInput;
   /** A secret, sealed with secrets.seal for this member of this operation in the realm: never the value itself. */
@@ -300,7 +300,7 @@ export interface AdminServiceAccountCreateRequestInput {
       [key: string]: unknown;
     }>;
   };
-  /** An https URL its public keys are fetched from, in place of jwks. */
+  /** An https URL its public keys are fetched from, in place of jwks; at most 1,000 characters, which an approver is shown in full. */
   jwksUri?: string;
 }
 
@@ -684,13 +684,9 @@ export interface AdminRealmPolicyPatchInput {
     breachListSource?: unknown;
   };
   bruteForce?: {
-    /** Has no effect now, because the lockout it switched ran on the removed password routes alone; every sign-in counts failures on the per-account failure ladder, whatever this says. null gives it its default; the merged value is checked against the policy schema (422). */
-    enabled?: unknown;
-    /** Has no effect now, as `bruteForce.enabled` says: how many failed sign-ins within the window locked an identifier out, at most 100 (the floor). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** How many wrong passwords in a row an address has before each further attempt waits, from 1 to 5 (the floor), whether or not an account has the address. null gives it its default; the merged value is checked against the policy schema (422). */
     maxAttempts?: unknown;
-    /** Has no effect now, as `bruteForce.enabled` says: the window, in seconds, over which failed sign-ins were counted, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
-    windowSeconds?: unknown;
-    /** Has no effect now, as `bruteForce.enabled` says: how long, in seconds, a locked-out identifier was refused, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** The longest an attempt waits after repeated wrong passwords, in seconds, from 900 (the floor) to 86400 (a day): the wait starts at 1 second and doubles with each further one, for the owner of an account too when someone else guesses at it. null gives it its default; the merged value is checked against the policy schema (422). */
     lockoutSeconds?: unknown;
   };
   botChallenge?: {
@@ -728,7 +724,7 @@ export interface AdminRealmPolicyPatchInput {
     approvalRequired?: unknown;
   };
   mail?: {
-    /** Which transport sends the realm mail: mock (logs only), resend or smtp. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Which transport sends the realm mail: mock (delivers nothing), resend or smtp. null gives it its default; the merged value is checked against the policy schema (422). */
     provider?: unknown;
     /** The address the realm mail is sent from. null gives it its default; the merged value is checked against the policy schema (422). */
     fromAddress?: unknown;
@@ -2687,7 +2683,7 @@ export interface AdminRealmSession {
   user: {
     /** The user's id: the `sub` of the tokens the client was issued. */
     id: string;
-    /** The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
+    /** The first and last name an admin or an import gave the user, never the display name the user gave themselves; `null` when the account has neither, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
     displayName: string | null;
   };
   /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it. */
@@ -2992,9 +2988,7 @@ export interface AdminRealm {
       breachListSource: 'off' | 'local' | 'k_anonymity';
     };
     bruteForce: {
-      enabled: boolean;
       maxAttempts: number;
-      windowSeconds: number;
       lockoutSeconds: number;
     };
     botChallenge: {
@@ -3223,9 +3217,7 @@ export interface AdminRealmCreated {
       breachListSource: 'off' | 'local' | 'k_anonymity';
     };
     bruteForce: {
-      enabled: boolean;
       maxAttempts: number;
-      windowSeconds: number;
       lockoutSeconds: number;
     };
     botChallenge: {
@@ -3435,9 +3427,7 @@ export interface AdminOperatorRealmSplit {
       breachListSource: 'off' | 'local' | 'k_anonymity';
     };
     bruteForce: {
-      enabled: boolean;
       maxAttempts: number;
-      windowSeconds: number;
       lockoutSeconds: number;
     };
     botChallenge: {

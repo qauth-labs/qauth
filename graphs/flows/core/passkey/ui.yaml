@@ -48,6 +48,7 @@ status: proposed
 title: The passkey sign-in and enrolment screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   identifier: alice@example.com
 task: { key: Passkey.task }
@@ -236,7 +237,7 @@ edges:
   - { labelledBy: [nicknameField, nicknameHint] }
   - { triggers: [firstPasskeyButton, reservingAssertion] }
   - { triggers: [passkeyButton, reservingAssertion] }
-  - { triggers: [addButton, verifyingRegistration] }
+  - { triggers: [addButton, readingEnrolmentAccount] }
   - { triggers: [notNowButton, completed] }
 
 rules:

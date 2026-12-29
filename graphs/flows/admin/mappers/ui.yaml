@@ -28,6 +28,7 @@ status: captured
 title: The Mappers tab of a client's page and of a scope's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Mappers.task }
 changes: { key: Mappers.changes }
 samples:
@@ -237,6 +238,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: Mappers.deleteOpenLabel, params: { mapper: mapper } }
     text: { key: Mappers.deleteOpen }
     emits: DELETE
@@ -734,6 +736,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: every-change-through-the-step-up

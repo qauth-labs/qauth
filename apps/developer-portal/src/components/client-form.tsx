@@ -56,6 +56,12 @@ export function parseScopes(raw: string): string[] {
     .filter((s) => s.length > 0);
 }
 
+/** The text of a form's field; empty for a field it lacks or one that holds a file. */
+function textOf(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === 'string' ? value : '';
+}
+
 /**
  * Shared create/edit form for OAuth clients (#91 create, #94 edit). Redirect
  * URIs are entered one per line; scopes space-separated. Client-side checks
@@ -85,10 +91,10 @@ export function ClientForm({
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const name = String(fd.get('name') ?? '').trim();
-    const description = String(fd.get('description') ?? '').trim();
-    const redirectUris = parseRedirectUris(String(fd.get('redirectUris') ?? ''));
-    const scopes = parseScopes(String(fd.get('scopes') ?? ''));
+    const name = textOf(fd, 'name').trim();
+    const description = textOf(fd, 'description').trim();
+    const redirectUris = parseRedirectUris(textOf(fd, 'redirectUris'));
+    const scopes = parseScopes(textOf(fd, 'scopes'));
 
     if (name.length === 0) {
       setLocalError('Name is required.');

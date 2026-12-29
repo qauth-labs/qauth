@@ -140,8 +140,8 @@ describe('key-rotation (#542)', () => {
     await createKeyRotationJob(deps({ rotation: fake }).deps).run(ctx);
 
     expect(calls).toHaveLength(1);
-    expect(calls[0].signal).toBe(ctx.signal);
-    expect(calls[0].now()).toBe(T0);
+    expect(calls[0]?.signal).toBe(ctx.signal);
+    expect(calls[0]?.now()).toBe(T0);
   });
 
   it("writes each step's audit event in the step's transaction", async () => {

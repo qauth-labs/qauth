@@ -13,6 +13,7 @@ import {
   type UpstreamOidcConfigInput,
 } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
 import { REALM_POLICY_SCHEMA_VERSION } from '@qauth-labs/fastify-plugin-realm-policy';
+import { createRepositoryAddressVerifier } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -28,6 +29,7 @@ import {
   type BootedAuthServer,
   CookieJar,
   decodeHtmlEntities,
+  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -36,6 +38,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
@@ -325,6 +328,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
   /** Reset the deployment; seed the first-party client and the realm's two providers. */
   async function seed(app: FastifyInstance): Promise<string> {
     await resetE2eState(app);
+    await withoutProfileFields(app);
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     await app.repositories.oauthClients.create({
@@ -867,6 +871,138 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
       });
     });
 
+    describe('a request that needs a new sign-in (ADR-007 §2)', () => {
+      /** The provider answers from a session two days old, and says so. */
+      const fromSession = (): FakeSignIn => ({
+        ...PERSON,
+        claims: { ...PERSON.claims, auth_time: Math.floor(Date.now() / 1000) - 2 * 86_400 },
+      });
+      it.each([
+        ['prompt=login', { prompt: 'login' }],
+        ['max_age', { max_age: '3600' }],
+      ])('asks the provider for one with %s, and takes no older one', async (_name, extra) => {
+        const app = server.app();
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const before = await codes(app);
+
+        // The session just made rests on an answer that showed no sign-in:
+        // it does not meet the request, however recent it is.
+        const routed = await get(app, jar, authorizeUrl({ ...extra, qauth_upstream: TYPE }));
+        const { providerRequest } = await waitingPage(app, jar, routed, TYPE);
+        expect(providerRequest.searchParams.get('prompt')).toBe('login');
+        expect(providerRequest.searchParams.get('max_age')).toBe('0');
+        const stale = await callbackAt(
+          app,
+          jar,
+          TYPE,
+          provider.authorize(providerRequest, fromSession())
+        );
+        const refused = await stepOf(app, ceremonyIdOf(stale.headers['location']));
+        expect(refused.step).toBe(UPSTREAM);
+        expect(refused.error).toBe('provider_error');
+        expect(await codes(app)).toBe(before);
+
+        // One that shows a new sign-in finishes the same request, and its
+        // session serves the next one within the window.
+        const again = await get(app, jar, authorizeUrl({ ...extra, qauth_upstream: TYPE }));
+        const second = await waitingPage(app, jar, again, TYPE);
+        codeAtCallback(
+          jar,
+          await callbackAt(app, jar, TYPE, provider.authorize(second.providerRequest, PERSON))
+        );
+        const next = await get(app, jar, authorizeUrl(extra));
+        codeAt(next.headers['location']);
+      });
+
+      it('takes a provider that does not say when as one that shows none', async () => {
+        const app = server.app();
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const before = await codes(app);
+        const routed = await get(app, jar, authorizeUrl({ prompt: 'login', qauth_upstream: TYPE }));
+        const { providerRequest } = await waitingPage(app, jar, routed, TYPE);
+        const silent = await callbackAt(
+          app,
+          jar,
+          TYPE,
+          provider.authorize(providerRequest, {
+            ...PERSON,
+            claims: { ...PERSON.claims, auth_time: undefined },
+          })
+        );
+        const refused = await stepOf(app, ceremonyIdOf(silent.headers['location']));
+        expect(refused.error).toBe('provider_error');
+        expect(await codes(app)).toBe(before);
+      });
+
+      it('asks for one when a device’s consent needs it, and then lets the person allow it', async () => {
+        const app = server.app();
+        await app.repositories.oauthClients.create({
+          realmId: server.realmId(),
+          clientId: 'agent-cli',
+          clientSecretHash: 'unused-public-client',
+          tokenEndpointAuthMethod: 'none',
+          name: 'Agent CLI',
+          redirectUris: [],
+          responseTypes: [],
+          scopes: ['write:files'],
+          grantTypes: ['urn:ietf:params:oauth:grant-type:device_code'],
+          environment: 'production',
+          enabled: true,
+        });
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const authorization = await app.inject({
+          method: 'POST',
+          url: '/oauth/device_authorization',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          payload: new URLSearchParams({ client_id: 'agent-cli', scope: 'write:files' }).toString(),
+        });
+        expect(authorization.statusCode, withServerLog(authorization.body)).toBe(200);
+        const { verification_uri_complete: entry } = authorization.json() as {
+          verification_uri_complete: string;
+        };
+        /** Confirm the device from its confirmation page and allow it at the consent. */
+        const allow = async (confirmId: string): Promise<LightMyRequestResponse> => {
+          const confirmed = await answerStep(app, jar, confirmId, {
+            type: stepUrn('device_confirm'),
+            decision: 'confirm',
+          });
+          return answerStep(app, jar, ceremonyIdOf(confirmed.headers['location']), {
+            type: stepUrn('consent'),
+            decision: 'allow',
+          });
+        };
+
+        const { pathname, search } = new URL(entry);
+        const opened = await get(app, jar, `${pathname}${search}`);
+        // The session shows no sign-in at the provider: a new one is asked for.
+        const sentBack = await allow(ceremonyIdOf(opened.headers['location']));
+        expect(sentBack.statusCode, withServerLog(sentBack.body)).toBe(303);
+        const signInId = ceremonyIdOf(sentBack.headers['location']);
+        const picked = await answerStep(app, jar, signInId, { type: UPSTREAM, provider: TYPE });
+        const providerRequest = new URL(leavePageTarget(picked));
+        expect(providerRequest.searchParams.get('prompt')).toBe('login');
+        expect(providerRequest.searchParams.get('max_age')).toBe('0');
+        const back = await callbackAt(app, jar, TYPE, provider.authorize(providerRequest, PERSON));
+        expect(back.statusCode, withServerLog(back.body)).toBe(303);
+
+        // The code entry starts over, and ends this time.
+        const done = await allow(ceremonyIdOf(back.headers['location']));
+        expect(done.statusCode, withServerLog(done.body)).toBe(303);
+        const end = new URL(String(done.headers['location']), ORIGIN);
+        expect(end.pathname).toBe('/device/status');
+        expect(end.searchParams.get('result')).toBe('approved');
+        // The approval names the linked account it rests on, so it ends with it.
+        const { rows } = await app.dbPool.query<{ upstream: string | null; timed: boolean }>(
+          `SELECT upstream, auth_time IS NOT NULL AS timed FROM authorization_codes
+            WHERE issued_via = 'device_authorization'`
+        );
+        expect(rows).toEqual([{ upstream: TYPE, timed: true }]);
+      });
+    });
+
     describe('the issuer tie', () => {
       it('refuses a credential stored under another issuer as an unknown identity, and signs nobody in', async () => {
         const app = server.app();
@@ -1021,6 +1157,64 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         });
 
         await expectNoNewAccount(app, { sub: PERSON.sub, claims: { name: 'Ada Lovelace' } });
+      });
+
+      it('turned off later, asserts the email of no account; off or deleted, the provider changes nothing', async () => {
+        const app = server.app();
+        const { resolveEmailClaims } = await import('./helpers/email-claims');
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const { userId } = await credentialOf(app, server.realmId());
+        const account = { id: userId, realmId: server.realmId() };
+        const asserted = { email: EMAIL, email_verified: true };
+        const providers = app.repositories.realmUpstreamProviders;
+        expect(await resolveEmailClaims(app, account)).toEqual(asserted);
+
+        await providers.update(server.realmId(), TYPE, { enabled: false });
+        expect(await resolveEmailClaims(app, account)).toEqual(asserted);
+
+        await providers.update(server.realmId(), TYPE, { marksVerified: false });
+        expect(await resolveEmailClaims(app, account)).toEqual({});
+
+        await providers.update(server.realmId(), TYPE, { marksVerified: true });
+        expect(await resolveEmailClaims(app, account)).toEqual(asserted);
+
+        await app.dbPool.query('DELETE FROM realm_upstream_providers WHERE realm_id = $1', [
+          server.realmId(),
+        ]);
+        expect(await resolveEmailClaims(app, account)).toEqual(asserted);
+      });
+
+      it('asserts the email the person proved by a code, though the switch is off', async () => {
+        const app = server.app();
+        const { resolveEmailClaims } = await import('./helpers/email-claims');
+        await app.repositories.realmUpstreamProviders.update(server.realmId(), TYPE, {
+          marksVerified: false,
+        });
+        const jar = new CookieJar();
+        await createAtChoice(app, jar, await signInAtProvider(app, jar));
+        const { userId } = await credentialOf(app, server.realmId());
+        const account = { id: userId, realmId: server.realmId() };
+        expect(await resolveEmailClaims(app, account)).toEqual({});
+
+        // What the engine runs once the code is answered.
+        const addresses = createRepositoryAddressVerifier(
+          app.repositories,
+          (work) => app.db.transaction(work),
+          app.log
+        );
+        expect(
+          await addresses.markVerified({
+            realmId: server.realmId(),
+            userId,
+            identifier: EMAIL,
+            upstream: TYPE,
+          })
+        ).toEqual({ kind: 'verified' });
+        expect(await resolveEmailClaims(app, account)).toEqual({
+          email: EMAIL,
+          email_verified: true,
+        });
       });
     });
 
@@ -1344,6 +1538,91 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         expect(answered.statusCode, withServerLog(answered.body)).toBe(200);
         expect(answered.json()).toMatchObject({ result: 'step' });
         expect(await codes(app)).toBe(0);
+      });
+    });
+
+    describe('a request that ends in an error once the person signed in, for a client no operator provisioned', () => {
+      /** A resource the client lists when the request starts, and no longer once there is a user. */
+      const REFUSED = { resource: 'urn:qauth:aud:admin' };
+
+      async function selfRegistered(app: FastifyInstance): Promise<void> {
+        await app.dbPool.query(
+          `UPDATE oauth_clients
+              SET provisioned_by_operator = false, first_party_profile = NULL, first_party_reason = NULL,
+                  audience = $2::jsonb
+            WHERE client_id = $1`,
+          [CLIENT_ID, JSON.stringify([REFUSED.resource])]
+        );
+      }
+
+      /** The client's audience loses the resource while the person signs in. */
+      async function withdrawn(app: FastifyInstance): Promise<void> {
+        await app.dbPool.query('UPDATE oauth_clients SET audience = NULL WHERE client_id = $1', [
+          CLIENT_ID,
+        ]);
+      }
+
+      /** The page at `location`: the error, and a link that carries it to the client. */
+      async function expectErrorPage(app: FastifyInstance, jar: CookieJar, location: string) {
+        const id = location.slice(location.lastIndexOf('/') + 1);
+        expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(location).toBe(`${ORIGIN}/interaction/v1-rc.0/authorization-error/${id}`);
+        const page = await get(app, jar, location);
+        expect(page.statusCode, page.body).toBe(400);
+        expect(page.headers['location']).toBeUndefined();
+        expect(page.headers['cache-control']).toBe('no-store');
+        expect(page.headers['referrer-policy']).toBe('no-referrer');
+        expect(page.body).toContain('<code>invalid_target</code>');
+        expect(page.body).toContain(`href="${REDIRECT_URI}?error=invalid_target`);
+      }
+
+      it('shows the error on the issuer after a password sign-in', async () => {
+        const app = server.app();
+        await registerPasswordAccount(app, 'grace@example.com');
+        await selfRegistered(app);
+        const jar = new CookieJar();
+        const id = ceremonyIdOf((await get(app, jar, authorizeUrl(REFUSED))).headers['location']);
+        await withdrawn(app);
+        await answerStep(app, jar, id, { type: IDENTIFIER, login_hint: 'grace@example.com' });
+
+        const done = await answerStep(app, jar, id, {
+          type: stepUrn('password'),
+          password: E2E_PASSWORD,
+        });
+
+        await expectErrorPage(app, jar, formAnswerTarget(done));
+      });
+
+      it('shows the error on the issuer after a provider signed the person in with no question', async () => {
+        const app = server.app();
+        const first = new CookieJar();
+        await createAtChoice(app, first, await signInAtProvider(app, first));
+        await selfRegistered(app);
+        const jar = new CookieJar();
+        const routed = await get(app, jar, authorizeUrl({ ...REFUSED, qauth_upstream: TYPE }));
+        const started = await waitingPage(app, jar, routed, TYPE);
+        await withdrawn(app);
+
+        const callback = await callbackAt(
+          app,
+          jar,
+          TYPE,
+          provider.authorize(started.providerRequest, PERSON)
+        );
+
+        await expectErrorPage(app, jar, String(callback.headers['location']));
+      });
+
+      it('answers an address that names no error as a sign-in that is over', async () => {
+        const app = server.app();
+        const page = await get(
+          app,
+          new CookieJar(),
+          `${ORIGIN}/interaction/v1-rc.0/authorization-error/${'a'.repeat(43)}`
+        );
+        expect(page.statusCode).toBe(400);
+        expect(page.headers['cache-control']).toBe('no-store');
+        expect(page.body).toContain(ERROR_TITLE);
       });
     });
 

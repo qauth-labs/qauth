@@ -12,7 +12,7 @@ import {
 } from '@qauth-labs/shared-errors';
 import type { FirstPartyFlow } from '@qauth-labs/shared-validation';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { JWTPayload } from 'jose';
 import { z } from 'zod';
 
@@ -310,7 +310,7 @@ type ClientRefusalReason = 'cimd_client' | FirstPartyGateRefusal;
 /** Whether the request's body is a form, whatever its parameters say of the charset. */
 export function isFormRequest(request: Pick<FastifyRequest, 'headers'>): boolean {
   const type = request.headers['content-type'];
-  return typeof type === 'string' && type.split(';')[0].trim().toLowerCase() === FORM_MEDIA_TYPE;
+  return typeof type === 'string' && type.split(';')[0]?.trim().toLowerCase() === FORM_MEDIA_TYPE;
 }
 
 /**
@@ -565,8 +565,9 @@ export default async function (fastify: FastifyInstance) {
       },
       // Before the body is read, so a browser's request, an unbindable header
       // and a body that is not a form are refused, and audited, whatever the
-      // body holds and however large it is.
-      onRequest: async (request) => {
+      // body holds and however large it is. In `preParsing`, not `onRequest`:
+      // the rate limiter's `onRequest` hook runs after a route's own.
+      preParsing: async (request) => {
         const realm = requestRealm(request);
         if (BROWSER_HEADERS.some((header) => request.headers[header] !== undefined)) {
           await refuseRequest(request, realm, 'browser_origin', new InvalidRequestError());

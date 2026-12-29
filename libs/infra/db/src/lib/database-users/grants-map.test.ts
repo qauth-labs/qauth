@@ -119,6 +119,13 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it('lets admin alone file, decide and purge approvals, and append to the audit log it may not delete from (#903)', () => {
+    expect(TABLE_GRANTS['admin_approvals']).toEqual({
+      admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+    });
+    expect(TABLE_GRANTS['admin_audit_log']).toEqual({ admin: ['SELECT', 'INSERT'] });
+  });
+
   it('lets web reach approvals and the admin audit log through the approval functions alone (#617)', () => {
     for (const table of ['admin_approvals', 'admin_audit_log', 'admin_audit_log_checkpoints']) {
       expect(TABLE_GRANTS[table], table).not.toHaveProperty('web');
@@ -157,6 +164,15 @@ describe('the grants map (#498)', () => {
       'display_order',
       'hidden',
       'enabled',
+      'marks_verified',
+    ]);
+  });
+
+  it("lets api read a plugin's verified switch, and never its config or secrets", () => {
+    expect(privilegesOf('api', 'realm_auth_method_plugins')).toEqual([]);
+    expect(COLUMN_GRANTS['realm_auth_method_plugins']?.api).toEqual([
+      'realm_id',
+      'plugin_type',
       'marks_verified',
     ]);
   });

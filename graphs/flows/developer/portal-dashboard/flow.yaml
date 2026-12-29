@@ -34,6 +34,11 @@ scope:
       resource-server-registration, cimd-validation, token-inspection)'
     - 'the flow test console (flows/developer/flow-test), which the header links to and the dashboard does not'
 
+claims:
+  developer-portal:
+    - /
+    - /dashboard
+
 context:
   session:
     values: [live, none]
@@ -73,7 +78,7 @@ initial: browser
 states:
   browser:
     title: A browser at the developer portal
-    source: apps/developer-portal/src/node-entry.ts:112
+    source: apps/developer-portal/src/node-entry.ts:85
     on:
       OPEN_ROOT:
         target: checkingSession

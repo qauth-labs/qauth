@@ -118,7 +118,9 @@ function everythingIn(value: unknown): string {
   return [
     inspect(value, { depth: Infinity, showHidden: true, getters: true }),
     JSON.stringify(value, (_key, field: unknown) =>
-      field instanceof Error ? { ...field, message: field.message, stack: field.stack } : field
+      field instanceof Error
+        ? Object.assign({}, field, { message: field.message, stack: field.stack })
+        : field
     ),
     String(value),
   ].join('\n');
@@ -341,7 +343,7 @@ describe('key versions', () => {
         if (key === undefined) throw new Error('no key 01');
         return wrapDataKey(context, key, 'aes-gcm', dataKey, encodeKeyAad(AAD));
       });
-      session.close();
+      await session.close();
 
       expect(Buffer.from(await kek.unwrap(wrapped, AAD, `pkcs11:${KEY}#01`))).toEqual(dataKey);
       expect(warnings.map((warning) => warning.message)).toEqual([

@@ -1,4 +1,5 @@
 import { REALM_FILE_SECTIONS } from '@qauth-labs/realm-file';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -127,7 +128,7 @@ describe('the dry-run operation (#518)', () => {
         '/admin/v1-rc.0/realms/{realmId}/imports',
         '/admin/v1-rc.0/realms/{realmId}/imports/apply',
       ]);
-      const post = document.paths['/admin/v1-rc.0/realms/{realmId}/imports']['post'];
+      const post = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/imports']?.['post']);
       expect(post).toMatchObject({
         operationId: IMPORT_OPERATION_IDS.plan,
         'x-qauth-class': 'read',
@@ -136,7 +137,9 @@ describe('the dry-run operation (#518)', () => {
       expect(JSON.stringify(post['requestBody'])).toContain('AdminRealmImportRequest');
       expect(JSON.stringify(post['responses'])).toContain('AdminImportPlan');
       // The apply (#531): its own operation, a security one, with If-Match.
-      const apply = document.paths['/admin/v1-rc.0/realms/{realmId}/imports/apply']['post'];
+      const apply = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/imports/apply']?.['post']
+      );
       expect(apply).toMatchObject({
         operationId: IMPORT_OPERATION_IDS.apply,
         'x-qauth-class': 'security',

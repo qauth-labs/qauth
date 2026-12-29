@@ -13,6 +13,7 @@ import {
   FakePasswords,
   FakePasswordUpdates,
   FakePolicy,
+  FakeSessionEpochs,
   passwordAccount,
   recordingAudit,
   signInPolicy,
@@ -358,6 +359,7 @@ describe('a listed password on a password-only account', () => {
         identifier: IDENTIFIER,
         password: NEW_PASSWORD,
         normalization: 'nfc',
+        startedAt: kept(second).createdAt,
       },
     ]);
     expect(built.breachList.checked.map((check) => check.password)).toEqual([
@@ -369,6 +371,32 @@ describe('a listed password on a password-only account', () => {
     // The next sign-in with the new password completes at once.
     const next = await signIn(built, NEW_PASSWORD);
     expect(next).toMatchObject({ kind: 'complete' });
+  });
+
+  it('refuses the password the account has now, and keeps the update owed', async () => {
+    const built = build();
+    const second = await signIn(built, LISTED);
+    const third = await built.engine.advance(
+      kept(second),
+      codeAnswer(built.sender.last),
+      context(built)
+    );
+    // The list no longer holds it: only the comparison with the stored hash refuses it.
+    built.breachList.listed.clear();
+
+    const same = await built.engine.advance(kept(third), newPasswordAnswer(LISTED), context(built));
+
+    expect(same).toMatchObject({
+      kind: 'step',
+      offer: {
+        current: {
+          step: 'new_password',
+          params: { reasons: ['blocklisted'] },
+          error: 'password_rejected',
+        },
+      },
+    });
+    expect(built.updates.replaced).toEqual([]);
   });
 
   it('accepts a new password whose check fails, and records the failure', async () => {
@@ -620,6 +648,55 @@ describe('an update_password required action', () => {
     // The account holds the action no more, so the engine names no cause (#645).
     expect(afterCode).not.toHaveProperty('offer.current.params.cause');
     expect(built.updates.replaced).toHaveLength(1);
+  });
+
+  it('carries the cutoff its own update left to the completed sign-in, and to nothing else', async () => {
+    const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] }));
+    built.updates.endedBefore = T0 + 5;
+    const first = await signIn(built, UNLISTED);
+    const afterCode = await built.engine.advance(
+      kept(first),
+      codeAnswer(built.sender.last),
+      context(built)
+    );
+    const done = await built.engine.advance(
+      kept(afterCode),
+      newPasswordAnswer(NEW_PASSWORD),
+      context(built)
+    );
+    expect(done).toMatchObject({ kind: 'complete', signIn: { ownPasswordChange: T0 + 5 } });
+
+    const plain = await signIn(built, NEW_PASSWORD);
+    expect(plain).toMatchObject({ kind: 'complete' });
+    expect(plain).not.toHaveProperty('signIn.ownPasswordChange');
+  });
+
+  it('reads the epoch with the cutoff of its own update, and stores that cutoff only with a subject', async () => {
+    const epochs = new FakeSessionEpochs();
+    const notBefore = vi.spyOn(epochs, 'notBefore');
+    const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] }), {
+      sessionEpochs: epochs,
+    });
+    const first = await signIn(built, UNLISTED);
+    const stored: Record<string, unknown> = {
+      ...(JSON.parse(JSON.stringify(kept(first))) as Record<string, unknown>),
+      ownPasswordChange: T0 + 5,
+    };
+    const read = readSignInTransaction(stored);
+    expect(read).toMatchObject({ ownPasswordChange: T0 + 5 });
+    await built.engine.advance(read, null, context(built));
+    expect(notBefore).toHaveBeenLastCalledWith({
+      realmId: REALM,
+      userId: USER,
+      ownChange: T0 + 5,
+    });
+    const beforeAnySubject = await built.engine.advance(null, null, context(built));
+    expect(
+      readSignInTransaction({
+        ...(JSON.parse(JSON.stringify(kept(beforeAnySubject))) as Record<string, unknown>),
+        ownPasswordChange: T0 + 5,
+      })
+    ).toBeNull();
   });
 
   it('refuses a stored transaction that holds the action without a subject', async () => {

@@ -61,7 +61,7 @@ function mask(value: JsonValue, paths: PathRest[], at: string): JsonValue {
     // A path that named every step and finds an array where it names a member
     // has forgotten a `*`: it would mask nothing, so it is refused.
     const misplaced = paths.find(
-      ({ segments: [head], wild }) => !wild && head !== '*' && !ARRAY_INDEX.test(head)
+      ({ segments: [head], wild }) => !wild && head !== '*' && !ARRAY_INDEX.test(head ?? '')
     );
     if (misplaced) {
       throw new TypeError(

@@ -113,11 +113,11 @@ describe('the realm policies page (#514)', () => {
     });
     const rows = tableRows(sectionOf(renderRealmPoliciesPage(registry), '`odd`'));
     expect(rows.map((cells) => cells.length)).toEqual([6, 6, 6, 6]);
-    expect(rows[0][1]).toBe('<code>a&#124;b&#96;c</code>');
-    expect(rows[1][1]).toBe('<code>C:&#92;x&#124;y&#92;</code>');
-    expect(rows[2][1]).toBe('``x`y``');
-    expect(rows[3][1]).toBe('<code>lo&#124;w</code>');
-    expect(rows[3][3]).toBe('closer to `` `high` `` (<code>lo&#124;w</code> < `` `high` ``)');
+    expect(rows[0]?.[1]).toBe('<code>a&#124;b&#96;c</code>');
+    expect(rows[1]?.[1]).toBe('<code>C:&#92;x&#124;y&#92;</code>');
+    expect(rows[2]?.[1]).toBe('``x`y``');
+    expect(rows[3]?.[1]).toBe('<code>lo&#124;w</code>');
+    expect(rows[3]?.[3]).toBe('closer to `` `high` `` (<code>lo&#124;w</code> < `` `high` ``)');
   });
 
   it('names the schema version', () => {

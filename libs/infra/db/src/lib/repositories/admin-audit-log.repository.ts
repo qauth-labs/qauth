@@ -26,6 +26,7 @@ import type {
   AdminAuditApproval,
 } from '../admin-audit/types';
 import { adminAuditLog, adminAuditLogCheckpoints } from '../schema/admin-audit';
+import { returnedRow } from './returned-row';
 
 /**
  * A UUID in the hyphenated form. Postgres also accepts braces and missing
@@ -280,10 +281,13 @@ export function createAdminAuditLogRepository(
       const content: AdminAuditRowContent = { ...draft, seq: head.seq + 1, createdAt: now() };
       const rowHash = computeAdminAuditRowHash(head.rowHash, content);
 
-      const [record] = await tx
-        .insert(adminAuditLog)
-        .values({ ...content, prevHash: head.rowHash, rowHash })
-        .returning();
+      const record = returnedRow(
+        await tx
+          .insert(adminAuditLog)
+          .values({ ...content, prevHash: head.rowHash, rowHash })
+          .returning(),
+        'appendAdminAudit'
+      );
 
       // The row as Postgres stored it must hash to its row_hash, or the chain
       // would break at this row for good. Throwing here rolls it back with
@@ -489,8 +493,9 @@ export function createAdminAuditLogRepository(
               head = { seq: row.seq, rowHash: hex(row.rowHash) };
             }
 
-            if (rows.length < batchSize) break;
-            after = rows[rows.length - 1].seq;
+            const last = rows.at(-1);
+            if (last === undefined || rows.length < batchSize) break;
+            after = last.seq;
           }
 
           return { ok: true, realmId: realm, rowsChecked, checkpoint, head };

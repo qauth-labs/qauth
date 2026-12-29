@@ -16,7 +16,7 @@ import {
   withConfigMembers,
   withoutConfigMembers,
 } from '@qauth-labs/server-federation';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
@@ -308,6 +308,7 @@ describe('a sign-in through a preset (#951)', () => {
 
   it('stores the secret apart from the plain members, and refuses it spelled among them', () => {
     const [path] = authMethodSecretPaths(examplePresetMethod());
+    assert.isDefined(path);
     expect(path).toBe(EXAMPLE_PRESET_SECRET_PATH);
     const config = presetConfig('client_secret_post');
     const plain = withoutConfigMembers(config, [path]);
@@ -631,6 +632,22 @@ describe('createUpstreamOidcPresetMethod (#951)', () => {
     }),
     clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' as const }],
   };
+
+  it("calls upstreamConfig as the preset's own method, so it may read `this`", () => {
+    const method = createUpstreamOidcPresetMethod({
+      ...base,
+      upstreamConfig(config: { clientId: string }) {
+        const [issuer] = this.origins;
+        assert.isDefined(issuer);
+        return {
+          issuer,
+          clientId: config.clientId,
+          clientAuthentication: { method: 'private_key_jwt' as const },
+        };
+      },
+    });
+    expect(parseAuthMethodConfig(method, { clientId: CLIENT_ID })).toEqual({ clientId: CLIENT_ID });
+  });
 
   it.each<[string, Record<string, unknown>]>([
     ["the generic client's id", { id: 'oidc' }],

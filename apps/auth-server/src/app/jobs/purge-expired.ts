@@ -14,7 +14,11 @@ export const PURGE_EXPIRED_REPOSITORIES = [
   'refreshTokens',
   'emailVerificationTokens',
   'oid4vpRequestStates',
+  'oauthClients',
 ] as const;
+
+/** How long a CIMD client that never obtained a token is kept: a day. */
+export const UNUSED_CIMD_CLIENT_RETENTION_MS = 24 * 60 * 60_000;
 
 /** The repositories whose expired rows the job deletes. */
 export type PurgeExpiredRepositories = Pick<
@@ -31,7 +35,9 @@ export const PURGE_EXPIRED_ROLE = 'api';
 /**
  * Delete the rows whose lifetime has ended from the four tables nothing else
  * cleans up: authorization codes, refresh tokens, email verification tokens
- * and OID4VP request states.
+ * and OID4VP request states. And the CIMD clients that never obtained a token
+ * within {@link UNUSED_CIMD_CLIENT_RETENTION_MS}: anyone can have a document
+ * resolved, and resolving it again makes the same client anew.
  *
  * Each table's own `deleteExpired` decides what has expired, so a row is gone
  * only once no read needs it. An OID4VP request state, for example, stays until
@@ -44,7 +50,7 @@ export const PURGE_EXPIRED_ROLE = 'api';
  * tokens are redeemed.
  */
 export function createPurgeExpiredJob(repositories: PurgeExpiredRepositories): JobDefinition {
-  const purges: ReadonlyArray<readonly [table: string, purge: () => Promise<number>]> = [
+  const purges: ReadonlyArray<readonly [table: string, purge: (now: number) => Promise<number>]> = [
     ['authorization_codes', () => repositories.authorizationCodes.deleteExpired()],
     ['refresh_tokens', () => repositories.refreshTokens.deleteExpired()],
     [
@@ -52,17 +58,22 @@ export function createPurgeExpiredJob(repositories: PurgeExpiredRepositories): J
       async () => (await repositories.emailVerificationTokens.deleteExpired()).length,
     ],
     ['oid4vp_request_states', () => repositories.oid4vpRequestStates.deleteExpired()],
+    [
+      'oauth_clients',
+      (now) =>
+        repositories.oauthClients.deleteUnusedCimdClients(now - UNUSED_CIMD_CLIENT_RETENTION_MS),
+    ],
   ];
 
   return defineJob({
     name: PURGE_EXPIRED_JOB_NAME,
     role: PURGE_EXPIRED_ROLE,
     intervalMs: PURGE_EXPIRED_INTERVAL_MS,
-    async run({ signal, log }) {
+    async run({ signal, log, now }) {
       const deleted: Record<string, number> = {};
       for (const [table, purge] of purges) {
         signal.throwIfAborted();
-        deleted[table] = await purge();
+        deleted[table] = await purge(now());
       }
       log.info({ deleted }, 'expired rows purged');
     },

@@ -43,6 +43,7 @@ status: proposed
 title: The TOTP sign-in and set-up screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   identifier: alice@example.com
   digits: '6'

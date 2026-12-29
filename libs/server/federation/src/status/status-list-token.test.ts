@@ -83,13 +83,46 @@ describe('verifyStatusListToken (#297, draft-14 §5/§6)', () => {
     });
   });
 
-  it('omits ttl and exp when the token carries none', async () => {
-    const result = await verify(token({ ttl: undefined, exp: undefined }));
+  it('omits ttl when the token carries none, and ends one without exp at its greatest age', async () => {
+    const result = await verify(token({ ttl: undefined, exp: undefined }), { maxAgeSeconds: 600 });
 
     expect(result.outcome).toBe('verified');
     if (result.outcome !== 'verified') return;
     expect(result.statusList.ttlSeconds).toBeUndefined();
-    expect(result.statusList.expiresAtMs).toBeUndefined();
+    expect(result.statusList.expiresAtMs).toBe((nowSeconds - 60 + 600) * 1000);
+  });
+
+  describe('how old a list may be', () => {
+    const DAY = 86_400;
+
+    it.each([
+      ['just issued', 0, 'verified'],
+      ['a day old', DAY, 'verified'],
+      ['two days old', 2 * DAY, 'rejected'],
+      ['a month old', 30 * DAY, 'rejected'],
+    ])('judges a list without exp that is %s', async (_label, age, outcome) => {
+      const result = await verify(token({ exp: undefined, iat: nowSeconds - age }));
+      expect(result.outcome).toBe(outcome);
+    });
+
+    it('takes the age the operator set', async () => {
+      const compact = token({ exp: undefined, iat: nowSeconds - 3_600 });
+      expect((await verify(compact, { maxAgeSeconds: 3_601 })).outcome).toBe('verified');
+      expect((await verify(compact, { maxAgeSeconds: 3_600 })).outcome).toBe('rejected');
+    });
+
+    it('leaves a list with exp to its issuer, however old', async () => {
+      const compact = token({ iat: nowSeconds - 30 * DAY });
+      expect((await verify(compact)).outcome).toBe('verified');
+    });
+
+    it('refuses a list from the future, but for a small clock difference', async () => {
+      expect((await verify(token({ iat: nowSeconds + 30 }))).outcome).toBe('verified');
+      expect((await verify(token({ iat: nowSeconds + 61 }))).outcome).toBe('rejected');
+      expect((await verify(token({ iat: nowSeconds + 61, exp: undefined }))).outcome).toBe(
+        'rejected'
+      );
+    });
   });
 
   it('drops a non-positive ttl rather than honouring it', async () => {

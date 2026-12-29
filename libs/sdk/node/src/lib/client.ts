@@ -302,7 +302,7 @@ function redirectResponse(location: string, setCookie: string): Response {
 }
 
 /** `value` as an absolute https URL (or http on a loopback host), with no fragment. */
-function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
+export function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
   let url: URL;
   try {
     url = new URL(String(value));
@@ -325,7 +325,7 @@ function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
 }
 
 /** An integer setting in `[min, max]`, or `fallback` when unset. */
-function bounded(
+export function bounded(
   value: number | undefined,
   name: string,
   min: number,
@@ -343,7 +343,7 @@ function bounded(
 }
 
 /** Whether `value` is a non-empty string with no control or space character. */
-const isToken = (value: unknown): value is string =>
+export const isToken = (value: unknown): value is string =>
   typeof value === 'string' &&
   /^[\x21-\x7e]+$/.test(value) &&
   !value.includes('"') &&
@@ -377,11 +377,11 @@ function resourcesOf(value: string | readonly string[] | undefined): string[] | 
 const MAX_TOKEN_LENGTH = 16_384;
 
 /** Whether `value` is a token the client may send: printable ASCII, no space, bounded. */
-const isTokenValue = (value: unknown): value is string =>
+export const isTokenValue = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_TOKEN_LENGTH && /^[\x21-\x7e]+$/.test(value);
 
 /** `body` when it is a JSON object, otherwise `undefined`. */
-const objectOf = (body: unknown): Record<string, unknown> | undefined =>
+export const objectOf = (body: unknown): Record<string, unknown> | undefined =>
   typeof body === 'object' && body !== null && !Array.isArray(body)
     ? (body as Record<string, unknown>)
     : undefined;
@@ -535,7 +535,7 @@ function exchangeResultOf(answer: Record<string, unknown>): TokenExchangeResult 
 }
 
 /** Whether a token answer's `token_type` is `DPoP`, compared without case (RFC 9449 §5). */
-const isDpopTokenType = (tokenType: string): boolean => tokenType.toLowerCase() === 'dpop';
+export const isDpopTokenType = (tokenType: string): boolean => tokenType.toLowerCase() === 'dpop';
 
 /** The {@link TokenError} of a token or revocation endpoint's refusal. */
 function tokenRefusal(response: JsonResponse): TokenError {
@@ -635,7 +635,27 @@ export function createClient(config: ClientConfig): QAuthClient {
   }
   const cookie: LoginCookie = { name: cookieName, secure };
 
-  const store = config.pendingLogins ?? createMemoryPendingLoginStore();
+  const givenStore = config.pendingLogins ?? createMemoryPendingLoginStore();
+  /**
+   * The store, with its own errors left out: a client such as ioredis puts
+   * the refused command on its error, and so the pending login.
+   */
+  const store: PendingLoginStore = {
+    async set(key, login, ttlSeconds) {
+      try {
+        await givenStore.set(key, login, ttlSeconds);
+      } catch {
+        throw new LoginError('store_unavailable');
+      }
+    },
+    async take(key) {
+      try {
+        return await givenStore.take(key);
+      } catch {
+        throw new LoginError('store_unavailable');
+      }
+    },
+  };
   const fetchImpl = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   if (typeof fetchImpl !== 'function') {
     throw new ConfigurationError('invalid_config', 'no fetch: pass one, or run where fetch exists');
@@ -800,6 +820,8 @@ export function createClient(config: ClientConfig): QAuthClient {
       const codeVerifier = generateCodeVerifier();
       const key = randomToken(32);
       const pending: PendingLogin = {
+        issuer,
+        clientId,
         state,
         ...(nonce === undefined ? {} : { nonce }),
         codeVerifier,
@@ -882,7 +904,11 @@ export function createClient(config: ClientConfig): QAuthClient {
       // Taken, so used once, before any check: a response that fails one
       // cannot be retried against the same pending login.
       const pending = asPendingLogin(await store.take(key));
-      if (pending === undefined) throw new LoginError('login_not_found');
+      // Another client's, from a store and a cookie name they share: the state
+      // and the verifier are known to that client's issuer, not to this one's.
+      if (pending === undefined || pending.issuer !== issuer || pending.clientId !== clientId) {
+        throw new LoginError('login_not_found');
+      }
       if (pending.expiresAt <= Math.floor(Date.now() / 1000)) throw new LoginError('login_expired');
 
       const params = new URL(request.url).searchParams;
@@ -1125,3 +1151,5 @@ export function createClient(config: ClientConfig): QAuthClient {
     },
   };
 }
+
+export { tokenSetOf };

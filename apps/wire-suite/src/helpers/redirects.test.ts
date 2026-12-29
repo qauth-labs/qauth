@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 
 import { CookieJar } from './cookie-jar';
 import { type LoopbackServer, startLoopbackServer } from './loopback-server';
@@ -71,7 +71,7 @@ describe('followRedirects', () => {
 
     expect(result.stoppedAt?.searchParams.get('code')).toBe('abc');
     expect(result.hops.map((hop) => hop.status)).toEqual([302, 302]);
-    expect(result.hops[1].location).toBe('http://127.0.0.1:9/callback?code=abc&state=xyz');
+    expect(result.hops[1]?.location).toBe('http://127.0.0.1:9/callback?code=abc&state=xyz');
     // The cookie set on the first hop went out with the second request.
     expect(requests().map((r) => r.cookie)).toEqual([undefined, 'sid=s1']);
     expect(jar.get(server.url, 'sid')).toBe('s1');
@@ -88,6 +88,7 @@ describe('followRedirects', () => {
 
       expect(result.response.status).toBe(200);
       const [first, second] = requests();
+      assert.isDefined(second);
       expect(first).toMatchObject({ method: 'POST', body: 'a=1' });
       expect(second).toMatchObject({ method: 'GET', url: '/landing', body: '' });
       expect(second.contentType).toBeUndefined();

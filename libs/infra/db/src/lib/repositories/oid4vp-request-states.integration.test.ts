@@ -12,7 +12,7 @@
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Oid4vpRequestStatesRepository } from '../../types';
 import { oid4vpRequestStates, realms } from '../schema';
@@ -49,6 +49,7 @@ describe('oid4vp_request_states integration (real Postgres)', () => {
       .insert(realms)
       .values({ name: `realm-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(realm);
     return realm.id;
   }
 

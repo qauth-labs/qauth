@@ -72,9 +72,9 @@ describe('ceremonyAppPeerProblems', () => {
   it('refuses a list without its cap, naming both settings', () => {
     const problems = ceremonyAppPeerProblems({ CEREMONY_APP_PEERS: ['10.0.4.12'] });
     expect(problems).toHaveLength(1);
-    expect(problems[0].variable).toBe('CEREMONY_APP_PEER_RATE_LIMIT');
-    expect(problems[0].message).toMatch(/CEREMONY_APP_PEERS/);
-    expect(problems[0].message).toMatch(/CEREMONY_APP_PEER_RATE_LIMIT/);
+    expect(problems[0]?.variable).toBe('CEREMONY_APP_PEER_RATE_LIMIT');
+    expect(problems[0]?.message).toMatch(/CEREMONY_APP_PEERS/);
+    expect(problems[0]?.message).toMatch(/CEREMONY_APP_PEER_RATE_LIMIT/);
   });
 
   it('refuses a cap without its list, an empty list counted as unset', () => {
@@ -83,6 +83,6 @@ describe('ceremonyAppPeerProblems', () => {
       CEREMONY_APP_PEER_RATE_LIMIT: 600,
     });
     expect(problems.map((problem) => problem.variable)).toEqual(['CEREMONY_APP_PEERS']);
-    expect(problems[0].message).toMatch(/CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT/);
+    expect(problems[0]?.message).toMatch(/CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT/);
   });
 });

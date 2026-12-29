@@ -290,7 +290,7 @@ describe('AuthMethod entries (#599)', () => {
     const registry = createProviderRegistry([createPasswordProvider()]);
     registry.register(shifting(['oidc_x', 'wallet']));
     const kept = registry.resolveAuthMethod('oidc_x');
-    expect([kept.type, kept.type, registry.authMethods()[0].type]).toEqual([
+    expect([kept.type, kept.type, registry.authMethods()[0]?.type]).toEqual([
       'oidc_x',
       'oidc_x',
       'oidc_x',

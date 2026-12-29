@@ -417,7 +417,7 @@ describe('the identity-provider mapper routes in the admin OpenAPI document (#71
       };
       const base = '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers';
       expect(Object.keys(document.paths)).toEqual([base, `${base}/{mapperId}`]);
-      expect(document.paths[`${base}/{mapperId}`]['patch']).toMatchObject({
+      expect(document.paths[`${base}/{mapperId}`]?.['patch']).toMatchObject({
         operationId: 'upstreamProviders.mappers.update',
         'x-qauth-class': 'security',
         'x-qauth-effects': ['credential-path'],

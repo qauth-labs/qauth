@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test', SESSION_COOKIE_TTL: 86_400 } }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import {
@@ -180,7 +182,7 @@ describe('deleteOwnAccount (#692)', () => {
       users.deleteOwnAccount,
       h.repositories.events.emit,
     ].map((step) => step.mock.invocationCallOrder[0]);
-    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order).toEqual([...order].sort((a, b) => defined(a) - defined(b)));
   });
 
   it('records the sign-out everywhere, each deleted client and the deletion, the person their actor', async () => {

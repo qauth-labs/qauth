@@ -9,6 +9,7 @@
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -79,7 +80,7 @@ describe('setClientSuspension (real Postgres)', () => {
     });
 
     expect(result).toMatchObject({ status: 'suspended', suspended: true, enabled: true });
-    const stored = await row(client.id);
+    const stored = defined(await row(client.id));
     expect(stored.suspended).toBe(true);
     expect(stored.suspendedAt).toEqual(expect.any(Number));
     // The time before which what the client was issued is refused (#1111),
@@ -106,7 +107,7 @@ describe('setClientSuspension (real Postgres)', () => {
   it('is idempotent and lifts only the suspension', async () => {
     const { realm, client } = await seed('susp-2', 'app-2', false);
     await setClientSuspension(db(), { realm: 'susp-2', clientId: 'app-2', suspend: true });
-    const suspendedAt = (await row(client.id)).notValidBefore;
+    const suspendedAt = defined(await row(client.id)).notValidBefore;
     expect(suspendedAt).toEqual(expect.any(Number));
 
     const again = await setClientSuspension(db(), {
@@ -132,7 +133,7 @@ describe('setClientSuspension (real Postgres)', () => {
       'urn:qauth:event:client.suspended:v1-rc.0',
       'urn:qauth:event:client.suspension_lifted:v1-rc.0',
     ]);
-    const stored = await row(client.id);
+    const stored = defined(await row(client.id));
     expect(stored.suspended).toBe(false);
     expect(stored.suspendedAt).toBeNull();
     // Lifting the suspension keeps its time (#1111): what the client was
@@ -175,7 +176,7 @@ describe('setClientSuspension (real Postgres)', () => {
 
     expect(refreshed.name).toBe('After');
     expect(refreshed.suspended).toBe(true);
-    expect((await row(created.id)).suspended).toBe(true);
+    expect((await row(created.id))?.suspended).toBe(true);
   });
 
   it('cannot be undone through the repository update an owner route uses', async () => {
@@ -188,7 +189,7 @@ describe('setClientSuspension (real Postgres)', () => {
       enabled: true,
     });
 
-    const stored = await row(client.id);
+    const stored = defined(await row(client.id));
     expect(stored.enabled).toBe(true);
     expect(stored.suspended).toBe(true);
   });
@@ -237,7 +238,7 @@ describe('setClientSuspension (real Postgres)', () => {
         VALUES (${`code-${Math.random().toString(36).slice(2)}`}, ${oauthClientId}, ${userId},
                 'https://app.example.com/cb', 'c', ${Date.now() + 60_000})
         RETURNING id::text AS id`);
-      return rows[0].id;
+      return defined(rows[0]).id;
     }
 
     async function tokenState(id: string) {
@@ -251,7 +252,7 @@ describe('setClientSuspension (real Postgres)', () => {
       const { rows } = await db().execute<{ used: boolean }>(
         sql`SELECT used FROM authorization_codes WHERE id = ${id}`
       );
-      return rows[0].used;
+      return defined(rows[0]).used;
     }
 
     it("revokes every user's refresh tokens of the client and spends its codes, and lifting brings none back", async () => {

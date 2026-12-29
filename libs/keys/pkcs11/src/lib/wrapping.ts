@@ -7,7 +7,7 @@ import type { AesGCM, Mechanism, Template } from './binding';
 import {
   isSessionLost,
   mayBeRefusedCiphertext,
-  type Pkcs11CallError,
+  Pkcs11CallError,
   pkcs11CallError,
   Pkcs11SessionRetiredError,
 } from './errors';
@@ -235,9 +235,11 @@ export async function unwrapDataKey(
   }
   let payload: Buffer;
   try {
-    payload = call('C_GetAttributeValue', () =>
+    const [value] = call('C_GetAttributeValue', () =>
       pkcs11.C_GetAttributeValue(session, object, [{ type: binding.CKA_VALUE }])
-    )[0].value;
+    );
+    if (value === undefined) throw new Pkcs11CallError('C_GetAttributeValue', undefined);
+    payload = value.value;
   } catch (error) {
     destroy(context, object);
     throw error;

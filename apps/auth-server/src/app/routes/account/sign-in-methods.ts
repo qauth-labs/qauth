@@ -18,6 +18,7 @@ import {
 } from '../../helpers/account-operation-guard';
 import { changePassword } from '../../helpers/account-password-change';
 import { accountPoliciesOf } from '../../helpers/account-policies';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { readSignInMethods } from '../../helpers/account-sign-in-methods';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
@@ -124,7 +125,7 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
       'x-qauth-errors': [400, 401, 403],
       response: { 200: signInMethodsSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const realm = requestRealm(request);
       const userId = tokenUserIdOf(request);
@@ -187,7 +188,7 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
       body: passwordChangeBodySchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const userId = tokenUserIdOf(request);
       const claims = request.jwtPayload;

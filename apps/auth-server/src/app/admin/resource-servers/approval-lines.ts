@@ -111,7 +111,8 @@ function algorithmLine(algorithm: string | null | undefined): string {
 const STATUS_LINES: Readonly<Record<AdminResourceServer['status'], string>> = Object.freeze({
   pending: 'pending: waiting for an admin, not in force',
   approved: 'approved: in force, its scopes bound to it and tokens issued for it',
-  rejected: 'rejected: not in force, no token issued for it',
+  rejected:
+    'rejected: not in force, its scopes granted to no one; only disabled stops every token for it',
   disabled: 'disabled: not in force, no token issued for it',
 });
 
@@ -323,15 +324,16 @@ export function resourceServerChangeLines(
       }
     }
     for (const [locale, text] of Object.entries(entry.text)) {
-      if (!Object.hasOwn(was.text, locale)) {
+      const before = Object.hasOwn(was.text, locale) ? was.text[locale] : undefined;
+      if (before === undefined) {
         lines.add(`${pointer}/text`, {
           label: `consent text added (${locale})`,
           value: textLine(entry.scope, text),
         });
-      } else if (was.text[locale] !== text) {
+      } else if (before !== text) {
         lines.add(`${pointer}/text`, {
           label: `consent text (${locale})`,
-          before: textLine(entry.scope, was.text[locale]),
+          before: textLine(entry.scope, before),
           value: textLine(entry.scope, text),
         });
       }

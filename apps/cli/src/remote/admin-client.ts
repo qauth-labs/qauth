@@ -41,17 +41,21 @@ export interface AdminCall {
 
 /** A client of the admin API for one run. */
 export class AdminClient {
+  private readonly runtime: Runtime;
+  private readonly options: RemoteOptions;
   private readonly dpop = DpopKey.generate();
   private readonly nonces: NonceStore = new Map();
   private readonly tokens: TokenSource;
   private token: AdminToken | undefined;
 
   constructor(
-    private readonly runtime: Runtime,
-    private readonly options: RemoteOptions,
+    runtime: Runtime,
+    options: RemoteOptions,
     /** The admin scopes the command needs, space-separated. */
     scope: string
   ) {
+    this.runtime = runtime;
+    this.options = options;
     this.tokens = tokenSourceOf(options.credentials, {
       runtime,
       issuer: options.issuer,

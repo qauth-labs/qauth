@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { parentPort, workerData } from 'node:worker_threads';
 import { crc32, inflateSync } from 'node:zlib';
 
 import { PNG } from 'pngjs';
@@ -35,7 +36,13 @@ import { PNG } from 'pngjs';
  *    non-interlaced, with no ancillary chunk; one over `maxStoredBytes` is
  *    refused.
  *
- * Pure and synchronous: the caller decides what a refusal answers.
+ * Pure and synchronous: the caller decides what a refusal answers. The work
+ * grows with the pixels, up to seconds, so the server runs it on a thread
+ * (`./png-reencoder.ts`), whose program is this file: Node strips its types
+ * from source, and in the bundle it is `png-reencode.js`
+ * (`apps/auth-server/esbuild.config.cjs`). So it imports `node:` builtins and
+ * pngjs only, and uses erasable TypeScript syntax only. The code at the bottom
+ * runs only on that thread.
  */
 
 /** The media type of every stored picture. */
@@ -70,11 +77,11 @@ export type PngImageRefusal =
 export class PngImageError extends Error {
   override readonly name = 'PngImageError';
 
-  constructor(
-    readonly reason: PngImageRefusal,
-    message: string
-  ) {
+  readonly reason: PngImageRefusal;
+
+  constructor(reason: PngImageRefusal, message: string) {
     super(message);
+    this.reason = reason;
   }
 }
 
@@ -168,7 +175,7 @@ interface CheckedPng {
 /** A chunk's type as four ASCII letters, or `undefined` when it is not one. */
 function chunkType(bytes: Buffer, offset: number): string | undefined {
   for (let i = offset; i < offset + 4; i++) {
-    const byte = bytes[i];
+    const byte = bytes[i] ?? 0;
     const letter = (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a);
     if (!letter) return undefined;
   }
@@ -219,14 +226,19 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
       if (type !== 'IHDR' || length !== 13) throw malformed('does not begin with an IHDR chunk');
       const width = data.readUInt32BE(0);
       const height = data.readUInt32BE(4);
-      const [depth, colorType, compression, filter, interlace] = data.subarray(8, 13);
+      const depth = data.readUInt8(8);
+      const colorType = data.readUInt8(9);
+      const compression = data.readUInt8(10);
+      const filter = data.readUInt8(11);
+      const interlace = data.readUInt8(12);
+      const channels = CHANNELS[colorType];
       if (width < 1 || height < 1 || width > rules.maxDimension || height > rules.maxDimension) {
         throw new PngImageError(
           'dimensions',
           `The ${rules.noun} is ${width} by ${height} pixels; each side must be 1 to ${rules.maxDimension}.`
         );
       }
-      if (!ALLOWED_DEPTHS[colorType]?.includes(depth)) {
+      if (channels === undefined || !ALLOWED_DEPTHS[colorType]?.includes(depth)) {
         throw malformed(
           `has colour type ${colorType} with bit depth ${depth}, which PNG does not define`
         );
@@ -238,7 +250,7 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
         width,
         height,
         colorType,
-        bitsPerPixel: depth * CHANNELS[colorType],
+        bitsPerPixel: depth * channels,
         interlaced: interlace === 1,
       };
       kept.push(chunk);
@@ -389,4 +401,31 @@ export function reencodePng(bytes: Buffer, rules: PngImageRules): ReencodedPng {
     image,
     sha256: createHash('sha256').update(image).digest('hex'),
   };
+}
+
+/** What the thread's `workerData` is, so that no other thread runs its code. */
+export const PNG_THREAD_TAG = 'qauth-png-reencode';
+
+/** A picture for the thread to re-encode. */
+export interface PngThreadJob {
+  readonly bytes: Uint8Array;
+  readonly rules: PngImageRules;
+}
+
+/** What the thread answers: the picture, or why it is refused. */
+export type PngThreadAnswer =
+  | { readonly picture: ReencodedPng }
+  | { readonly refusal: { readonly reason: PngImageRefusal; readonly message: string } };
+
+if (workerData === PNG_THREAD_TAG) {
+  parentPort?.on('message', ({ bytes, rules }: PngThreadJob) => {
+    let answer: PngThreadAnswer;
+    try {
+      answer = { picture: reencodePng(Buffer.from(bytes), rules) };
+    } catch (error) {
+      if (!(error instanceof PngImageError)) throw error;
+      answer = { refusal: { reason: error.reason, message: error.message } };
+    }
+    parentPort?.postMessage(answer);
+  });
 }

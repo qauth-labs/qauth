@@ -278,6 +278,7 @@ describe('an account and a developer token on a server without the /auth routes'
         if (authorizations.at(-1)?.get('prompt') === 'create') {
           if ('login_hint' in answer) return next('email_code');
           if (answer['otp'] === CODE) return next('new_password');
+          if ('new_password' in answer) return next('profile');
         }
         if ('decision' in answer) {
           return json({
@@ -285,7 +286,7 @@ describe('an account and a developer token on a server without the /auth routes'
             location: `${authorizations.at(-1)?.get('redirect_uri')}${back}`,
           });
         }
-        if ('new_password' in answer) {
+        if (answer['type'] === 'urn:qauth:ia:profile:v1-rc.0') {
           return json({
             result: 'redirect',
             location: `${url.origin}/ui/interaction/${CONSENT_ID}`,
@@ -304,7 +305,7 @@ describe('an account and a developer token on a server without the /auth routes'
 
     await createAccount(baseUrl, baseUrl, 'a@example.com', PASSWORD);
 
-    expect(Object.fromEntries(authorizations[0])).toMatchObject({
+    expect(Object.fromEntries(authorizations[0] ?? [])).toMatchObject({
       client_id: 'upgrade-cli',
       prompt: 'create',
       code_challenge_method: 'S256',
@@ -313,6 +314,7 @@ describe('an account and a developer token on a server without the /auth routes'
       { login_hint: 'a@example.com' },
       { otp: CODE },
       { new_password: PASSWORD },
+      { type: 'urn:qauth:ia:profile:v1-rc.0' },
       { decision: 'allow' },
     ]);
     expect(exchanges).toEqual([]);
@@ -322,8 +324,8 @@ describe('an account and a developer token on a server without the /auth routes'
       userId: 'user-1',
     });
 
-    expect(authorizations[1].get('resource')).toBe('urn:qauth:aud:developer:v1-rc.1');
-    expect(authorizations[1].get('prompt')).toBeNull();
+    expect(authorizations[1]?.get('resource')).toBe('urn:qauth:aud:developer:v1-rc.1');
+    expect(authorizations[1]?.get('prompt')).toBeNull();
     expect(Object.fromEntries(new URLSearchParams(exchanges[0]))).toMatchObject({
       grant_type: 'authorization_code',
       code: 'new',
@@ -339,7 +341,7 @@ describe('the consents of a person', () => {
   it('are read from GET /api/consents on a release that has it, with the developer token', async () => {
     const seen: string[] = [];
     const baseUrl = await start(({ method, url, headers }) => {
-      seen.push(`${method} ${url.pathname} ${headers['authorization']}`);
+      seen.push(`${method} ${url.pathname} ${String(headers['authorization'])}`);
       return json({ consents: [{ clientId: 'app', scopes: ['openid'] }] });
     });
 

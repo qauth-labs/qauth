@@ -19,7 +19,8 @@ import {
   PROVIDER_HOSTS,
   standInProviders,
 } from '../src/hosted-challenge.js';
-import { CEREMONY, inLocaleOf, TARGETS } from './targets.js';
+import { solidPng } from '../src/png.js';
+import { CEREMONY, inLocaleOf, PAGES, TARGETS } from './targets.js';
 
 // #618, ADR-019 Decision 5: every ceremony page and state, served under the reference proxy's
 // policy (the app's front sends the one deploy/reference/proxy sets on /ui/), with JavaScript
@@ -229,7 +230,7 @@ test.describe('the sign-up screens', () => {
     const field = page.getByLabel('New password', { exact: true });
     for (const [password, reason] of [
       ['too short', 'It is shorter than 15 characters.'],
-      ['password1234567890', 'It is a common password'],
+      ['password1234567890', 'It is the password you have now, a common one'],
       ['aaaaaaaaaaaaaaaa', 'It is too easy to guess.'],
     ] as const) {
       await field.fill(password);
@@ -1035,7 +1036,7 @@ test.describe('the password reset and the forced update', () => {
     await field.fill('password1234567890');
     await page.getByRole('button', { name: 'Save password' }).click();
     await expect(
-      page.getByRole('alert').filter({ hasText: 'It is a common password' })
+      page.getByRole('alert').filter({ hasText: 'It is the password you have now, a common one' })
     ).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Update your password');
     const violations = await policy.read();
@@ -1315,6 +1316,12 @@ test.describe('the passkey screens', () => {
 // never answers on `WALLET_HERE_ID` and has answered on the page the scan leads to, so the first
 // shows what a wait looks like and the second goes on by itself. No page leaves the realm origin
 // but by the wallet's own link and the client's.
+/** The address of a page a test cannot go on without. */
+function urlOf(target: { url: string } | undefined): string {
+  if (target === undefined) throw new Error('the page is not among the targets');
+  return target.url;
+}
+
 const WITH_WALLET = TARGETS.find((target) => target.id === 'ceremony-app/start/wallet');
 const WALLET_HERE = TARGETS.find((target) => target.id === 'ceremony-app/wallet-wait/this-device');
 const WALLET_SCAN = TARGETS.find((target) => target.id === 'ceremony-app/wallet-wait');
@@ -1329,7 +1336,7 @@ test.describe('the wallet screens', () => {
     const policy = await watchPolicy(page);
     const asked: string[] = [];
     page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-    await page.goto(WITH_WALLET!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(WITH_WALLET), { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Sign in with your wallet' }).click();
     await page.getByLabel('Email or username').fill('alice@example.com');
     await page.getByRole('button', { name: 'Scan with a wallet on another device' }).click();
@@ -1349,7 +1356,7 @@ test.describe('the wallet screens', () => {
   });
 
   test('draw the QR code, and keep waiting while the wallet has not answered', async ({ page }) => {
-    await page.goto(WALLET_SCAN!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(WALLET_SCAN), { waitUntil: 'networkidle' });
     const code = page.getByRole('img', { name: 'QR code of a wallet request' });
     await expect(code).toBeVisible();
     expect(await code.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -1361,13 +1368,13 @@ test.describe('the wallet screens', () => {
       page.getByRole('button', { name: 'Check whether your wallet has responded' })
     ).toBeHidden();
     await page.waitForResponse((response) => response.url().endsWith('/wallet-status'));
-    await expect(page).toHaveURL(WALLET_SCAN!.url);
+    await expect(page).toHaveURL(urlOf(WALLET_SCAN));
   });
 
   test('give the link its address from the personal read, and keep it out of the page the server sent', async ({
     page,
   }) => {
-    const response = await page.goto(WALLET_HERE!.url, { waitUntil: 'networkidle' });
+    const response = await page.goto(urlOf(WALLET_HERE), { waitUntil: 'networkidle' });
     expect(await response?.text()).not.toContain('openid4vp');
     const link = page.getByRole('link', { name: 'Open my wallet' });
     await expect(link).toBeVisible();
@@ -1377,9 +1384,9 @@ test.describe('the wallet screens', () => {
 
   test('press nothing by itself in a browser that did not start the sign-in', async ({ page }) => {
     // The stub refuses this page's personal read, as the auth server does without the flow cookie.
-    await page.goto(WALLET_DONE!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(WALLET_DONE), { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('You’re signed in');
-    await expect(page).toHaveURL(WALLET_DONE!.url);
+    await expect(page).toHaveURL(urlOf(WALLET_DONE));
     await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
   });
 });
@@ -1404,7 +1411,7 @@ test.describe('the account chooser', () => {
   }) => {
     const policy = await watchPolicy(page);
     const answers = answersOf(page);
-    const response = await page.goto(CHOOSER!.url, { waitUntil: 'networkidle' });
+    const response = await page.goto(urlOf(CHOOSER), { waitUntil: 'networkidle' });
     // The app's server knows nobody: the names are the browser's own read's.
     expect(await response?.text()).not.toContain('alice@');
     await expect(accounts(page)).toHaveCount(2);
@@ -1431,7 +1438,7 @@ test.describe('the account chooser', () => {
 
   test('sign out of one account: its row goes, and the other stays', async ({ page }) => {
     const answers = answersOf(page);
-    await page.goto(CHOOSER!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(CHOOSER), { waitUntil: 'networkidle' });
     await page
       .getByRole('button', { name: 'Sign out of this account alice@work.example', exact: true })
       .click();
@@ -1444,7 +1451,7 @@ test.describe('the account chooser', () => {
   });
 
   test('reach the sign-in with "Use another account"', async ({ page }) => {
-    await page.goto(CHOOSER!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(CHOOSER), { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Use another account' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
     await expect(page.getByLabel('Email address')).toBeVisible();
@@ -1452,7 +1459,7 @@ test.describe('the account chooser', () => {
 
   test('say why nobody is listed without JavaScript', async ({ page, request }) => {
     // Read from the markup parsed with scripting off, as the bot challenge's warning above is.
-    const html = await (await request.get(CHOOSER!.url)).text();
+    const html = await (await request.get(urlOf(CHOOSER))).text();
     const line = await page.evaluate(
       (markup) =>
         new DOMParser().parseFromString(markup, 'text/html').querySelector('noscript p')
@@ -1466,16 +1473,16 @@ test.describe('the account chooser', () => {
   });
 
   test('move on to the sign-in by itself when no account is left', async ({ page }) => {
-    await page.goto(new URL(CHOOSER_EMPTY, CHOOSER!.url).href);
+    await page.goto(new URL(CHOOSER_EMPTY, urlOf(CHOOSER)).href);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
     await expect(page.getByLabel('Email address')).toBeVisible();
   });
 
   test('offer nothing to press once the sign-in has ended', async ({ page }) => {
-    await page.goto(CHOOSER_ENDED!.url, { waitUntil: 'networkidle' });
+    await page.goto(urlOf(CHOOSER_ENDED), { waitUntil: 'networkidle' });
     await expect(page.getByRole('alert')).toContainText('This sign-in has ended');
     await expect(page.getByRole('button', { name: 'Use another account' })).toBeHidden();
-    await expect(page).toHaveURL(CHOOSER_ENDED!.url);
+    await expect(page).toHaveURL(urlOf(CHOOSER_ENDED));
   });
 
   test('send the flow cookie with the list request alone, never to the app’s server', async ({
@@ -1483,7 +1490,7 @@ test.describe('the account chooser', () => {
     context,
   }) => {
     // By name: a browser keeps a `Secure` cookie of http://localhost, as the realm's is on https.
-    const url = CHOOSER!.url.replace('127.0.0.1', 'localhost');
+    const url = urlOf(CHOOSER).replace('127.0.0.1', 'localhost');
     await page.goto(new URL('/', url).href);
     await page.evaluate(() => {
       document.cookie = '__Host-qauth_flow=ui-checks-flow; Secure; Path=/';
@@ -1656,6 +1663,8 @@ test.describe('the device code screens', () => {
         await page.keyboard.press('Tab');
       }
       await expect(press(page, name)).toBeFocused();
+      // Allow waits until the page has been in front of the person for a second.
+      await expect(press(page, name)).toBeEnabled();
       await page.keyboard.press('Enter');
       await expect(heading(page)).toHaveText(next);
       await page.waitForLoadState('networkidle');
@@ -4306,7 +4315,7 @@ test.describe('the developer portal’s CIMD validator', () => {
 // under the portal's own policy. The add-app wizard's MCP server answer leads to the form; the
 // stub developer API answers the registration with a pending resource server, as a realm that
 // asks for an administrator's approval does, and keeps it for the run. Its page says it is
-// pending and that no token names it yet, and gives the metadata it publishes and the
+// pending and that its scopes are not granted for it yet, and gives the metadata it publishes and the
 // resource-guard configuration that publishes it, each with a copy button.
 const PORTAL_REGISTER = TARGETS.find(
   (target) => target.id === 'developer-portal/client-new/mcp-server'
@@ -4336,7 +4345,7 @@ test.describe('the developer portal’s resource server registration', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Tasks MCP server' })).toBeVisible();
     await expect(page).toHaveURL(/\/resource-servers\/created-\d+$/);
     await expect(page.getByRole('status').filter({ hasText: 'Pending approval' })).toContainText(
-      'invalid_target'
+      'its scopes are not granted for it'
     );
 
     const url = page.getByRole('group', { name: 'Metadata URL' });
@@ -5075,7 +5084,7 @@ test.describe('the account console’s profile section', () => {
 // first, in a modal dialog that keeps the focus inside while it is open and gives it back to the
 // button that opened it when it closes, by Escape or by Cancel. Nothing is ended: ending this
 // browser's session would sign out every check of the console, and ending another would change
-// the page its visual baseline shows.
+// the page the other checks open.
 test.describe('the account console’s sessions page', () => {
   const sessionsTarget = TARGETS.find((target) => target.id === 'account-console/sessions');
   test.skip(sessionsTarget === undefined, 'the account console is not among the apps checked');
@@ -5168,7 +5177,7 @@ test.describe('the account console’s sessions page', () => {
 // is a form that loads the page again. "This wasn't me" asks first, in a modal dialog that keeps
 // the focus inside while it is open and gives it back to the button that opened it when it
 // closes, by Escape or by Cancel. Nothing is reported: a report would end a session of the one
-// person every check of the console shares, and change the page its visual baseline shows.
+// person every check of the console shares, and change the page the other checks open.
 test.describe('the account console’s security log', () => {
   const logTarget = TARGETS.find((target) => target.id === 'account-console/security-log');
   test.skip(logTarget === undefined, 'the account console is not among the apps checked');
@@ -5715,5 +5724,181 @@ test.describe('the admin console’s keys and realm sessions screens', () => {
 
     const violations = await policy.read();
     expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
+// #1599: the realm's brand and its own texts on the pages people see. An admin saves a logo, a
+// colour, a name and a text in the admin console, each through its own form; the ceremony app then
+// shows a sign-in of that realm, read by its server from a step read and drawn under the reference
+// proxy's policy. Between the two stands the auth server, which the checks do not run: the ceremony
+// app's stub makes the step read of what the fake realm holds, as `helpers/realm-brand.ts` does,
+// and the auth server's own integration test holds that (`realm-brand.integration.test.ts`).
+const CONSOLE_BRAND = TARGETS.find((target) => target.id === 'admin-console/settings-brand');
+/** A realm whose settings no other check opens or saves. */
+const BRANDED_REALM_ID = '5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8e';
+
+test.describe('a brand saved in the admin console', () => {
+  test.skip(CONSOLE_BRAND === undefined, 'the admin console is not among the apps checked');
+
+  test('is on the realm’s next sign-in page: the logo, the colour, the name and a text', async ({
+    page,
+    context,
+  }) => {
+    const origin = new URL((CONSOLE_BRAND as NonNullable<typeof CONSOLE_BRAND>).url).origin;
+    const ceremony = PAGES.apps.find((app) => app.project === 'ceremony-app')?.server.url;
+    if (ceremony === undefined) throw new Error('pages.json lists no ceremony-app');
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const consolePolicy = await watchPolicy(page);
+    const save = async () => {
+      await page.getByRole('button', { name: 'Review the change' }).click();
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.locator('[data-outcome]')).toContainText('The settings are saved.');
+    };
+
+    // The logo is saved as it is chosen; the colour and the name are one reviewed change.
+    await page.goto(`${origin}/settings/brand?realm=${BRANDED_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await page.getByLabel('Upload a light mode logo (PNG)').setInputFiles({
+      name: 'logo.png',
+      mimeType: 'image/png',
+      buffer: solidPng(120, 40, [0x0f, 0x76, 0x6e]),
+    });
+    await expect(page.getByText('Logo saved.')).toBeVisible();
+    const light = page.locator('[data-setting="brand.colors.light"]');
+    await light.getByLabel('Use the realm’s own colours').check();
+    await light.getByLabel(/^Primary/).fill('#0f766e');
+    await page.getByRole('textbox', { name: 'Service name', exact: true }).fill('Example Clinic');
+    await page
+      .getByRole('textbox', { name: 'Sign-in heading', exact: true })
+      .fill('Sign in to Example Clinic');
+    await save();
+
+    // A text of the sign-in page.
+    await page.goto(`${origin}/settings/localization?realm=${BRANDED_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    const key = 'ceremony.sign-in.identifier.label';
+    if ((await page.getByLabel(key, { exact: true }).count()) === 0) {
+      await page.getByLabel('Message to override', { exact: true }).fill(key);
+      await page.getByRole('button', { name: 'Add override', exact: true }).click();
+    }
+    await page.getByLabel(key, { exact: true }).fill('Your clinic email');
+    await save();
+    const inConsole = await consolePolicy.read();
+    expect(inConsole, describeViolations(inConsole)).toEqual([]);
+
+    // The realm's next sign-in.
+    const settings = await page.request.get(
+      `${origin}/__checks/page-settings?realm=${BRANDED_REALM_ID}`
+    );
+    const started = await page.request.post(`${ceremony}/__checks/page-settings`, {
+      data: await settings.json(),
+    });
+    const { interactionId } = (await started.json()) as { interactionId: string };
+    const signIn = await context.newPage();
+    const policy = await watchPolicy(signIn);
+    await signIn.goto(`${ceremony}/ui/interaction/${interactionId}`, { waitUntil: 'networkidle' });
+    await expect(signIn.getByRole('heading', { level: 1 })).toHaveText('Sign in to Example Clinic');
+    const logo = signIn.getByRole('img', { name: 'Example Clinic' });
+    await expect(logo).toBeVisible();
+    expect(
+      await logo.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])
+    ).toEqual([120, 40]);
+    await expect(signIn.getByRole('button', { name: 'Continue' })).toHaveCSS(
+      'background-color',
+      'rgb(15, 118, 110)'
+    );
+    await expect(signIn.getByLabel('Your clinic email')).toBeVisible();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
+/** The stub's interactions with a realm's own texts (`TEXTS_ID`, `TEXTS_CONSENT_ID`). */
+const TEXTS_PAGE = '/ui/interaction/b3duLXRleHRzLXJlYWxtLWludGVyYWN0aW9uLS0tLS0';
+const TEXTS_CONSENT_PAGE = '/ui/interaction/b3duLXRleHRzLWNvbnNlbnQtaW50ZXJhY3Rpb24tLS0';
+const DARK_MODE_OFF = TARGETS.find((target) => target.id === 'ceremony-app/start/dark-mode-off');
+
+test.describe('the realm’s own texts on the sign-in pages', () => {
+  test.skip(START === undefined, 'the ceremony app is not among the apps checked');
+  const start = START as NonNullable<typeof START>;
+
+  test('replace QAuth’s in the page’s language, but for one the page cannot format', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(new URL(TEXTS_PAGE, start.url).href, { waitUntil: 'networkidle' });
+    await expect(page).toHaveTitle('Welcome to Example');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in to Example');
+    // Its markup is taken out, never drawn.
+    await expect(page.getByLabel('Your work email')).toBeVisible();
+    await expect(page.locator('label b')).toHaveCount(0);
+    // `Go on {nowhere` is no message: QAuth's own is shown.
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('never change the consent, whatever its read carries', async ({ page }) => {
+    await page.goto(new URL(TEXTS_CONSENT_PAGE, start.url).href, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Allow access to your account?'
+    );
+    await expect(page.getByText('Nothing to see here')).toHaveCount(0);
+    expect(await page.title()).not.toContain('Nothing to see here');
+  });
+
+  test('leave a realm with dark mode off light, on a device that prefers dark', async ({
+    page,
+  }) => {
+    const target = DARK_MODE_OFF as NonNullable<typeof DARK_MODE_OFF>;
+    const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(target.url, { waitUntil: 'networkidle' });
+    const light = await background();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(target.url, { waitUntil: 'networkidle' });
+    expect(await background()).toBe(light);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('[data-theme-toggle]')).toHaveCount(0);
+    // A realm with dark mode on does go dark there.
+    await page.goto(start.url, { waitUntil: 'networkidle' });
+    expect(await background()).not.toBe(light);
+  });
+});
+
+// #1599: the same of the account console, on the pages of one person, whose realm's texts the
+// check server sets (`apps/account-console/checks/serve.mts`): every other check reads QAuth's.
+const TEXTS_PERSON = '1599f0a0-0000-4000-8000-000000001599';
+
+test.describe('the realm’s own texts on the account console', () => {
+  test.skip(ACCOUNT_SECURITY === undefined, 'the account console is not among the apps checked');
+
+  test('replace QAuth’s once the person is signed in, and stay once the page runs', async ({
+    browser,
+  }) => {
+    const front = new URL((ACCOUNT_SECURITY as NonNullable<typeof ACCOUNT_SECURITY>).url).origin;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: TEXTS_PERSON, url: front },
+      ]);
+      const page = await context.newPage();
+      const policy = await watchPolicy(page);
+      await page.goto(`${front}/auth/login?returnTo=${encodeURIComponent('/')}`, {
+        waitUntil: 'networkidle',
+      });
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Everything about you');
+      await expect(page).toHaveTitle(/Example account/);
+      // `Leave {nowhere` is no message: QAuth's own is shown.
+      await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 });

@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmailOptions, SmtpProviderConfig } from '../../types';
 import { SmtpEmailProvider } from './smtp.provider';
@@ -21,6 +21,12 @@ vi.mock('nodemailer', () => {
 
 /** A public address for `smtp.example.com`, as a resolver would answer. */
 const PUBLIC_ADDRESS = '93.184.216.34';
+
+/** The connection settings the config under test carries. */
+function connectionOf({ connection }: SmtpProviderConfig) {
+  assert.isDefined(connection);
+  return connection;
+}
 
 describe('SmtpEmailProvider', () => {
   let config: SmtpProviderConfig;
@@ -91,7 +97,7 @@ describe('SmtpEmailProvider', () => {
   it('sends without STARTTLS only when the operator allows a plaintext relay', async () => {
     await new SmtpEmailProvider({
       ...config,
-      connection: { ...config.connection!, allowPlaintext: true },
+      connection: { ...connectionOf(config), allowPlaintext: true },
     }).sendEmail(message);
     expect(transportOptions()).toEqual(expect.objectContaining({ requireTLS: false }));
 
@@ -143,7 +149,10 @@ describe('SmtpEmailProvider', () => {
     const allowed = {
       ...config,
       host: 'Relay.Internal.',
-      connection: { ...config.connection!, allowedHosts: new Set(['relay.internal', '127.0.0.1']) },
+      connection: {
+        ...connectionOf(config),
+        allowedHosts: new Set(['relay.internal', '127.0.0.1']),
+      },
     };
     lookup.mockResolvedValue([{ address: '10.0.0.25' }]);
     expect((await new SmtpEmailProvider(allowed).sendEmail(message)).success).toBe(true);
@@ -181,7 +190,7 @@ describe('SmtpEmailProvider', () => {
     lookup.mockResolvedValue([{ address: '127.0.0.1' }]);
     const listed = {
       ...local,
-      connection: { ...config.connection!, allowedHosts: new Set(['localhost']) },
+      connection: { ...connectionOf(config), allowedHosts: new Set(['localhost']) },
     };
     expect((await new SmtpEmailProvider(listed).sendEmail(message)).success).toBe(true);
   });

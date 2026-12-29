@@ -1007,7 +1007,7 @@ function IconFields({
             aria-describedby={error === undefined ? `${id}-file-help` : `${id}-file-error`}
             aria-invalid={error === undefined ? undefined : true}
             onChange={(event) => void chosen(event)}
-            className="text-foreground file:rounded-control file:border-input file:bg-background file:text-foreground max-w-full text-sm file:mr-3 file:min-h-10 file:border file:px-3 file:text-sm"
+            className="text-foreground file:rounded-control file:border-input file:bg-background file:text-foreground max-w-full text-sm file:me-3 file:min-h-10 file:border file:px-3 file:text-sm"
           />
           {error === undefined ? (
             <p id={`${id}-file-help`} className="text-muted-foreground text-sm">

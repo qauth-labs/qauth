@@ -65,7 +65,8 @@ A mapper never writes a claim the server sets itself: `iss`, `sub`, `aud`, `exp`
 `c_hash`, `s_hash`, `email`, `email_verified`, `name`, `phone_number_verified`, `events`,
 `_claim_names`, `_claim_sources` and `qauth_upstream`, nor any name of QAuth's own namespace (one that starts with `qauth` or `urn:qauth:`). The names are
 compared without case, `_` or `-`, so `Email` and `auth-time` are refused too. An `attribute`
-mapper may not copy `email` either.
+mapper may not copy `email` either. The profile field `name` needs no mapper: the server releases it
+as the [`name` claim](/integrate/oauth-flow/#the-name-claim) under the `profile` scope.
 
 The rule holds twice: a mapper that breaks it is refused when it is saved, and a stored one is
 checked again each time it applies, so one saved before the list grew adds nothing.

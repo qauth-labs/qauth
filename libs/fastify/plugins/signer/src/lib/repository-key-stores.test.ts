@@ -1,7 +1,7 @@
 import { createPublicKey, verify } from 'node:crypto';
 
 import type { DbClient } from '@qauth-labs/infra-db';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestSigner } from '../testing/memory-signer';
 import { createRepositorySignerKeyStore } from './repository-key-stores';
@@ -101,6 +101,9 @@ describe('findUpstreamClient', () => {
 /** The header and payload of a compact JWS, and whether `jwk` verifies it. */
 function readAssertion(jws: string, jwk: Record<string, unknown>) {
   const [header, payload, signature] = jws.split('.');
+  assert.isDefined(header);
+  assert.isDefined(payload);
+  assert.isDefined(signature);
   const verified = verify(
     'sha256',
     Buffer.from(`${header}.${payload}`),
@@ -139,6 +142,7 @@ describe('the signer, reading the client record through findUpstreamClient', () 
     });
     const jwks = await test.signer.getUpstreamJwks('api', realmId, 'apple');
     const [jwk] = jwks.keys as Record<string, unknown>[];
+    assert.isDefined(jwk);
     return { ...readAssertion(assertion, jwk), kid: jwk['kid'] };
   }
 

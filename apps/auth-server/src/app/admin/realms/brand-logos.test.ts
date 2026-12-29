@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -178,13 +179,13 @@ describe('the brand logo routes in the admin OpenAPI document (#695)', () => {
         '/admin/v1-rc.0/realms/{realmId}/brand/logos',
         '/admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}',
       ]);
-      const one = document.paths['/admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}'];
+      const one = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}']);
       expect(one['put']).toMatchObject({
         operationId: 'realms.brand.logos.put',
         'x-qauth-class': 'write',
         'x-qauth-permission': 'realms.policies.write',
       });
-      expect(Object.keys(one['put']['responses'] as object)).toEqual(
+      expect(Object.keys(defined(one['put'])['responses'] as object)).toEqual(
         expect.arrayContaining([
           '200',
           '400',

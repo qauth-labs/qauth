@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
+import journal from '../../../drizzle/meta/_journal.json';
+
 /**
  * The migration list a build of QAuth carries (issue #474): drizzle-kit's
  * journal, `drizzle/meta/_journal.json`, read the way drizzle's own migrator
@@ -22,10 +24,10 @@ export interface MigrationEntry {
 /**
  * The generated migrations folder of this source tree.
  *
- * Resolved from this file, so it holds wherever the library's sources run:
- * the workspace, and the auth-server image, which carries the library with
- * its `drizzle/` folder. The bundled migration runner has its own copy beside
- * its program and passes that folder instead.
+ * Resolved from this file, so it holds only where the library's sources run:
+ * the workspace. The bundled migration runner has its own copy beside its
+ * program and passes that folder instead. The auth server applies no
+ * migration and reads {@link QAUTH_MIGRATIONS}.
  */
 export const QAUTH_MIGRATIONS_FOLDER = path.resolve(__dirname, '../../../drizzle');
 
@@ -47,16 +49,21 @@ export function readMigrationJournal(
   migrationsFolder: string = QAUTH_MIGRATIONS_FOLDER
 ): MigrationEntry[] {
   const journalPath = path.join(migrationsFolder, 'meta', '_journal.json');
-  let journal: unknown;
+  let read: unknown;
   try {
-    journal = JSON.parse(readFileSync(journalPath, 'utf8'));
+    read = JSON.parse(readFileSync(journalPath, 'utf8'));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new MigrationJournalError(`Cannot read the migration journal ${journalPath}: ${reason}`, {
       cause: error,
     });
   }
-  const entries = (journal as { entries?: unknown } | null)?.entries;
+  return journalEntries(read, journalPath);
+}
+
+/** The entries of a parsed journal; `journalPath` names it in an error. */
+function journalEntries(read: unknown, journalPath: string): MigrationEntry[] {
+  const entries = (read as { entries?: unknown } | null)?.entries;
   if (!Array.isArray(entries)) {
     throw new MigrationJournalError(`The migration journal ${journalPath} has no entries list`);
   }
@@ -70,3 +77,13 @@ export function readMigrationJournal(
     return { tag, when };
   });
 }
+
+/**
+ * The migrations of this release, oldest first: the journal of
+ * {@link QAUTH_MIGRATIONS_FOLDER}, compiled into every bundle of this library,
+ * so the auth server's boot check needs no folder beside it.
+ */
+export const QAUTH_MIGRATIONS: readonly MigrationEntry[] = journalEntries(
+  journal,
+  'drizzle/meta/_journal.json'
+);

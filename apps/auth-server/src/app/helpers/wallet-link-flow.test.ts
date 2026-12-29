@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 /**
@@ -41,6 +41,7 @@ vi.mock('../../config/env', () => ({ env: envMock }));
 
 vi.mock('./wallet-presentation', () => ({
   linkWalletPresentation: vi.fn().mockResolvedValue({ status: 'rejected' }),
+  previewWalletLink: vi.fn().mockResolvedValue(undefined),
   resolveWalletPresentation: vi.fn().mockResolvedValue({ status: 'rejected' }),
 }));
 
@@ -50,19 +51,22 @@ vi.mock('./user-events', async (importOriginal) => {
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { createFakeCookieSigner } from '../../testing/cookie-keys';
 import { testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import { WALLET_RETURN_CODE_TTL_MS } from '../constants';
 import type { EngineMailer } from './engine-mail';
 import type { RealmRow } from './request-realm';
-import { readWalletFlowBindings } from './session-cookie';
 import { emitUserEvent } from './user-events';
 import { startWalletFlow } from './wallet-flow-start';
 import { advanceWalletLinkFlow } from './wallet-link-flow';
 import { resolveWalletLoginCapabilityIn } from './wallet-login-request';
 import {
   linkWalletPresentation,
+  type PresentedWalletLink,
+  previewWalletLink,
   type WalletLinked,
   type WalletLinkInput,
   type WalletLinkTransaction,
@@ -111,7 +115,7 @@ function createRedis() {
 
 function makeFastify() {
   const sessionUtils = createSessionUtils();
-  const fastify: any = {
+  const fastify = {
     repositories: {
       oid4vpRequestStates: { create: vi.fn(async (row: unknown) => row) },
       // The account's contact address, where its owner is told of a link.
@@ -123,33 +127,34 @@ function makeFastify() {
     signer: createFakeCookieSigner(),
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
-  return { fastify: fastify as FastifyInstance, sessionUtils };
+  return { fastify: fastify as unknown as FastifyInstance, sessionUtils };
 }
 
 /**
  * A request as the state machine sees it: a cookie header, an address and the
  * realm of its host.
  */
-function makeRequest(cookie?: string, realm: RealmRow = REALM): any {
-  return { headers: cookie === undefined ? {} : { cookie }, ip: '127.0.0.1', realm };
+function makeRequest(cookie?: string, realm: RealmRow = REALM): FastifyRequest {
+  const headers = cookie === undefined ? {} : { cookie };
+  return { headers, ip: '127.0.0.1', realm } as unknown as FastifyRequest;
 }
 
 /** A reply that records only what the state machine touches: Set-Cookie. */
 function makeReply() {
   const setCookies: string[] = [];
-  const reply: any = {
+  const reply: FastifyReply = {
     header(k: string, v: string) {
       if (k.toLowerCase() === 'set-cookie') setCookies.push(v);
       return reply;
     },
-  };
+  } as unknown as FastifyReply;
   return { reply, setCookies };
 }
 
 function cookieValue(setCookies: string[], name: string): string {
   const cookie = setCookies.find((c) => c.startsWith(`${name}=`));
   if (!cookie) throw new Error(`${name} was not set`);
-  return cookie.split('=').slice(1).join('=').split(';')[0];
+  return defined(cookie.split('=').slice(1).join('=').split(';')[0]);
 }
 
 /**
@@ -171,10 +176,11 @@ async function startLink(opts: { userId?: string } = {}) {
 
   const flow = context.sessionUtils.store.get(`wallet-login:${started.handle}`) as Record<
     string,
-    any
-  >;
-  const row = (context.fastify.repositories.oid4vpRequestStates.create as unknown as Mock).mock
-    .calls[0][0] as Record<string, any>;
+    unknown
+  > & { stateHash: string };
+  const row = defined(
+    (context.fastify.repositories.oid4vpRequestStates.create as unknown as Mock).mock.calls[0]
+  )[0] as Record<string, unknown>;
 
   return {
     ...context,
@@ -216,21 +222,51 @@ const sendUncounted = vi.fn();
 const ADDRESS = 'alice@example.com';
 const MAILER = { sendUncounted } as unknown as EngineMailer;
 
+/** What the confirmation page shows of the presented credential. */
+const PRESENTED: PresentedWalletLink = {
+  issuer: 'https://issuer.example',
+  credentialType: 'urn:example:pid',
+  claims: [['given_name', 'Alice']],
+  accountIdentifier: 'alice@example.com',
+};
+
+type Confirmation = NonNullable<Parameters<typeof advanceWalletLinkFlow>[4]['confirmation']>;
+
 /** Advance as one of the two surfaces would, with the given cookie jar. */
 async function advance(
   fastify: FastifyInstance,
   handle: string,
   userId: string,
-  opts: { cookie?: string; via?: 'poll' | 'return'; realm?: RealmRow } = {}
+  opts: {
+    cookie?: string;
+    via?: 'poll' | 'return';
+    realm?: RealmRow;
+    confirmation?: Confirmation;
+  } = {}
 ) {
-  const outcome = await advanceWalletLinkFlow(
-    fastify,
-    makeRequest(opts.cookie, opts.realm),
-    handle,
-    userId,
-    { mailer: MAILER, ...(opts.via === undefined ? {} : { via: opts.via }) }
-  );
+  const { cookie, realm, ...options } = opts;
+  const outcome = await advanceWalletLinkFlow(fastify, makeRequest(cookie, realm), handle, userId, {
+    mailer: MAILER,
+    ...options,
+  });
   return { outcome };
+}
+
+/** The return leg and then the person's answer to the page it shows. */
+async function returnAndAnswer(
+  fastify: FastifyInstance,
+  handle: string,
+  userId: string,
+  cookie: string,
+  decision: Confirmation['decision'] = 'link'
+) {
+  const { outcome } = await advance(fastify, handle, userId, { cookie, via: 'return' });
+  if (outcome.status !== 'confirm') throw new Error(`the return leg answered ${outcome.status}`);
+  return advance(fastify, handle, userId, {
+    cookie,
+    via: 'return',
+    confirmation: { token: outcome.token, decision },
+  });
 }
 
 const LINKED: WalletLinked = {
@@ -265,6 +301,7 @@ function eventsOf(type: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   (linkWalletPresentation as unknown as Mock).mockResolvedValue({ status: 'rejected' });
+  vi.mocked(previewWalletLink).mockResolvedValue(PRESENTED);
 });
 
 describe('starting a wallet link — same-device only (ADR-013 as amended 2026-11-07)', () => {
@@ -308,8 +345,8 @@ describe('advanceWalletLinkFlow — same-device links never complete by polling 
     expect(sessionUtils.store.has(`wallet-login:${handle}`)).toBe(true);
     expect(sessionUtils.store.has(`wallet-login-signal:${flow['stateHash']}`)).toBe(true);
 
-    // The return leg is what completes it.
-    const returned = await advance(fastify, handle, userId, { cookie, via: 'return' });
+    // The return leg, and the answer to its page, are what complete it.
+    const returned = await returnAndAnswer(fastify, handle, userId, cookie);
     expect(returned.outcome).toEqual({ status: 'linked', rebound: false });
     expect(linkWalletPresentation).toHaveBeenCalledTimes(1);
     expect(linkWalletPresentation).toHaveBeenCalledWith(
@@ -468,10 +505,7 @@ describe('advanceWalletLinkFlow — a cross-device link binds nothing (ADR-013 a
     publishSignal(sessionUtils, flow['stateHash'], 'received');
     linkAs(LINKED);
 
-    await advance(fastify, handle, userId, {
-      cookie: `__Host-qauth_wallet_flow=${binderCookie}`,
-      via: 'return',
-    });
+    await returnAndAnswer(fastify, handle, userId, `__Host-qauth_wallet_flow=${binderCookie}`);
 
     expect(linkWalletPresentation).toHaveBeenCalledWith(
       expect.anything(),
@@ -497,16 +531,16 @@ describe('advanceWalletLinkFlow — a flow of another realm (#489)', () => {
     expect(foreign.outcome).toEqual(unknown.outcome);
     expect(linkWalletPresentation).not.toHaveBeenCalled();
 
-    // The flow is untouched: at its own realm's host its return leg still links.
-    const own = await advance(fastify, handle, userId, { cookie, via: 'return' });
+    // The flow is untouched: at its own realm's host it still links.
+    const own = await returnAndAnswer(fastify, handle, userId, cookie);
     expect(own.outcome).toEqual({ status: 'linked', rebound: false });
   });
 });
 
 describe('advanceWalletLinkFlow — concurrent polls validate a presentation once (ANT-2026-IOU62CQU)', () => {
   it('links a parked presentation ONCE however many completions are in flight', async () => {
-    // A link completes only on the return leg (ADR-013 as amended
-    // 2026-11-07), so the concurrent callers are return-leg requests.
+    // A link completes only with the answer to the return leg's page (ADR-013
+    // as amended 2026-12-26), so the concurrent callers are such answers.
     const { fastify, sessionUtils, handle, flow, userId, binderCookie } = await startLink();
     publishSignal(sessionUtils, flow['stateHash'], 'received');
 
@@ -516,8 +550,14 @@ describe('advanceWalletLinkFlow — concurrent polls validate a presentation onc
     );
 
     const cookie = `__Host-qauth_wallet_flow=${binderCookie}`;
+    const asked = (await advance(fastify, handle, userId, { cookie, via: 'return' })).outcome;
+    if (asked.status !== 'confirm') throw new Error('the return leg asked nothing');
     const polls = Array.from({ length: 3 }, () =>
-      advance(fastify, handle, userId, { cookie, via: 'return' })
+      advance(fastify, handle, userId, {
+        cookie,
+        via: 'return',
+        confirmation: { token: asked.token, decision: 'link' },
+      })
     );
     await new Promise((resolve) => setTimeout(resolve, 20));
     for (const release of held) release(LINKED);
@@ -555,7 +595,7 @@ describe('advanceWalletLinkFlow — the return leg (#405)', () => {
     linkAs({ ...LINKED, rebound: true });
     const cookie = `__Host-qauth_wallet_flow=${binderCookie}`;
 
-    const { outcome } = await advance(fastify, handle, userId, { cookie, via: 'return' });
+    const { outcome } = await returnAndAnswer(fastify, handle, userId, cookie);
 
     expect(outcome).toEqual({ status: 'linked', rebound: true });
     expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
@@ -626,10 +666,12 @@ describe('advanceWalletLinkFlow — the return leg (#405)', () => {
       publishSignal(sessionUtils, flow['stateHash'], 'received');
       (linkWalletPresentation as unknown as Mock).mockResolvedValue({ status });
 
-      const { outcome } = await advance(fastify, handle, userId, {
-        cookie: `__Host-qauth_wallet_flow=${binderCookie}`,
-        via: 'return',
-      });
+      const { outcome } = await returnAndAnswer(
+        fastify,
+        handle,
+        userId,
+        `__Host-qauth_wallet_flow=${binderCookie}`
+      );
 
       expect(outcome).toEqual({ status });
       expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
@@ -657,5 +699,95 @@ describe('advanceWalletLinkFlow — the return leg (#405)', () => {
     expect(outcome).toEqual({ status: 'rejected' });
     expect(linkWalletPresentation).not.toHaveBeenCalled();
     expect(sessionUtils.store.has(`wallet-login:${handle}`)).toBe(false);
+  });
+});
+
+describe('advanceWalletLinkFlow — the person confirms the presented credential (ADR-013 as amended 2026-12-26)', () => {
+  async function returned() {
+    const link = await startLink();
+    publishSignal(link.sessionUtils, link.flow['stateHash'], 'received');
+    linkAs(LINKED);
+    const cookie = `__Host-qauth_wallet_flow=${link.binderCookie}`;
+    const { outcome } = await advance(link.fastify, link.handle, link.userId, {
+      cookie,
+      via: 'return',
+    });
+    if (outcome.status !== 'confirm') throw new Error(`the return leg answered ${outcome.status}`);
+    return { ...link, cookie, asked: outcome };
+  }
+
+  it('asks on the return leg, with what was presented, and links nothing', async () => {
+    const { sessionUtils, handle, flow, asked } = await returned();
+
+    expect(asked.presented).toEqual(PRESENTED);
+    expect(asked.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+    expect(emitUserEventMock).not.toHaveBeenCalled();
+    expect(sessionUtils.store.get(`wallet-login:${handle}`)).toEqual({
+      ...flow,
+      linkConfirmToken: asked.token,
+    });
+    // For the time the record had left, never longer.
+    const [, , ttl] = defined(sessionUtils.setSession.mock.calls.at(-1)) as unknown[];
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(360);
+  });
+
+  it('links nothing for an answer without the token of the page', async () => {
+    const { fastify, sessionUtils, handle, userId, cookie } = await returned();
+
+    const { outcome } = await advance(fastify, handle, userId, {
+      cookie,
+      via: 'return',
+      confirmation: { token: 'A'.repeat(43), decision: 'link' },
+    });
+
+    expect(outcome).toEqual({ status: 'expired' });
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+    expect(sessionUtils.store.has(`wallet-login:${handle}`)).toBe(true);
+  });
+
+  it('links nothing for an answer before any page was shown', async () => {
+    const { fastify, sessionUtils, handle, flow, userId, binderCookie } = await startLink();
+    publishSignal(sessionUtils, flow['stateHash'], 'received');
+    linkAs(LINKED);
+
+    const { outcome } = await advance(fastify, handle, userId, {
+      cookie: `__Host-qauth_wallet_flow=${binderCookie}`,
+      via: 'return',
+      confirmation: { token: 'A'.repeat(43), decision: 'link' },
+    });
+
+    expect(outcome).toEqual({ status: 'expired' });
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+  });
+
+  it('ends the flow as rejected when the person declines', async () => {
+    const { fastify, sessionUtils, handle, userId, cookie, asked } = await returned();
+
+    const { outcome } = await advance(fastify, handle, userId, {
+      cookie,
+      via: 'return',
+      confirmation: { token: asked.token, decision: 'cancel' },
+    });
+
+    expect(outcome).toEqual({ status: 'rejected' });
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+    expect([...sessionUtils.store.keys()]).toEqual([]);
+  });
+
+  it('ends the flow as rejected, with its event, when the presentation does not validate', async () => {
+    const { fastify, sessionUtils, handle, flow, userId, binderCookie } = await startLink();
+    publishSignal(sessionUtils, flow['stateHash'], 'received');
+    vi.mocked(previewWalletLink).mockResolvedValue(undefined);
+
+    const { outcome } = await advance(fastify, handle, userId, {
+      cookie: `__Host-qauth_wallet_flow=${binderCookie}`,
+      via: 'return',
+    });
+
+    expect(outcome).toEqual({ status: 'rejected' });
+    expect(eventsOf(WALLET_LINK_FAILED)).toHaveLength(1);
+    expect([...sessionUtils.store.keys()]).toEqual([]);
   });
 });

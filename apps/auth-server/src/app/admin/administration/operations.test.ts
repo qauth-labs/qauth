@@ -18,6 +18,7 @@ import {
   readAdminRoleState,
   readGrantCreationState,
   readGrantDeletionState,
+  refuseAdminClientBeyondGranter,
   refuseCredentialsBeyondGranter,
   refuseGrantBeyondGranter,
   refuseRoleBeyondGranter,
@@ -71,6 +72,7 @@ interface Fakes {
   roleGrants?: { live: number; revoked: number };
   realms?: string[];
   credentials?: Array<{ id: string; providerType: string }>;
+  recoveryCodes?: { issuedAt: number; unused: number };
 }
 
 /** A server whose repositories answer from `fakes`. */
@@ -104,6 +106,7 @@ function serverWith(fakes: Fakes = {}): Parameters<typeof readAdminCreationState
             proofData: { user_verified: true },
           })),
       },
+      userRecoveryCodes: { currentSet: async () => fakes.recoveryCodes },
     },
   } as never;
 }
@@ -166,6 +169,76 @@ describe('the registration of the administration operations (#1320)', () => {
         expect(permission.endsWith(operation.class === 'read' ? '.read' : '.security')).toBe(true);
       }
     }
+  });
+});
+
+describe('what an approver is shown of a role', () => {
+  it('names each permission once, however often the request repeats one', () => {
+    const operation = ADMINISTRATION_OPERATION_DEFINITIONS.find(
+      ({ id }) => id === ADMINISTRATION_OPERATION_IDS.createRole
+    );
+    const permissions = [...Array.from({ length: 199 }, () => 'users.security'), 'admins.security'];
+    const fields = operation?.render?.({
+      operationId: ADMINISTRATION_OPERATION_IDS.createRole,
+      method: 'POST',
+      params: {},
+      query: {},
+      body: { name: 'helpdesk', permissions },
+    }).fields;
+    expect(fields).toContainEqual({
+      label: 'security permissions',
+      value: 'users.security, admins.security',
+    });
+  });
+});
+
+describe('what an approver is shown of a new service account', () => {
+  const render = (body: unknown) => {
+    const operation = ADMINISTRATION_OPERATION_DEFINITIONS.find(
+      ({ id }) => id === ADMINISTRATION_OPERATION_IDS.createServiceAccount
+    );
+    return operation?.render?.({
+      operationId: ADMINISTRATION_OPERATION_IDS.createServiceAccount,
+      method: 'POST',
+      params: {},
+      query: {},
+      body,
+    }).fields;
+  };
+  const named = { name: 'ci-import', client_id: 'ci-import' };
+
+  it('names each key by its thumbprint, whatever kid it was given', () => {
+    // RFC 7638 §3.1.
+    const n =
+      '0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw';
+    const rsa = { kty: 'RSA', n, e: 'AQAB', alg: 'RS256', kid: '2011-04-29' };
+    const other = { ...rsa, n: `${n.slice(0, -1)}A` };
+    const keys = render({ ...named, jwks: { keys: [rsa, other] } })?.filter(
+      ({ label }) => label === 'public key'
+    );
+    expect(keys?.[0]?.value).toBe(
+      'thumbprint NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs, RSA, kid 2011-04-29'
+    );
+    expect(keys).toHaveLength(2);
+    expect(keys?.[1]?.value).not.toBe(keys?.[0]?.value);
+  });
+
+  it('tells keys of a type it does not know apart too', () => {
+    const [first, second] = ['a', 'b'].map((x) =>
+      render({ ...named, jwks: { keys: [{ kty: 'NEW', x }] } })?.find(
+        ({ label }) => label === 'public key'
+      )
+    );
+    expect(first?.value).toMatch(/^SHA-256 of the key [\w-]{43}, NEW$/);
+    expect(first).not.toEqual(second);
+  });
+
+  it('shows the whole URL its keys come from', () => {
+    const jwksUri = `https://ci.example.com/${'a'.repeat(900)}`;
+    expect(render({ ...named, jwksUri })).toContainEqual({
+      label: 'public keys at',
+      value: jwksUri,
+    });
   });
 });
 
@@ -385,7 +458,19 @@ describe('what admins.credentials.update meets (#1320)', () => {
     ).toEqual({ unprocessable: ['/remove/1'] });
     expect(
       await readAdminCredentialsState(server, TENANT, ACCOUNT, { remove: [CREDENTIAL] })
-    ).toMatchObject({ accountId: ACCOUNT, credentials: [{ id: CREDENTIAL }] });
+    ).toMatchObject({
+      accountId: ACCOUNT,
+      credentials: [{ id: CREDENTIAL }],
+      recoveryCodes: false,
+    });
+    const coded = serverWith({
+      grants: [liveGrant()],
+      credentials,
+      recoveryCodes: { issuedAt: CREATED, unused: 0 },
+    });
+    expect(
+      await readAdminCredentialsState(coded, TENANT, ACCOUNT, { remove: [CREDENTIAL] })
+    ).toMatchObject({ recoveryCodes: true });
   });
 
   it('issues no enrolment link in a realm that cannot enrol', async () => {
@@ -570,6 +655,60 @@ describe('no admin gives more than it holds (#1320)', () => {
     });
     await expect(
       refuseCredentialsBeyondGranter(peer, localGranter, TENANT, ACCOUNT)
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses a change of the admins' client by a caller an admin of the realm holds more than", async () => {
+    type Held = HeldGrant & { userId: string; isServiceAccount?: boolean };
+    const realmOf = (...held: Held[]) => {
+      const live = (grants: Held[]) =>
+        grants.map(({ userId, isServiceAccount = false, ...grant }) => ({
+          grant: { id: GRANT, userId, roleId: null, createdAt: CREATED, revokedAt: null, ...grant },
+          role: null,
+          account: { isServiceAccount },
+        }));
+      return {
+        repositories: {
+          adminGrants: {
+            listLive: async (_realmId: string, userId: string) =>
+              live(held.filter((grant) => grant.userId === userId)),
+            listHeldInRealm: async () => live(held),
+          },
+          realms: {
+            findById: async (id: string) => [OPERATOR, TENANT].find((realm) => realm.id === id),
+          },
+        },
+      } as never;
+    };
+    const own = { userId: GRANTER, builtInRole: 'editor', targetRealmId: TENANT.id };
+    const stronger = { userId: ACCOUNT, builtInRole: 'security-admin', targetRealmId: TENANT.id };
+    await expect(
+      refuseAdminClientBeyondGranter(realmOf(own, stronger), localGranter, TENANT)
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    // Weaker admins, and a service account, which signs in through its own client only.
+    await expect(
+      refuseAdminClientBeyondGranter(
+        realmOf(
+          own,
+          { ...stronger, builtInRole: 'viewer' },
+          { ...stronger, isServiceAccount: true }
+        ),
+        localGranter,
+        TENANT
+      )
+    ).resolves.toBeUndefined();
+    // A grant on every realm is held to what the caller holds on every realm.
+    const everywhere = { ...stronger, targetRealmId: null };
+    const onOne = { ...stronger, userId: GRANTER, targetRealmId: OPERATOR.id };
+    await expect(
+      refuseAdminClientBeyondGranter(realmOf(onOne, everywhere), operatorGranter, OPERATOR)
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      refuseAdminClientBeyondGranter(
+        realmOf({ ...onOne, targetRealmId: null }, everywhere),
+        operatorGranter,
+        OPERATOR
+      )
     ).resolves.toBeUndefined();
   });
 

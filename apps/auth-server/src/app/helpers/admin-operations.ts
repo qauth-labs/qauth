@@ -224,6 +224,21 @@ export interface AdminOperationDefinition<State = unknown> {
   readonly effects: readonly SecurityEffect[];
   /** The permissions; with `classify`, every permission a request may need. */
   readonly permissions: readonly string[];
+  /**
+   * Those of `permissions` that only some security requests need, by the
+   * state they meet, such as the authority over admins for a change of the
+   * client admins sign in through. Filing an approval, which is not
+   * classified by the filed request, does not ask for them: `loadState`,
+   * which filing runs too, refuses a request that needs one its caller lacks.
+   */
+  readonly conditionalPermissions?: readonly string[];
+  /**
+   * Set when `render` shows only masked values of the state it reads, so a
+   * caller without the read permission of the area may file the approval and
+   * read what it answers. Without it, filing for an operation with
+   * `loadState` needs that permission. Requires `loadState`.
+   */
+  readonly masksState?: true;
   /** One sentence for the docs page. */
   readonly description: string;
   /**
@@ -248,7 +263,7 @@ export interface AdminOperationDefinition<State = unknown> {
    * no classification, and is never filed for an approval. Requires
    * `stateVersion`.
    */
-  loadState?(request: FastifyRequest, input: ClassifyInput): Promise<State>;
+  readonly loadState?: (request: FastifyRequest, input: ClassifyInput) => Promise<State>;
   /**
    * The version of a state `loadState` read, such as its row version or a
    * digest of it: an entity-tag's opaque value (`!` and `#` to `~`, at most
@@ -277,7 +292,7 @@ export interface AdminOperationDefinition<State = unknown> {
    * approval gets it, so it never shows a secret value of the request, such
    * as a credential the body sets: it says one is set.
    */
-  render?(request: RenderInput): RenderedOperation;
+  readonly render?: (request: RenderInput) => RenderedOperation;
   /**
    * The members of the request body that carry a secret (#984), each a JSON
    * Pointer (RFC 6901) into the body in which `*` stands for every member of
@@ -315,6 +330,8 @@ const DEFINITION_KEYS: ReadonlySet<string> = new Set([
   'class',
   'effects',
   'permissions',
+  'conditionalPermissions',
+  'masksState',
   'description',
   'classify',
   'loadState',
@@ -349,7 +366,9 @@ function snapshotOperation(operation: AdminOperationDefinition): AdminOperationD
     PropertyDescriptor
   >;
   const keys = Reflect.ownKeys(descriptors);
-  const id: unknown = 'value' in (descriptors['id'] ?? {}) ? descriptors['id'].value : undefined;
+  const idDescriptor = descriptors['id'];
+  const id: unknown =
+    idDescriptor !== undefined && 'value' in idDescriptor ? idDescriptor.value : undefined;
   const where = `operation ${JSON.stringify(id)}`;
   const unknown = keys.filter((key) => typeof key !== 'string' || !DEFINITION_KEYS.has(key));
   if (unknown.length > 0) {
@@ -360,7 +379,7 @@ function snapshotOperation(operation: AdminOperationDefinition): AdminOperationD
   const snapshot: Record<string, unknown> = {};
   for (const key of keys as string[]) {
     const descriptor = descriptors[key];
-    if (!('value' in descriptor)) {
+    if (descriptor === undefined || !('value' in descriptor)) {
       throw new OperationDefinitionError(`${where}: ${key} is a value, not an accessor`);
     }
     snapshot[key] =
@@ -382,9 +401,12 @@ function assertOperation(operation: AdminOperationDefinition): void {
     id,
     effects,
     permissions,
+    conditionalPermissions,
     description,
+    // oxlint-disable-next-line typescript/unbound-method -- its presence and type are checked, it is not called
     classify,
     loadState,
+    // oxlint-disable-next-line typescript/unbound-method -- as above
     stateVersion,
     render,
     secretMembers,
@@ -438,6 +460,22 @@ function assertOperation(operation: AdminOperationDefinition): void {
   }
   if (new Set(permissions).size !== permissions.length) {
     throw new OperationDefinitionError(`${where}: a permission is listed twice`);
+  }
+  if (conditionalPermissions !== undefined) {
+    if (
+      !Array.isArray(conditionalPermissions) ||
+      !conditionalPermissions.every((permission) => permissions.includes(permission)) ||
+      conditionalPermissions.length >= permissions.length
+    ) {
+      throw new OperationDefinitionError(
+        `${where}: conditionalPermissions lists some of the operation's permissions, never all`
+      );
+    }
+    if (classify === undefined || loadState === undefined) {
+      throw new OperationDefinitionError(
+        `${where}: conditionalPermissions needs classify and loadState, which ask for them`
+      );
+    }
   }
   if (!isOneLine(description)) {
     throw new OperationDefinitionError(`${where}: the description is one line of text`);
@@ -495,6 +533,11 @@ function assertOperation(operation: AdminOperationDefinition): void {
   if (selfProtecting !== undefined && selfProtecting !== true) {
     throw new OperationDefinitionError(`${where}: selfProtecting is true or absent`);
   }
+  if (operation.masksState !== undefined && operation.loadState === undefined) {
+    throw new OperationDefinitionError(
+      `${where}: masksState is about the state render shows, and the operation reads none (loadState)`
+    );
+  }
   // Only a security operation is approved, so only one can need a second
   // admin (#521).
   if (selfProtecting === true && operation.class !== 'security') {
@@ -535,6 +578,9 @@ function frozenOperation(snapshot: AdminOperationDefinition): AdminOperation {
     ...snapshot,
     effects: Object.freeze([...snapshot.effects]),
     permissions: Object.freeze([...snapshot.permissions]),
+    ...(snapshot.conditionalPermissions === undefined
+      ? {}
+      : { conditionalPermissions: Object.freeze([...snapshot.conditionalPermissions]) }),
     ...(snapshot.secretMembers === undefined
       ? {}
       : { secretMembers: Object.freeze([...snapshot.secretMembers]) }),
@@ -1114,11 +1160,14 @@ export interface OperationSchemaExtensions {
  * boot a route whose schema holds any other value for them.
  */
 export function operationSchemaExtensions(operation: AdminOperation): OperationSchemaExtensions {
+  const [permission] = operation.permissions;
   const extensions: OperationSchemaExtensions = {
     operationId: operation.id,
     'x-qauth-class': operation.class,
     'x-qauth-permission':
-      operation.permissions.length === 1 ? operation.permissions[0] : [...operation.permissions],
+      permission !== undefined && operation.permissions.length === 1
+        ? permission
+        : [...operation.permissions],
   };
   if (operation.effects.length > 0) {
     extensions['x-qauth-effects'] = [...operation.effects];

@@ -5,7 +5,7 @@ import { readPage } from '../../api-conventions/cursor';
 import type { Page } from '../../api-conventions/paging';
 import { pageSchema } from '../../api-conventions/paging';
 import { rfc3339, rfc3339OrNull } from '../../api-conventions/time';
-import { resolveDisplayName } from '../../helpers/profile-claims';
+import { joinedNameOf } from '../../helpers/account-name';
 import type { RealmSessionSettings } from '../../helpers/realm-session-settings';
 import type { RealmSignOut } from '../../helpers/realm-sign-out';
 import { clientSessionUserSchema } from '../../schemas/client-sessions';
@@ -282,7 +282,7 @@ export async function pageRealmSessions(
       const people = [...new Set(shown.map(({ session }) => session.userId))];
       if (people.length > 0) {
         for (const row of await server.repositories.users.findProfileNames(realmId, people, tx)) {
-          names.set(row.id, resolveDisplayName(row) ?? null);
+          names.set(row.id, joinedNameOf(row) ?? null);
         }
       }
       if (live) clients = await sessionClientsOf(server, realmId, shown, tx);

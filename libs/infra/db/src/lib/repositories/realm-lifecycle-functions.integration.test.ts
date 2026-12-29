@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms } from '../schema/core';
 import {
@@ -71,6 +71,7 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
       .insert(realms)
       .values({ name, isOperator })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 

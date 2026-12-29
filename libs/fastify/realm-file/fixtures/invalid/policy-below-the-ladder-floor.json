@@ -1,0 +1,8 @@
+{
+  "realm": "master",
+  "policies": {
+    "bruteForce": {
+      "maxAttempts": 6
+    }
+  }
+}

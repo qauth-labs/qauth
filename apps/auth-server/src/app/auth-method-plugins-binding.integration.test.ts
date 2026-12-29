@@ -1,5 +1,6 @@
 import type { AuthMethod } from '@qauth-labs/fastify-plugin-federation';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyRequest, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -218,7 +219,10 @@ describe("a realm's plugin state is bound to the plugin that wrote it (#949, rea
         ...decision,
         response: at.approvals.answer(challenge, who.approver),
       });
-      return send('POST', pluginPath(suffix), body, { 'qauth-approval': approvalId });
+      return send('POST', pluginPath(suffix), body, {
+        'qauth-approval': approvalId,
+        'if-match': `"${String((body as { version: number }).version)}"`,
+      });
     }
 
     /** Seal `value` for a configure's client secret of `corp` (`secrets.seal`, #984). */
@@ -392,7 +396,7 @@ describe("a realm's plugin state is bound to the plugin that wrote it (#949, rea
         ORDER BY seq DESC LIMIT 1`,
       [realm.id]
     );
-    expect(JSON.stringify(audited.rows[0].diff)).toContain(held.mapper.id);
+    expect(JSON.stringify(defined(audited.rows[0]).diff)).toContain(held.mapper.id);
     expect(configured.json()).toMatchObject({
       enabled: false,
       secrets: [{ path: 'clientSecret', set: true }],

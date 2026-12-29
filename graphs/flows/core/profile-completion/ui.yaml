@@ -22,6 +22,7 @@ status: captured
 title: The profile details screen
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   account: alice@example.com
   requiredLabel: Job title

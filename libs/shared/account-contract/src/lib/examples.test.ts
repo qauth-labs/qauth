@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { componentValidator, describeErrors } from '../testing/schema-validator';
 import { ACCOUNT_OPENAPI, problemExample } from './openapi';
@@ -81,7 +81,9 @@ describe('the examples', () => {
         status.startsWith('2')
       );
       expect(successes, at).toHaveLength(1);
-      const [[status, response]] = successes;
+      const [success] = successes;
+      assert.isDefined(success);
+      const [status, response] = success;
       if (status === '204') {
         expect(response.content, at).toBeUndefined();
         return;

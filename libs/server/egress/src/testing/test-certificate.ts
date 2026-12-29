@@ -24,7 +24,7 @@ export function der(tag: number, ...content: Buffer[]): Buffer {
 export const sequence = (...content: Buffer[]): Buffer => der(0x30, ...content);
 
 export function oid(dotted: string): Buffer {
-  const [first, second, ...rest] = dotted.split('.').map(Number);
+  const [first = 0, second = 0, ...rest] = dotted.split('.').map(Number);
   const bytes = [first * 40 + second];
   for (const part of rest) {
     const chunk = [part & 0x7f];
@@ -41,7 +41,7 @@ export function integer(value: number): Buffer {
     bytes.unshift(rest & 0xff);
     rest = Math.floor(rest / 256);
   } while (rest > 0);
-  if (bytes[0] & 0x80) bytes.unshift(0);
+  if ((bytes[0] ?? 0) & 0x80) bytes.unshift(0);
   return der(0x02, Buffer.from(bytes));
 }
 

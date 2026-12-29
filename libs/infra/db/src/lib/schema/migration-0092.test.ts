@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
@@ -62,7 +63,7 @@ describe('migration 0092 (a client’s own introspection budget)', () => {
   it('bounds it with a CHECK the schema holds, not validated against the rows already there', () => {
     expect(statements).toHaveLength(2);
     const name = /^ALTER TABLE "oauth_clients" ADD CONSTRAINT "([a-z_]+)" CHECK \(/.exec(
-      statements[1]
+      defined(statements[1])
     )?.[1];
     expect(name).toBe('oauth_clients_introspection_rate_limit_bounds');
     expect(getTableConfig(oauthClients).checks.map((check) => check.name)).toContain(name);

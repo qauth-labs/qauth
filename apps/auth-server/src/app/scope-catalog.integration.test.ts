@@ -1,5 +1,6 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { SYSTEM_SCOPES } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -85,7 +86,9 @@ interface TokenResponse {
 
 /** A token's scopes, as a list, unverified: the token endpoint signed it in this process. */
 function scopesOf(token: string): string[] {
-  const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as {
+  const claims = JSON.parse(
+    Buffer.from(defined(token.split('.')[1]), 'base64url').toString('utf8')
+  ) as {
     scope?: string;
   };
   return (claims.scope ?? '').split(' ').filter((scope) => scope.length > 0);
@@ -185,7 +188,7 @@ describe("a realm's scope catalog (#702, real containers)", () => {
     payload?: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     return admin().inject({
       method,
       url,

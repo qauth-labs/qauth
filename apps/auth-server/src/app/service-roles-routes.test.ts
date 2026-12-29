@@ -139,6 +139,7 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /account/v1-rc.1/security-log',
   'GET /account/v1-rc.1/sessions',
   'GET /account/v1-rc.1/sign-in-methods',
+  'GET /account/v1-rc.1/text-overrides',
   'GET /account/v1-rc.1/wallets',
   'GET /developer/v1-rc.1/clients',
   'GET /developer/v1-rc.1/clients/:clientId',
@@ -204,6 +205,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // the Interaction API's prefix (#709), and the callbacks of the realm's
   // OpenID Connect providers.
   'GET /interaction/v1-rc.0/upstream/:type/start',
+  // The logos of the realm's brand (#1599).
+  'GET /interaction/v1-rc.0/brand/logo/:digest',
   // The logo an admin gave a client (#1511).
   'GET /interaction/v1-rc.0/client/:clientId/logo/:digest',
   // The icon of an upstream provider's button (#714).
@@ -212,6 +215,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'POST /upstream/:type/callback',
   // The page an account ceremony with no app to go back to ends on (#709).
   'GET /interaction/v1-rc.0/account/status',
+  // The page of an authorization error at the end of an interaction.
+  'GET /interaction/v1-rc.0/authorization-error/:errorId',
   // The server-rendered pages' stylesheet and fonts (#472).
   'GET /assets/ui/:file',
   // The account and developer APIs' own OpenAPI documents (#525).
@@ -238,6 +243,7 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /interaction/v1-rc.0/:interactionId/wallet-status',
   'GET /interaction/v1-rc.0/wallet/link',
   'GET /interaction/v1-rc.0/wallet/return',
+  'POST /interaction/v1-rc.0/wallet/link/confirm',
 ];
 
 /**

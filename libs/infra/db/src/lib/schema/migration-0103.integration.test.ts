@@ -22,6 +22,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -102,21 +103,21 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
     const {
       rows: [user],
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm.id,
+      defined(realm).id,
     ]);
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
        VALUES ($1, 'app', 'hash', 'App', '["https://app.example.com/cb"]') RETURNING id`,
-      [realm.id]
+      [defined(realm).id]
     );
     const {
       rows: [session],
     } = await db().query<{ id: string }>(
       `INSERT INTO sessions (realm_id, user_id, auth_time, amr, expires_at)
        VALUES ($1, $2, $3, '["pwd"]'::jsonb, $3::bigint + 86400000) RETURNING id`,
-      [realm.id, user.id, AUTH_TIME]
+      [defined(realm).id, defined(user).id, AUTH_TIME]
     );
     const {
       rows: [code],
@@ -127,7 +128,7 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
        VALUES ('code-1', $1, $2, 'https://app.example.com/cb', 'challenge', $3, '["pwd"]'::jsonb, $4,
                1, true)
        RETURNING id`,
-      [client.id, user.id, AUTH_TIME, session.id]
+      [defined(client).id, defined(user).id, AUTH_TIME, defined(session).id]
     );
     const {
       rows: [refresh],
@@ -136,15 +137,15 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
          (token_hash, user_id, oauth_client_id, expires_at, family_created_at, authorization_code_id,
           auth_time, amr)
        VALUES (repeat('a', 64), $1, $2, 1, 1, $3, $4, '["pwd"]'::jsonb) RETURNING id`,
-      [user.id, client.id, code.id, AUTH_TIME]
+      [defined(user).id, defined(client).id, defined(code).id, AUTH_TIME]
     );
     return {
-      realmId: realm.id,
-      userId: user.id,
-      clientId: client.id,
-      sessionId: session.id,
-      codeId: code.id,
-      refreshId: refresh.id,
+      realmId: defined(realm).id,
+      userId: defined(user).id,
+      clientId: defined(client).id,
+      sessionId: defined(session).id,
+      codeId: defined(code).id,
+      refreshId: defined(refresh).id,
     };
   }
 

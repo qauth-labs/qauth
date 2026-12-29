@@ -1,5 +1,6 @@
 import type { SignatureAlgorithm } from '@qauth-labs/core-crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { createMemoryKeyStore } from '../testing/memory-key-store';
@@ -84,11 +85,11 @@ describe('createPublishedKeyReader (#491, #495)', () => {
       await signer.getVerificationKeys('web', REALM_A, 'oid4vp_request_signing')
     );
     expect(keys).toHaveLength(1);
-    expect(keys[0].publicJwk).toMatchObject({ kty: 'EC', crv: 'P-256', alg: 'ES256' });
-    expect(keys[0].publicJwk).not.toHaveProperty('d');
+    expect(keys[0]?.publicJwk).toMatchObject({ kty: 'EC', crv: 'P-256', alg: 'ES256' });
+    expect(defined(keys[0]).publicJwk).not.toHaveProperty('d');
     expect(await reader.getVerificationKeys('web', REALM_B, 'oid4vp_request_signing')).toEqual([]);
     expect((await reader.getJwks('web', REALM_A)).keys.map((key) => key.kid)).not.toContain(
-      keys[0].kid
+      defined(keys[0]).kid
     );
     await expect(
       reader.getVerificationKeys('web', REALM_A, 'oid4vp_response_encryption' as never)
@@ -136,6 +137,7 @@ describe('createPublishedKeyReader (#491, #495)', () => {
       }
     );
     const [key] = await reader.getVerificationKeys('local', REALM_A, 'token_signing');
+    assert.isDefined(key);
     expect(listPublicKeys).toHaveBeenCalledTimes(1);
     await reader.getJwks('local', REALM_A);
     expect(listPublicKeys).toHaveBeenCalledTimes(1);

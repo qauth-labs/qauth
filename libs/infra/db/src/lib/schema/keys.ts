@@ -268,8 +268,9 @@ export const realmPublicKeys = pgTable(
  * read it for 30 seconds refuses every token.
  *
  * The emergency retirement writes a row in the transaction that marks the key
- * `compromised`, and nothing ever removes one: a denied `kid` stays denied,
- * also once its key row is gone. Keyed by `(realm_id, kid)`, as a `kid` names
+ * `compromised`, and nothing ever removes one. The nodes read the recent rows
+ * alone (`listDenied`): an older `kid` is refused because its key is marked
+ * `compromised`, or gone. Keyed by `(realm_id, kid)`, as a `kid` names
  * one key within a realm; no foreign key to the key row, so that its deletion
  * leaves the denial in place. A deleted realm takes its rows with it.
  *

@@ -1009,6 +1009,14 @@ export const federationEnvSchema = z.object({
     .transform(parseStatusListSigners),
 
   /**
+   * `OID4VP_STATUS_LIST_MAX_AGE`: the oldest a Status List Token that carries no
+   * `exp` may be, in seconds from its `iat`. An `exp` is the issuer's own answer
+   * and decides alone. The default, two days, leaves an issuer that signs its
+   * list once a day room to be late.
+   */
+  OID4VP_STATUS_LIST_MAX_AGE: z.coerce.number().int().min(60).max(31_536_000).default(172_800),
+
+  /**
    * `OID4VP_VERIFIER_SIGNING_KEY` (#377) — the ES256 private key QAuth signs an
    * OID4VP Authorization Request with, as PKCS#8 PEM.
    *

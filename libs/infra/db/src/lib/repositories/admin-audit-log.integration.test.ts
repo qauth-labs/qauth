@@ -16,10 +16,11 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AdminAuditEntry, AdminAuditLogRepository, Database } from '../../types';
 import { adminAuditLogWriterGrantStatements } from '../admin-audit/grants';
@@ -208,7 +209,7 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const rows = await chainRows(realmId);
       expect(rows.map((row) => row.seq)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
       for (let i = 1; i < rows.length; i += 1) {
-        expect(rows[i].prev_hash.equals(rows[i - 1].row_hash)).toBe(true);
+        expect(rows[i]?.prev_hash.equals(defined(rows[i - 1]).row_hash)).toBe(true);
       }
       expect((await chainRows(otherRealmId)).map((row) => row.seq)).toEqual(
         Array.from({ length: 10 }, (_, i) => i + 1)
@@ -218,7 +219,7 @@ describe('admin_audit_log integration (real Postgres)', () => {
         ok: true,
         rowsChecked: 30,
         checkpoint: null,
-        head: { seq: 30, rowHash: rows[29].row_hash.toString('hex') },
+        head: { seq: 30, rowHash: defined(rows[29]).row_hash.toString('hex') },
       });
       // Paging through the chain a few rows at a time finds the same.
       await expect(
@@ -313,6 +314,7 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const realmId = randomUUID();
       await appendRows(realmId, 2);
       const [head] = (await chainRows(realmId)).slice(-1);
+      assert.isDefined(head);
       const insert = (seq: number, prevHash: Buffer) =>
         pool().query(
           `INSERT INTO admin_audit_log
@@ -605,6 +607,7 @@ describe('admin_audit_log integration (real Postgres)', () => {
         .select()
         .from(adminAuditLog)
         .where(and(eq(adminAuditLog.realmId, realmId), eq(adminAuditLog.seq, 2)));
+      assert.isDefined(row);
       const forged = computeAdminAuditRowHash(row.prevHash, { ...row, outcome: 'denied' });
 
       await tamper([
@@ -669,8 +672,8 @@ describe('admin_audit_log integration (real Postgres)', () => {
         ok: true,
         realmId,
         rowsChecked: 4,
-        checkpoint: { seq: 3, rowHash: before[2].row_hash.toString('hex') },
-        head: { seq: 7, rowHash: before[6].row_hash.toString('hex') },
+        checkpoint: { seq: 3, rowHash: defined(before[2]).row_hash.toString('hex') },
+        head: { seq: 7, rowHash: defined(before[6]).row_hash.toString('hex') },
       });
 
       // The chain goes on after the prune.

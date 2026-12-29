@@ -1,0 +1,36 @@
+# QAuth's UI apps, for delurio's browser replay (SPEC.md §7; #566). The binding.yaml of a flow with screens extends this
+# file and adds its flow, its scenarios and the page each one opens. A replay then finds every node by the role and the
+# accessible name its ui.yaml gives; a locator by test id, CSS or element id is left to what no role finds, and says why
+# in a comment beside it (apps/ui-checks/src/bindings.test.ts holds this).
+#
+# What runs at these addresses is each app's check server, as apps/ui-checks/pages.json starts it: the built app, in
+# front of it a proxy that sends the session of a person already signed in, and behind it a fake realm. Nothing here
+# reaches a real server. The flows of the auth server itself extend server.binding.yaml instead (#565).
+#
+# A flow whose server steps the effect stub holds extends effects.binding.yaml, which adds those events: a binding may
+# name only events its flow has, and a flow of the ceremony app has neither.
+schema: delurio-graph/0
+kind: binding
+root: ../.. # the repository's root, where the commands run
+
+apps:
+  ceremonyApp: http://127.0.0.1:4430
+  accountConsole: http://127.0.0.1:4440
+  adminConsole: http://127.0.0.1:4450
+  developerPortal: http://127.0.0.1:4460
+
+# As apps/ui-checks/playwright.config.ts sets its browser. A binding cannot name the browser's build: a replay runs
+# delurio's own Chromium, and the walk in e2e/self-test-replay.e2e.ts the one @playwright/test pins (#557).
+browser: { width: 1280, height: 800, locale: en-US, timezone: UTC, timeout: 10 }
+
+# Who a scenario acts `as`. Each check server signs its person in before it answers, and sends that session with every
+# request of a browser that brings none, so signing in is opening the app. The ceremony app's pages come before a sign-in
+# and need nobody.
+accounts:
+  person: { home: 'http://127.0.0.1:4440/' } # the account console's
+  admin: { home: 'http://127.0.0.1:4450/' } # the admin console's
+  developer: { home: 'http://127.0.0.1:4460/' } # the developer portal's
+signIn:
+  - goto: '{account.home}'
+
+parallel: false # the stub's modes are the machine's, not a walk's: two walks at once would release each other's request

@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { assert, vi } from 'vitest';
 
 // Every OTLP exporter the module creates is counted; none is real.
 const exporters = vi.hoisted(() => ({ created: 0 }));
@@ -131,6 +131,7 @@ describe('createEventTelemetry', () => {
     await telemetry.forceFlush();
 
     const [exported, ...rest] = exporter.getFinishedLogRecords();
+    assert.isDefined(exported);
     expect(rest).toEqual([]);
     expect(exported.body).toBe(JSON.stringify(SIGNED_IN));
     expect(exported.attributes).toMatchObject({
@@ -163,7 +164,7 @@ describe('createEventTelemetry', () => {
 
     expect(exporter.getFinishedLogRecords()).toEqual([]);
     expect(log.error).toHaveBeenCalledOnce();
-    expect(log.error.mock.calls[0][0]).toMatchObject({
+    expect(log.error.mock.calls[0]?.[0]).toMatchObject({
       eventId: SIGNED_IN.id,
       eventType: SIGNED_IN.type,
       problems: [expect.stringContaining('/request/userAgent')],

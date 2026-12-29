@@ -10,7 +10,7 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -29,6 +29,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
@@ -111,13 +112,17 @@ interface StepRead {
 
 /** A browser without JavaScript: a cookie jar and plain HTTP form posts on a real socket. */
 class Browser {
+  private readonly port: number;
   readonly cookies = new Map<string, string>();
 
-  constructor(private readonly port: number) {}
+  constructor(port: number) {
+    this.port = port;
+  }
 
   absorb(header: string | string[] | undefined): void {
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       if (/Max-Age=0/i.test(line)) this.cookies.delete(pair.slice(0, eq));
       else this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
@@ -201,7 +206,7 @@ function expectCompleted(answer: Answer): void {
 /** Assert that an answer did not complete the sign-in: the browser goes on at the ceremony page. */
 function expectNotCompleted(answer: Answer, id: string): void {
   expect(answer.status, answer.body).toBe(303);
-  expect(new URL(String(answer.headers.location)).href).toBe(
+  expect(new URL(String(answer.headers['location'])).href).toBe(
     `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
   );
 }
@@ -269,6 +274,7 @@ describe('required actions, one account’s and a group’s (#700, real containe
     }
     codes.clear();
     await resetE2eState(booted.app);
+    await withoutProfileFields(booted.app);
   });
 
   function app(): FastifyInstance {
@@ -634,6 +640,22 @@ describe('required actions, one account’s and a group’s (#700, real containe
       editor.token
     );
     expect(reported.statusCode, reported.body).toBe(409);
+
+    // Asked by an admin first, then reported by the person: reported as well.
+    const both = await accountWithConsent(`both-${randomUUID().slice(0, 8)}@example.com`);
+    await send('POST', actionsPath(realm.id, both), editor.token, { action: 'update_password' });
+    await app().repositories.userRequiredActions.add({
+      realmId: realm.id,
+      userId: both,
+      action: 'update_password',
+      source: 'user_report',
+    });
+    const kept = await send(
+      'DELETE',
+      `${actionsPath(realm.id, both)}/update_password`,
+      editor.token
+    );
+    expect(kept.statusCode, kept.body).toBe(409);
 
     const other = await adminWith('editor', WRITE_SCOPES);
     const onAdmin = await send('POST', actionsPath(realm.id, other.userId), editor.token, {

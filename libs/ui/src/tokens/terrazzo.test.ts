@@ -8,9 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { COLOR_TOKENS, oklchCss } from './read-tokens';
 
 /**
- * The token file is also Terrazzo's input: delurio's kit for libs/ui (#561) compiles it with
- * Terrazzo. This proves Terrazzo reads it without an error and sees the same light and dark values
- * libs/ui generates its own CSS from.
+ * The token file is in the form Terrazzo reads, so a Terrazzo build can compile it. This proves
+ * Terrazzo reads it without an error and sees the same light and dark values libs/ui generates its
+ * own CSS from.
  */
 describe('the token file under Terrazzo', () => {
   it('parses, with both modes on every colour', async () => {

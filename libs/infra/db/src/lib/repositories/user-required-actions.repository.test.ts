@@ -1,4 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -56,7 +57,7 @@ describe('userRequiredActions.add (#635)', () => {
     );
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toMatch(/^select /i);
+    expect(queries[0]?.text).toMatch(/^select /i);
   });
 
   it('keeps a row that is already there, and says it wrote nothing', async () => {
@@ -65,9 +66,9 @@ describe('userRequiredActions.add (#635)', () => {
 
     await expect(createUserRequiredActionsRepository(db).add(INPUT)).resolves.toBe(false);
 
-    expect(queries[1].text).toMatch(/^insert into "user_required_actions"/i);
-    expect(queries[1].text).toMatch(/on conflict \("user_id",\s*"action"\) do nothing/i);
-    expect(queries[1].text).not.toMatch(/do update/i);
+    expect(queries[1]?.text).toMatch(/^insert into "user_required_actions"/i);
+    expect(queries[1]?.text).toMatch(/on conflict \("user_id",\s*"action"\) do nothing/i);
+    expect(defined(queries[1]).text).not.toMatch(/do update/i);
   });
 
   it('says it wrote a row when the insert returns one', async () => {
@@ -83,8 +84,8 @@ describe('userRequiredActions.listForUser (#635)', () => {
 
     await createUserRequiredActionsRepository(db).listForUser(REALM_ID, USER_ID);
 
-    expect(queries[0].text).toMatch(/order by "user_required_actions"."created_at" asc/i);
-    expect(queries[0].values).toEqual([REALM_ID, USER_ID]);
+    expect(queries[0]?.text).toMatch(/order by "user_required_actions"."created_at" asc/i);
+    expect(queries[0]?.values).toEqual([REALM_ID, USER_ID]);
   });
 });
 
@@ -99,7 +100,7 @@ describe('userRequiredActions.remove (#635)', () => {
     await expect(
       createUserRequiredActionsRepository(one.db).remove(REALM_ID, USER_ID, 'update_password')
     ).resolves.toBe(true);
-    expect(one.queries[0].values).toEqual([REALM_ID, USER_ID, 'update_password']);
+    expect(one.queries[0]?.values).toEqual([REALM_ID, USER_ID, 'update_password']);
   });
 });
 
@@ -112,8 +113,8 @@ describe('userRequiredActions.add with who asked (#700)', () => {
       requestedBy: { type: 'user', id: 'admin-id' },
     });
 
-    expect(queries[1].text).toMatch(/"requested_by_type", "requested_by_id"/);
-    expect(queries[1].values).toEqual(expect.arrayContaining(['user', 'admin-id']));
+    expect(queries[1]?.text).toMatch(/"requested_by_type", "requested_by_id"/);
+    expect(queries[1]?.values).toEqual(expect.arrayContaining(['user', 'admin-id']));
   });
 });
 
@@ -128,8 +129,8 @@ describe('a bulk job (#700)', () => {
       createUserRequiredActionsRepository(db).findJob(REALM_ID, GROUP_ID, JOB_ID)
     ).resolves.toBeUndefined();
 
-    expect(queries[0].values).toEqual(expect.arrayContaining([REALM_ID, GROUP_ID, JOB_ID]));
-    expect(queries[0].text).toMatch(/"realm_id" = \$1 and .*"group_id" = \$2 and .*"id" = \$3/);
+    expect(queries[0]?.values).toEqual(expect.arrayContaining([REALM_ID, GROUP_ID, JOB_ID]));
+    expect(queries[0]?.text).toMatch(/"realm_id" = \$1 and .*"group_id" = \$2 and .*"id" = \$3/);
   });
 
   it('runs a batch only on a running job of the realm, locked, and stops when it finds none', async () => {
@@ -165,7 +166,7 @@ describe('a bulk job (#700)', () => {
       // The job's row, each value where the statement asks for its column.
       if (/for update$/i.test(text)) {
         const columns = [...text.slice(0, text.indexOf(' from ')).matchAll(/"([a-z_]+)"/g)];
-        answer.rows = [columns.map(([, name]) => job[name] ?? 0)];
+        answer.rows = [columns.map(([, name]) => job[defined(name)] ?? 0)];
       }
       return answer;
     };

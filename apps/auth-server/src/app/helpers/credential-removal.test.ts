@@ -289,13 +289,14 @@ describe('after a new credential was removed (#1064)', () => {
   it('cuts the sign-ins in progress, ends the live sessions it opened, and sweeps again', async () => {
     const fastify = {
       ...serverOf(),
-      redis: { set: vi.fn(async () => 'OK') },
+      redis: { set: vi.fn(async () => null), time: async () => ['1800000000', '0'] },
       log: { error: vi.fn() },
     };
     const ended: string[] = [];
     await endWhatTheRemovalOpened(
       fastify as never,
       { realmId: REALM, userId: USER },
+      'passkey-1',
       opened,
       async (id) => ended.push(id)
     );
@@ -309,10 +310,42 @@ describe('after a new credential was removed (#1064)', () => {
     expect(fastify.log.error).not.toHaveBeenCalled();
   });
 
+  it('ends a session that names the credential and was stored since the removal read them', async () => {
+    const fastify = {
+      ...serverOf(),
+      redis: { set: vi.fn(async () => null), time: async () => ['1800000000', '0'] },
+      log: { error: vi.fn() },
+    };
+    fastify.repositories.sessions.listNamingCredential.mockResolvedValue([
+      { id: 'session-late', authTime: 13, revokedAt: null, expiresAt: Date.now() + 60_000 },
+    ]);
+    const ended: string[] = [];
+    await endWhatTheRemovalOpened(
+      fastify as never,
+      { realmId: REALM, userId: USER },
+      'passkey-1',
+      [],
+      async (id) => ended.push(id)
+    );
+    // Read after the cutoff, so a sign-in stored later reads the cutoff itself.
+    expect(fastify.redis.set.mock.invocationCallOrder[0]).toBeLessThan(
+      fastify.repositories.sessions.listNamingCredential.mock.invocationCallOrder[0] as number
+    );
+    expect(ended).toEqual(['session-late']);
+    expect(fastify.repositories.authorizationCodes.invalidateForSessions).toHaveBeenCalledWith(
+      USER,
+      ['session-late'],
+      undefined
+    );
+  });
+
   it('logs what fails and never throws: the removal stands', async () => {
     const fastify = {
       ...serverOf(),
-      redis: { set: vi.fn(async () => Promise.reject(new Error('down'))) },
+      redis: {
+        set: vi.fn(async () => Promise.reject(new Error('down'))),
+        time: async () => ['1800000000', '0'],
+      },
       log: { error: vi.fn() },
     };
     fastify.repositories.refreshTokens.revokeFamiliesOfSignIns.mockRejectedValue(new Error('down'));
@@ -320,6 +353,7 @@ describe('after a new credential was removed (#1064)', () => {
       endWhatTheRemovalOpened(
         fastify as never,
         { realmId: REALM, userId: USER },
+        'passkey-1',
         opened,
         async () => {
           throw new Error('down');

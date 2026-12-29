@@ -24,6 +24,7 @@ export const ACCOUNT_TAGS = {
   'Connected apps': 'The apps the person consented to, and their revocation.',
   Account: 'Deleting the account.',
   Notifications: 'The security notices the account receives.',
+  Texts: 'The realm’s own texts for the account console.',
 } as const;
 
 export type AccountTag = keyof typeof ACCOUNT_TAGS;
@@ -749,7 +750,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Addresses',
     summary: 'Start an address change',
     description:
-      'Start changing the sign-in address, or adding a contact address to an account that signs in without one. An account with a password changes the address it signs in with (`use: sign_in`); an account without one adds or changes its contact address (`use: contact`), which is no identifier. The other `use`, and the address the account has already, get `conflict`. An 8-digit code goes to the new address through the capped sender, valid ten minutes. The answer is the same, in body and timing, whether or not the address belongs to another account; that account’s owner gets the "account already exists" notice, and no code goes out. A realm that blocks sign-in address changes answers `use: sign_in` with `disabled_by_realm`. A new start replaces one not yet confirmed.',
+      'Start changing the sign-in address, or adding a contact address to an account that signs in without one. An account with a password changes the address it signs in with (`use: sign_in`); an account without one adds or changes its contact address (`use: contact`), which is no identifier. The other `use`, and the address the account has already, get `conflict`. An 8-digit code goes to the new address through the capped sender, valid ten minutes. The answer is the same, in body and timing, whether or not the address belongs to another account; that account’s owner gets the "account already exists" notice, at most once a day, and no code goes out. A realm that blocks sign-in address changes answers `use: sign_in` with `disabled_by_realm`. A new start replaces one not yet confirmed. An account that has used up its answers for the day gets `too_many_requests` until they return.',
     class: 'write',
     permission: 'addresses.write',
     freshAuthentication: 'strongest-factor',
@@ -770,7 +771,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Addresses',
     summary: 'Confirm an address change',
     description:
-      'Complete the change with the code mailed to the new address. A new sign-in address replaces the old one, as a verified address, in one transaction, and the account’s other sessions and refresh-token families end; a contact address is added or replaced, verified, and ends nothing. The old address, if any, gets the "address changed" notice, which no realm switches off. Accounts are never matched or linked by address. A wrong code is `invalid_code`, and the fifth ends the started change. Without a started change, or after it lapsed or ended, the answer is `not_found`. A realm that blocked sign-in address changes since the start answers `disabled_by_realm`, and an address another account’s password took since the start `conflict`.',
+      'Complete the change with the code mailed to the new address. A new sign-in address replaces the old one, as a verified address, in one transaction, and the account’s other sessions and refresh-token families end; a contact address is added or replaced, verified, and ends nothing. The old address, if any, gets the "address changed" notice, which no realm switches off. Accounts are never matched or linked by address. A wrong code is `invalid_code`, and the fifth ends the started change. An account has 15 answers in 24 hours over all its changes, right or wrong; past them it gets `too_many_requests`, and nothing is compared. Without a started change, or after it lapsed or ended, the answer is `not_found`. A realm that blocked sign-in address changes since the start answers `disabled_by_realm`, and an address another account’s password took since the start `conflict`.',
     class: 'write',
     permission: 'addresses.write',
     freshAuthentication: 'strongest-factor',
@@ -912,6 +913,37 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
           mandatory: NOTICES[notice].mandatory,
           enabled: true,
         })),
+      },
+    },
+  },
+
+  // Texts ----------------------------------------------------------------------
+  {
+    id: 'account.textOverrides.get',
+    method: 'get',
+    path: '/text-overrides',
+    tag: 'Texts',
+    summary: 'Read the realm’s texts for the console',
+    description:
+      'The realm’s own texts for messages of QAuth’s account console, by locale and message key (ADR-020 fork F). They are display data of the realm, not of the account: a console that shows QAuth’s messages shows these in their place, and one with messages of its own needs no call.',
+    class: 'read',
+    permission: 'textOverrides.read',
+    freshAuthentication: 'none',
+    actChain: 'accepted',
+    success: {
+      status: 200,
+      schema: 'TextOverrides',
+      description: 'The realm’s texts, empty when it overrides none.',
+    },
+    example: {
+      summary: 'A realm that calls the account its own name',
+      response: {
+        overrides: {
+          en: {
+            'account.name': 'Example ID',
+            'account.connected-apps.list.heading': 'Apps that use your Example ID',
+          },
+        },
       },
     },
   },

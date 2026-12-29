@@ -54,7 +54,7 @@ describe('ML-DSA-65 backend — FIPS 204 known-answer vectors', () => {
   it('sigVer KAT: a corrupted signature from the same triple is rejected', () => {
     const pub = mlDsa65Backend.importKey(kat.sigVer.publicKeyB64url, 'public');
     const corrupted = b64u(kat.sigVer.signatureB64url);
-    corrupted[0] ^= 0x01;
+    corrupted[0] = (corrupted[0] ?? 0) ^ 0x01;
     expect(() => mlDsa65Backend.verify(pub, bytes(kat.sigVer.message), corrupted)).toThrow(
       CryptoVerificationError
     );
@@ -104,7 +104,7 @@ describe('ML-DSA-65 backend — properties', () => {
     const message = bytes('authentic message');
     const sig = mlDsa65Backend.sign(privateKey, message);
     const tampered = bytes('authentic message');
-    tampered[0] ^= 0x01;
+    tampered[0] = (tampered[0] ?? 0) ^ 0x01;
     expect(() => mlDsa65Backend.verify(publicKey, tampered, sig)).toThrow(CryptoVerificationError);
   });
 
@@ -112,7 +112,7 @@ describe('ML-DSA-65 backend — properties', () => {
     const { privateKey, publicKey } = mlDsa65Backend.generateKeyPair();
     const message = bytes('authentic message');
     const sig = mlDsa65Backend.sign(privateKey, message);
-    sig[10] ^= 0x01;
+    sig[10] = (sig[10] ?? 0) ^ 0x01;
     expect(() => mlDsa65Backend.verify(publicKey, message, sig)).toThrow(CryptoVerificationError);
   });
 
@@ -124,11 +124,11 @@ describe('ML-DSA-65 backend — properties', () => {
     expect(() => mlDsa65Backend.verify(b.publicKey, message, sig)).toThrow(CryptoVerificationError);
   });
 
-  it('rejects a wrong-length signature (noble returns false → the !ok branch)', () => {
+  it('rejects a wrong-length signature (noble returns false → the !ok branch)', async () => {
     const { publicKey } = mlDsa65Backend.generateKeyPair();
     let thrown: unknown;
     try {
-      mlDsa65Backend.verify(publicKey, bytes('m'), new Uint8Array(10));
+      await mlDsa65Backend.verify(publicKey, bytes('m'), new Uint8Array(10));
     } catch (error) {
       thrown = error;
     }
@@ -136,7 +136,7 @@ describe('ML-DSA-65 backend — properties', () => {
     expect((thrown as CryptoVerificationError).reason).toBe('invalid');
   });
 
-  it('normalizes a raw noble throw to CryptoVerificationError (the catch path)', () => {
+  it('normalizes a raw noble throw to CryptoVerificationError (the catch path)', async () => {
     // A wrong-length public key makes noble's decode throw a RangeError; the
     // sanctioned importKey path blocks this, so build the bad key directly to
     // exercise the catch-block normalization (not the `!ok` branch).
@@ -147,7 +147,7 @@ describe('ML-DSA-65 backend — properties', () => {
     });
     let thrown: unknown;
     try {
-      mlDsa65Backend.verify(badPub, bytes('m'), new Uint8Array(ML_DSA_65_LENGTHS.signature));
+      await mlDsa65Backend.verify(badPub, bytes('m'), new Uint8Array(ML_DSA_65_LENGTHS.signature));
     } catch (error) {
       thrown = error;
     }
@@ -191,9 +191,10 @@ describe('ML-DSA-65 backend — key export/import + hygiene', () => {
     const json = JSON.stringify(privateKey);
     expect(json).toContain('[redacted]');
     expect(json).not.toContain(seedHex);
-    const inspected = (privateKey as unknown as { [k: symbol]: () => string })[
+    const inspect = (privateKey as unknown as { [k: symbol]: () => string })[
       Symbol.for('nodejs.util.inspect.custom')
-    ]();
+    ];
+    const inspected = inspect?.call(privateKey);
     expect(inspected).toContain('[redacted]');
     expect(inspected).not.toContain(seedHex);
   });

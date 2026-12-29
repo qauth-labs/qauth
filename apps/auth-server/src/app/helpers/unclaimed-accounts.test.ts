@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -120,7 +121,7 @@ describe('createServerUnclaimedAccounts (#641)', () => {
     expect(repositories.users.endUnclaimed).toHaveBeenCalledWith(REALM, USER, ADDRESS, TX);
     // The sessions end before the deletion, whose cascade removes them.
     expect(repositories.sessions.revokeForUser.mock.invocationCallOrder[0]).toBeLessThan(
-      repositories.users.endUnclaimed.mock.invocationCallOrder[0]
+      defined(repositories.users.endUnclaimed.mock.invocationCallOrder[0])
     );
   });
 
@@ -147,7 +148,7 @@ describe('createServerUnclaimedAccounts (#641)', () => {
     });
     // Both after the deletion, so a deletion that fails writes none.
     expect(repositories.users.endUnclaimed.mock.invocationCallOrder[0]).toBeLessThan(
-      repositories.events.emit.mock.invocationCallOrder[0]
+      defined(repositories.events.emit.mock.invocationCallOrder[0])
     );
   });
 

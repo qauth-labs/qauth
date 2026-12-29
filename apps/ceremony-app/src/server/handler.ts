@@ -8,7 +8,7 @@ import { qauthCookieNames } from './cookies';
 import { errorResponse } from './error-document';
 import { consoleLogger, type Logger, routeOf } from './log';
 import { runInRequest } from './request-context';
-import { createStepReadLimit, type StepReadLimit } from './step-read-limit';
+import { createStepReadLimit, openedByAnotherSite, type StepReadLimit } from './step-read-limit';
 
 /** The ceremony app's path prefix on the realm origin (ADR-019 Decision 5). */
 export const UI_PREFIX = '/ui/';
@@ -58,6 +58,11 @@ export interface CeremonyHandlerOptions {
    * minute per browser address.
    */
   readonly stepReadLimit?: StepReadLimit;
+  /**
+   * The limit on the step reads of the pages another site opened, counted
+   * apart. Default: a limit of this handler's own, the same 60 a minute.
+   */
+  readonly otherSiteReadLimit?: StepReadLimit;
   /**
    * The URL of the hosted bot challenge frame's script
    * (`enhance/challenge-frame.js`), which the frame's document names
@@ -136,6 +141,7 @@ export function createCeremonyHandler(
   const newTraceId = options.newTraceId ?? randomUUID;
   const locales = options.locales ?? installedLocales();
   const stepReadLimit = options.stepReadLimit ?? createStepReadLimit();
+  const otherSiteReadLimit = options.otherSiteReadLimit ?? createStepReadLimit();
 
   return (request) => {
     const traceId = newTraceId();
@@ -143,6 +149,7 @@ export function createCeremonyHandler(
     const locale = resolveLocale({ acceptLanguage, installed: locales });
     const { pathname, host } = new URL(request.url);
     const client = clientAddress(request);
+    const fromAnotherSite = openedByAnotherSite(request.headers);
     const context = {
       traceId,
       locale,
@@ -150,7 +157,8 @@ export function createCeremonyHandler(
       locales,
       host,
       log,
-      stepReadLimit,
+      stepReadLimit: fromAnotherSite ? otherSiteReadLimit : stepReadLimit,
+      fromAnotherSite,
       ...(client === undefined ? {} : { client }),
     };
     return runInRequest(context, async () => {

@@ -179,10 +179,15 @@ interface UpstreamOidcResult {
   readonly claims: Readonly<Record<string, unknown>>;
   /** The names of `claims` a preset's `identityClaims` set (#671). */
   readonly presetClaims: ReadonlySet<string>;
+  /** The ID token's `auth_time`, in epoch milliseconds, when it carries one. */
+  readonly authenticatedAt?: number;
 }
 
 /** How many verified identities a method keeps the preset's claims of, at most. */
 const MAX_PENDING_ATTRIBUTES = 256;
+
+/** The `claims` parameter that asks for `auth_time` in the ID token. */
+const AUTH_TIME_CLAIMS_REQUEST = JSON.stringify({ id_token: { auth_time: { essential: true } } });
 
 /** The key of an identity `verify()` resolved: its subject and its claims as JSON. */
 function identityKey(externalSub: string, rawClaims: Readonly<Record<string, unknown>>): string {
@@ -239,6 +244,8 @@ export interface UpstreamOidcClientParts<TConfig> {
   readonly responseMembers?: UpstreamResponseMembers;
   /** A preset's claims from the response and its config (#671): see `UpstreamOidcPresetOptions`. */
   readonly identityClaims?: UpstreamIdentityClaims<TConfig>;
+  /** `false`: the provider takes no `prompt=login`. */
+  readonly loginPrompt?: false;
   /** A preset's attribute rules (#671); the standard ones unless set. */
   readonly attributes?: readonly UpstreamClaimAttribute[];
 }
@@ -330,6 +337,14 @@ export function upstreamOidcClientMethod<TConfig>(
     if (config.responseMode === 'form_post') parameters.push(['response_mode', 'form_post']);
     const locales = uiLocales(request.uiLocales);
     if (locales !== '') parameters.push(['ui_locales', locales]);
+    // A new sign-in (OpenID Connect Core 1.0 §3.1.2.1): `prompt=login` asks
+    // for one, and `max_age` makes the provider say when it was, in
+    // `auth_time`. The browser carries both, so only the claim proves it.
+    // `claims` asks for it again (§5.5), which some providers need.
+    if (request.freshSignIn === true) {
+      parameters.push(['max_age', '0'], ['claims', AUTH_TIME_CLAIMS_REQUEST]);
+      if (parts.loginPrompt !== false) parameters.push(['prompt', 'login']);
+    }
     // `set`: a parameter the endpoint's own query already names is replaced.
     for (const [name, value] of parameters) url.searchParams.set(name, value);
     if (url.href.length > MAX_UPSTREAM_REDIRECT_LENGTH) {
@@ -445,6 +460,7 @@ export function upstreamOidcClientMethod<TConfig>(
       sub,
       claims: Object.freeze(claims),
       presetClaims,
+      ...authenticatedAtOf(idTokenClaims),
     });
     issued.add(result);
     return { kind: 'result', result };
@@ -504,7 +520,7 @@ export function upstreamOidcClientMethod<TConfig>(
         throw new Error("not a result of this method's callback");
       }
       issued.delete(input);
-      const { sub, claims, presetClaims } = input as UpstreamOidcResult;
+      const { sub, claims, presetClaims, authenticatedAt } = input as UpstreamOidcResult;
       const rawClaims = { ...claims };
       if (parts.identityClaims !== undefined) {
         const key = identityKey(sub, rawClaims);
@@ -521,7 +537,12 @@ export function upstreamOidcClientMethod<TConfig>(
           known === undefined ? presetClaims : new Set([...known, ...presetClaims])
         );
       }
-      return { externalSub: sub, assuranceLevel: 'low', rawClaims };
+      return {
+        externalSub: sub,
+        assuranceLevel: 'low',
+        rawClaims,
+        ...(authenticatedAt === undefined ? {} : { authenticatedAt }),
+      };
     },
     extractAttributes(identity: VerifiedIdentity): UserAttribute[] {
       if (parts.identityClaims === undefined) {
@@ -618,6 +639,19 @@ function ownTransaction(
     if (typeof transaction[name] !== 'string') throw mismatch('an incomplete transaction');
   }
   return transaction as unknown as UpstreamOidcTransaction;
+}
+
+/**
+ * When the provider authenticated the person: the validated ID token's
+ * `auth_time` (OpenID Connect Core 1.0 §2), in milliseconds. Nothing when it
+ * carries none, or one that is not a time.
+ */
+function authenticatedAtOf(idToken: Readonly<Record<string, unknown>>): {
+  readonly authenticatedAt?: number;
+} {
+  const seconds = Object.hasOwn(idToken, 'auth_time') ? idToken['auth_time'] : undefined;
+  if (typeof seconds !== 'number' || !Number.isSafeInteger(Math.floor(seconds * 1000))) return {};
+  return seconds > 0 ? { authenticatedAt: Math.floor(seconds * 1000) } : {};
 }
 
 /**

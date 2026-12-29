@@ -79,9 +79,12 @@ export { IDENTIFIER_MAX_BYTES, readIdentifier } from './lib/identifier';
 export {
   checkLadderPolicy,
   EMAIL_CODE_LADDER_POLICY,
+  KNOWN_IP_SKIP_WINDOW_MS,
   type LadderPolicy,
   ladderWaitMs,
   PASSWORD_LADDER_POLICY,
+  type PasswordLadderThresholds,
+  realmPasswordLadder,
   RECOVERY_CODE_LADDER_POLICY,
   TOTP_LADDER_POLICY,
 } from './lib/ladder';
@@ -131,6 +134,7 @@ export {
   type PasskeyCeremonies,
   type PasskeyRegistration,
   type PasskeyRegistrationStart,
+  type PasswordCeilingInput,
   type PasswordHardAction,
   type PasswordHardActionInput,
   type PasswordRehash,
@@ -184,10 +188,12 @@ export {
   RECOVERY_CODE_BITS,
   RECOVERY_CODE_COUNT,
   RECOVERY_CODE_PATTERN,
+  type RecoveryCodeAdmission,
   type RecoveryCodeHasher,
   type RecoveryCodeLookup,
   type RecoveryCodeService,
   type RecoveryCodeServiceDependencies,
+  RecoveryCodesNotAdmittedError,
   type RecoveryCodeStore,
   type StoredRecoveryCode,
 } from './lib/recovery-codes';
@@ -209,7 +215,9 @@ export type {
   UpstreamProof,
   UpstreamStarter,
   UpstreamStartOutcome,
+  WalletProof,
 } from './lib/round';
+export { SIGN_IN_NOT_FRESH } from './lib/round';
 export {
   checkRoundLimitPolicy,
   type ClientLimits,
@@ -275,7 +283,7 @@ export {
 } from './lib/steps/handler';
 export { createPasskeyStep, holdsUsablePasskey } from './lib/steps/passkey';
 export { createTotpStep, holdsTotp, holdsUsableTotp } from './lib/steps/totp';
-export { fromStore, SignInStoreUnavailableError } from './lib/store';
+export { fromStore, PasswordCheckBusyError, SignInStoreUnavailableError } from './lib/store';
 export {
   createTotpService,
   hotp,
@@ -309,4 +317,5 @@ export {
   type SignInTransactionBinding,
   signInTransactionSchema,
   type TotpEnrolment,
+  type WalletSignIn,
 } from './lib/transaction';

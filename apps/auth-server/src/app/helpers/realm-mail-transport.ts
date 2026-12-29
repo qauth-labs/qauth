@@ -39,6 +39,11 @@ export function plaintextRelayError(realmName: string, host: string): string {
   return `the realm "${realmName}" cannot send mail through ${host} unless that relay offers STARTTLS with a certificate valid for ${host}: its mail.smtp.secure is false and STARTTLS is now required; set SMTP_ALLOW_PLAINTEXT=true for a plaintext relay`;
 }
 
+/** Logged for a realm whose mails go nowhere, on a server that is not a developer's. */
+export function undeliveredMailWarning(realmName: string): string {
+  return `the realm "${realmName}" delivers no mail: its mail.provider is mock, and the log does not show its mails; set the realm's mail.provider to smtp or resend, unless it is a sandbox that needs no mail`;
+}
+
 /**
  * The boot's check of every realm's stored smtp transport against the
  * operator's switches (review of #937). Since the connection requires
@@ -55,6 +60,9 @@ export function plaintextRelayError(realmName: string, host: string): string {
  *   transport starts in the clear (`mail.smtp.secure` false) while
  *   `SMTP_ALLOW_PLAINTEXT` is off.
  *
+ * With `warnUndelivered`, a realm on the `mock` transport is named too, as a
+ * warning: its mails are neither delivered nor shown.
+ *
  * It resolves no name: a name is checked only when a mail connects, so one
  * that resolves to a private address is named then, in that mail's failure.
  * A public host whose transport starts in the clear is not named: STARTTLS
@@ -64,7 +72,8 @@ export function plaintextRelayError(realmName: string, host: string): string {
  */
 export async function logRefusedMailTransports(
   deps: RefusedMailTransportDependencies,
-  switches: SmtpOperatorSwitches
+  switches: SmtpOperatorSwitches,
+  options: { readonly warnUndelivered?: boolean } = {}
 ): Promise<void> {
   const allowed = new Set(switches.allowedHosts.map(normalizeSmtpHost));
   for (const record of await deps.realms.listPolicyRecords()) {
@@ -86,6 +95,12 @@ export async function logRefusedMailTransports(
         );
       }
       continue;
+    }
+    if (mail?.provider === 'mock' && options.warnUndelivered === true) {
+      deps.log.warn(
+        { realm: record.realmName, realmId: record.realmId, policy: 'mail.provider' },
+        undeliveredMailWarning(record.realmName)
+      );
     }
     if (mail === undefined || mail.provider !== 'smtp' || mail.smtp.host === null) continue;
     const host = normalizeSmtpHost(mail.smtp.host);

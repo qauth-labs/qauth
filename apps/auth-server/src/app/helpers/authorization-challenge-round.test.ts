@@ -174,10 +174,14 @@ function stub() {
   memory = createMemoryInteractionRedis();
   return {
     redis: memory,
+    sessionEpochs: { lastReset: vi.fn(async () => null) },
+    sessionService: { revoke: vi.fn(async () => ({ outcome: 'ended' })) },
+    log: { warn: vi.fn(), error: vi.fn() },
     policyStore: testPolicyStore(),
     repositories: {
-      protectedResources: { listByRealm: vi.fn(async () => []) },
+      protectedResources: { listForRequest: vi.fn(async () => []) },
       realmScopes: { listByRealm: vi.fn(async () => []) },
+      userRequiredActions: { listForUser: vi.fn(async () => []) },
     },
     db: { transaction: vi.fn(async (run: (tx: unknown) => unknown) => run('tx')) },
   } as unknown as FastifyInstance;
@@ -198,17 +202,20 @@ function round(
   client: ChallengeClient = CLIENT,
   dpopJkt: string | null = null
 ): Promise<ChallengeRoundAnswer> {
-  return createChallengeRounds(fastify, { engines }).run(request, {
-    realm: REALM,
-    client,
-    body,
-    endUserIp: END_USER_IP,
-    peerIp: '198.51.100.7',
-    environment: 'production',
-    receivedAt: Date.now(),
-    taken,
-    dpopJkt,
-  });
+  return createChallengeRounds(fastify, { engines }).run(
+    { ...request, server: fastify } as FastifyRequest,
+    {
+      realm: REALM,
+      client,
+      body,
+      endUserIp: END_USER_IP,
+      peerIp: '198.51.100.7',
+      environment: 'production',
+      receivedAt: Date.now(),
+      taken,
+      dpopJkt,
+    }
+  );
 }
 
 /** Take a handle as the route does, for the next round. */
@@ -240,6 +247,19 @@ beforeEach(() => {
 });
 
 describe('round 0', () => {
+  it('answers 503 and runs no round when the time it begins cannot be read', async () => {
+    const fastify = stub();
+    vi.spyOn(fastify.redis, 'time').mockRejectedValueOnce(new Error('redis down'));
+    const { engines, advance } = fakeEngines(() => {
+      throw new Error('no round may run');
+    });
+
+    const answer = await round(fastify, engines, ROUND_0);
+
+    expect(answer).toMatchObject({ status: 503, body: { error: 'temporarily_unavailable' } });
+    expect(advance).not.toHaveBeenCalled();
+  });
+
   it('answers an eager password that completes the sign-in with the code, in one call', async () => {
     const fastify = stub();
     const authTime = Date.now() - 1000;
@@ -348,6 +368,34 @@ describe('round 0', () => {
       listing: [PASSWORD, PASSWORD_RESET, EMAIL_CODE],
       request: { response_type: 'code', login_hint: 'alice@example.com' },
     });
+  });
+
+  it('ends the session and answers invalid_session when the password changed during the round', async () => {
+    const fastify = stub();
+    mintMock.mockResolvedValueOnce({ code: 'code-1', sid: 'app-sign-in-sid' });
+    const { engines } = fakeEngines(() => {
+      memory.strings.set(REDIS_KEYS.PASSWORD_CHANGED(REALM.id, USER), {
+        value: String(Date.now() + 1),
+      });
+      return {
+        kind: 'complete',
+        transaction: null,
+        signIn: { subject: USER, amr: ['pwd'], authTime: Date.now() },
+      } as RoundResult;
+    });
+
+    const answer = await round(fastify, engines, {
+      ...ROUND_0,
+      qauth_interaction_type: PASSWORD,
+      login_hint: 'alice@example.com',
+      password: 'the old one',
+    });
+
+    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_session' } });
+    expect(answer.body).not.toHaveProperty('authorization_code');
+    expect(fastify.sessionService.revoke).toHaveBeenCalledWith(
+      expect.objectContaining({ realmId: REALM.id, sid: 'app-sign-in-sid', userId: USER })
+    );
   });
 
   it('answers a wrong eager password with the same step and invalid_credentials, counting it', async () => {
@@ -618,17 +666,20 @@ describe('the other outcomes', () => {
       firstPartyPolicy: { flows: ['register'] },
     } as unknown as ChallengeClient;
 
-    const answer = await createChallengeRounds(fastify, { engines }).run(request, {
-      realm: REALM,
-      client: registrar,
-      body: { ...ROUND_0, prompt: 'create' },
-      endUserIp: END_USER_IP,
-      peerIp: '198.51.100.7',
-      environment: 'production',
-      receivedAt: Date.now(),
-      taken: null,
-      dpopJkt: null,
-    });
+    const answer = await createChallengeRounds(fastify, { engines }).run(
+      { ...request, server: fastify } as FastifyRequest,
+      {
+        realm: REALM,
+        client: registrar,
+        body: { ...ROUND_0, prompt: 'create' },
+        endUserIp: END_USER_IP,
+        peerIp: '198.51.100.7',
+        environment: 'production',
+        receivedAt: Date.now(),
+        taken: null,
+        dpopJkt: null,
+      }
+    );
 
     expect(answer).toMatchObject({ status: 400, body: { error: 'unauthorized_client' } });
     expect(mintMock).not.toHaveBeenCalled();
@@ -723,25 +774,29 @@ describe('the other outcomes', () => {
               signIn: { subject: USER, ...members },
             }) as RoundResult
         );
-        return createChallengeRounds(stub(), { engines }).run(request, {
-          realm: REALM,
-          client: {
-            ...CLIENT,
-            signInPolicy: {
-              methods: null,
-              mfa,
-              passkeyFirst: null,
-              stepUp: { freshSignInSeconds: null },
-            },
-          } as unknown as ChallengeClient,
-          body: { ...ROUND_0, ...parameters },
-          endUserIp: END_USER_IP,
-          peerIp: '198.51.100.7',
-          environment: 'production',
-          receivedAt: Date.now(),
-          taken: null,
-          dpopJkt: null,
-        });
+        const fastify = stub();
+        return createChallengeRounds(fastify, { engines }).run(
+          { ...request, server: fastify } as FastifyRequest,
+          {
+            realm: REALM,
+            client: {
+              ...CLIENT,
+              signInPolicy: {
+                methods: null,
+                mfa,
+                passkeyFirst: null,
+                stepUp: { freshSignInSeconds: null },
+              },
+            } as unknown as ChallengeClient,
+            body: { ...ROUND_0, ...parameters },
+            endUserIp: END_USER_IP,
+            peerIp: '198.51.100.7',
+            environment: 'production',
+            receivedAt: Date.now(),
+            taken: null,
+            dpopJkt: null,
+          }
+        );
       };
 
       expect(await run('required')).toMatchObject({

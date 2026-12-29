@@ -93,7 +93,7 @@ function checkWhereSecretsGo(runtime: Runtime, plan: ImportPlan, printSecrets: b
   if (clients.length === 0 || runtime.stdoutIsTerminal || printSecrets) return;
   throw new CliError(
     printable(
-      `The plan creates ${clients.length === 1 ? 'a client' : 'clients'} that authenticate${clients.length === 1 ? 's' : ''} with a secret (${clients.join(', ')}), and the import prints each secret once on standard output, which is not a terminal here: a CI log or a file would keep it. Nothing was applied. Run the import from a terminal, or give --print-secrets where the output may hold a secret.`
+      `The plan creates ${clients.length === 1 ? 'a client' : 'clients'} that authenticate${clients.length === 1 ? 's' : ''} with a secret (${clients.join(', ')}), and the import prints each secret once on standard output, which is not a terminal here, or is a CI job's: a CI log or a file would keep it. Nothing was applied. Run the import from a terminal, or give --print-secrets where the output may hold a secret.`
     )
   );
 }
@@ -221,7 +221,7 @@ export const importCommand: Command = {
         ? undefined
         : uuidFlag(values, 'approval', "the approval's id");
     const reason = stringFlag(values, 'reason');
-    if (reason !== undefined && [...reason].length > MAX_REASON_LENGTH) {
+    if (reason !== undefined && Array.from(reason).length > MAX_REASON_LENGTH) {
       throw new UsageError(`--reason holds at most ${MAX_REASON_LENGTH} characters.`);
     }
     const prune = switchFlag(values, 'prune');

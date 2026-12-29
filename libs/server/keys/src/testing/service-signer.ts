@@ -1,5 +1,6 @@
 import { createPublicKey, type KeyObject } from 'node:crypto';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { JWK } from 'jose';
 
 import { createInProcessSigner } from '../lib/in-process-signer';
@@ -88,7 +89,7 @@ export async function createServiceSigner(
     signer,
     store,
     publishedKeys: createPublishedKeyReader(store, { now: () => SERVICE_NOW }),
-    webhookSecret: webhook.secret as string,
-    verifierChain: [testCertificateFor(publicKeyOf(verifier.publicJwk))],
+    webhookSecret: defined(webhook).secret as string,
+    verifierChain: [testCertificateFor(publicKeyOf(defined(verifier).publicJwk))],
   };
 }

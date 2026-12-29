@@ -112,7 +112,7 @@ describe('client validity', () => {
           { clientId: 'other', iat: before },
           { clientId: 'app', notValidBefore: SUSPENDED_AT }
         )
-      ).resolves.toBeNull();
+      ).resolves.toBe('client_unknown');
       expect(clients.findByClientId).toHaveBeenCalledWith(REALM, 'other');
     });
 
@@ -154,11 +154,29 @@ describe('client validity', () => {
       ).resolves.toBe('client_suspended');
     });
 
-    it('refuses nothing for a client the realm no longer holds, or a token with no client_id', async () => {
+    it('refuses a token of a client the realm no longer holds', async () => {
       const clients = lookup({});
-      await expect(
-        tokenClientRefusal(clients, REALM, { clientId: 'deleted', iat: before })
-      ).resolves.toBeNull();
+      for (const iat of [before, after, undefined]) {
+        await expect(
+          tokenClientRefusal(clients, REALM, { clientId: 'deleted', iat })
+        ).resolves.toBe('client_unknown');
+      }
+    });
+
+    it('refuses a token older than the row of its client, which was deleted and stored again', async () => {
+      const issued = before * 1000;
+      const at = (createdAt: number) => ({ clientId: 'app', notValidBefore: null, createdAt });
+      const claims = { clientId: 'app', iat: before };
+      const refusal = (createdAt: number) =>
+        tokenClientRefusal(lookup({}), REALM, claims, at(createdAt));
+      await expect(refusal(issued + 60_000)).resolves.toBe('client_unknown');
+      // The same second, and clocks a few seconds apart.
+      await expect(refusal(issued + 5_000)).resolves.toBeNull();
+      await expect(refusal(issued - 60_000)).resolves.toBeNull();
+    });
+
+    it('refuses nothing for a token with no client_id', async () => {
+      const clients = lookup({});
       await expect(tokenClientRefusal(clients, REALM, { iat: before })).resolves.toBeNull();
       await expect(
         tokenClientRefusal(clients, REALM, { clientId: '', iat: before })

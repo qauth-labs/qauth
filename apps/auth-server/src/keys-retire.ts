@@ -11,7 +11,7 @@
  * ```console
  * pnpm nx run auth-server:keys:retire --kid=<kid> --yes
  * # In the auth-server image, from /app:
- * tsx src/keys-retire.ts --kid <kid> --realm <name> --yes
+ * node keys-retire.js --kid <kid> --realm <name> --yes
  * ```
  *
  * It records the run, with the operating-system user, in the realm's admin

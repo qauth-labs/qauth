@@ -4,10 +4,10 @@
 # Never run it against a deployment that serves real users: its setups give clients a secret, and an account an admin
 # role, and the secret and the signing key of the clients are public.
 #
-# Nothing replays it yet. What must come first is what core.token's binding names (graphs/flows/core/token): #565's
-# shared server binding, which this file extends, with a path from `/` opened on the realm's issuer, `issuer` and
-# `databaseUrl`; and the job that starts a throwaway server (#568), loads graphs/fixtures/seed-manifest.json and
-# graphs/fixtures/users.sql, and sets DPOP_ENABLED=true and TOKEN_RATE_LIMIT to the `tokenRateLimit` of that binding.
+# The server, its database and the PKCE pair are those of the shared server binding, which this file extends. As for
+# core.token (graphs/flows/core/token), the job that starts a throwaway server (#568) loads
+# graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and sets DPOP_ENABLED=true and TOKEN_RATE_LIMIT to
+# the `tokenRateLimit` of that binding.
 # Hybrid signing is on, its default. A walk that breaks off leaves its changes in the realm master.
 #
 # What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
@@ -22,7 +22,8 @@
 # client was cut off, for good; one that suspends the client token-exchange-suspended first waits until its last
 # suspension is past.
 #
-# No scenario reaches these exits:
+# No scenario reaches these exits, and a flow test on the real server does
+# (apps/auth-server/src/app/token-exchange.flow.integration.test.ts):
 # - what fails in the server: the store of the signatures (temporarily_unavailable.signature_store), the denylist
 #   (server_error.denylist), the signer (FAIL.busy, FAIL.unreachable, FAIL.server of delegatingToken) and the database
 #   (server_error.store);
@@ -31,7 +32,7 @@
 schema: delurio-graph/0
 kind: binding
 flow: core.token-exchange
-extends: ../../../bindings/server.binding.yaml # written by #565
+extends: ../../../bindings/server.binding.yaml
 
 vars:
   # the secret of the clients of `sql.secret`, once a setup has written it: the password of the accounts of
@@ -43,10 +44,6 @@ vars:
     client: dG9rZW4tZXhjaGFuZ2UtY2xpZW50OnJlcGxheS1zaWduLWluLXRocm93YXdheS0yMDI2
     suspended: dG9rZW4tZXhjaGFuZ2Utc3VzcGVuZGVkOnJlcGxheS1zaWduLWluLXRocm93YXdheS0yMDI2
     tokenAgent: dG9rZW4tYWdlbnQ6cmVwbGF5LXNpZ24taW4tdGhyb3dhd2F5LTIwMjY=
-  pkce:
-    # a throwaway pair, for replays only: the challenge is S256 of the verifier
-    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
-    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
   assertionType: urn:ietf:params:oauth:client-assertion-type:jwt-bearer
   # the example key of RFC 8037, both halves published with it: the key of token-admin and token-exchange-key-agent, and
   # the DPoP key of the scenarios that prove the same key twice
@@ -551,7 +548,7 @@ scenarios:
     walks: [[EXCHANGE_TOKEN]]
 
   expiredSubject:
-    # a subject token that lived for a second
+    # a subject token that lived for three seconds, so that the server has time to sign it
     given:
       parameters: valid
       credential: accepted
@@ -563,7 +560,7 @@ scenarios:
       issuance: issuable
       lifetime: longer
     vars:
-      lifetime: 1
+      lifetime: 3
     setup:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
@@ -578,7 +575,7 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [sleep, '3']
+      - run: [sleep, '5']
     teardown:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
     walks: [[EXCHANGE_TOKEN]]

@@ -1,4 +1,5 @@
 import {
+  DISPLAY_NAME_FIELD,
   IMPORTED_PROFILE_SOURCE,
   isDisplayText,
   isFullDate,
@@ -62,6 +63,18 @@ function isWebUrl(value: string): boolean {
 }
 
 /**
+ * Whether a person reading `value` sees something: a letter, a digit, a sign
+ * or a symbol. Characters Unicode has a reader ignore, the blank Braille cell
+ * and a mark with nothing to sit on show nothing by themselves, though some
+ * names hold them beside a letter (a variation selector, in Japanese).
+ */
+function showsSomething(value: string): boolean {
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(
+    value.replaceAll(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '')
+  );
+}
+
+/**
  * What is wrong with `value` as `field`'s value, or `undefined` when it may be
  * stored. `null` is no value, which only a required field refuses. Who may
  * edit the field is {@link validateProfileChange}'s check, not this one's: the
@@ -77,6 +90,7 @@ export function profileValueProblem(
   if (length > PROFILE_VALUE_MAX_LENGTH) return 'too_long';
   if (!isDisplayText(value, PROFILE_VALUE_MAX_LENGTH)) return 'invalid_format';
   if (field.type === 'date' && !isFullDate(value)) return 'invalid_format';
+  if (field.name === DISPLAY_NAME_FIELD && !showsSomething(value)) return 'invalid_format';
   for (const validator of field.validators) {
     switch (validator.kind) {
       case 'length':
@@ -105,6 +119,16 @@ export function profileValueProblem(
   return undefined;
 }
 
+/**
+ * The text a field stores for `text`: a display name in Unicode
+ * Normalization Form C (#1094), so one name typed on two systems is one text
+ * in every token; any other field's text as it came. A value is checked in the
+ * form it is stored in, so its length counts the characters a person sees.
+ */
+export function storedProfileText(field: Pick<ProfileField, 'name'>, text: string): string {
+  return field.name === DISPLAY_NAME_FIELD ? text.normalize('NFC') : text;
+}
+
 /** One refused member of a change: the field's name and why. */
 export interface ProfileChangeError {
   readonly field: string;
@@ -121,8 +145,8 @@ export interface ProfileChange {
 
 /**
  * Check a change of an account's profile values, a JSON Merge Patch (RFC
- * 7396) by field name: a string sets the value, `null` or an empty string
- * empties it. `editor` is who sends it: the person (`user`) or an admin
+ * 7396) by field name: a string sets the value, in the form the field stores
+ * it in ({@link storedProfileText}); `null` or an empty string empties it. `editor` is who sends it: the person (`user`) or an admin
  * (`admin`).
  *
  * A member is refused when the schema holds no field of its name
@@ -153,7 +177,7 @@ export function validateProfileChange(
       errors.push({ field: name, reason: 'invalid_format' });
       continue;
     }
-    const value = raw === '' ? null : raw;
+    const value = raw === null || raw === '' ? null : storedProfileText(field, raw);
     const reason = profileValueProblem(field, value);
     if (reason === undefined) values[name] = value;
     else errors.push({ field: name, reason });
@@ -214,6 +238,24 @@ export function profileValueOf(
   return other === undefined
     ? { value: null, source: null }
     : { value: other.value, source: other.source as ProfileSource };
+}
+
+/**
+ * What a token may say of `field` for an account (#703, #1094): the row the
+ * field's editor now wrote, or the one an import brought while nobody has
+ * edited the field here. A value the other editor wrote before the realm gave
+ * the field to this one is not this one's word, so no token says it, though
+ * the profile screens show it until the editor writes one
+ * ({@link profileValueOf}). A row of any other source, such as a provider's or
+ * a wallet's, is never read.
+ */
+export function assertedProfileValue(
+  field: Pick<ProfileField, 'name' | 'editor'>,
+  rows: readonly ProfileAttributeRow[]
+): string | undefined {
+  const rowOf = (source: ProfileSource) =>
+    rows.find((row) => row.key === field.name && row.source === source);
+  return (rowOf(profileSourceOf(field.editor)) ?? rowOf(IMPORTED_PROFILE_SOURCE))?.value;
 }
 
 /**

@@ -25,6 +25,8 @@ export interface RequestContext {
    * parameter chooses it.
    */
   readonly locale: string;
+  /** The visitor's address in its one written form (`canonicalAddress`), when it is known. */
+  readonly clientAddress?: string;
   /** The locales the pages can be shown in: with more than one, the profile offers the choice. */
   readonly locales: readonly string[];
   /**
@@ -51,6 +53,11 @@ const storage = new AsyncLocalStorage<RequestContext>();
 /** Run `fn` as the handling of one request. */
 export function runInRequest<T>(context: RequestContext, fn: () => T): T {
   return storage.run(context, fn);
+}
+
+/** The address of the visitor whose request is being answered, when there is one and it is known. */
+export function requestAddress(): string | undefined {
+  return storage.getStore()?.clientAddress;
 }
 
 /**

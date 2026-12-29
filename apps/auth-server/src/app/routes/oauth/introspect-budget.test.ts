@@ -1,7 +1,11 @@
 import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
-import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -86,8 +90,10 @@ async function buildApp() {
     oauthClientSecrets: clientSecretsStub(),
     oauthClients: { findByClientId },
     users: { findById: vi.fn() },
-  } as any);
-  app.decorate('passwordHasher', { verifyPassword } as any);
+  } as unknown as FastifyInstance['repositories']);
+  app.decorate('passwordHasher', {
+    verifyPassword,
+  } as unknown as FastifyInstance['passwordHasher']);
   // Every token is the caller's own client_credentials token.
   app.decorate('jwtUtils', {
     verifyOwnAccessToken: vi.fn(async (_realm: unknown, token: string) => {
@@ -102,14 +108,14 @@ async function buildApp() {
       };
     }),
     isHybridSigningEnabled: () => false,
-  } as any);
+  } as unknown as FastifyInstance['jwtUtils']);
   const redisSet = vi.fn().mockResolvedValue('OK');
   app.decorate('redis', {
     exists: vi.fn().mockResolvedValue(0),
     set: redisSet,
     get: vi.fn().mockResolvedValue(null),
     del: vi.fn().mockResolvedValue(1),
-  } as any);
+  } as unknown as FastifyInstance['redis']);
   supplyRequestRealm(app, REALM);
   await app.register(errorHandler);
   await app.register(rateLimit, { global: false });

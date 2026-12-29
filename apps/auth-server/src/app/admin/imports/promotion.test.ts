@@ -4,6 +4,7 @@ import {
   type RealmFileClient,
   realmFileClientSchema,
 } from '@qauth-labs/realm-file';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
@@ -70,7 +71,7 @@ function liveState(edit: Partial<ImportState> = {}): ImportState {
     realmName: 'acme',
     policiesVersion: 3,
     policies: policiesOf((document) => {
-      document['posture']['maxEnvironmentLaxity'] = 'production';
+      defined(document['posture'])['maxEnvironmentLaxity'] = 'production';
     }),
     setSecrets: [],
     clients: [client(APP), client(NATIVE)],
@@ -94,7 +95,7 @@ const sandboxFile = (clients: Record<string, unknown>[], edit?: (document: Docum
   parseRealmFile({
     realm: 'acme-sandbox',
     policies: policiesOf((document) => {
-      document['posture']['maxEnvironmentLaxity'] = 'staging';
+      defined(document['posture'])['maxEnvironmentLaxity'] = 'staging';
       edit?.(document);
     }),
     clients,
@@ -118,12 +119,12 @@ const DEV_CLIENT = {
 describe('the environment-bound values of a sandbox file (#555)', () => {
   it('lists the ceiling, every mail field, the CIMD trust list and the CI issuers that differ, and no other policy', () => {
     const file = sandboxFile([APP, NATIVE], (document) => {
-      document['mail']['provider'] = 'smtp';
-      document['mail']['fromAddress'] = 'sandbox@example.com';
-      (document['registration']['cimd'] as Record<string, unknown>)['trustedDomains'] = [
+      defined(document['mail'])['provider'] = 'smtp';
+      defined(document['mail'])['fromAddress'] = 'sandbox@example.com';
+      (defined(document['registration'])['cimd'] as Record<string, unknown>)['trustedDomains'] = [
         'example.com',
       ];
-      document['admin']['workloadIssuers'] = [
+      defined(document['admin'])['workloadIssuers'] = [
         {
           issuer: 'https://ci.example.com',
           audience: 'qauth',
@@ -131,7 +132,7 @@ describe('the environment-bound values of a sandbox file (#555)', () => {
           serviceAccount: 'deployer',
         },
       ];
-      document['password']['minScore'] = 4;
+      defined(document['password'])['minScore'] = 4;
     });
     const paths = environmentBoundPaths(liveState(), file).map((entry) => entry.path);
     expect(paths).toEqual(
@@ -263,12 +264,15 @@ describe('the withheld input of the planner (#555)', () => {
   it("withholds the mail transport, so the secrets to set are the live realm's own", () => {
     const state = liveState({
       policies: policiesOf((document) => {
-        document['posture']['maxEnvironmentLaxity'] = 'production';
+        defined(document['posture'])['maxEnvironmentLaxity'] = 'production';
       }),
     });
     const file = sandboxFile([APP, NATIVE], (document) => {
-      document['mail']['provider'] = 'smtp';
-      document['mail']['smtp'] = { ...(document['mail']['smtp'] as object), host: 'mail.test' };
+      defined(document['mail'])['provider'] = 'smtp';
+      defined(document['mail'])['smtp'] = {
+        ...(defined(document['mail'])['smtp'] as object),
+        host: 'mail.test',
+      };
     });
     const bound = environmentBoundPaths(state, file);
     const mail = bound.filter((entry) => entry.path.startsWith('/policies/mail/'));

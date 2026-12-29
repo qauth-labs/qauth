@@ -3,7 +3,7 @@ title: Observability Guide
 description: QAuth's observability surface — structured logging, request-id tracking, auth events, failed sign-in throttling, health and readiness, Prometheus metrics, events as OpenTelemetry logs, and alerting.
 sidebar:
   order: 3
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-25'
 ---
 
 This guide covers QAuth's observability surface: structured logging, request-id
@@ -100,15 +100,14 @@ with them.
 
 ## Failed Sign-Ins
 
-Three counters in Redis slow whoever guesses. None is configurable:
+Three counters in Redis slow whoever guesses:
 
-- the per-account failure ladder, for guesses at one account;
+- the per-account failure ladder, for guesses at one account, which a realm may
+  make [stricter](#a-stricter-ladder-for-a-realm);
 - the per-address send caps, for mailed codes;
 - the round limits, for one client address or network.
 
-The `bruteForce` policies of a realm, and the `FAILED_LOGIN_*` keys that seed
-them, have no effect any more: they set the lockout of the removed password
-routes alone.
+The last two are not configurable.
 
 ### Per-account failure ladder
 
@@ -122,22 +121,30 @@ reserved on the per-account failure ladder (ADR-017 Decision 7).
   and sets the next wait, so parallel guesses meet the same ladder as guesses
   sent one at a time. A correct password clears the count.
 - **The wait.** From 5 consecutive failures the next attempt waits
-  2^(n−5) seconds, capped at 15 minutes. An attempt inside the wait gets
+  2^(n−5) seconds, capped at 15 minutes, unless the realm
+  [set stricter numbers](#a-stricter-ladder-for-a-realm). An attempt inside the wait gets
   `429 Too Many Requests` with `Retry-After`, and is neither verified nor
   counted; its `user.sign_in_failed` event has the reason `locked_out`.
-- **Known IPs.** An end-user IP with a successful sign-in to the account in
-  the last 30 days (the 16 most recent per account) skips the wait while
+- **Known IPs.** An end-user IP with a successful sign-in to any account of
+  the realm in the last 30 days skips the wait, for every address alike, up to
+  20 times a day over all of them, and while
   fewer than 20 of the run's counted failures came from such known IPs.
-  Once 20 have, its next attempt waits as any other address's does, so a
+  Once 20 have, or its 20 for the day are used, its next attempt waits as any other address's does, so a
   shared address (a carrier or office NAT, a VPN exit, or a reverse proxy's
   own address while `TRUST_PROXY` is unset) cannot run free to the hard
   action: alone, it reaches the 100th failure only through the waits, in
-  about 20 hours. Failures from other addresses never use the 20 up, so a
-  guesser elsewhere cannot keep the owner out. Its attempts still count
+  about 20 hours. Failures from an IP nobody signed in from never use the 20
+  up. Somebody who can sign in to the realm, or who shares an address with
+  somebody who did, can: the owner's password then waits as from a new
+  address, up to the realm's longest wait at a time. A passkey or a password
+  reset is the way past it. For a reset's mailed code each known IP has its own
+  20 a day, which failures from elsewhere never use up; people behind one
+  address share them, and a reset there may then wait too. Its attempts still count
   toward the hard action, and a correct password still ends the run.
 - **No address in Redis.** The keys are
   `sign-in-ladder:{<realm id>:<identifier HMAC>}:password` and
-  `…:known-ips`: the identifier and each known IP are kept as keyed HMACs,
+  `…:known-ips`, and `sign-in-ladder:{<realm id>:ip:<IP HMAC>}:known` for an
+  IP known in the realm: the identifier and each known IP are kept as keyed HMACs,
   derived from the realm's cookie HMAC secret. A rotation of that secret
   starts every account's count afresh within a minute. A run of failures is
   kept 2 days after its last counted failure while it has fewer than 5, and
@@ -195,6 +202,38 @@ reserved on the per-account failure ladder (ADR-017 Decision 7).
   this notice off (`notices.recoveryCodesFailed`) is sent no mail; the alert
   and the event stay.
 
+#### A stricter ladder for a realm
+
+Two policies of the realm rule its ladder for passwords
+([`bruteForce`](/reference/realm-policies/#bruteforce)). Set them on the admin
+console's **Brute force** page, through the admin API or in the realm file. A
+saved change reaches the next attempt, with no restart, and a shorter longest
+wait also shortens the waits that run.
+
+| Policy                      | What it rules                                                      | Range                             | Default |
+| --------------------------- | ------------------------------------------------------------------ | --------------------------------- | ------- |
+| `bruteForce.maxAttempts`    | The wrong passwords in a row from which each further attempt waits | 1 to 5                            | 5       |
+| `bruteForce.lockoutSeconds` | The longest wait, where the doubling stops                         | 900 (15 minutes) to 86400 (a day) | 900     |
+
+- **A realm can only be stricter.** A value past the range is refused with its
+  name. Nothing turns the ladder off, and the first wait of 1 second, the
+  known-IP exemption and the hard action at 100 are the same in every realm.
+- **The bot challenge follows it.** From `maxAttempts` wrong passwords on, a
+  sign-in for the address passes the
+  bot challenge first, from every client: with 1, one wrong guess of a stranger
+  is enough for its owner to meet it.
+- **It says nothing about an account.** The numbers are the realm's, so an
+  address no account has meets the same waits and answers.
+- **It rules passwords alone.** Wrong mailed codes, authenticator app codes and
+  recovery codes keep the ladder above, so a strict realm closes no way back to
+  an account.
+- **A long wait has a price.** Anyone who knows an address can make it wait. Its
+  owner still signs in from an address they used lately, unless its skipped
+  waits are used up (**Known IPs**), with a passkey, or after a password reset, which ends the count.
+- **Redis keeps the counts as long as before:** 30 days from the 5th failure,
+  also where the first wait comes sooner, and 2 days below that. Only a longest
+  wait over 12 hours lengthens the 2 days, to 4 at most: size Redis for it.
+
 ### Per-address send caps
 
 Every code the sign-in engine mails (a verification, confirmation or
@@ -210,8 +249,11 @@ The tiers are fixed, not configurable, and count unknown addresses too:
 | End-user IP                   | 10/h              | `429` with `Retry-After`                       |
 | FiPA client                   | 1,000/h           | `429` with `Retry-After`                       |
 
-- **Known IPs.** An end-user IP the failure ladder knows for a verified
-  account skips every per-address tier. A code mailed after a correct first
+- **Known IPs.** From an end-user IP known in the realm, a full per-address
+  tier answers every address as a send does, never `429`. The mail then goes
+  out only to a verified account that itself signed in from that IP; for any
+  other address it is quietly dropped, and at a tier that answers `429`
+  elsewhere the account gets the notice below instead, once a day. A code mailed after a correct first
   factor skips the ceiling and counts on its own 30 per 24 hours.
 - **The ceiling.** The first refusal at an address's ceiling logs
   `an address met the per-address send ceiling` at `error`, with the realm
@@ -399,7 +441,7 @@ each list as **open** — a new call site can add a value without a schema chang
 - `qauth_client_secret_checks_shed_total` counts the client-secret checks at
   `/oauth/token`, `/oauth/introspect` and `/oauth/revoke` that were answered
   `503` with `Retry-After` before any hash, because `PASSWORD_HASH_QUEUE_LIMIT`
-  Argon2id checks were already waiting. A steady rise means the host checks
+  client-secret checks were already waiting. A steady rise means the host checks
   secrets more slowly than clients present them; see
   [Production considerations](/operate/docker/#production-considerations)
   for `UV_THREADPOOL_SIZE` and the limit.
@@ -419,9 +461,7 @@ each list as **open** — a new call site can add a value without a schema chang
   `qauth_session_last_seen_writes_total` it is `written`, `skipped` (the stored
   time was recent, usually because another node wrote it first) or `error`.
   `last_seen_at` is written at most once per `SESSION_LAST_SEEN_INTERVAL`
-  (60 seconds by default) per session. The session service that counts these
-  is in place, but the browser sign-in does not use it yet, so they stay at zero for
-  now.
+  (60 seconds by default) per session.
 - `source` on `qauth_breached_password_checks_total` is the realm's
   `password.breachListSource`, `local` or `k_anonymity` (a realm set to `off`
   checks nothing and counts nothing). `result` is `listed`, `not_listed` or
@@ -524,20 +564,15 @@ use for the internal listener, the listener too.
 > are listed.** The `auth-server` service in `docker-compose.yml` declares an
 > explicit `environment:` map and no `env_file:`, so that map is an
 > **allowlist**: only the variables named in it are forwarded. Every variable
-> on this page but the internal listener's is on it — `METRICS_ENABLED`,
-> `LOG_PRETTY`, `LOG_REDACT_PATHS` and `REQUEST_ID_HEADER` are forwarded as
-> bare `VAR:` entries, a null value that Compose resolves from `.env` (or the
-> shell) and omits entirely when unset, so an unset variable still falls
-> through to its schema default. `METRICS_ENABLED=false` in `.env` therefore
-> does unregister `GET /internal/metrics`. The internal listener's settings
-> (`INTERNAL_HOST`, `INTERNAL_PORT`, the three `INTERNAL_TLS_*` files and
-> `INTERNAL_PEER_ROLES`) are not on it, so under Compose the metrics answer on
+> on this page is on it, as a bare `VAR:` entry, a null value that Compose
+> resolves from `.env` (or the shell) and omits entirely when unset, so an
+> unset variable still falls through to its schema default.
+> `METRICS_ENABLED=false` in `.env` therefore does unregister
+> `GET /internal/metrics`. By default the metrics answer on
 > `http://127.0.0.1:3443/internal/metrics` inside the container only. A
-> scraper in another container needs an override file that adds them to the
-> map and mounts the TLS files. The allowlist itself is the thing to
-> remember: a variable you add to `.env` later is **not** reachable from
-> Compose until you also add it to that map. See
-> [Docker](/operate/docker/#environment-variables).
+> scraper in another container needs `INTERNAL_HOST`, the internal TLS files
+> and `INTERNAL_PEER_ROLES` in `.env`, and an override file that mounts the
+> TLS files. See [Docker](/operate/docker/#environment-variables).
 
 ### Event store lag
 
@@ -565,8 +600,8 @@ ORDER BY xact_start;
 
 The delivery role hands every event to every destination of a delivery route,
 such as a webhook subscription, at least once and with the event's own id. It
-runs in the auth server, beside the other roles. No route is built yet, so
-today it only publishes its metrics.
+runs in the auth server, beside the other roles. Its routes are webhooks, the
+[SSF transmitter](/operate/ssf-transmitter/)'s streams and back-channel logout.
 
 A delivery that fails is tried again after 30 seconds, then after twice as long
 each time, at most 6 hours, less up to 20% at random. After the last of its 12
@@ -613,9 +648,11 @@ policy, stored on the realm row (`realms.user_event_retention_days`,
 `realms.admin_event_retention_days`). `EVENT_RETENTION_USER_DAYS` and
 `EVENT_RETENTION_ADMIN_DAYS` only seed a new realm's values: changing them
 later leaves existing realms as they are (see
-[Configuration](/operate/configuration/)). Until the admin API exists, change
-an existing realm's retention with SQL; the row refuses an admin retention
-below 90 days.
+[Configuration](/operate/configuration/)). Change an existing realm's
+retention on the admin console's **Event retention** page, or through the
+admin API: `retention.userEventDays` and `retention.adminEventDays` of
+`realms.policies.update` ([Realm policies](/reference/realm-policies/)).
+Neither takes an admin retention below 90 days, and the row refuses one too.
 
 The `event-retention` job runs every hour, on one node at a time. It deletes a
 realm's events once they are older than the realm's retention and every
@@ -652,14 +689,43 @@ user that runs the job that grant, and the reads it needs. While a deployment
 runs every role as one database user, that user owns the tables and holds
 every grant.
 
+### Approval retention
+
+An approval for a security operation ([API conventions](/reference/api-conventions/#approvals))
+expires 5 minutes after it is filed. Once it is closed (used, denied, withdrawn or expired) the
+server keeps its row in `admin_approvals` for 90 days after that expiry, so an admin still finds a
+past request in the approvals list. Then the `approval-purge` job deletes it
+([Background jobs](#background-jobs)). The job never deletes an approval that is still open. The 90
+days are a constant, the fewest days a realm may keep its admin events: no environment key and no
+realm policy changes them.
+
+**Deleting the account that filed an approval deletes the approval with it**, at once and whatever
+its age. So does deleting that account's realm, or the realm the approval acts on. When you
+investigate an account that filed requests, copy its rows out before you delete the account.
+
+Once the row is gone, the admin audit log (`admin_audit_log`), from which no job deletes, still
+holds:
+
+- the filing: who asked, for which operation, with which path parameters and query, and the reason;
+- each approval and denial: who decided and when, and the credential an approval was given with;
+- the run: what it changed, with every secret masked, and the approval's `op_hash` as
+  `request_digest`.
+
+**What the approver was shown goes with the row.** The log holds neither `display`, the operation as
+the approval page showed it, nor the request's body. For a request that was used, the run's own row
+says what changed. For one that was denied, withdrawn or left to expire, what its body asked for,
+such as the role a refused grant named, is then in no record. The admin API answers `display` only
+while an approval is open, so read it from the table. If an investigation or a compliance rule needs
+it for longer, copy the rows out before their 90 days are over.
+
 ### Admin event chain
 
 An admin event records a change made by an administrator, a service account or
 an operator on the server host: what changed, as a diff with every secret value
 `***`, and the approvals the change ran on (see
 [Admin events](/reference/events/#admin-events)). Admin events are always on; no
-environment key and no realm setting turns them off. The admin API, which will
-write most of them, is not built yet.
+environment key and no realm setting turns them off. The
+[admin API](/reference/admin-api/) writes most of them.
 
 A realm's admin events form a hash chain: each stores the hash of the one
 before it. Check a realm's chain from a host that holds the database
@@ -909,10 +975,11 @@ jobs, and each job runs on one node at a time. The exception is a run that keeps
 going past its time limit (below): it can overlap the next node's run, which is
 why every job must be safe to repeat.
 
-| Job                 | Interval | Time limit | What it does                                                                                                                                                                                                  |
-| ------------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `purge-expired`     | 1 hour   | 5 minutes  | Deletes expired authorization codes, email verification tokens and OID4VP requests, and each refresh-token family whose every token has expired.                                                              |
-| `ssf-subject-sweep` | 1 hour   | 5 minutes  | Deletes each SSF user subject whose receiver is no longer related to the user, once every event about the user has reached the stream (see [SSF transmitter](/operate/ssf-transmitter/#register-a-receiver)). |
+| Job                 | Interval | Time limit | What it does                                                                                                                                                                                                                                      |
+| ------------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `purge-expired`     | 1 hour   | 5 minutes  | Deletes expired authorization codes, email verification tokens and OID4VP requests, each refresh-token family whose every token has expired, and each CIMD client that obtained no token within a day of being stored and that nothing refers to. |
+| `approval-purge`    | 1 hour   | 5 minutes  | Deletes each closed approval for a security operation 90 days after it expired (see [Approval retention](#approval-retention)).                                                                                                                   |
+| `ssf-subject-sweep` | 1 hour   | 5 minutes  | Deletes each SSF user subject whose receiver is no longer related to the user, once every event about the user has reached the stream (see [SSF transmitter](/operate/ssf-transmitter/#register-a-receiver)).                                     |
 
 How a run is placed:
 
@@ -920,16 +987,15 @@ How a run is placed:
   per clock hour. Each node wakes at a random point in the first 10% of the
   interval, at most 5 minutes in, so the nodes do not query the database
   together.
-- The first node to wake takes a Postgres advisory lock named after the job, on
-  a connection of its own, and runs the job. It keeps the lock until twice that
+- The first node to wake takes a Postgres advisory lock named after the job, and runs the job. It keeps the lock until twice that
   wake window has passed (10 minutes past the hour for `purge-expired`), so the
   nodes that wake after it skip that interval. The second window allows for
   clock skew between nodes: keep their clocks synchronised (NTP). A node that
   only gets the lock after that time skips the interval too.
-- The lock's connection comes from the server's pool (`DB_POOL_MAX`, 20 by
-  default). Each job holds one from the moment it takes the lock until it
-  releases it, and the job's own queries use others. A node that finds the lock
-  held gives its connection back at once. The server refuses to start with
+- The locks a node holds share one connection of the server's pool
+  (`DB_POOL_MAX`, 20 by default), from the first lock taken until the last is
+  released. The jobs' own queries use others. If that connection drops, every
+  job running on it stops and runs again at its next interval. The server refuses to start with
   `DB_POOL_MAX` below 2, where the lock would leave no connection for requests.
 - The lock is a session-level lock, so a connection pooler in transaction mode
   between QAuth and Postgres (for example PgBouncer with
@@ -940,7 +1006,8 @@ What happens when a run goes wrong:
 - A run that fails or reaches its time limit is logged and counted, and runs
   again at the next interval. There is no retry queue: every job is safe to
   repeat. A run is told to stop at its limit; a database statement it has
-  already sent still runs to its end in Postgres.
+  already sent runs until it ends or meets the
+  [database's own limit](/operate/database-limits/).
 - When a node dies or loses its database connection during a run, Postgres
   drops the lock, and another node takes the job at its next interval. Postgres
   notices at once when the node's process exits. A host that vanishes without

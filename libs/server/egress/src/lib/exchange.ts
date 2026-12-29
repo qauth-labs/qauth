@@ -21,10 +21,10 @@ import tls, { type SecureVersion } from 'node:tls';
  *
  * ## Loaded by Node itself
  *
- * The pool starts a fetch process from this file's source, which Node runs
- * with its own type stripping (`--input-type=module-typescript`), without the
- * server's toolchain and without a file to resolve relative imports from. So
- * this file imports `node:` builtins only, imports types with `import type`,
+ * The pool starts a fetch process from this file's text, without a file to
+ * resolve relative imports from: compiled, in the auth server's bundle, or
+ * from source, which Node runs with its own type stripping
+ * (`--input-type=module-typescript`). So this file imports `node:` builtins only, imports types with `import type`,
  * and uses erasable TypeScript syntax only: no enums, namespaces or parameter
  * properties. Its failures are plain data, not `EgressFailure`s, because they
  * cross a process boundary. The server's process imports it too, for the
@@ -58,6 +58,12 @@ export interface ExchangeJob {
   /** Time to connect and finish the TLS handshake, in milliseconds. */
   readonly connectTimeoutMs: number;
   readonly maxResponseBytes: number;
+  /**
+   * The destination is one a client named, fetched while a request waits. The
+   * pool holds such exchanges to a share of its processes and of its queue; the
+   * fetch process makes nothing of it.
+   */
+  readonly clientNamed?: boolean;
 }
 
 /**
@@ -109,7 +115,12 @@ export const dialPinned: Dial = (hostname, addresses, port) => {
       callback(null, pinned);
       return;
     }
-    callback(null, pinned[0].address, pinned[0].family);
+    const [first] = pinned;
+    if (first === undefined) {
+      callback(new Error('No checked address to dial'), '');
+      return;
+    }
+    callback(null, first.address, first.family);
   };
   return netConnect({
     host: hostname,
@@ -685,7 +696,7 @@ function utf8Prefix(text: string, maxBytes: number): Buffer {
   let end = maxBytes;
   // A continuation byte (10xxxxxx) after the cut: the cut is inside a
   // character, which is left out whole.
-  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end -= 1;
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
   return bytes.subarray(0, end);
 }
 

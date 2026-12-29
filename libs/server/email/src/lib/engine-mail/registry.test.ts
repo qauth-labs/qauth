@@ -86,7 +86,7 @@ const ATTACHED_LOGO = `cid:${QAUTH_MAIL_LOGO_IMAGE.contentId}`;
  */
 function linksOf(html: string, text: string): string[] {
   const attributes = [...html.matchAll(/\b(?:href|src)\s*=\s*"([^"]*)"/gi)]
-    .map((match) => match[1])
+    .map((match) => match[1] ?? '')
     .filter((link) => link !== ATTACHED_LOGO);
   const spelled = [...text.matchAll(/[a-z][a-z0-9+.-]*:\/\/[^\s\]<>"')]+/gi)].map(
     (match) => match[0]
@@ -612,6 +612,28 @@ describe('the engine mail registry (#637)', () => {
       expect(rendered.text.replace(/\s+/g, ' ')).toContain(says);
       expect(engineMailCarriesCode({ template, providerName: 'Example Corp' })).toBe(false);
       expect(isSwitchedOffByRealm(template, new Set(ENGINE_MAIL_NAMES))).toBe(false);
+    }
+  );
+
+  it('names the account at the provider in the linked notice, when there is one', async () => {
+    const rendered = await renderEngineMail(
+      { template: 'upstream_linked', providerName: 'Example Corp', account: 'a…@example.com' },
+      { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+    );
+    expect(rendered.text.replace(/\s+/g, ' ')).toContain(
+      'An account at Example Corp (a…@example.com) was just linked'
+    );
+  });
+
+  it.each(['', ' ', 'x'.repeat(255), 'a…@example.com\nBcc: b@example.com'])(
+    'refuses a linked notice whose account %j is not one line of display text',
+    async (account) => {
+      await expect(
+        renderEngineMail(
+          { template: 'upstream_linked', providerName: 'Example Corp', account },
+          { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+        )
+      ).rejects.toThrow(/account at a provider/);
     }
   );
 

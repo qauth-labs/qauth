@@ -174,6 +174,12 @@ export const realmFileClientSchema = clientSpecSchema.safeExtend({
     .describe(
       "The client's own sign-in policy, never looser than the realm's: every sign-in to the client is held to the stricter of the two. Left out, the client sets none."
     ),
+  suspended: z
+    .boolean()
+    .optional()
+    .describe(
+      'Whether the client is created suspended, so that it obtains no token until clients.enable lifts it: an export says so of a client that is suspended or switched off. Read only when an import creates the client; the suspension of a client the realm holds stays as it is. Left out: false.'
+    ),
   service_account_roles: z
     .array(realmFileRoleReferenceSchema)
     .max(GROUP_ROLES_MAX)
@@ -458,7 +464,7 @@ export const realmFileMapperSchema = z
       .string()
       .min(1)
       .max(MAPPER_NAME_MAX_LENGTH)
-      .refine((name) => name.trim() === name && ![...name].some(isLineBreaking), {
+      .refine((name) => name.trim() === name && !Array.from(name).some(isLineBreaking), {
         message: 'is one line of text, with no white space around it',
       })
       .describe(
@@ -764,8 +770,10 @@ function canonicalPolicies(value: unknown): unknown {
     for (const segment of segments.slice(0, -1)) {
       parent = isRecord(parent) ? parent[segment] : undefined;
     }
-    const last = segments[segments.length - 1];
-    if (isRecord(parent) && isStringList(parent[last])) parent[last] = sortedSet(parent[last]);
+    const last = segments.at(-1);
+    if (last === undefined || !isRecord(parent)) continue;
+    const list = parent[last];
+    if (isStringList(list)) parent[last] = sortedSet(list);
   }
   return canonical;
 }

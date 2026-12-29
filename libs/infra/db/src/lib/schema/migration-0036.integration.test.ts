@@ -19,6 +19,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -76,7 +77,7 @@ describe('migration 0036 — event retention (seed-then-migrate)', () => {
 
     const { rows } = await db().query(
       'SELECT user_event_retention_days, admin_event_retention_days FROM realms WHERE id = $1',
-      [seeded.id]
+      [defined(seeded).id]
     );
     expect(rows).toEqual([{ user_event_retention_days: 90, admin_event_retention_days: 365 }]);
   });
@@ -88,12 +89,16 @@ describe('migration 0036 — event retention (seed-then-migrate)', () => {
     } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
 
     await expect(
-      db().query('UPDATE realms SET admin_event_retention_days = 89 WHERE id = $1', [realm.id])
+      db().query('UPDATE realms SET admin_event_retention_days = 89 WHERE id = $1', [
+        defined(realm).id,
+      ])
     ).rejects.toMatchObject({
       code: '23514',
       constraint: 'realms_admin_event_retention_days_range',
     });
-    await db().query('UPDATE realms SET admin_event_retention_days = 90 WHERE id = $1', [realm.id]);
+    await db().query('UPDATE realms SET admin_event_retention_days = 90 WHERE id = $1', [
+      defined(realm).id,
+    ]);
 
     await expect(
       db().query(`INSERT INTO realms (name, user_event_retention_days) VALUES ('zero', 0)`)

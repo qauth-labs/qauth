@@ -32,6 +32,12 @@ scope:
     - 'the sign-in, approval, admin enrolment and device endings, which have pages of their own (core.logout,
       core.approval, core.admin-enrolment, core.device-grant)'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/account/status
+  ceremony-app:
+    - /error
+
 context:
   result:
     values: [signedIn, closed, cancelled, refused, other]

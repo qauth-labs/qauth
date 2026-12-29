@@ -254,7 +254,11 @@ function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown
   const patch: Record<string, unknown> = {};
   for (const change of changes) {
     const segments = change.path.split('.');
-    if (segments.some((segment) => segment === '' || UNSAFE_SEGMENTS.has(segment))) {
+    const last = segments.at(-1);
+    if (
+      last === undefined ||
+      segments.some((segment) => segment === '' || UNSAFE_SEGMENTS.has(segment))
+    ) {
       throw new ImportApplyError(`The policy change at ${change.path} names no policy field`);
     }
     let node = patch;
@@ -270,7 +274,7 @@ function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown
         throw new ImportApplyError(`The policy changes at ${change.path} overlap`);
       }
     }
-    node[segments[segments.length - 1]] = structuredClone(change.after);
+    node[last] = structuredClone(change.after);
   }
   return patch;
 }
@@ -504,6 +508,8 @@ const resourceSettingsOf = (resource: StoredResource) => ({
   accessTokenSigningAlg: resource.access_token_signing_alg as ResourceRow['accessTokenSigningAlg'],
   name: resource.name,
   status: resource.status,
+  // An admin's word stands behind what an admin's write leaves in force.
+  ...(resource.status === 'approved' ? { vouched: true as const } : {}),
 });
 
 /** A stored role of the plan's `after`, as a create gives it. */
@@ -589,12 +595,12 @@ function plannedMapper(key: string, value: unknown): PlannedMapper {
 
 /** What a mapper's attachment and name are, from its key, as a change that only names it holds them. */
 function mapperOfKey(key: string): Pick<PlannedMapper, 'client_id' | 'scope' | 'name'> {
-  const match = /^(client|scope):([^/]*)\/(.*)$/su.exec(key);
-  if (match === null) throw new ImportApplyError(`The plan names no mapper by ${key}`);
-  const value = match[2].replaceAll('~1', '/').replaceAll('~0', '~');
-  return match[1] === 'client'
-    ? { client_id: value, name: match[3] }
-    : { scope: value, name: match[3] };
+  const [, kind, encoded, name] = /^(client|scope):([^/]*)\/(.*)$/su.exec(key) ?? [];
+  if (encoded === undefined || name === undefined) {
+    throw new ImportApplyError(`The plan names no mapper by ${key}`);
+  }
+  const value = encoded.replaceAll('~1', '/').replaceAll('~0', '~');
+  return kind === 'client' ? { client_id: value, name } : { scope: value, name };
 }
 
 /** A token mapper row as the apply reads it. */
@@ -604,6 +610,10 @@ type MapperRow = Awaited<
 
 /** Applies one plan: the steps of {@link applyPlan}, each with what it needs. */
 class PlanApplication {
+  private readonly tx: ImportTransaction;
+  private readonly plan: ImportPlan;
+  private readonly actor: ImportActor;
+  private readonly deps: ApplyPlanDependencies;
   readonly secrets: CreatedClientSecret[] = [];
   /** The roles each client the clients step wrote is to hold as itself, by its row id. */
   private readonly serviceAccountRoles: {
@@ -612,11 +622,16 @@ class PlanApplication {
   }[] = [];
 
   constructor(
-    private readonly tx: ImportTransaction,
-    private readonly plan: ImportPlan,
-    private readonly actor: ImportActor,
-    private readonly deps: ApplyPlanDependencies
-  ) {}
+    tx: ImportTransaction,
+    plan: ImportPlan,
+    actor: ImportActor,
+    deps: ApplyPlanDependencies
+  ) {
+    this.tx = tx;
+    this.plan = plan;
+    this.actor = actor;
+    this.deps = deps;
+  }
 
   private get realmId(): string {
     return this.plan.realmId;
@@ -923,10 +938,11 @@ class PlanApplication {
     if (byKey.size === 0) return;
     const steps: Array<{ key: string; change: ImportChange }> = [];
     for (const [key, changes] of byKey) {
-      if (changes.length > 1) {
+      const [change] = changes;
+      if (change === undefined || changes.length > 1) {
         throw new ImportApplyError(`The plan changes the mapper ${key} more than once`);
       }
-      steps.push({ key, change: changes[0] });
+      steps.push({ key, change });
     }
     // Removed first, then changed, then added: a client or a scope at its
     // limit takes a mapper in place of one the plan removes.
@@ -1338,7 +1354,8 @@ class PlanApplication {
           developerId: null,
           provisionedByOperator: true,
           enabled: true,
-          suspended: false,
+          suspended: client.suspended === true,
+          suspendedAt: client.suspended === true ? Date.now() : null,
         },
         this.tx
       );

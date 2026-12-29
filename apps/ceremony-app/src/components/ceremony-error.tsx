@@ -1,4 +1,4 @@
-import { ErrorPage } from '@qauth-labs/ui';
+import { buttonVariants, ErrorPage } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
 import type { PageBrand } from '../brand';
@@ -20,6 +20,7 @@ export const CEREMONY_ERROR_KINDS = [
   'not-found',
   'ended',
   'rate-limited',
+  'other-site',
   'unavailable',
   'unknown-step',
   'nothing-to-continue',
@@ -97,6 +98,14 @@ export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: st
         title: t('ceremony.error.rate-limited.title'),
         description: t('ceremony.error.rate-limited.description'),
         action: t('ceremony.error.rate-limited.action'),
+      };
+    // Other sites opened too many sign-in pages in this browser: the person
+    // goes on by opening this one from here.
+    case 'other-site':
+      return {
+        title: t('ceremony.error.other-site.title'),
+        description: t('ceremony.error.other-site.description'),
+        action: t('ceremony.error.other-site.action'),
       };
     case 'unavailable':
       return {
@@ -313,6 +322,8 @@ export interface CeremonyErrorProps {
   readonly detail?: string;
   /** The app a sign-out did not send the browser back to, shown as text on `signed-out`. */
   readonly host?: string;
+  /** The path of the page to open again, as a link: the start page's own, on `other-site`. */
+  readonly continueTo?: string;
 }
 
 /**
@@ -321,7 +332,15 @@ export interface CeremonyErrorProps {
  * (`enhance/copy.js`) shows. Without it the trace id is still selected whole
  * by one click.
  */
-export function CeremonyError({ kind, traceId, brand, step, detail, host }: CeremonyErrorProps) {
+export function CeremonyError({
+  kind,
+  traceId,
+  brand,
+  step,
+  detail,
+  host,
+  continueTo,
+}: CeremonyErrorProps) {
   const { t } = useTranslator();
   return (
     <CeremonyShell brand={brand} step={step}>
@@ -331,6 +350,11 @@ export function CeremonyError({ kind, traceId, brand, step, detail, host }: Cere
         copyable
         {...(detail === undefined ? {} : { detail })}
       />
+      {continueTo === undefined ? null : (
+        <a href={continueTo} className={buttonVariants({ variant: 'default' })}>
+          {t('ceremony.error.other-site.continue')}
+        </a>
+      )}
     </CeremonyShell>
   );
 }

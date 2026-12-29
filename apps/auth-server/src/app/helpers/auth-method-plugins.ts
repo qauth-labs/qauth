@@ -454,8 +454,9 @@ export async function authMethodPluginConfig(
   const cipher = authMethodPluginSecretCipher(fastify);
   const secrets = new Map<string, string>();
   for (const path of plugin.secretPaths) {
-    if (!Object.hasOwn(row.secrets, path)) continue;
-    secrets.set(path, await cipher.open(row.realmId, plugin, path, row.secrets[path]));
+    const ciphertext = Object.hasOwn(row.secrets, path) ? row.secrets[path] : undefined;
+    if (ciphertext === undefined) continue;
+    secrets.set(path, await cipher.open(row.realmId, plugin, path, ciphertext));
   }
   // A member the plugin marks secret comes only from the secret store, never
   // from the plain config an earlier version of the plugin may have kept.

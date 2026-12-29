@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 
 import { parseEvent } from '@qauth-labs/shared-events';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -184,7 +185,7 @@ describe('events integration (real Postgres)', () => {
       const page = await store.readAfter(realm, eventStreamStart(realm), 10);
 
       expect(page.events).toHaveLength(1);
-      const [{ event }] = page.events;
+      const { event } = defined(page.events[0]);
       expect(event).toEqual({
         id,
         time: new Date(at).toISOString(),

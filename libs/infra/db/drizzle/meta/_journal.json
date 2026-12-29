@@ -897,6 +897,111 @@
       "when": 1798103933160,
       "tag": "0127_realm_keys_and_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798115690939,
+      "tag": "0128_admin_approvals_retention_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798297063710,
+      "tag": "0129_oauth_clients_backchannel_logout_realm_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798297884724,
+      "tag": "0130_oauth_consents_resource_scopes_size",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1798301186657,
+      "tag": "0131_ssf_stream_subjects_ended_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798301187657,
+      "tag": "0132_device_approval_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1798301188657,
+      "tag": "0133_reset_link_ends",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1798304910764,
+      "tag": "0134_sessions_silent_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1798310072987,
+      "tag": "0135_upstream_address_proof",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798321500230,
+      "tag": "0136_protected_resources_vouched",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1798327800000,
+      "tag": "0137_admin_credentials_endings",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1798328204049,
+      "tag": "0138_users_claimed_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1798329921054,
+      "tag": "0139_unused_cimd_clients",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1798349430544,
+      "tag": "0140_events_user_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1798472085047,
+      "tag": "0141_disabled_notice",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1798477966270,
+      "tag": "0142_silent_sign_in_tokens",
+      "breakpoints": true
     }
   ]
 }

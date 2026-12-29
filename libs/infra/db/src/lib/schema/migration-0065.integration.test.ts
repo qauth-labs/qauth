@@ -22,6 +22,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -88,14 +89,14 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
     const {
       rows: [user],
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm.id,
+      defined(realm).id,
     ]);
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
        VALUES ($1, 'app', 'hash', 'App', '["https://app.example.com/cb"]') RETURNING id`,
-      [realm.id]
+      [defined(realm).id]
     );
     const {
       rows: [code],
@@ -103,7 +104,7 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
       `INSERT INTO authorization_codes
          (code, oauth_client_id, user_id, redirect_uri, code_challenge, auth_time, expires_at, used)
        VALUES ('code-1', $1, $2, 'https://app.example.com/cb', 'challenge', $3, 1, true) RETURNING id`,
-      [client.id, user.id, AUTH_TIME]
+      [defined(client).id, defined(user).id, AUTH_TIME]
     );
     const {
       rows: [refresh],
@@ -111,9 +112,14 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
       `INSERT INTO refresh_tokens
          (token_hash, user_id, oauth_client_id, expires_at, family_created_at, authorization_code_id)
        VALUES (repeat('a', 64), $1, $2, 1, 1, $3) RETURNING id`,
-      [user.id, client.id, code.id]
+      [defined(user).id, defined(client).id, defined(code).id]
     );
-    return { userId: user.id, clientId: client.id, codeId: code.id, refreshId: refresh.id };
+    return {
+      userId: defined(user).id,
+      clientId: defined(client).id,
+      codeId: defined(code).id,
+      refreshId: defined(refresh).id,
+    };
   }
 
   /** Insert a code with `authTime` and `amr` (a JSON value, or null). */

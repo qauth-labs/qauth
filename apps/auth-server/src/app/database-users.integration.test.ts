@@ -4,9 +4,11 @@ import {
   startRedisContainer,
   testPrimaryCredential,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   ADMIN_LISTENER_ENVIRONMENT,
   adminCallHeaders,
@@ -38,6 +40,7 @@ import {
   pkcePair,
   probeBrowserSession,
   registerPasswordAccount,
+  signedInSession,
   signInWithPassword,
 } from '../testing/e2e-harness';
 import { SIGNER_LISTENER, SIGNER_SERVICE } from '../testing/service-role-env';
@@ -504,7 +507,8 @@ describe('each service role on a database user of its own (#498)', () => {
     await fixture.app.repositories.oauthConsents.upsertGrant(realm.id, userId, clientRowId, [
       'openid',
     ]);
-    const account = await fixture.app.jwtUtils.signAccessToken(
+    const account = await signTestAccessToken(
+      fixture.app,
       { id: realm.id },
       {
         sub: userId,
@@ -541,15 +545,21 @@ describe('each service role on a database user of its own (#498)', () => {
         providers: [{ provider: UPSTREAM_TYPE, providerName: 'Example Work' }],
       },
     });
-    const freshlySignedIn = await fixture.app.jwtUtils.signAccessToken(
+    const signedInAt = (Math.floor(Date.now() / 1000) - 5) * 1000;
+    const session = {
+      sid: await signedInSession(fixture.app, realm.id, userId, { authTime: signedInAt }),
+    };
+    const freshlySignedIn = await signTestAccessToken(
+      fixture.app,
       { id: realm.id },
       {
         sub: userId,
         clientId: 'account-console',
         aud: API_FAMILY_AUDIENCES.account,
         scope: `${API_FAMILY_SCOPES.account.read} ${API_FAMILY_SCOPES.account.write}`,
-        authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
+        authTime: signedInAt,
         amr: ['pwd'],
+        ...session,
       }
     );
     const changed = await role('api+signer').inject({
@@ -683,7 +693,7 @@ describe('each service role on a database user of its own (#498)', () => {
       amr: ['pwd'],
       sid: signedIn.id,
     };
-    const deleting = await fixture.app.jwtUtils.signAccessToken({ id: realm.id }, claims);
+    const deleting = await signTestAccessToken(fixture.app, { id: realm.id }, claims);
     const deleted = await call('POST', `${ACCOUNT}/deletion`, deleting, {
       confirmation: 'delete-account',
     });
@@ -822,13 +832,13 @@ describe('each service role on a database user of its own (#498)', () => {
     );
     await fixture.app.dbPool.query(
       'INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)',
-      [session[0].id, rp[0].id]
+      [defined(session[0]).id, defined(rp[0]).id]
     );
     await fixture.app.dbPool.query(
       `INSERT INTO authorization_codes
          (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at, session_id)
        VALUES (md5(random()::text), $1, $2, 'https://rp.example/cb', 'c', $3, $4)`,
-      [rp[0].id, doomed, Date.now() + 60_000, session[0].id]
+      [defined(rp[0]).id, doomed, Date.now() + 60_000, defined(session[0]).id]
     );
     const deleteFiled = await send('POST', approvals, {
       operation: 'users.delete',
@@ -864,7 +874,7 @@ describe('each service role on a database user of its own (#498)', () => {
       [realm.id, doomed]
     );
     expect(notices.rows).toEqual([
-      { client_id: 'roles-rp', data: expect.objectContaining({ sid: session[0].id }) },
+      { client_id: 'roles-rp', data: expect.objectContaining({ sid: defined(session[0]).id }) },
     ]);
 
     // The realm's keys (#1510): the admin user reads what they are, from
@@ -1006,15 +1016,21 @@ describe('each service role on a database user of its own (#498)', () => {
     // The failure ladder, which the password change counts on, needs a key
     // derived from the realm's cookie key.
     const userId = await registerPasswordAccount(role('web+signer'), 'no-signer@example.test');
-    const freshlySignedIn = await fixture.app.jwtUtils.signAccessToken(
+    const signedInAt = (Math.floor(Date.now() / 1000) - 5) * 1000;
+    const session = {
+      sid: await signedInSession(fixture.app, realm.id, userId, { authTime: signedInAt }),
+    };
+    const freshlySignedIn = await signTestAccessToken(
+      fixture.app,
       { id: realm.id },
       {
         sub: userId,
         clientId: 'account-console',
         aud: API_FAMILY_AUDIENCES.account,
         scope: `${API_FAMILY_SCOPES.account.read} ${API_FAMILY_SCOPES.account.write}`,
-        authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
+        authTime: signedInAt,
         amr: ['pwd'],
+        ...session,
       }
     );
     const changed = await role('api').inject({

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 
 import { type EgressError, isEgressError } from '@qauth-labs/fastify-plugin-egress';
 import { InvalidClientError } from '@qauth-labs/shared-errors';
@@ -61,11 +62,14 @@ import { allowedRedirectUriSchemes } from './oauth-redirect';
  *   - a fetch that fails for a reason that may pass (a network error, a
  *     timeout, a `429` or `5xx`) is a transient failure: the last valid copy
  *     of the document keeps serving, and without one the request is answered
- *     `503` ({@link CimdTransientFailure}). Every other failure is terminal.
+ *     `503` ({@link CimdTransientFailure}). Every other failure is terminal,
+ *     but a host with an address that is not public is answered as one that
+ *     does not resolve ({@link CimdAddressFailure}).
  *
- * CIMD clients are deliberately NOT persisted: there is no registration
- * record to spam, which is what neutralizes the open-DCR abuse surface
- * (ADR-007 §1 / spec tracking).
+ * A resolved CIMD client is stored as a row, because codes, tokens and consents
+ * refer to one. It is a copy of the document, not a registration: how many new
+ * ones a domain can add is bounded (`cimd-new-clients.ts`), and one that never
+ * obtains a token is deleted after a day (`jobs/purge-expired.ts`).
  */
 
 /**
@@ -105,10 +109,27 @@ export const CIMD_TRANSIENT_RETRY_AFTER_SECONDS = 10;
  * No `statusCode`: callers turn it into a `TemporarilyUnavailableError`.
  */
 export class CimdTransientFailure extends Error {
-  constructor(readonly detail: string) {
+  readonly detail: string;
+
+  constructor(detail: string) {
     super('CIMD document temporarily unavailable');
+    this.detail = detail;
     this.name = 'CimdTransientFailure';
     Object.setPrototypeOf(this, CimdTransientFailure.prototype);
+  }
+}
+
+/**
+ * A metadata document that was not fetched because its host has an address that
+ * is not public. The caller answers it exactly as a host that does not resolve,
+ * a {@link CimdTransientFailure}, and like one only when no valid copy of the
+ * document is kept; only the event says which it was.
+ */
+export class CimdAddressFailure extends CimdTransientFailure {
+  constructor(detail: string) {
+    super(detail);
+    this.name = 'CimdAddressFailure';
+    Object.setPrototypeOf(this, CimdAddressFailure.prototype);
   }
 }
 
@@ -381,9 +402,9 @@ export function resolveCacheTtlSeconds(headers: Record<string, string>): number 
   if (cacheControl) {
     const cc = cacheControl.toLowerCase();
     if (cc.includes('no-store') || cc.includes('no-cache')) return 0;
-    const maxAge = cc.match(/max-age\s*=\s*(\d+)/);
-    if (maxAge) {
-      const seconds = Number.parseInt(maxAge[1], 10);
+    const maxAge = /max-age\s*=\s*(\d+)/.exec(cc)?.[1];
+    if (maxAge !== undefined) {
+      const seconds = Number.parseInt(maxAge, 10);
       if (Number.isFinite(seconds)) {
         return Math.min(Math.max(seconds, 0), env.CIMD_CACHE_MAX_TTL);
       }
@@ -607,6 +628,22 @@ function isTransientStatus(status: number): boolean {
   return status === 429 || (status >= 500 && status <= 599);
 }
 
+/** What {@link fetchAndValidateCimdDocument} asks about a client that is new or not yet in use. */
+export interface CimdNewClientChecks {
+  /**
+   * Called once with a valid document in hand, before it is cached or
+   * returned. Throws to refuse the client.
+   */
+  readonly admit?: (() => Promise<void>) | undefined;
+  /** Called before a fetched document is cached: whether it may be. */
+  readonly mayCache?: (() => Promise<boolean>) | undefined;
+}
+
+/** Whether a URL's hostname is an IP address, not a name (an IPv6 one stands in brackets). */
+function isAddressLiteral(hostname: string): boolean {
+  return isIP(hostname.replace(/^\[|\]$/g, '')) !== 0;
+}
+
 /**
  * Fetch + validate a CIMD `client_id` URL into a parsed metadata document.
  *
@@ -631,7 +668,10 @@ function isTransientStatus(status: number): boolean {
  * A fetch that fails for a reason that may pass (CIMD -03 §6.1, #1178: a
  * network error, a timeout, an egress client too busy, a `429` or `5xx`)
  * returns the last valid copy of the document instead, when one is kept, and
- * throws {@link CimdTransientFailure} when none is. It refuses nothing.
+ * throws {@link CimdTransientFailure} when none is. It refuses nothing. A host
+ * with an address that is not public is answered in the same way, the last valid
+ * copy included; without one it throws {@link CimdAddressFailure}. A `client_id`
+ * that names such an address itself is a terminal failure.
  *
  * `policy` is the CIMD policy of the realm the request resolved to
  * (`cimdPolicyOf`, ADR-019 Decisions 1 and 10, #534): a realm that switched
@@ -639,13 +679,17 @@ function isTransientStatus(status: number): boolean {
  * names the hosts it accepts. The cache lifetimes, the document size and the
  * fetch timeout are the deployment's.
  *
+ * `newClient` holds the checks of a client that is new to the realm or not yet
+ * in use ({@link CimdNewClientChecks}).
+ *
  * Returns the validated document; persistence into a client row is the
  * caller's responsibility (see client-resolution.ts).
  */
 export async function fetchAndValidateCimdDocument(
   fastify: FastifyInstance,
   clientId: string,
-  policy: CimdPolicy
+  policy: CimdPolicy,
+  newClient: CimdNewClientChecks = {}
 ): Promise<CimdDocument> {
   if (!policy.enabled) {
     throw new InvalidClientError();
@@ -660,20 +704,25 @@ export async function fetchAndValidateCimdDocument(
   // Cache hit: serve without re-fetching (HTTP cache-header behaviour).
   const cached = await readCache(fastify, clientId);
   if (cached) {
+    await newClient.admit?.();
     return cached;
   }
 
   /** A failure that may pass: the last valid copy, else {@link CimdTransientFailure}. */
-  const transient = async (detail: string): Promise<CimdDocument> => {
+  const transient = async (
+    detail: string,
+    Failure: typeof CimdTransientFailure = CimdTransientFailure
+  ): Promise<CimdDocument> => {
     const lastValid = await readCache(fastify, clientId, CIMD_LAST_VALID_PREFIX);
     if (lastValid) {
       fastify.log.warn(
         { clientId, reason: detail },
         'CIMD document fetch failed transiently; serving the last valid copy'
       );
+      await newClient.admit?.();
       return lastValid;
     }
-    throw new CimdTransientFailure(detail);
+    throw new Failure(detail);
   };
   /** A terminal failure: every cached copy is forgotten, then `error` is thrown. */
   const terminal = async (error: InvalidClientError): Promise<never> => {
@@ -693,6 +742,11 @@ export async function fetchAndValidateCimdDocument(
     if (!isEgressError(err)) return transient('CIMD document fetch failed');
     if (isTransientEgressFailure(err))
       return transient(`CIMD document fetch failed: ${err.reason}`);
+    // The address of a name is what the answer must not tell. One written in
+    // the `client_id` itself is no news to the caller: it is refused for good.
+    if (err.outcome === 'blocked' && err.reason === 'address' && !isAddressLiteral(host)) {
+      return transient(`CIMD fetch blocked: ${err.message}`, CimdAddressFailure);
+    }
     // Distinguish in the error chain for the caller's audit log, but still
     // present invalid_client to the client.
     return terminal(
@@ -744,8 +798,11 @@ export async function fetchAndValidateCimdDocument(
     if (err instanceof InvalidClientError) return terminal(err);
     throw err;
   }
+  await newClient.admit?.();
   const ttl = resolveCacheTtlSeconds(result.headers);
-  await writeCache(fastify, clientId, document, ttl);
+  // Not to be cached reads as `no-store`: an earlier copy goes too.
+  const cache = ttl > 0 && (await (newClient.mayCache?.() ?? true));
+  await writeCache(fastify, clientId, document, cache ? ttl : 0);
 
   return document;
 }

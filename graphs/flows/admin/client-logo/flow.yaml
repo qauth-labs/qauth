@@ -50,6 +50,15 @@ scope:
       re-encoding, which it shares with the realm's logos (#695)"
     - "the realm's resolver and the rate limiter, which run before the realm's address of a logo is read"
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}
+    - GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo
+    - PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo
+    - DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo
+  admin-console:
+    - /clients/{clientId}
+
 context:
   stored:
     values: [none, some]
@@ -135,7 +144,7 @@ states:
       LOAD_PICTURE:
         target: checkingSite
         say: "the page's picture of a stored logo loads /clients/<id>/logo"
-        source: apps/admin-console/src/server/handler.ts:384
+        source: apps/admin-console/src/server/handler.ts:417
       LOAD_SERVED:
         target: checkingAddress
         say: "a request loads the realm's address of a logo, /interaction/v1-rc.0/client/<id>/logo/<sha256>"

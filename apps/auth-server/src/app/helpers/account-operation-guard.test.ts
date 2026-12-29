@@ -16,9 +16,7 @@ import {
   bindsNewFactor,
   checkAccountOperation,
   FRESH_AUTHENTICATION_RULES,
-  holdsNewFactor,
-  provedOnlyThroughNew,
-  requiredFactorOf,
+  provedPasswordOnlyBesideFactor,
   requireFreshAuthentication,
 } from './account-operation-guard';
 import {
@@ -26,6 +24,7 @@ import {
   FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
   isFreshSignIn,
 } from './fresh-sign-in';
+import { holdsNewFactor, provedOnlyThroughNew, requiredFactorOf } from './strongest-factor';
 
 const REALM_ID = '00000000-0000-4000-8000-0000000000aa';
 const OTHER_REALM_ID = '00000000-0000-4000-8000-0000000000bb';
@@ -59,6 +58,7 @@ function session(overrides: Record<string, unknown> = {}) {
     authTime: Math.floor(Date.now() / 1000) * 1000 - 60_000 + 400,
     amr: ['pwd'],
     recoveryCodeUsed: true,
+    createdAt: Date.now() - 100_000,
     expiresAt: Date.now() + 3_600_000,
     revokedAt: null,
     ...overrides,
@@ -70,6 +70,8 @@ interface Harness {
   readonly events: Array<{ type: string; data: Record<string, unknown>; actor?: unknown }>;
   readonly credentials: ReturnType<typeof vi.fn>;
   readonly sessions: ReturnType<typeof vi.fn>;
+  /** The account's session epoch: undefined for one never reset. */
+  readonly epochs: ReturnType<typeof vi.fn>;
   claims: JWTPayload;
 }
 
@@ -86,15 +88,18 @@ function signedInAgo(secondsAgo: number): number {
 async function buildHarness(): Promise<Harness> {
   const events: Harness['events'] = [];
   const credentials = vi.fn(async () => [credential('password')]);
-  const sessions = vi.fn(async () => undefined as unknown);
+  const sessions = vi.fn(async () => session({ recoveryCodeUsed: false }) as unknown);
+  const epochs = vi.fn(async () => undefined as unknown);
   const app = Fastify({ logger: false });
   const harness: Harness = {
     app,
     events,
     credentials,
     sessions,
+    epochs,
     claims: {
       sub: USER_ID,
+      sid: SESSION_ID,
       clientId: 'account-console',
       aud: contract.ACCOUNT_API_AUDIENCE,
       authTime: signedInAgo(30),
@@ -104,6 +109,7 @@ async function buildHarness(): Promise<Harness> {
   app.decorate('repositories', {
     userCredentials: { findAllByUserId: credentials },
     sessions: { findById: sessions },
+    userSessionEpochs: { find: epochs },
     events: {
       emitInOwnTransaction: async (event: Harness['events'][number]) => {
         events.push(event);
@@ -322,6 +328,31 @@ describe('the account operation guard (#663)', () => {
       expect(bindsNewFactor(tookCode, [password, settledTotp, newPasskey], REALM_ID, NOW)).toBe(
         true
       );
+    });
+  });
+
+  describe('a sign-in that proved the password alone, beside a factor (#1064)', () => {
+    const asked = (amr: string[], rows: unknown[]) =>
+      provedPasswordOnlyBesideFactor({
+        jwtPayload: { sub: USER_ID, amr },
+        realm: { id: REALM_ID },
+        server: { repositories: { userCredentials: { findAllByUserId: async () => rows } } },
+      } as never);
+    const password = credential('password');
+
+    it('is one whether the factor is new or its window has just ended', async () => {
+      for (const newUntil of [Date.now() + 60_000, Date.now() - 1, null]) {
+        expect(await asked(['pwd'], [password, { ...credential('totp'), newUntil }])).toBe(true);
+        expect(await asked(['pwd'], [password, { ...credential('webauthn'), newUntil }])).toBe(
+          true
+        );
+      }
+    });
+
+    it('is none without a factor in the realm, or when the sign-in proved one', async () => {
+      expect(await asked(['pwd'], [password, credential('totp', OTHER_REALM_ID)])).toBe(false);
+      expect(await asked(['pwd', 'otp'], [password, credential('totp')])).toBe(false);
+      expect(await asked(['pop'], [credential('webauthn')])).toBe(false);
     });
   });
 
@@ -616,6 +647,50 @@ describe('the account operation guard (#663)', () => {
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({ code: 'delegated_token_refused' });
       expect(harness.credentials).not.toHaveBeenCalled();
+      await harness.app.close();
+    });
+  });
+
+  describe('the session behind the token', () => {
+    const ended = { reason: 'session_ended', maxAge: 0 };
+
+    it.each<[string, Record<string, unknown> | undefined]>([
+      ['ended', { revokedAt: Date.now() - 1_000 }],
+      ['expired', { expiresAt: Date.now() - 1_000 }],
+      ['another user’s', { userId: '00000000-0000-4000-8000-000000000002' }],
+      ['gone', undefined],
+    ])('challenges a fresh sign-in whose session is %s', async (_case, row) => {
+      const harness = await buildHarness();
+      harness.sessions.mockResolvedValue(row === undefined ? undefined : session(row));
+
+      const response = await call(harness, 'account.password.change');
+
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toMatchObject({ max_age: 0 });
+      expect(harness.events.map((event) => event.data)).toEqual([
+        { operation: 'account.password.change', ...ended },
+      ]);
+      await harness.app.close();
+    });
+
+    it('challenges a session no newer than the account’s last password reset', async () => {
+      const harness = await buildHarness();
+      harness.epochs.mockResolvedValue({ epoch: 1, advancedAt: Date.now() - 50_000 });
+      expect((await call(harness, 'account.password.change')).statusCode).toBe(401);
+
+      harness.epochs.mockResolvedValue({ epoch: 1, advancedAt: Date.now() - 200_000 });
+      expect((await call(harness, 'account.password.change')).statusCode).toBe(200);
+      await harness.app.close();
+    });
+
+    it('challenges a token that names no session', async () => {
+      const harness = await buildHarness();
+      const claims = { ...harness.claims };
+      delete claims.sid;
+      harness.claims = claims;
+
+      expect((await call(harness, 'account.password.change')).statusCode).toBe(401);
+      expect(harness.sessions).not.toHaveBeenCalled();
       await harness.app.close();
     });
   });

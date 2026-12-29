@@ -3,7 +3,7 @@ title: Accounts
 description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, what ends an unclaimed account, how an admin deletes an account, and what goes when a person deletes their own.
 sidebar:
   order: 13
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-25'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -61,8 +61,8 @@ so no receiver hears of it ([Disable or enable an account](#disable-or-enable-an
 ## After a takeover
 
 Disabling ends what the account holds, not what whoever took it changed or
-added. Enabling the account gives that back with it. Before you enable an
-account that was taken over:
+added. Enabling the account gives that back with it. So give an account that
+was taken over back in this order:
 
 1. Find what the account did since the takeover. Its events name it, such as
    `wallet.linked`, `client.created`, `client.secret_rotated`,
@@ -75,11 +75,7 @@ account that was taken over:
    ORDER BY time;
    ```
 
-2. Replace the password. QAuth has no password reset yet
-   ([#642](https://github.com/qauth-labs/qauth/issues/642)): an account taken
-   over with its password signs in with it again once it is enabled, so keep
-   such an account disabled until its password can be replaced.
-3. Remove every credential added since the takeover, such as a linked wallet.
+2. Remove every credential added since the takeover, such as a linked wallet.
    List the account's credentials and delete those you did not expect:
 
    ```sql
@@ -91,7 +87,7 @@ account that was taken over:
    DELETE FROM user_credentials WHERE id = '<credential id>';
    ```
 
-4. Suspend every client the account created since the takeover, and every
+3. Suspend every client the account created since the takeover, and every
    client whose secret it rotated, to which it added a secret beside the one
    the owner holds, or to which it added an API key. A client lives on while
    its developer is disabled, and its secrets and keys with it:
@@ -117,8 +113,12 @@ account that was taken over:
 
    ```bash
    DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
-     pnpm nx run infra-db:db:suspend-oauth-client -- --realm=<realm name> --client-id=<client_id>
+     pnpm nx run infra-db:db:suspend-oauth-client -- '--realm=<realm name>' '--client-id=<client_id>'
    ```
+
+   Keep the single quotes: a `client_id` may be a URL its owner chose, and your
+   shell reads what is not quoted. Write a single quote inside the value as
+   `'\''`, or suspend the client in the admin console.
 
    Once the owner has signed in again, they replace the secret, every other
    one retired at once, the one added since the takeover included
@@ -127,6 +127,27 @@ account that was taken over:
    (`DELETE /api/clients/:clientId/api-keys/:keyId`) through the developer
    API, or delete a client they did not create. Then lift the suspension of
    the clients they keep, with `--lift`.
+
+4. Enable the account last, with the owner at hand, and replace its password at
+   once. Until then the old password signs in, and a disabled account can
+   neither ask for a reset nor open a reset link.
+   [Copy a reset link](#manage-accounts-through-the-admin-api)
+   (`users.links.copy`) and give it to the owner. The approval it needs can only
+   be asked for once the account is enabled, so where the realm wants a second
+   admin's, have them at hand too. Without the admin API, the owner uses "Forgot
+   password?" on the sign-in page, which mails a code: only when the mailbox is
+   theirs alone.
+
+   For an account that holds an admin grant, `users.links.copy` answers `409`.
+   Once it is enabled, `admins.credentials.update` removes its passkeys,
+   authenticator apps and recovery codes and issues a new enrolment link
+   ([Admins](/reference/admin-api/#admins-admin-roles-and-service-accounts)).
+   If it has a password too, its owner replaces that with "Forgot password?".
+
+   The new password ends every session and refresh token of the account. It
+   does not remove a passkey, an authenticator app, a linked account or a client
+   that whoever knew the old password added meanwhile: repeat steps 1 to 3 for
+   the time since you enabled the account.
 
 ## Enabling an account again
 
@@ -224,7 +245,7 @@ that holds the database credentials:
 
 ```bash
 DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
-  pnpm nx run infra-db:db:disable-user -- --realm=<realm name> --user-id=<user id>
+  pnpm nx run infra-db:db:disable-user -- '--realm=<realm name>' '--user-id=<user id>'
 ```
 
 Add `--enable` to enable the account again. The tool changes the account and
@@ -329,11 +350,17 @@ mailed reset link works only while the account holds no passkey and no
 authenticator app (ADR-017 Decision 8: a mailbox never stands in for them);
 otherwise it opens the page of a link no longer valid and is not spent.
 Copy a link for such an account instead. The person is not signed in by the
-reset either: they sign in with the new password next.
+reset either: they sign in with the new password next. An unused reset link
+stops when the account's password is changed or reset another way, and any
+unused link of an account stops when the account is disabled: send or copy a
+new one after you enable it again.
 
 **Edit** (`users.update`; `users.write`). A JSON Merge Patch of the first and
 last name, with `Content-Type: application/merge-patch+json` and the
 account's `ETag` in `If-Match`: a member sets the name, `null` clears it.
+Apps receive the two, joined, as the [`name` claim](/integrate/oauth-flow/#the-name-claim)
+until the person gives a [display name](/integrate/hosted-ui/#the-display-name) of
+their own, which then takes their place.
 
 **Disable** (`users.disable`; `users.write`). It only takes away, so it needs
 no approval. Send it with the account's `ETag` in `If-Match` and no body. In
@@ -394,10 +421,15 @@ account with a password, the password signs in with the new address, which
 counts as unconfirmed until its mailbox proves it: where the realm requires a
 verified account, the next sign-in on the hosted pages asks for a code sent to
 it first, and [verifying the account](#verify-an-account) attests it instead.
+An account whose old address was proved stays the person's: until the new one
+is proved, no password reset reaches it, and no proof of the new mailbox
+[ends it](#unclaimed-accounts). If the person has lost the password too, copy
+a reset link for them.
 Any link, and every sign-in or reset in progress, stops working. For an
 account with no password, a new set-up link goes to the new address. The old
 address is told. An address another account's password signs in with is
-refused with `409`.
+refused with `409`. The approver sees the new address whole, and the old one
+masked; the approval keeps both so for [90 days](/operate/observability/#approval-retention).
 
 **Remove a credential** (`users.passkeys.delete`, `users.totp.delete`,
 `users.recoveryCodes.delete`, `users.linkedAccounts.delete`;
@@ -473,14 +505,18 @@ with no usable second factor sets one up, and is never asked for a code in its
 place. An account that holds a usable authenticator app or a passkey has done
 `setup_mfa`, and one that holds a passkey has done `setup_passkey`: the
 sign-in clears it and asks nothing. An action leaves the account's list once
-the person has done it. A sign-in on a client that cannot show the step, such
+the person has done it. A new password asked for this way ends the account's
+other sessions, its refresh tokens and its unused reset link, as any change of
+the password does, and the sign-in goes on. The current password is not taken as
+the new one. A sign-in on a client that cannot show the step, such
 as the first-party login endpoint's set-up, is sent to the hosted pages.
 
 A required action adds a duty and takes no protection away, so it is a write:
 no approval, no `If-Match`. Requiring an action the account owes already keeps
 the first request and answers `changed: false`. The list shows each action
 once, with who asked first (an admin, or the person reporting a sign-in that
-was not theirs) and when. Clearing one an admin asked for answers `204`; an
+was not theirs) and when; an action an admin asked for that the person then
+reported too is listed as reported. Clearing one an admin asked for answers `204`; an
 `update_password` the person asked for is cleared only by a new password
 (`409`). `complete_profile` shows the person the
 [profile details](/integrate/hosted-ui/#the-profile-details) that are theirs to
@@ -586,7 +622,8 @@ amended 2026-11-08). The verification:
 ### Through the admin API
 
 `users.verify` is a security operation: it needs the permission
-`users.security`, so a token with `qauth:admin:security`, and an approval
+`users.security`, so a token with `qauth:admin:security`, and an approval,
+whose filing needs `users.read` and `qauth:admin:read` too
 ([security operations](/reference/security-operations/)). File the approval
 with the account in `params` and an empty body. The approver sees the
 account, its credentials with the proof each holds, and the reason you give:
@@ -691,6 +728,9 @@ Some accounts are never ended this way, whatever their address's proof:
 - an account an admin made, or one a wallet, a passkey or an upstream provider
   created, even when a password was added later;
 - an account an operator verified, which claims it;
+- an account whose proved address an admin
+  [changed](#manage-accounts-through-the-admin-api), while the new address is
+  unproved;
 - a disabled account, a service account, an account with a live admin grant,
   and one that owns a client a service account is bound to.
 
@@ -711,6 +751,7 @@ SELECT u.id, c.external_sub AS address, u.created_at,
  WHERE u.realm_id = '<realm id>'
    AND u.enabled
    AND u.operator_verified_at IS NULL
+   AND u.claimed_at IS NULL
    AND c.provider_type = 'password'
    AND c.is_primary
    AND c.credential_data -> 'email_verified' IS DISTINCT FROM 'true'::jsonb;
@@ -762,7 +803,7 @@ sees the account's id, when it was created, whether it is enabled, what the
 deletion ends and each credential with the proof it holds. A credential's
 identifier is shown masked, only its first and last character
 (`identifier d***m, proved`), and the approval keeps only that: it outlives
-the account. An account with no identifier, such as one that signs in with a
+the account, for [90 days](/operate/observability/#approval-retention). An account with no identifier, such as one that signs in with a
 passkey alone, is told by its id, its creation time and its credentials:
 
 ```http

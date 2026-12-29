@@ -23,6 +23,10 @@ scope:
     - "the console's gate and its read of the realm before the page renders (flows/admin/console-sign-in)"
     - 'the headers themselves, which the auth server sets on its answers (apps/auth-server)'
 
+claims:
+  admin-console:
+    - /settings/security-headers
+
 main:
   events: [OPEN_PAGE]
 

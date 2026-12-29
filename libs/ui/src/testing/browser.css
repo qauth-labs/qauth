@@ -1,0 +1,6 @@
+/*
+ * The stylesheet of the browser tests' page (vitest.config.mts): Tailwind and the design system,
+ * as an app loads them, so that a component covers, hides and lays out what it does there.
+ */
+@import 'tailwindcss';
+@import '../styles/index.css';

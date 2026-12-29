@@ -53,6 +53,7 @@ import {
   frozenRequestOf,
 } from './authorization-challenge-request';
 import { mintAuthorizationCode } from './authorization-code';
+import { endBrowserSession } from './browser-session';
 import { isAgentClient } from './client-kind';
 import { unmetClientSignInPolicy } from './client-sign-in-session';
 import { resolveIssuerIdentifier } from './discovery';
@@ -65,8 +66,10 @@ import {
 } from './interaction-engines';
 import { interactionStepSchema } from './interaction-record';
 import { ladderEndUserIp } from './password-attempts';
+import { signInOvertaken } from './password-reset';
 import { realmIssuer } from './realm-url';
 import type { RealmRow } from './request-realm';
+import { roundStartOf } from './sign-in-round-start';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -220,6 +223,7 @@ export interface ChallengeRounds {
 }
 
 export type { ChallengeClient } from './authorization-challenge-request';
+import { noteRoundStart } from './sign-in-round-start';
 
 /** Why a round refused its request, as `authorize_challenge.request_rejected` records it. */
 type RoundRefusalReason =
@@ -277,7 +281,7 @@ export function createChallengeRounds(
       const { realm, client, body, endUserIp, peerIp, environment, receivedAt, taken, dpopJkt } =
         input;
       const issuer = resolveIssuerIdentifier(realmIssuer(realm));
-      const answered = body.qauth_interaction_type;
+      const answered = body['qauth_interaction_type'];
       const stepLabel =
         taken === null
           ? INITIAL_STEP
@@ -392,7 +396,7 @@ export function createChallengeRounds(
       };
       let roundAnswer: RoundAnswer | null = null;
       if (taken === null) {
-        const listed = body.interaction_types_supported;
+        const listed = body['interaction_types_supported'];
         const listing = listed === undefined ? [] : (readInteractionTypesSupported(listed) ?? []);
         const flow = requestedFlow(body);
         roundState = {
@@ -511,6 +515,12 @@ export function createChallengeRounds(
         ...(freshSignIn ? { freshSignIn: true } : {}),
       };
       const engine = engines.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
+      try {
+        await noteRoundStart(request);
+      } catch (err) {
+        request.log.error({ err }, 'The start of a sign-in round could not be read');
+        return refuseRequest(503, 'temporarily_unavailable', 'sign_in_unavailable');
+      }
       const result: RoundResult = await engines.forRequest(request, () =>
         engine.advance(roundState.transaction, roundAnswer, context)
       );
@@ -550,7 +560,7 @@ export function createChallengeRounds(
             // A replay or a reset ended it while the round ran: no code.
             if (!completed) return refuseSession('ended');
           }
-          const code = await mintChallengeCode(fastify, request, {
+          const minted = await mintChallengeCode(fastify, request, {
             realm,
             client,
             endUserIp,
@@ -558,9 +568,33 @@ export function createChallengeRounds(
             signIn: result.signIn,
             dpopJkt,
           });
+          // The password changed, or a credential went, while this round was
+          // checked: the session just written ends, and its code with it. A
+          // registration or a reset proved no older password.
+          const signedIn = signedInOf(result.signIn);
+          if (
+            signedIn !== null &&
+            (await signInOvertaken(fastify, realm.id, signedIn.subject, {
+              receivedAt,
+              began: roundStartOf(request),
+              ownChange: signedIn.ownPasswordChange,
+            }))
+          ) {
+            if (minted.sid !== null) {
+              await endBrowserSession(
+                fastify,
+                realm.id,
+                minted.sid,
+                'reset',
+                { type: 'system' },
+                result.signIn.subject
+              );
+            }
+            return refuseSession('ended');
+          }
           return {
             status: 200,
-            body: { authorization_code: code, iss: issuer },
+            body: { authorization_code: minted.code, iss: issuer },
             step: stepLabel,
             outcome: 'code',
           };
@@ -740,7 +774,7 @@ async function mintChallengeCode(
   fastify: FastifyInstance,
   request: FastifyRequest,
   mint: ChallengeMint
-): Promise<string> {
+): Promise<{ readonly code: string; readonly sid: string | null }> {
   const { realm, client, endUserIp, grant, signIn, dpopJkt } = mint;
   const finished = finishedBy(signIn);
   const signedIn = signedInOf(signIn);
@@ -778,6 +812,7 @@ async function mintChallengeCode(
         authTime: signedIn?.authTime ?? null,
         amr: signedIn !== null && signedIn.amr.length > 0 ? [...signedIn.amr] : null,
         upstream: signedIn?.upstream ?? null,
+        ...(signedIn?.upstream === undefined ? {} : { silentSignIn: signedIn.silent === true }),
         // No new `acr` (ADR-017 Decision 10).
         assuranceLevel: null,
         sessionExpiresAt: expiresAt,
@@ -820,6 +855,6 @@ async function mintChallengeCode(
       {},
       { ...userEvent, tx }
     );
-    return minted.code;
+    return minted;
   }, MINT_TRANSACTION);
 }

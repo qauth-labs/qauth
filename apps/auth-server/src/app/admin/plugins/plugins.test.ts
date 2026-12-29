@@ -6,7 +6,8 @@ import {
   exampleTenantPresetPackage,
 } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
 import { BadRequestError } from '@qauth-labs/shared-errors';
-import { describe, expect, it } from 'vitest';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { assert, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { fixturePluginMethod, fixturePluginPackages } from '../../../testing/auth-method-plugins';
@@ -20,6 +21,7 @@ import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { loadDeploymentAuthMethodPlugins } from '../../helpers/auth-method-plugins';
 import type { AdminRateLimitCheck } from '../pipeline';
 import { secretMemberSchemaProblem } from '../secrets/secret-members';
+import { type PluginApprovalState, pluginUpdateLines } from './approval-lines';
 import { PLUGIN_OPERATION_IDS } from './operations';
 import {
   newUrlDestinations,
@@ -87,53 +89,128 @@ describe('the plugin operations (#600)', () => {
     expect(pluginSecretMember('clientSecret')).toBe('/secrets/clientSecret');
   });
 
+  const PATH = { realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b', plugin: 'corp' };
+
+  /** The realm's state of the plugin a request was filed against. */
+  const stateWith = (overrides: Partial<PluginApprovalState> = {}): PluginApprovalState => ({
+    plugin: 'corp',
+    package: '@example/corp',
+    type: 'corp_sso',
+    enabled: false,
+    config: {},
+    secretsSet: [],
+    mismatch: null,
+    version: 3,
+    ...overrides,
+  });
+
+  const shown = (operationId: string, body: unknown, state?: PluginApprovalState) => {
+    const render = OPERATION_REGISTRY.get(operationId)?.render;
+    if (render === undefined) throw new Error(`${operationId} has no renderer`);
+    return render({ operationId, method: 'POST', params: PATH, query: {}, body, state });
+  };
+
   it('shows an approver which secret a configure request sets or clears, never its value', () => {
-    const render = OPERATION_REGISTRY.get(PLUGIN_OPERATION_IDS.update)?.render;
-    if (render === undefined) throw new Error('plugins.update has no renderer');
-    const rendered = render({
-      operationId: PLUGIN_OPERATION_IDS.update,
-      method: 'POST',
-      params: { realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b', plugin: 'corp' },
-      query: {},
-      body: {
+    const rendered = shown(
+      PLUGIN_OPERATION_IDS.update,
+      {
         version: 3,
         config: { issuer: 'https://idp.example', clientId: 'qauth' },
         secrets: { clientSecret: { sealed: SEALED }, oldKey: null },
       },
-    });
+      stateWith({ secretsSet: ['clientSecret', 'otherKey'] })
+    );
     expect(rendered).toEqual({
       title: 'Replace the configuration of the sign-in plugin corp in the realm',
       fields: [
         { label: 'replaces the state of version', value: '3' },
-        { label: 'config.issuer', value: '"https://idp.example"' },
-        { label: 'config.clientId', value: '"qauth"' },
-        { label: 'secret clientSecret', value: 'set to a new sealed value (not shown)' },
-        { label: 'secret oldKey', value: 'cleared' },
+        { label: 'config.clientId added', value: '"qauth"' },
+        { label: 'config.issuer added', value: '"https://idp.example"' },
+        {
+          label: 'secret clientSecret',
+          value: 'set to a new sealed value (not shown)',
+          before: 'set (not shown)',
+        },
+        { label: 'secret oldKey', value: 'cleared', before: 'not set' },
+        { label: 'secrets kept', value: 'otherKey' },
       ],
     });
     expect(JSON.stringify(rendered)).not.toContain(SEALED);
   });
 
-  it('names the plugin an enable or a disable is for, and the version of the state it acts on', () => {
-    const request = {
-      method: 'POST',
-      params: { realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b', plugin: 'corp' },
-      query: {},
-      body: { version: 4 },
-    };
-    const version = [{ label: 'acts on the state of version', value: '4' }];
-    expect(
-      OPERATION_REGISTRY.get(PLUGIN_OPERATION_IDS.enable)?.render?.({
-        ...request,
-        operationId: PLUGIN_OPERATION_IDS.enable,
+  it('shows each member a configure changes or removes beside what the realm holds, and names the rest', () => {
+    const { fields } = shown(
+      PLUGIN_OPERATION_IDS.update,
+      { version: 3, config: { issuer: 'https://new.example', clientId: 'qauth' } },
+      stateWith({
+        enabled: true,
+        config: { issuer: 'https://idp.example', clientId: 'qauth', allowedTenants: ['a'] },
       })
-    ).toEqual({ title: 'Enable the sign-in plugin corp in the realm', fields: version });
+    );
+    expect(fields).toEqual([
+      { label: 'replaces the state of version', value: '3' },
+      { label: 'config.allowedTenants removed', value: '["a"]' },
+      {
+        label: 'config.issuer',
+        before: '"https://idp.example"',
+        value: '"https://new.example"',
+      },
+      { label: 'config members kept as they are', value: 'clientId' },
+    ]);
+  });
+
+  it('shows a long config value whole, over as many lines as it takes', () => {
+    const domains = Array.from({ length: 120 }, (_, index) => `tenant-${index}.example`);
+    const before = [...domains.slice(0, 119)];
+    const { fields } = shown(
+      PLUGIN_OPERATION_IDS.update,
+      { version: 3, config: { domains } },
+      stateWith({ config: { domains: before } })
+    );
+    const joined = (label: string) =>
+      (fields ?? [])
+        .filter((field) => field.label.startsWith(label))
+        .map(({ value }) => value)
+        .join('');
+    expect(joined('config.domains before')).toBe(JSON.stringify(before));
+    expect(joined('config.domains after')).toBe(JSON.stringify(domains));
+  });
+
+  it('refuses a configure whose lines do not fit an approval', () => {
+    const config = Object.fromEntries(
+      Array.from({ length: 60 }, (_, index) => [`member${index}`, index])
+    );
+    expect(pluginUpdateLines(stateWith(), { version: 3, config }).problems).toHaveLength(1);
+    expect(pluginUpdateLines(stateWith(), { version: 3, config: { member: 1 } }).problems).toEqual(
+      []
+    );
+  });
+
+  it('shows what an enable turns on, and the version a disable acts on', () => {
     expect(
-      OPERATION_REGISTRY.get(PLUGIN_OPERATION_IDS.disable)?.render?.({
-        ...request,
-        operationId: PLUGIN_OPERATION_IDS.disable,
-      })
-    ).toEqual({ title: 'Disable the sign-in plugin corp in the realm', fields: version });
+      shown(
+        PLUGIN_OPERATION_IDS.enable,
+        { version: 4 },
+        stateWith({
+          version: 4,
+          config: { issuer: 'https://idp.example' },
+          secretsSet: ['clientSecret'],
+        })
+      )
+    ).toEqual({
+      title: 'Enable the sign-in plugin corp in the realm',
+      fields: [
+        { label: 'acts on the state of version', value: '4' },
+        { label: 'package', value: '@example/corp' },
+        { label: 'type', value: 'corp_sso' },
+        { label: 'config.issuer', value: '"https://idp.example"' },
+        { label: 'secrets set', value: 'clientSecret' },
+      ],
+    });
+    expect(shown(PLUGIN_OPERATION_IDS.disable, { version: 4 })).toEqual({
+      title: 'Disable the sign-in plugin corp in the realm',
+      fields: [{ label: 'acts on the state of version', value: '4' }],
+    });
   });
 });
 
@@ -245,6 +322,20 @@ describe('a configure that changes where the plugin sends (#600)', () => {
         { ...before, clientId: 'https://x.example' }
       )
     ).toEqual(['clientId']);
+    // A member whose name spells another one's path stands for itself alone.
+    const nested = { endpoints: { token: 'https://idp.example/token' } };
+    expect(
+      newUrlDestinations(nested, {
+        endpoints: { token: 'https://other.example/token' },
+        'endpoints.token': 'https://idp.example/token',
+      })
+    ).toEqual(['endpoints.token', '["endpoints.token"]']);
+    expect(
+      newUrlDestinations(
+        { list: ['https://idp.example/a'] },
+        { list: ['https://other.example/a'], 'list[0]': 'https://idp.example/a' }
+      )
+    ).toEqual(['list[0]', '["list[0]"]']);
     // Two endpoints swapped each name another origin.
     expect(
       newUrlDestinations(
@@ -342,7 +433,9 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
       [{ ...STORED, tokenEndpoint: TOKEN }, STORED],
     ]) {
       expect(
-        refusal(() => requireKeptSecretsAtDestination(plugin, rowWith(stored), config, {}))
+        refusal(() =>
+          requireKeptSecretsAtDestination(plugin, rowWith(defined(stored)), defined(config), {})
+        )
       ).toBe(REFUSAL);
     }
   });
@@ -464,6 +557,7 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
       'The configuration sends the plugin to a new destination (a member that holds a URL is new or names another origin), and the stored secret "clientSecret" was set for the old one: seal it again with secrets.seal and send it under secrets';
     const none = await corpWith({ secretDestinationMembers: [] });
     const [plain] = await installed();
+    assert.isDefined(plain);
     expect(plain.secretDestinationMembers).toBeUndefined();
     for (const plugin of [none, plain]) {
       const row = corpRow(CORP_CONFIG);
@@ -485,6 +579,7 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
 describe('the plugin representation (#600)', () => {
   it('shows a plugin a realm never configured as off, with no config and no secret set', async () => {
     const [plugin] = await installed();
+    assert.isDefined(plugin);
     expect(pluginResource(plugin, undefined)).toEqual({
       name: 'corp',
       type: 'corp_sso',
@@ -503,6 +598,7 @@ describe('the plugin representation (#600)', () => {
 
   it('never shows a member the plugin now marks secret, even one stored as plain before', async () => {
     const [plugin] = await installed();
+    assert.isDefined(plugin);
     const resource = pluginResource(plugin, {
       realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b',
       pluginId: 'corp',
@@ -530,6 +626,7 @@ describe('the plugin representation (#600)', () => {
 
   it('says a secret holds a value and never shows it, nor its ciphertext', async () => {
     const [plugin] = await installed();
+    assert.isDefined(plugin);
     const ciphertext = 'v1.kid-1.aXY.Y2lwaGVydGV4dA';
     const resource = pluginResource(plugin, {
       realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b',
@@ -572,6 +669,7 @@ describe('the plugin representation (#600)', () => {
     'shows a state %s as off, holding no secret, and says why',
     async (_case, pluginPackage, pluginType, mismatch) => {
       const [plugin] = await installed();
+      assert.isDefined(plugin);
       const resource = pluginResource(plugin, {
         realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b',
         pluginId: 'corp',
@@ -611,7 +709,7 @@ describe('the plugin representation (#600)', () => {
     const [plugin] = await installed();
     // What a version bump changes: never the package or the type.
     const upgraded = {
-      ...plugin,
+      ...defined(plugin),
       displayName: 'Fixture provider 2',
     };
     const resource = pluginResource(upgraded, {

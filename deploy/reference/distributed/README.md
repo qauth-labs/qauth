@@ -47,8 +47,8 @@ the three images from the checkout).
 
 - **The `admin` and `delivery` roles.** They arrive in this deployment with the admin API's
   operations (#437) and the event delivery routes (#441). Until then their jobs do not run here:
-  `approval-expiry` (admin) and `event-retention` (delivery), and no SSF stream, webhook or
-  back-channel logout is sent. The migration runner still grants their users.
+  `approval-expiry` and `approval-purge` (admin) and `event-retention` (delivery), and no SSF
+  stream, webhook or back-channel logout is sent. The migration runner still grants their users.
 - **Production secrets handling.** The scripts make a test CA, test certificates and random
   passwords. Issue the role certificates from your own CA, mesh or SPIFFE agent, the realm
   host's from a public CA, and keep the KEK in a KMS adapter or a secret store
@@ -93,6 +93,10 @@ docker compose up -d
 `auth.example.com` is an example realm host: replace it in `docker-compose.yml` (`JWT_ISSUER`,
 `EMAIL_BASE_URL`, the web nodes' network alias and the ceremony app's `INTERACTION_API_URL`),
 `proxy/site/realms.conf` and `QAUTH_REALM_HOST` for `make-certs.sh`.
+
+The proxy publishes `0.0.0.0:443`, IPv4 alone. `QAUTH_HTTPS_PUBLISH` in `.env` names another
+address and port, such as `0.0.0.0:8443`: write the address too. With a port alone Docker listens on
+IPv6 as well, relays those clients from the network's gateway, and they all share one rate limit.
 
 ## The files
 

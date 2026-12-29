@@ -24,14 +24,15 @@ import type {
  * 2), which signs plain ML-DSA tokens only. No native code — the AC's "no
  * native dependencies" holds by construction.
  *
- * `@noble/post-quantum` v0.7.1 API used here, the same for both parameter
+ * `@noble/post-quantum` v0.8.0 API used here, the same for both parameter
  * sets (`ml_dsa44`, `ml_dsa65` and `ml_dsa87` from `@noble/post-quantum/ml-dsa.js`):
  * - `keygen(seed)` → `{ publicKey, secretKey }` (deterministic from a 32-byte
  *   seed).
  * - `sign(message, secretKey)` → signature. Default signing is HEDGED
  *   (FIPS 204's randomized mode): two signatures over the same input differ.
  *   NEVER assert byte-exact signature output.
- * - `verify(signature, message, publicKey)` → boolean.
+ * - `verify(signature, message, publicKey)` → boolean; throws on a signature
+ *   or key of another length than the set's.
  *
  * The 32-byte seed (ξ) is treated as the canonical private key: FIPS 204 keys
  * expand deterministically from it, so serialization stores the seed (43
@@ -154,10 +155,10 @@ function nobleMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
       let ok: boolean;
       try {
         // noble: verify(signature, message, publicKey). Returns false for a
-        // forged OR wrong-length signature; it throws a RangeError for a
-        // wrong-length public key (which importKey already rejects, so this
-        // catch guards only a directly-constructed bad key) and a TypeError
-        // for a signature that is not a Uint8Array. The catch and the `!ok`
+        // forged signature. It throws a RangeError for a wrong-length
+        // signature (since 0.8.0; false before) or public key (which importKey
+        // already rejects, so only a directly-constructed bad key gets here),
+        // and a TypeError for a signature that is not a Uint8Array. The catch and the `!ok`
         // branch normalize to the SAME CryptoVerificationError, so no oracle
         // distinguishes forged from malformed.
         ok = noble.verify(signature, message, publicKey.material());

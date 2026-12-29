@@ -362,15 +362,20 @@ describe('an account enabled again does not bring back what it held before (#748
       // to record the sign-in time on the account.
       await waitPastMargin();
       signedIn = signInWithPassword(app, EMAIL);
-      await waitPastMargin();
-      expect(
-        (
-          await app.dbPool.query<{ count: string }>(
-            'SELECT count(*) FROM sessions WHERE user_id = $1',
-            [userId]
-          )
-        ).rows[0].count
-      ).toBe('1');
+      // Waited for, not timed: a sign-in checks a password first, which takes
+      // longer on a busy machine.
+      await expect
+        .poll(
+          async () =>
+            (
+              await app.dbPool.query<{ count: string }>(
+                'SELECT count(*) FROM sessions WHERE user_id = $1',
+                [userId]
+              )
+            ).rows[0]?.count,
+          { timeout: 30_000 }
+        )
+        .toBe('1');
       await operator.query('COMMIT');
     } catch (error) {
       // Released with its transaction open, the client would keep the row

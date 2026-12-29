@@ -7,6 +7,7 @@
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -76,7 +77,7 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
 
   it('sets the stored form on an operator-provisioned client and changes nothing else', async () => {
     const { realm, client } = await seed('vd-1', 'notes');
-    const before = await row(client.id);
+    const before = defined(await row(client.id));
 
     const result = await setClientVerifiedDomain(db(), {
       realm: 'vd-1',
@@ -91,7 +92,7 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
       previous: null,
       verifiedDomain: 'xn--bcher-kva.example',
     });
-    const after = await row(client.id);
+    const after = defined(await row(client.id));
     expect(after.verifiedDomain).toBe('xn--bcher-kva.example');
     expect(after.updatedAt).toBeGreaterThan(1);
     // The secret, the redirect URIs and the marker stay as they were.
@@ -124,7 +125,7 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
       previous: 'old.example.com',
       verifiedDomain: 'notes.example.com',
     });
-    const set = await row(client.id);
+    const set = defined(await row(client.id));
 
     await expect(
       setClientVerifiedDomain(db(), {
@@ -133,7 +134,7 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
         domain: 'NOTES.example.com',
       })
     ).resolves.toMatchObject({ status: 'unchanged', verifiedDomain: 'notes.example.com' });
-    expect((await row(client.id)).updatedAt).toBe(set.updatedAt);
+    expect((await row(client.id))?.updatedAt).toBe(set.updatedAt);
 
     await expect(
       setClientVerifiedDomain(db(), { realm: 'vd-2', clientId: 'notes', domain: null })
@@ -142,7 +143,7 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
       previous: 'notes.example.com',
       verifiedDomain: null,
     });
-    expect((await row(client.id)).verifiedDomain).toBeNull();
+    expect((await row(client.id))?.verifiedDomain).toBeNull();
 
     await expect(
       setClientVerifiedDomain(db(), { realm: 'vd-2', clientId: 'notes', domain: null })
@@ -213,6 +214,6 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
         domain: 'notes.example.com',
       })
     ).resolves.toEqual({ status: 'client_not_found' });
-    expect((await row(other.id)).verifiedDomain).toBeNull();
+    expect((await row(other.id))?.verifiedDomain).toBeNull();
   });
 });

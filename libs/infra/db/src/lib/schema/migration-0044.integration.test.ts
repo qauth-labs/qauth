@@ -22,6 +22,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -73,7 +74,7 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
     const {
       rows: [realm],
     } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
-    return realm.id;
+    return defined(realm).id;
   }
 
   /** An account as 0043 and the previous release insert it: no `not_valid_before`. */
@@ -84,7 +85,7 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
       `INSERT INTO users (realm_id, enabled) VALUES ($1, $2) RETURNING id`,
       [realmId, enabled]
     );
-    return user.id;
+    return defined(user).id;
   }
 
   async function notValidBefore(userId: string): Promise<number | null> {
@@ -106,7 +107,7 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
     } = await db().query<{ now: string }>(
       `SELECT floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint AS now`
     );
-    return Number(now.now);
+    return Number(defined(now).now);
   }
 
   async function setEnabled(userId: string, enabled: boolean): Promise<void> {
@@ -176,7 +177,7 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
 
       const committed = await notValidBefore(user);
       expect(committed).toBeGreaterThanOrEqual(beforeCommit);
-      expect(committed).toBeGreaterThanOrEqual(Number(inside.not_valid_before) + 300);
+      expect(committed).toBeGreaterThanOrEqual(Number(defined(inside).not_valid_before) + 300);
     } finally {
       client.release();
     }
@@ -201,7 +202,7 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
       await client.query(`SELECT pg_sleep(0.05)`);
       await client.query('COMMIT');
 
-      expect(await notValidBefore(user)).toBe(Number(inside.not_valid_before));
+      expect(await notValidBefore(user)).toBe(Number(defined(inside).not_valid_before));
     } finally {
       client.release();
     }

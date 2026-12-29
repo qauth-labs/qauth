@@ -464,7 +464,7 @@ export function AppDetailsStep({
               <Button
                 type="button"
                 variant="link"
-                className="justify-start text-left"
+                className="justify-start text-start"
                 onClick={onChooseBackend}
               >
                 {t('ui.client-wizard.details.bff-switch')}
@@ -676,7 +676,7 @@ function AdminNote({ settings, title }: { settings: readonly AdminSetting[]; tit
   if (settings.length === 0) return null;
   return (
     <Alert variant="info" title={title}>
-      <ul className="list-disc pl-5">
+      <ul className="list-disc ps-5">
         {settings.map((setting) => (
           <li key={setting}>{adminSettingLabel(t, setting)}</li>
         ))}

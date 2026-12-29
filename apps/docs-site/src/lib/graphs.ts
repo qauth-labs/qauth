@@ -56,7 +56,7 @@ export function readFlowHeader(yaml: string): { title: string; status: string } 
       found[key] = unquote(value);
     }
   }
-  return { title: found.title ?? '', status: found.status ?? '' };
+  return { title: found['title'] ?? '', status: found['status'] ?? '' };
 }
 
 function flowDirectories(dir: string): string[] {

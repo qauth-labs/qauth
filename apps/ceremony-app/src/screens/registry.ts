@@ -1,6 +1,7 @@
 import type { Interaction, StepParams } from '@qauth-labs/shared-interaction-client';
 import type { ComponentType } from 'react';
 
+import type { PageBrand } from '../brand';
 import { AdminEnrolmentScreen } from './admin-enrolment/admin-enrolment-screen';
 import { ADMIN_ENROLMENT_STEP } from './admin-enrolment/steps';
 import { ApprovalScreen } from './approval/approval-screen';
@@ -65,6 +66,11 @@ export interface ScreenProps {
   readonly interactionId: string;
   /** The interaction as its current step shows it: no personal data. */
   readonly interaction: Interaction;
+  /**
+   * The realm's brand, which the shell draws around the screen. A screen takes
+   * one thing of it: the realm's own heading of the sign-in page.
+   */
+  readonly brand?: Pick<PageBrand, 'title' | 'stringsLang'>;
   /**
    * The URL of the hosted bot challenge's frame on the challenge host
    * (`server/challenge-frame.ts`, #1021), when the step is a hosted challenge

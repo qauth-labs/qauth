@@ -263,7 +263,12 @@ describe('checkUpstreamOidcPreset (#671)', () => {
     ['a boolean', z.boolean(), false, (sandbox: boolean) => (sandbox ? '/sandbox' : '')],
     ['a boolean left out', z.boolean().optional(), undefined, (on?: boolean) => (on ? '/on' : '')],
     ['a number', z.int().min(1), 2, (version: number) => `/v${version}`],
-    ['a string left out', z.string().optional(), undefined, (tenant = 'common') => `/${tenant}`],
+    [
+      'a string left out',
+      z.string().optional(),
+      undefined,
+      (tenant?: string) => `/${tenant ?? 'common'}`,
+    ],
     ['a string set', z.string().default('common'), 'common', (tenant: string) => `/${tenant}`],
     [
       'a string of a fixed length',
@@ -281,7 +286,7 @@ describe('checkUpstreamOidcPreset (#671)', () => {
       'a token endpoint left out',
       z.url().optional(),
       undefined,
-      (endpoint = 'https://idp.example.com') => new URL(endpoint).pathname,
+      (endpoint?: string) => new URL(endpoint ?? 'https://idp.example.com').pathname,
     ],
   ])('finds %s that moves the secret', (_case, member, value, pathOf) => {
     const configSchema = z.strictObject({

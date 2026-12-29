@@ -9,7 +9,17 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -124,13 +134,17 @@ interface Answer {
  * socket, the realm's host in `Host`, as a form post sends them.
  */
 class Browser {
+  private readonly port: number;
   readonly cookies = new Map<string, string>();
 
-  constructor(private readonly port: number) {}
+  constructor(port: number) {
+    this.port = port;
+  }
 
   absorb(header: string | string[] | undefined): void {
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       if (/Max-Age=0/i.test(line)) this.cookies.delete(pair.slice(0, eq));
       else this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
@@ -305,7 +319,7 @@ describe('the Interaction API (#616, real containers)', () => {
       login_hint: EMAIL,
     });
     expect(identifier.status).toBe(303);
-    expect(identifier.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(identifier.headers['location']).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
     expect(identifier.headers['cache-control']).toBe('no-store');
 
     const password = await browser.post(id, {
@@ -517,7 +531,7 @@ describe('the Interaction API (#616, real containers)', () => {
       const afterPassword = await screenOf(id);
       const answer = (response: Answer) => ({
         status: response.status,
-        location: String(response.headers.location).replace(id, '<id>'),
+        location: String(response.headers['location']).replace(id, '<id>'),
       });
       return {
         identifier: answer(answered),
@@ -570,7 +584,7 @@ describe('the Interaction API (#616, real containers)', () => {
       return {
         answer: {
           status: throttled.status,
-          location: String(throttled.headers.location).replace(id, '<id>'),
+          location: String(throttled.headers['location']).replace(id, '<id>'),
           retryAfter: throttled.headers['retry-after'],
         },
         screen,

@@ -362,7 +362,7 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
       const { rows } = await db().execute<{ n: number }>(
         sql`SELECT count(*)::int AS n FROM admin_audit_log WHERE realm_id IN (${at.realmId}, ${other.realmId})`
       );
-      expect(rows[0].n).toBe(0);
+      expect(rows[0]?.n).toBe(0);
     });
   });
 

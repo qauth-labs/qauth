@@ -9,6 +9,11 @@ const { emitUserEvent } = vi.hoisted(() => ({
 // The helpers' modules read the environment at import; these rules read none of it.
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 vi.mock('./user-events', () => ({ emitUserEvent }));
+// Starting an interaction needs the cookie keys; what the entry decides does not.
+vi.mock('./interaction', async (load) => ({
+  ...(await load<typeof import('./interaction')>()),
+  startDeviceInteraction: vi.fn(async () => ({ id: 'a'.repeat(43) })),
+}));
 
 import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
 import {
@@ -29,6 +34,7 @@ import {
   deviceConfirmStep,
   type DeviceOutcome,
   finishDeviceInteraction,
+  startDeviceEntry,
 } from './device-entry';
 import type { InteractionFinished, InteractionState } from './interaction';
 
@@ -464,6 +470,24 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
       ).toEqual({ kind: 'finished' });
     }
     await expectThrottled(await enter(started.userCode, { sid: 'session-x', ip: '192.0.2.99' }));
+  });
+
+  it('lets the person type a code after links brought more than their limit', async () => {
+    const started = await start();
+    const visit = (userCode: string) =>
+      startDeviceEntry({} as FastifyInstance, request(), reply(), {
+        session: { userId: USER, sid: 'session-a', authTime: T0 },
+        userCode,
+      });
+    for (let i = 0; i < DEVICE_ENTRY_LIMITS.address + 5; i++) await visit(unknownCode(i));
+    expect(emitUserEvent).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error: 'slow_down', reason: 'user_code_entry_throttled' },
+      expect.objectContaining({ userId: USER })
+    );
+
+    expect(await (await enter(started.userCode)).result).toEqual({ kind: 'finished' });
   });
 
   it('lets entries through again once the window has passed', async () => {

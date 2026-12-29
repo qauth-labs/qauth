@@ -318,7 +318,8 @@ export function consentTextFor(
     const tag = locale.toLowerCase();
     const exact = byTag.get(tag);
     if (exact !== undefined) return exact;
-    const language = byTag.get(tag.split('-')[0]);
+    const [primary = tag] = tag.split('-');
+    const language = byTag.get(primary);
     if (language !== undefined) return language;
   }
   return byTag.get(PROTECTED_RESOURCE_FALLBACK_LOCALE);

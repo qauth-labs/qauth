@@ -9,7 +9,11 @@ import {
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
-import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
 import { beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import {
@@ -52,11 +56,17 @@ vi.mock('../../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import errorHandler from '../../plugins/error-handler';
 import introspectRoute from './introspect';
 
+/** What a test hands the captured handler: only the realm is read by the stub itself. */
+type StubRequest = Record<string, unknown> & { realm?: ReturnType<typeof testRealm> };
+type StubHandler = (request: StubRequest, reply: unknown) => Promise<unknown>;
+
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: StubHandler;
 }
 
 const REALM = testRealm({ id: 'realm-1' });
@@ -64,12 +74,12 @@ const REALM = testRealm({ id: 'realm-1' });
 function createFastifyStub() {
   const ctx: TestContext = {};
 
-  const fastify: any = {
+  const fastify: Record<string, unknown> = {
     withTypeProvider: () => ({
       post: (
         _url: string,
-        opts: { preHandler?: ((request: any, reply: any) => Promise<void>)[] },
-        handler: (request: any, reply: any) => Promise<unknown>
+        opts: { preHandler?: ((request: StubRequest, reply: unknown) => Promise<void>)[] },
+        handler: StubHandler
       ) => {
         ctx.handler = async (request, reply) => {
           // The realm resolver's decoration (#486): a request reaches its
@@ -120,7 +130,7 @@ function createFastifyStub() {
     },
   };
 
-  return { fastify: fastify as FastifyInstance, ctx };
+  return { fastify: fastify as unknown as FastifyInstance, ctx };
 }
 
 describe('POST /oauth/introspect route', () => {
@@ -167,7 +177,7 @@ describe('POST /oauth/introspect route', () => {
       },
     };
 
-    const replyBody: any[] = [];
+    const replyBody: unknown[] = [];
     const reply = {
       send: (body: unknown) => {
         replyBody.push(body);
@@ -308,7 +318,7 @@ describe('POST /oauth/introspect route', () => {
       cnf: { jkt },
     });
 
-    const result = await ctx.handler!(
+    const result = await defined(ctx.handler)(
       {
         body: { token: 'bound-token', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -585,10 +595,10 @@ describe('POST /oauth/introspect route', () => {
     // The token's jti is on the denylist.
     (fastify.redis.exists as unknown as Mock).mockResolvedValue(1);
 
-    const replyBody: any[] = [];
+    const replyBody: unknown[] = [];
     const reply = { send: (b: unknown) => (replyBody.push(b), b) };
 
-    const result = await ctx.handler!(
+    const result = await defined(ctx.handler)(
       {
         body: { token: 'revoked-token', client_id: client.clientId, client_secret: 'secret' },
         ip: '127.0.0.1',
@@ -752,7 +762,7 @@ describe('POST /oauth/introspect route', () => {
       },
     };
 
-    const replyBody: any[] = [];
+    const replyBody: unknown[] = [];
     const reply = {
       send: (body: unknown) => {
         replyBody.push(body);
@@ -818,7 +828,7 @@ describe('POST /oauth/introspect route', () => {
       },
     };
 
-    const replyBody: any[] = [];
+    const replyBody: unknown[] = [];
     const reply = {
       send: (body: unknown) => {
         replyBody.push(body);
@@ -1208,7 +1218,7 @@ describe('POST /oauth/introspect route', () => {
       },
     };
 
-    const replyBody: any[] = [];
+    const replyBody: unknown[] = [];
     const reply = {
       send: (body: unknown) => {
         replyBody.push(body);
@@ -1438,7 +1448,7 @@ describe('POST /oauth/introspect route', () => {
       }
 
       expect(introspectedEvents()).toHaveLength(1);
-      expect(introspectedEvents()[0][3]).toEqual(
+      expect(introspectedEvents()[0]?.[3]).toEqual(
         expect.objectContaining({ clientId: RESOURCE_SERVER.clientId, userId: USER })
       );
       // The marker is the realm's, the token's and the caller's, and lives
@@ -1466,7 +1476,7 @@ describe('POST /oauth/introspect route', () => {
 
     it('records every introspection while Redis does not answer, and still answers active', async () => {
       const { fastify, redis, introspect } = await introspection();
-      redis['set'].mockRejectedValue(new Error('ECONNRESET'));
+      defined(redis['set']).mockRejectedValue(new Error('ECONNRESET'));
 
       expect((await introspect(RESOURCE_SERVER)).active).toBe(true);
       expect((await introspect(RESOURCE_SERVER)).active).toBe(true);
@@ -1529,9 +1539,13 @@ describe('POST /oauth/introspect route', () => {
     app.decorate('repositories', {
       oauthClientSecrets: clientSecretsStub(),
       oauthClients: { findByClientId: vi.fn() },
-    } as any);
-    app.decorate('passwordHasher', { verifyPassword: vi.fn() } as any);
-    app.decorate('jwtUtils', { verifyOwnAccessToken: vi.fn() } as any);
+    } as unknown as FastifyInstance['repositories']);
+    app.decorate('passwordHasher', {
+      verifyPassword: vi.fn(),
+    } as unknown as FastifyInstance['passwordHasher']);
+    app.decorate('jwtUtils', {
+      verifyOwnAccessToken: vi.fn(),
+    } as unknown as FastifyInstance['jwtUtils']);
 
     supplyRequestRealm(app, REALM);
     // The error handler first, as the app registers it: a route registered
@@ -1623,7 +1637,7 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
 
   it('returns the detached pqcSignature when the server issues hybrid tokens', async () => {
     const { fastify, ctx } = createFastifyStub();
-    (fastify as any).jwtUtils.isHybridSigningEnabled = () => true;
+    fastify.jwtUtils.isHybridSigningEnabled = () => true;
     (fastify.redis.get as unknown as Mock).mockResolvedValue(
       JSON.stringify({ pqcSignature: 'BASE64URL_ML_DSA_SIG', pqcAlg: 'ML-DSA-65' })
     );
@@ -1643,7 +1657,7 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
 
   it('returns the hash-based signature beside it for a token whose set has an SLH-DSA key (#1248)', async () => {
     const { fastify, ctx } = createFastifyStub();
-    (fastify as any).jwtUtils.isHybridSigningEnabled = () => true;
+    fastify.jwtUtils.isHybridSigningEnabled = () => true;
     (fastify.redis.get as unknown as Mock).mockResolvedValue(
       JSON.stringify({
         pqcSignature: 'BASE64URL_ML_DSA_SIG',
@@ -1675,7 +1689,7 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
 
   it('answers no hash-based members for an entry written before #1248, which has none', async () => {
     const { fastify, ctx } = createFastifyStub();
-    (fastify as any).jwtUtils.isHybridSigningEnabled = () => true;
+    fastify.jwtUtils.isHybridSigningEnabled = () => true;
     (fastify.redis.get as unknown as Mock).mockResolvedValue(
       JSON.stringify({ pqcSignature: 'BASE64URL_ML_DSA_SIG', pqcAlg: 'ML-DSA-65' })
     );
@@ -1709,7 +1723,7 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
     // The TTL-bounded store drains on its own; retrieval must not be gated.
     const { fastify, ctx } = createFastifyStub();
     // Issuance is OFF...
-    (fastify as any).jwtUtils.isHybridSigningEnabled = () => false;
+    fastify.jwtUtils.isHybridSigningEnabled = () => false;
     // ...but a token minted before the flip still has its signature stored.
     (fastify.redis.get as unknown as Mock).mockResolvedValue(
       JSON.stringify({ pqcSignature: 'BASE64URL_ML_DSA_SIG', pqcAlg: 'ML-DSA-65' })
@@ -1725,7 +1739,7 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
 
   it('a store miss degrades gracefully: still active, just no PQC material', async () => {
     const { fastify, ctx } = createFastifyStub();
-    (fastify as any).jwtUtils.isHybridSigningEnabled = () => true;
+    fastify.jwtUtils.isHybridSigningEnabled = () => true;
     (fastify.redis.get as unknown as Mock).mockResolvedValue(null);
     await introspectRoute(fastify);
 
@@ -1744,7 +1758,7 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
     // a token whose signed header advertises `pqc_alg` is rejected when the
     // detached signature is absent.
     const { fastify, ctx } = createFastifyStub();
-    (fastify as any).jwtUtils.isHybridSigningEnabled = () => true;
+    fastify.jwtUtils.isHybridSigningEnabled = () => true;
     (fastify.redis.get as unknown as Mock).mockRejectedValue(
       new Error("READONLY You can't write against a read only replica.")
     );
@@ -1758,7 +1772,7 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
 
   it('a corrupt store entry is treated as a miss, never surfaced', async () => {
     const { fastify, ctx } = createFastifyStub();
-    (fastify as any).jwtUtils.isHybridSigningEnabled = () => true;
+    fastify.jwtUtils.isHybridSigningEnabled = () => true;
     (fastify.redis.get as unknown as Mock).mockResolvedValue('{not json');
     await introspectRoute(fastify);
 
@@ -1928,11 +1942,11 @@ describe('POST /oauth/introspect — private_key_jwt client authentication (RFC 
   }
 
   function introspectAs(
-    ctx: { handler?: (request: any, reply: any) => Promise<unknown> },
+    ctx: TestContext,
     body: Record<string, string>,
     headers: Record<string, string> = {}
   ): Promise<unknown> {
-    return ctx.handler!(
+    return defined(ctx.handler)(
       { id: 'req-1', body, ip: '127.0.0.1', headers: { 'user-agent': 'vitest', ...headers } },
       { send: (answer: unknown) => answer, header: vi.fn() }
     );

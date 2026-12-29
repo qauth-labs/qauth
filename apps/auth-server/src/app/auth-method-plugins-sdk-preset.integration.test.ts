@@ -25,6 +25,7 @@ import {
   readInteractionStep,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { fakeProviderEgress } from '../testing/fake-provider-egress';
 import {
@@ -279,6 +280,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
     /** Reset the state, seed the client, and answer the default realm's id. */
     async function seed(server: FastifyInstance): Promise<string> {
       await resetE2eState(server);
+      await withoutProfileFields(server);
       const realm = await server.repositories.realms.findByName(E2E_REALM_NAME);
       if (!realm) throw new Error('default realm missing');
       await server.repositories.oauthClients.create({

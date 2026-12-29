@@ -20,7 +20,7 @@ export const FIRST_PARTY_LOGIN_KEYS = defineKeys([
     digestRoles: ['api', 'admin'],
     owner: 'accounts',
     default: 'false',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'Serve the experimental authorization challenge endpoint of OAuth 2.0 for First-Party Applications, `POST /oauth/authorize-challenge`, for an operator-flagged `native_backend` client, and list it in discovery as `authorization_challenge_endpoint`; the server logs a warning at boot while it is on, as for every experimental item.',
   },
   {
@@ -31,7 +31,7 @@ export const FIRST_PARTY_LOGIN_KEYS = defineKeys([
     digestRoles: ['api'],
     owner: 'rate-limits',
     default: '',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: "The first-party backends' egress addresses, as IP addresses and CIDR ranges, which count against `FIRST_PARTY_BACKEND_PEER_RATE_LIMIT` per minute at the authorization challenge endpoint, `/oauth/token` and `/oauth/revoke` instead of each route's own cap, while `FIRST_PARTY_LOGIN_ENABLED` is on; the address is the request's client address as `TRUST_PROXY` resolves it, and no other forwarded header is read for it.",
   },
   {
@@ -42,7 +42,7 @@ export const FIRST_PARTY_LOGIN_KEYS = defineKeys([
     digestRoles: ['api'],
     owner: 'rate-limits',
     default: null,
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'The requests per minute an address listed in `FIRST_PARTY_BACKEND_PEERS` may make to each of the authorization challenge endpoint, `/oauth/token` and `/oauth/revoke`, set together with that list; a boot that sets one of the two without the other is refused.',
   },
   {
@@ -53,7 +53,7 @@ export const FIRST_PARTY_LOGIN_KEYS = defineKeys([
     digestRoles: ['api'],
     owner: 'accounts',
     default: '600',
-    since: '0.3.2',
+    since: '0.4.0',
     docs: 'How long, in seconds, one `auth_session` transaction of the authorization challenge endpoint lives, counted from its first round; a later round never extends it; from 60 to 900.',
   },
 ]);

@@ -66,7 +66,10 @@ describe('the breach check reaches the network through the egress client only (#
     );
     const offenders = Object.fromEntries(
       files
-        .map((file) => [relative(SOURCE_ROOT, file), directNetworkUses(readFileSync(file, 'utf8'))])
+        .map(
+          (file) =>
+            [relative(SOURCE_ROOT, file), directNetworkUses(readFileSync(file, 'utf8'))] as const
+        )
         .filter(([, uses]) => uses.length > 0)
     );
     expect(offenders).toEqual({});

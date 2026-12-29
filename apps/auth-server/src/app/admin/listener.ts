@@ -42,7 +42,7 @@ import { clientRoutes } from './clients/routes';
 import { clientRoleRoutes } from './clients/service-account-role-routes';
 import { eventRoutes } from './events/routes';
 import { exportRoutes } from './exports/routes';
-import { adminHandlerRepositories } from './handler-scope';
+import { adminHandlerEgress, adminHandlerRepositories } from './handler-scope';
 import { importRoutes } from './imports/routes';
 import { realmKeyRoutes } from './keys/routes';
 import { mapperRoutes } from './mappers/routes';
@@ -372,7 +372,7 @@ export async function installAdminApi(
   // commits.
   admin.decorate('keyRotation', source.keyRotation ?? null);
   admin.decorate('keyDenylist', source.keyDenylist ?? null);
-  admin.decorate('egress', source.egress);
+  admin.decorate('egress', adminHandlerEgress(source.egress));
   // The realm policy store and whether a realm secret is set (#516, #529),
   // which the realm operations read and write a realm's policies through
   // (#517). The secret store's values stay with the app's mail sender.

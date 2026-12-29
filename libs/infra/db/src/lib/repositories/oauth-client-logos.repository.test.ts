@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -43,9 +44,11 @@ describe('oauthClientLogos (#1511)', () => {
 
     await createOAuthClientLogosRepository(db).find(REALM_ID, CLIENT_ID);
 
-    expect(readOf(queries[0].text)).toContain('octet_length("image")');
-    expect(readOf(queries[0].text).replace('octet_length("image")', '')).not.toContain('"image"');
-    expect(queries[0].values).toEqual(expect.arrayContaining([REALM_ID, CLIENT_ID]));
+    expect(readOf(defined(queries[0]).text)).toContain('octet_length("image")');
+    expect(readOf(defined(queries[0]).text).replace('octet_length("image")', '')).not.toContain(
+      '"image"'
+    );
+    expect(queries[0]?.values).toEqual(expect.arrayContaining([REALM_ID, CLIENT_ID]));
   });
 
   it('reads the image only under the digest it has now', async () => {
@@ -53,8 +56,8 @@ describe('oauthClientLogos (#1511)', () => {
 
     await createOAuthClientLogosRepository(db).findImage(REALM_ID, CLIENT_ID, SHA256);
 
-    expect(queries[0].text).toMatch(/"sha256" = \$\d+/);
-    expect(queries[0].values).toEqual(expect.arrayContaining([REALM_ID, CLIENT_ID, SHA256]));
+    expect(queries[0]?.text).toMatch(/"sha256" = \$\d+/);
+    expect(queries[0]?.values).toEqual(expect.arrayContaining([REALM_ID, CLIENT_ID, SHA256]));
   });
 
   it('replaces whatever is stored when it is given no condition, in the realm alone', async () => {
@@ -63,8 +66,8 @@ describe('oauthClientLogos (#1511)', () => {
     await createOAuthClientLogosRepository(db).put(REALM_ID, CLIENT_ID, LOGO);
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toMatch(/^insert into "oauth_client_logos"/i);
-    expect(queries[0].text).toMatch(
+    expect(queries[0]?.text).toMatch(/^insert into "oauth_client_logos"/i);
+    expect(queries[0]?.text).toMatch(
       /on conflict \("oauth_client_id"\) do update set .*"updated_at" = .* where "oauth_client_logos"\."realm_id" = \$\d+/i
     );
   });
@@ -76,7 +79,7 @@ describe('oauthClientLogos (#1511)', () => {
       createOAuthClientLogosRepository(db).put(REALM_ID, CLIENT_ID, LOGO, { expectedSha256: null })
     ).resolves.toBeUndefined();
 
-    expect(queries[0].text).toMatch(/on conflict \("oauth_client_id"\) do nothing/i);
+    expect(queries[0]?.text).toMatch(/on conflict \("oauth_client_id"\) do nothing/i);
   });
 
   it('replaces only the logo of the digest it expects, in one update', async () => {
@@ -87,8 +90,8 @@ describe('oauthClientLogos (#1511)', () => {
     });
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).toMatch(/^update "oauth_client_logos" set /i);
-    expect(queries[0].values).toEqual(expect.arrayContaining([REALM_ID, CLIENT_ID, SHA256]));
+    expect(queries[0]?.text).toMatch(/^update "oauth_client_logos" set /i);
+    expect(queries[0]?.values).toEqual(expect.arrayContaining([REALM_ID, CLIENT_ID, SHA256]));
   });
 
   it.each([

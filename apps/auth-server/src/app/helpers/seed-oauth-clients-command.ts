@@ -1,6 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  writeSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
@@ -46,7 +56,8 @@ import { hostOperator } from './break-glass-host';
  * The report keeps the seed's shape: the `Seeded realm` line, then each
  * secret as a block of a line of two spaces and the client id, then
  * `secret:`, `fingerprint:` and `action:`. The wire-suite CI job and
- * `scripts/upgrade-test/upgrade-test.sh` read a client's secret from it.
+ * `scripts/upgrade-test/upgrade-test.sh` read a client's secret from it. With
+ * a secrets file, the block's `secret:` line is in the file alone.
  */
 
 /** Exit codes. */
@@ -62,6 +73,7 @@ export const SEED_EXIT = Object.freeze({
 });
 
 export const SEED_USAGE = `Usage: seed-oauth-clients --manifest=<path> [--rotate | --sync] [--dry-run]
+                          [--secrets-file=<path>]
        Set DATABASE_URL in the environment.
 
 Applies a realm file (urn:qauth:realm-file:v1-rc.0) to the realm it names, directly on the database.
@@ -75,6 +87,10 @@ secret: a client that authenticates with one gets a new secret, printed once.
                      secret. It vouches for a client no operator path is known to have written.
   --sync             Also converge each client the realm holds on its entry; its secret is kept.
   --dry-run          Print the plan, change nothing (the run is still recorded).
+  --secrets-file=<path>
+                     Write the new secrets to this new file, which its owner alone can read, and
+                     not to standard output. Nx stores what a target prints: run through Nx, the
+                     command makes such a file itself when the flag is not given, and names it.
 
 Every run is recorded in the realm's admin audit log, with the operating-system user and the host.
 Exit codes: 0 done, 1 refused or failed (an entry refused or left needing a secret, the rest
@@ -93,6 +109,8 @@ export interface SeedCommand {
   readonly manifestPath: string;
   readonly mode: SeedMode;
   readonly dryRun: boolean;
+  /** Where the new secrets go, in place of standard output (`--secrets-file`). */
+  readonly secretsPath?: string;
 }
 
 /**
@@ -113,6 +131,7 @@ export function parseSeedArguments(argv: readonly string[]): SeedCommand | 'help
         rotate: { type: 'boolean' },
         sync: { type: 'boolean' },
         'dry-run': { type: 'boolean' },
+        'secrets-file': { type: 'string' },
         help: { type: 'boolean', short: 'h' },
       },
       strict: true,
@@ -132,21 +151,29 @@ export function parseSeedArguments(argv: readonly string[]): SeedCommand | 'help
       '--rotate and --sync are two ways to treat a client the realm holds: pass one.'
     );
   }
+  const secretsPath = values['secrets-file'];
+  if (secretsPath === '') throw new SeedUsageError('Name the file: --secrets-file=<path>.');
   return {
     manifestPath: paths[0] as string,
     mode: values.rotate === true ? 'rotate' : values.sync === true ? 'sync' : 'create',
     dryRun: values['dry-run'] === true,
+    ...(secretsPath === undefined ? {} : { secretsPath }),
   };
 }
 
 /** A file the command refuses: its issues, each with where it is. */
 export class SeedFileError extends Error {
+  readonly issues: readonly Pick<RealmFileIssue, 'pointer' | 'message'>[];
+  /** The exit code: 2 for the system client under `clients`, 1 otherwise. */
+  readonly exitCode: number;
+
   constructor(
-    readonly issues: readonly Pick<RealmFileIssue, 'pointer' | 'message'>[],
-    /** The exit code: 2 for the system client under `clients`, 1 otherwise. */
-    readonly exitCode: number = SEED_EXIT.failed
+    issues: readonly Pick<RealmFileIssue, 'pointer' | 'message'>[],
+    exitCode: number = SEED_EXIT.failed
   ) {
     super('The file is not valid');
+    this.issues = issues;
+    this.exitCode = exitCode;
     this.name = 'SeedFileError';
   }
 }
@@ -254,7 +281,50 @@ async function reportFailedRun(record: () => Promise<boolean>, io: SeedIo): Prom
 export interface SeedIo {
   readonly out: (line: string) => void;
   readonly err: (line: string) => void;
+  /** Where the new secrets go, when standard output is not to hold them. */
+  readonly secrets?: SecretsFile;
 }
+
+/** A file for the new secrets, which its owner alone can read. */
+export interface SecretsFile {
+  readonly path: string;
+  readonly write: (line: string) => void;
+  /** Close it, and remove it when nothing was written. */
+  readonly close: () => void;
+}
+
+/**
+ * Open a new file for the secrets, at `path` or in a new directory of its own.
+ * It is opened before the run, since a secret the run made and could not write
+ * would be lost.
+ *
+ * @throws when `path` exists or cannot be written
+ */
+export function openSecretsFile(path: string | undefined): SecretsFile {
+  const own = path === undefined ? mkdtempSync(join(tmpdir(), 'qauth-seed-')) : undefined;
+  const file = path ?? join(own as string, 'secrets.txt');
+  const descriptor = openSync(file, 'wx', 0o600);
+  let written = false;
+  return {
+    path: file,
+    write: (line) => {
+      written = true;
+      writeSync(descriptor, `${line}\n`);
+    },
+    close: () => {
+      closeSync(descriptor);
+      if (written) return;
+      rmSync(file, { force: true });
+      if (own !== undefined) rmdirSync(own);
+    },
+  };
+}
+
+/**
+ * Set by the Nx executor of the operator tools (`tools/operator-tool`): what
+ * the command prints is stored in a file of Nx's cache.
+ */
+const OUTPUT_IS_STORED = 'QAUTH_OUTPUT_IS_STORED';
 
 /** The first 8 hex characters of the secret's SHA-256, for cross-checking. */
 function fingerprint(secret: string): string {
@@ -382,11 +452,25 @@ function reportClients(result: SeedResult, io: SeedIo): void {
       'Store these plaintext secrets securely — the DB only keeps argon2id hashes.\n' +
         '  (fingerprint = first 8 chars of sha256(secret), for cross-checking)\n'
     );
+    if (io.secrets !== undefined) {
+      io.out(
+        `The secrets are in ${io.secrets.path}, which you alone can read. Store them, then delete the file.\n`
+      );
+    }
     for (const entry of withSecret) {
-      io.out(`  ${entry.clientId}`);
-      io.out(`    secret:      ${entry.secret}`);
-      io.out(`    fingerprint: ${fingerprint(entry.secret)}`);
-      io.out(`    action:      ${entry.action}`);
+      const block = (secret: readonly string[]) => [
+        `  ${entry.clientId}`,
+        ...secret,
+        `    fingerprint: ${fingerprint(entry.secret)}`,
+        `    action:      ${entry.action}`,
+      ];
+      const whole = block([`    secret:      ${entry.secret}`]);
+      if (io.secrets === undefined) {
+        for (const line of whole) io.out(line);
+      } else {
+        for (const line of whole) io.secrets.write(line);
+        for (const line of block([])) io.out(line);
+      }
     }
     io.out('');
   }
@@ -623,7 +707,7 @@ function readJson(path: string): unknown {
     throw new SeedFileError([
       {
         pointer: '',
-        message: `cannot read ${path}: ${(error as NodeJS.ErrnoException).code ?? error}`,
+        message: `cannot read ${path}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`,
       },
     ]);
   }
@@ -692,6 +776,26 @@ export async function runSeedProcess(
     if (!(error instanceof SeedFileError)) throw error;
     reportFileIssues(error, io);
     return error.exitCode;
+  }
+
+  // Only a client can get a secret, and only in a run that writes.
+  let secrets: SecretsFile | undefined;
+  if (
+    !command.dryRun &&
+    (file.clients?.length ?? 0) > 0 &&
+    (command.secretsPath !== undefined || environ[OUTPUT_IS_STORED] === 'true')
+  ) {
+    try {
+      secrets = openSecretsFile(
+        command.secretsPath === undefined ? undefined : resolve(command.secretsPath)
+      );
+    } catch (error) {
+      io.err(
+        `The secrets file cannot be made (${(error as NodeJS.ErrnoException).code ?? String(error)}): ` +
+          'name a new file, in a directory you can write to, with --secrets-file. Nothing was changed.'
+      );
+      return SEED_EXIT.usage;
+    }
   }
 
   // The database, the realm policies and the password hasher: no route, no
@@ -779,8 +883,9 @@ export async function runSeedProcess(
       );
       return SEED_EXIT.failed;
     }
-    return reportSeed(result, file, io);
+    return reportSeed(result, file, secrets === undefined ? io : { ...io, secrets });
   } finally {
+    secrets?.close();
     await server.close();
   }
 }

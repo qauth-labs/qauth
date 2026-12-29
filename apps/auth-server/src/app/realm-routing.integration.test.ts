@@ -3,6 +3,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   answerInteractionStep,
   answerPasswordSignIn,
@@ -24,6 +25,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
 import type { RealmRow } from './helpers/request-realm';
@@ -83,6 +85,7 @@ describe('handlers take the realm of the request host (#487)', () => {
     booted.push(server);
     const { app } = server;
     await resetE2eState(app);
+    await withoutProfileFields(app);
 
     const realmA = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realmA) throw new Error('the default realm boot step left no realm');
@@ -92,6 +95,7 @@ describe('handlers take the realm of the request host (#487)', () => {
     );
     // Its own keys: the realm's tokens are signed with them (#491).
     await provisionRealmKeys(app, 'beta');
+    await withoutProfileFields(app, 'beta');
     return { app, realmA, realmB };
   }
 
@@ -340,7 +344,8 @@ describe('handlers take the realm of the request host (#487)', () => {
     it('does not let a realm A token sign a user out at realm B', async () => {
       const { app, realmA } = await boot();
       const userId = await registerPasswordAccount(app, 'user-a@example.com');
-      const token = await app.jwtUtils.signAccessToken(
+      const token = await signTestAccessToken(
+        app,
         { id: realmA.id },
         {
           sub: userId,

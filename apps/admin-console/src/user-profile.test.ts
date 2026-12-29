@@ -102,7 +102,7 @@ async function signedIn() {
 }
 
 describe('the user profile page', () => {
-  it('shows the realm’s fields under its own navigation entry, none at the realm’s defaults', async () => {
+  it('shows the realm’s fields under its own navigation entry, none in a realm from before the display name (#1094)', async () => {
     const { page } = await signedIn();
     const html = await page('/settings/user-profile');
     expect(html).toContain(
@@ -110,6 +110,9 @@ describe('the user profile page', () => {
     );
     expect(html).toContain('data-setting="userProfile.fields"');
     expect(html).toContain(escaped(en.t('admin.user-profile.none')));
+    // The default, a new realm's display name, is named by its label, never shown as JSON.
+    expect(html).toContain(escaped(en.t('ui.setting-row.default', { defaultValue: 'Name' })));
+    expect(html).not.toContain(escaped('"validators"'));
   });
 
   it('adds a required field as a write that saves at once, and the next edit form of an account shows it', async () => {

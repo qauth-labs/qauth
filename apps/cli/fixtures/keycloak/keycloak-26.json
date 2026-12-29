@@ -2473,11 +2473,22 @@
         "addReadTokenRoleOnCreate": false,
         "authenticateByDefault": false,
         "linkOnly": false,
+        "hideOnLogin": true,
         "firstBrokerLoginFlowAlias": "first broker login",
         "config": {
           "clientId": "acme-at-partner",
           "clientSecret": "fixture-only-idp-secret-partner",
           "syncMode": "IMPORT",
+          "issuer": "https://login.partner.example",
+          "authorizationUrl": "https://login.partner.example/authorize",
+          "tokenUrl": "https://login.partner.example/token",
+          "userInfoUrl": "https://login.partner.example/userinfo",
+          "jwksUrl": "https://login.partner.example/jwks",
+          "validateSignature": "true",
+          "clientAuthMethod": "client_secret_post",
+          "defaultScope": "openid email",
+          "pkceEnabled": "false",
+          "guiOrder": "2",
           "useJwksUrl": "true"
         }
       }

@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { PUBLISHED_EXAMPLE_KEYS, scanVectorKeys, scanVectorTreeKeys } from './keys';
 import { findRepositoryRoot } from './validate';
@@ -65,6 +65,7 @@ describe('scanVectorKeys', () => {
 
   it('accepts a published example key with its public members only', () => {
     const [example] = PUBLISHED_EXAMPLE_KEYS;
+    assert.isDefined(example);
     expect(messages({ jwk: { ...example.jwk } })).toEqual([]);
     expect(messages({ jwk: { ...example.jwk, d: 'AAAA' } })).toHaveLength(1);
     expect(messages({ jwk: { ...example.jwk, kid: 'signing-2026' } })).toHaveLength(1);

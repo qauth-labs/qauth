@@ -31,7 +31,7 @@ import { WALLET_STEP } from '../wallet/steps';
  * account (ADR-017 Decision 4), so `unknown_identity` also stands for an
  * identity whose account cannot sign in through the provider.
  */
-export function UpstreamScreen({ interactionId, interaction }: ScreenProps) {
+export function UpstreamScreen({ interactionId, interaction, brand }: ScreenProps) {
   const { t } = useTranslator();
   const { alternatives, error } = interaction;
   const provider = interaction.params[UPSTREAM_STEP]?.error_provider?.name;
@@ -40,6 +40,7 @@ export function UpstreamScreen({ interactionId, interaction }: ScreenProps) {
       <SignInHeading
         variant={signInVariant(interaction)}
         heading={t('ceremony.sign-in.identifier.heading')}
+        {...(brand === undefined ? {} : { brand })}
       />
       <SignInNotice notice={interaction.notice} held />
       <StepError id="upstream-error" interaction={interaction} {...errorCopy(t, error, provider)} />

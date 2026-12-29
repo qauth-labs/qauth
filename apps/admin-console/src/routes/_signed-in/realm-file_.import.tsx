@@ -203,7 +203,7 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
             }}
             disabled={state.kind === 'planning' || applying}
             data-realm-file-input=""
-            className="text-body file:rounded-control file:border-input file:bg-background file:text-foreground text-sm file:mr-3 file:min-h-10 file:border file:px-3"
+            className="text-body file:rounded-control file:border-input file:bg-background file:text-foreground text-sm file:me-3 file:min-h-10 file:border file:px-3"
           />
           <p className="text-muted-foreground text-sm">{t('admin.realm-file.file.help')}</p>
         </div>

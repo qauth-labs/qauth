@@ -84,7 +84,7 @@ describe('the generated event contract files', () => {
 
   it('writes schemas the stable-surface check can compare: only local $defs references', () => {
     for (const artifact of schemaArtifacts()) {
-      const refs = [...artifact.content.matchAll(/"\$ref":\s*"([^"]*)"/g)].map((m) => m[1]);
+      const refs = [...artifact.content.matchAll(/"\$ref":\s*"([^"]*)"/g)].map((m) => m[1] ?? '');
       expect(
         refs.filter((ref) => !/^#\/\$defs\/[^/]+$/.test(ref)),
         artifact.path

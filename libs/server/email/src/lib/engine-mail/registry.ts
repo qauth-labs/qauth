@@ -201,6 +201,8 @@ export type EngineMail =
       readonly template: 'upstream_linked';
       /** The upstream provider's name as the operator set it (#670): 1 to 64 characters. */
       readonly providerName: string;
+      /** The account at the provider, shortened (`a…@gmail.com`), when the provider gave one. */
+      readonly account?: string;
     }
   | {
       readonly template: 'invitation';
@@ -361,6 +363,25 @@ function checkProviderName(name: unknown): string {
     );
   }
   return name;
+}
+
+/** The longest account at a provider a notice shows: the credential's label bound. */
+const UPSTREAM_ACCOUNT_MAX_LENGTH = 254;
+
+/** The account at a provider, shortened: plain text, one line, bounded; or none. */
+function checkUpstreamAccount(account: unknown): string | undefined {
+  if (account === undefined) return undefined;
+  if (
+    typeof account !== 'string' ||
+    account.trim().length === 0 ||
+    account.length > UPSTREAM_ACCOUNT_MAX_LENGTH ||
+    /\p{C}/u.test(account)
+  ) {
+    throw new EngineMailError(
+      `an account at a provider is 1 to ${UPSTREAM_ACCOUNT_MAX_LENGTH} characters of one line`
+    );
+  }
+  return account;
 }
 
 /**
@@ -593,6 +614,7 @@ export const ENGINE_MAIL_TEMPLATES: {
         brand,
         baseUrl,
         providerName: checkProviderName(mail.providerName),
+        account: checkUpstreamAccount(mail.account),
       }),
   }),
   upstream_unlinked: Object.freeze({

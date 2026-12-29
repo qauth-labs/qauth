@@ -1,5 +1,6 @@
 import type { RealmSignInPolicy } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -78,7 +79,7 @@ describe('passkeyFirstStarter (#651)', () => {
     expect(first).toEqual({ step: STEP, personal: {}, signInTransaction: TRANSACTION });
     expect(of).toHaveBeenCalledWith(true);
     expect(advance).toHaveBeenCalledTimes(1);
-    const [transaction, answer, context] = advance.mock.calls[0];
+    const [transaction, answer, context] = defined(advance.mock.calls[0]);
     expect(transaction).toBeNull();
     expect(answer).toBeNull();
     expect(context).toMatchObject({
@@ -102,7 +103,7 @@ describe('passkeyFirstStarter (#651)', () => {
 
     expect(first).toEqual({ step: STEP, personal: {}, signInTransaction: TRANSACTION });
     expect(advance).toHaveBeenCalledTimes(1);
-    const [transaction, answer, context] = advance.mock.calls[0];
+    const [transaction, answer, context] = defined(advance.mock.calls[0]);
     expect(transaction).toBeNull();
     expect(answer).toBeNull();
     expect(context).toMatchObject({ realm: { id: REALM.id }, flow: 'register' });

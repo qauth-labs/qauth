@@ -34,6 +34,9 @@ brand block (`src/brand.ts`) when the page has one and from the app's defaults o
   only from the page's own host, written as a path, since the proxy allows images of the realm
   origin alone (`img-src 'self'`); a light logo and, when dark mode is on, a dark one;
 - its footer notice, and its terms, privacy and help links (`http` and `https` only);
+- its sign-in heading (`strings.title`), in place of "Sign in" on the first page of a sign-in. A
+  page's other headings, such as "Sign in again", say what the page is for and stay, and so does the
+  browser tab's title, which is a message;
 - the realm's strings in the first of the interaction's `uiLocales` it has strings for, then in
   the page's own language; strings in a language other than the page's carry it in `lang`, with
   `dir="auto"`;
@@ -61,6 +64,13 @@ without an interaction, it is the request's language: the first language of its 
 the app has installed, else English (`@qauth-labs/ui/i18n`). No cookie and no query parameter
 chooses it. The document's `lang` and `dir` name it, and every text comes from the catalog,
 `libs/ui/locales/en.json`. 1.0 installs English alone.
+
+A realm may write its own text for a message of the page (#1599): the step read carries them in
+`textOverrides`, by locale and message key, and `src/text-overrides.ts` takes those of the page's
+own locale, for the page and for its `<title>`. `libs/ui` formats one as the message it replaces and
+shows the catalog's own where it cannot: a text that is not valid ICU MessageFormat, names a value
+the message has none of, or lacks one of the message's tags. The consent, sign-out, approval and
+device confirmation pages take none, whatever the read carries, and a page with no step read has none.
 
 Once the app has more than one locale installed, a step's page draws the language picker below the
 realm's links: a form with a button per installed language, which posts the chosen one with the
@@ -101,7 +111,9 @@ language would lose them.
 
 The start page's loader counts each step read it would send against the browser's **step-read
 limit** (`src/server/step-read-limit.ts`; ADR-019 Decision 6, amended by #982): 60 reads a minute
-per browser address. Past it, the browser gets the rate-limited page (`429`, `Retry-After`) and the
+per browser address. A page another site opened (`Sec-Fetch-Site` `cross-site` or `same-site`)
+counts apart, 60 a minute too, so no site can spend the person's own reads; past that count the
+page (`429`) links to itself, and the person goes on with a click. Past the person's own, the browser gets the rate-limited page (`429`, `Retry-After`) and the
 auth server gets no read; the first refusal of each minute is logged. An id that is not an
 interaction id is answered without a read, and not counted. The counts are in the process's
 memory, at most 10,000 addresses, the oldest dropped first; each replica counts its own.
@@ -136,7 +148,7 @@ INTERACTION_API_URL=http://127.0.0.1:3000 pnpm nx start ceremony-app
 INTERACTION_API_URL=http://127.0.0.1:3000 pnpm nx dev ceremony-app   # Vite, reloading on change
 pnpm nx test ceremony-app           # the routes and loaders, rendered behind the request handler
 pnpm nx lint ceremony-app
-pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, visual, no-js, size and csp (apps/ui-checks)
+pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, no-js, size and csp (apps/ui-checks)
 ```
 
 The dev server runs the same request handler as the built server around its pages
@@ -357,6 +369,9 @@ Decision 6, ADR-020 §3):
   The name the client declared comes only after that, marked as given by the app, and the
   "Newly registered app" badge while the read says it applies. No logo: none is loaded from a URL
   a client supplied.
+- **When Allow works**: `src/enhance/consent.js` keeps it `aria-disabled`, and ignores its press, until the page has been visible,
+  with the focus, for a second, and again each time the page loses either. Deny never waits, and
+  without JavaScript both work at once.
 - **What it asks for**: each scope with its text (or its value), the realm's sensitive and
   dangerous flags as words, and where the tokens can be used: the resources the request named,
   the operator's audience, or the app alone. An AI agent client is named as one in QAuth's words,
@@ -416,7 +431,8 @@ No page has the code in its URL, and nothing on them is ever sent by itself.
   and where the request came from: when it started, its approximate location, network and user
   agent, each said to be unknown when the server knows nothing. All but the start time is personal
   data, so the app's server never has it: the script (`src/enhance/device-confirm.js`) draws it from
-  the personal read and holds "Continue" back until it is on the page. When that read failed,
+  the personal read and holds "Continue" back until it is on the page, and `src/enhance/consent.js`
+  for a second more, as it holds "Allow". When that read failed,
   "Continue" stays held back and "Try again" loads the page anew, so nobody is led past the check by
   a read made to fail. Without JavaScript the page asks the person to look first, and a link shows
   the same as plain text (`…/device-details`). "Deny" and "Continue" are two buttons of the same
@@ -552,7 +568,8 @@ provider's name, which the operator sets, is shown as text.
   error and no address form.
 - **An identity no account holds** (`upstream_link`): "Is this your first time here?", with "I
   already have an account" and, while the read's `create` says so, "Create a new account". The first
-  leads to a sign-in whose every page says which provider it links (the read's `upstreamLink`). A
+  leads to a sign-in whose every page says which provider it links (the read's `upstreamLink`). The
+  sign-in script fills in the account at the provider, shortened, from the step's personal data. A
   link that was refused shows why, and its one button ends the sign-in.
 
 ### Profile details ([#1506])

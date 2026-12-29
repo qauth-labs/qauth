@@ -9,7 +9,10 @@
     "client/private-key-jwt",
     "client/redirect-response",
     "client/token-exchange-request",
+    "first-party/challenge-request",
+    "first-party/challenge-response",
+    "first-party/end-user-ip",
     "pkce/s256"
   ],
-  "notes": "Redirect login (#598), and token exchange and back-channel logout (#676): every family runs through createClient against a fake authorization server (login.callback, exchangeToken, verifyLogoutToken), but pkce/s256, which runs through codeChallengeS256."
+  "notes": "Redirect login (#598), and token exchange and back-channel logout (#676): every family runs through createClient against a fake authorization server (login.callback, exchangeToken, verifyLogoutToken), but pkce/s256, which runs through codeChallengeS256, and the first-party families (#717), which run through createFirstPartyClient of the experimental subpath against a fake challenge endpoint."
 }

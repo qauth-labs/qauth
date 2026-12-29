@@ -135,11 +135,11 @@ export const passwordSchema = z
 /**
  * How much of a password zxcvbn scores. zxcvbn's cost grows super-linearly
  * with input length, and its own guidance is to score a bounded prefix. A
- * 100-character prefix that is weak makes the whole password weak for our
+ * 50-character prefix that is weak makes the whole password weak for our
  * purposes (it errs towards rejecting), and one that is strong already
  * saturates zxcvbn's score of 4.
  */
-export const ZXCVBN_MAX_INPUT_LENGTH = 100;
+export const ZXCVBN_MAX_INPUT_LENGTH = 50;
 
 /**
  * How many l33t substitution maps zxcvbn tries for one password.
@@ -155,8 +155,8 @@ export const ZXCVBN_MAX_INPUT_LENGTH = 100;
  * raise its score slightly. zxcvbn-ts bounds the same work with its
  * `l33tMaxSubstitutions` option.
  *
- * A stopgap: scoring still runs on the event loop, now bounded to a few
- * hundred milliseconds in the worst case.
+ * A stopgap: scoring still runs on the event loop, bounded by this and by
+ * {@link ZXCVBN_MAX_INPUT_LENGTH}.
  */
 export const ZXCVBN_MAX_L33T_SUBSTITUTIONS = 16;
 
@@ -487,7 +487,7 @@ const UNPAIRED_SURROGATE_MESSAGE = 'Password contains characters that are not te
 
 /** The number of Unicode code points of `value`: what a minimum length counts. */
 function codePointLength(value: string): number {
-  return [...value].length;
+  return Array.from(value).length;
 }
 
 /** The message `errors` carries for each reason a password was refused. */
@@ -589,24 +589,23 @@ export function createPasswordPolicyValidator(
       const reasons: PasswordRejectionReason[] = [];
       if (codePointLength(normalized) < checked.minLength) reasons.push('too_short');
       if (isBlocklisted(normalized, contextWords)) reasons.push('blocklisted');
+      const refused = (feedback: readonly string[]): PasswordPolicyCheck => ({
+        valid: false,
+        reasons,
+        feedback: [...reasons.map((reason) => reasonMessage(reason, checked)), ...feedback],
+      });
+      // Refused whatever its score, so it is not scored.
+      if (UNPAIRED_SURROGATE.test(normalized)) {
+        reasons.push('too_weak');
+        return refused([UNPAIRED_SURROGATE_MESSAGE]);
+      }
       // zxcvbn scores a bounded prefix anyway (ZXCVBN_MAX_INPUT_LENGTH).
       const scored = strength.validatePasswordStrength(
         normalized.slice(0, ZXCVBN_MAX_INPUT_LENGTH),
         contextWords
       );
-      const unpaired = UNPAIRED_SURROGATE.test(normalized);
-      if (!scored.valid || unpaired) reasons.push('too_weak');
-      if (reasons.length > 0) {
-        return {
-          valid: false,
-          reasons,
-          feedback: [
-            ...reasons.map((reason) => reasonMessage(reason, checked)),
-            ...(unpaired ? [UNPAIRED_SURROGATE_MESSAGE] : []),
-            ...(scored.valid ? [] : (scored.feedback ?? [])),
-          ],
-        };
-      }
+      if (!scored.valid) reasons.push('too_weak');
+      if (reasons.length > 0) return refused(scored.valid ? [] : (scored.feedback ?? []));
       return {
         valid: true,
         password: normalized,

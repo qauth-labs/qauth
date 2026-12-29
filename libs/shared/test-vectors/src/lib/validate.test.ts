@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, assert, describe, expect, it } from 'vitest';
 
 import { VECTOR_SCHEMA_ID } from './format';
 import {
@@ -31,6 +31,13 @@ function validFile(): Record<string, unknown> {
 const messages = (value: unknown, options = {}) =>
   validateVectorFile(value, options).map((p) => `${p.path}: ${p.message}`);
 
+/** The case at `index` of `file`, to change. */
+function caseOf(file: Record<string, unknown>, index: number): Record<string, unknown> {
+  const found = (file['cases'] as Record<string, unknown>[])[index];
+  assert.isDefined(found);
+  return found;
+}
+
 describe('validateVectorFile', () => {
   it('accepts a valid file', () => {
     expect(validateVectorFile(validFile())).toEqual([]);
@@ -47,7 +54,7 @@ describe('validateVectorFile', () => {
 
   it.each(['id', 'input', 'expected'])('rejects a case without its %s member', (member) => {
     const file = validFile();
-    delete (file['cases'] as Record<string, unknown>[])[1][member];
+    delete caseOf(file, 1)[member];
     expect(messages(file)).toEqual([
       expect.stringMatching(new RegExp(`^cases\\[1\\]\\.${member}: `)),
     ]);
@@ -71,7 +78,7 @@ describe('validateVectorFile', () => {
 
   it('rejects a duplicate case id and names the first use', () => {
     const file = validFile();
-    (file['cases'] as Record<string, unknown>[])[1]['id'] = 'first';
+    caseOf(file, 1)['id'] = 'first';
     expect(messages(file)).toEqual([
       'cases[1].id: duplicate case id "first" (first used by cases[0])',
     ]);
@@ -85,7 +92,7 @@ describe('validateVectorFile', () => {
 
   it('rejects an unknown member in a case', () => {
     const file = validFile();
-    (file['cases'] as Record<string, unknown>[])[0]['expect'] = {};
+    caseOf(file, 0)['expect'] = {};
     expect(messages(file)).toEqual([expect.stringMatching(/^cases\[0\]: .*"expect"/)]);
   });
 
@@ -104,7 +111,7 @@ describe('validateVectorFile', () => {
     'rejects the case id %j',
     (id) => {
       const file = validFile();
-      (file['cases'] as Record<string, unknown>[])[0]['id'] = id;
+      caseOf(file, 0)['id'] = id;
       expect(messages(file)).toEqual([expect.stringMatching(/^cases\[0\]\.id: /)]);
     }
   );
@@ -117,9 +124,8 @@ describe('validateVectorFile', () => {
 
   it('rejects input and expected that are not objects', () => {
     const file = validFile();
-    const cases = file['cases'] as Record<string, unknown>[];
-    cases[0]['input'] = 'text';
-    cases[1]['expected'] = [1];
+    caseOf(file, 0)['input'] = 'text';
+    caseOf(file, 1)['expected'] = [1];
     expect(messages(file)).toEqual([
       expect.stringMatching(/^cases\[0\]\.input: /),
       expect.stringMatching(/^cases\[1\]\.expected: /),
@@ -128,8 +134,7 @@ describe('validateVectorFile', () => {
 
   it('requires every JWK, at any depth, to carry a throwaway-test- kid', () => {
     const file = validFile();
-    const cases = file['cases'] as Record<string, unknown>[];
-    cases[0]['input'] = {
+    caseOf(file, 0)['input'] = {
       jwks: {
         keys: [
           { kty: 'OKP', kid: 'throwaway-test-1' },
@@ -137,7 +142,7 @@ describe('validateVectorFile', () => {
         ],
       },
     };
-    cases[1]['expected'] = { key: { kty: 'EC' } };
+    caseOf(file, 1)['expected'] = { key: { kty: 'EC' } };
     expect(messages(file)).toEqual([
       expect.stringMatching(/^cases\[0\]\.input\.jwks\.keys\[1\]\.kid: .*throwaway-test-/),
       expect.stringMatching(/^cases\[1\]\.expected\.key\.kid: /),
@@ -211,7 +216,7 @@ describe('the vector tree on disk', () => {
       ['test-vectors/example/broken.json', ['']],
       ['test-vectors/example/moved.json', ['id']],
     ]);
-    expect(reports[1].problems[0].message).toMatch(/^not JSON: /);
+    expect(reports[1]?.problems[0]?.message).toMatch(/^not JSON: /);
   });
 
   it('maps a file path to its id', () => {

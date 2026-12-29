@@ -38,16 +38,18 @@ describe('buildLoggerOptions', () => {
       LOG_PRETTY: true,
       NODE_ENV: 'production',
     }) as LoggerOptions;
-    expect(options.transport).toBeUndefined();
+    expect(options.stream).toBeUndefined();
   });
 
-  it('configures pino-pretty in development when LOG_PRETTY is on', () => {
+  it('writes through pino-pretty in development when LOG_PRETTY is on', () => {
     const options = buildLoggerOptions({
       ...baseEnv,
       LOG_PRETTY: true,
       NODE_ENV: 'development',
-    }) as LoggerOptions & { transport?: { target: string } };
-    expect(options.transport?.target).toBe('pino-pretty');
+    }) as LoggerOptions;
+    expect(options.stream).toEqual(expect.objectContaining({ write: expect.any(Function) }));
+    // A pino transport would need files beside the bundle (#1549).
+    expect(options).not.toHaveProperty('transport');
   });
 
   it('exposes a stable set of redaction paths covering core secret fields', () => {
@@ -461,7 +463,42 @@ describe('redactLoggedUrl', () => {
       'auth_session',
       'user_code',
       'q',
+      'attributeValue',
     ]);
+  });
+
+  it('censors the attribute value an admin filters accounts by, in every spelling', async () => {
+    for (const name of ['attributeValue', 'attribute%56alue', '%61ttributeValue']) {
+      expect(
+        redactLoggedUrl(
+          `/admin/v1-rc.0/realms/r/users?attribute=email&${name}=ada%40example.com&limit=5`
+        ),
+        name
+      ).toBe(`/admin/v1-rc.0/realms/r/users?attribute=email&${name}=${LOG_REDACT_CENSOR}&limit=5`);
+    }
+  });
+
+  it('censors the handle of a wallet request object, and only the handle', () => {
+    const handle = 'cmVxdWVzdC1vYmplY3QtaGFuZGxlLW9mLTMyLWJ5dGU';
+    expect(redactLoggedUrl(`/oid4vp/request/${handle}`)).toBe(
+      `/oid4vp/request/${LOG_REDACT_CENSOR}`
+    );
+    expect(redactLoggedUrl(`/oid4vp/request/${handle}/?x=1`)).toBe(
+      `/oid4vp/request/${LOG_REDACT_CENSOR}/?x=1`
+    );
+    // As a wallet deep link carries it, inside a query value.
+    expect(
+      redactLoggedUrl(`/x?request_uri=https%3A%2F%2Fa.example%2Foid4vp%2frequest%2F${handle}`)
+    ).toBe(`/x?request_uri=https%3A%2F%2Fa.example%2Foid4vp%2frequest%2F${LOG_REDACT_CENSOR}`);
+    for (const url of [
+      `/oid4vp/%72equest/${handle}`,
+      `/oid4vp/request/%2E/${handle}`,
+      `/oid4vp/request/x/../${handle}`,
+      `/oid4vp/request/${handle}/nowhere`,
+    ]) {
+      expect(redactLoggedUrl(url), url).toBe(LOG_REDACT_CENSOR);
+    }
+    expect(redactLoggedUrl('/oid4vp/response')).toBe('/oid4vp/response');
   });
 
   it('censors the search query, a token pasted into it included, and leaves its limit (#607)', () => {
@@ -801,7 +838,7 @@ describe('serializeErrorForLog', () => {
       ),
       { code: '23505', constraint: 'idx_user_credentials_realm_provider_sub_unique' }
     );
-    return Object.assign(new Error(`Failed query: ${query}\nparams: ${params}`), {
+    return Object.assign(new Error(`Failed query: ${query}\nparams: ${String(params)}`), {
       query,
       params,
       cause: pgError,
@@ -842,9 +879,9 @@ describe('serializeErrorForLog', () => {
       code: 'ALREADY_EXISTS',
       statusCode: 409,
     });
-    expect(parsed.err.stack).toContain('UniqueConstraintError: Unique constraint violated');
-    expect(parsed.err.stack).toContain(`caused by: Error: Failed query: ${query}\n    at `);
-    expect(parsed.err.stack).toContain('caused by: Error: duplicate key value');
+    expect(parsed.err['stack']).toContain('UniqueConstraintError: Unique constraint violated');
+    expect(parsed.err['stack']).toContain(`caused by: Error: Failed query: ${query}\n    at `);
+    expect(parsed.err['stack']).toContain('caused by: Error: duplicate key value');
     expect(parsed.err).not.toHaveProperty('cause');
   });
 

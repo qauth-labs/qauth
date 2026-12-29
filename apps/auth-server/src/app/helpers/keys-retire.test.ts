@@ -27,7 +27,11 @@ import {
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const ACTIVATED = 1_790_000_000_000;
-const COMPROMISED: CompromisedKey = { algorithm: 'EdDSA', signedSince: ACTIVATED };
+const COMPROMISED: CompromisedKey = {
+  purpose: 'token_signing',
+  algorithm: 'EdDSA',
+  signedSince: ACTIVATED,
+};
 
 const RECORD: KeyRetirementRecord = {
   operation: KEY_RETIRE_OPERATION,
@@ -283,7 +287,7 @@ describe('the keys:retire command', () => {
       retire: async () => {
         throw new KeyChangeRefusedError('ALREADY_COMPROMISED', 'The key is compromised already');
       },
-      compromised: { algorithm: 'EdDSA', signedSince: null },
+      compromised: { ...COMPROMISED, signedSince: null },
     });
     expect(result.code).toBe(0);
     expect(result.recordRepeat).toHaveBeenCalledTimes(1);
@@ -355,12 +359,15 @@ describe('the keys:retire command', () => {
 describe('describeKeysRetireError', () => {
   it("prints a failed query's database error, never its parameters", () => {
     class DrizzleQueryError extends Error {
-      constructor(
-        readonly query: string,
-        readonly params: unknown[],
-        override readonly cause: Error
-      ) {
+      readonly query: string;
+      readonly params: unknown[];
+      override readonly cause: Error;
+
+      constructor(query: string, params: unknown[], cause: Error) {
         super(`Failed query: ${query}\nparams: ${params.join(',')}`);
+        this.query = query;
+        this.params = params;
+        this.cause = cause;
       }
     }
     const secret = Buffer.alloc(40, 0x5a).toString('hex');

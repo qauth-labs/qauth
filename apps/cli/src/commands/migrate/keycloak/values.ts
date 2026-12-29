@@ -1,5 +1,6 @@
 import { hasUrlCredentials } from '@qauth-labs/realm-file';
 
+import { isPublicAddress } from '../../cimd/public-address';
 import { SECRET_MASK } from './export-model';
 import { elementOf, type ReportLine } from './report';
 
@@ -62,6 +63,17 @@ export const clearSecrets = (values: readonly (string | null | undefined)[]): st
 /** `value` unless it is missing or blank. */
 export function filled(value: string | null | undefined): string | undefined {
   return value === null || value === undefined || value.trim() === '' ? undefined : value;
+}
+
+/** Whether QAuth calls `host`, by the look of it, only when the deployment allows it. */
+export function needsAllowedHost(host: string): boolean {
+  const name = host
+    .toLowerCase()
+    .replace(/\.$/, '')
+    .replace(/^\[(.*)\]$/, '$1');
+  if (name === 'localhost' || name.endsWith('.localhost')) return true;
+  // A name is resolved, and its addresses checked, when QAuth connects.
+  return (/^[\d.]+$/.test(name) || name.includes(':')) && !isPublicAddress(name);
 }
 
 /** What a member that holds a secret holds: nothing, Keycloak's mask, a reference to its vault, or the secret. */

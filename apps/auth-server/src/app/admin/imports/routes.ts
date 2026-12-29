@@ -15,7 +15,9 @@ import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { updateRealmPolicies } from '../../helpers/realm-policy-update';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
+import { WORKLOAD_ISSUERS_POLICY } from '../administration/operations';
 import type { ClientCheckContext } from '../clients/operations';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   adminEventActor,
@@ -33,7 +35,7 @@ import {
 } from './apply';
 import { auditedImport } from './audit';
 import { importCheckContext } from './client-checks';
-import { IMPORT_OPERATION_IDS } from './operations';
+import { IMPORT_OPERATION_IDS, refuseImportBeyondGranter } from './operations';
 import { importPlanSchema } from './plan';
 import {
   MAX_PROMOTION_PATH_LENGTH,
@@ -80,7 +82,7 @@ export { REALM_FILE_REFUSED_MESSAGE } from './request-plan';
 /** The path of the imports of a realm, as the admin listener routes it. */
 const IMPORTS_PATH = '/admin/v1-rc.0/realms/:realmId/imports';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 /** The realm file member of an import's body. */
 const fileSchema = z.record(z.string(), z.unknown()).meta({
@@ -359,6 +361,12 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
       if (plan.digest !== requestClassification(request).stateVersion) {
         throw new PlanChangedError('the realm moved since the request was authorized');
       }
+      // The realm's row before the service accounts its entries name are read,
+      // as a service account's deletion takes it.
+      if (plan.changes.some((change) => change.path === WORKLOAD_ISSUERS_POLICY)) {
+        await request.server.repositories.realms.lockPolicyRecord(realm.id, tx);
+      }
+      await refuseImportBeyondGranter(request, plan);
       let applied: AppliedImport;
       try {
         applied = await applyPlan(

@@ -5,6 +5,7 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -138,7 +139,8 @@ describe('the account API’s profile (#698, real containers)', () => {
     userId: string,
     claims: { readonly scope?: string; readonly act?: { sub: string } } = {}
   ): Promise<string> {
-    return app().jwtUtils.signAccessToken(
+    return signTestAccessToken(
+      app(),
       { id: realmId },
       {
         sub: userId,

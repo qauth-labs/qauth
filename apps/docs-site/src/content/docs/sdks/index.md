@@ -3,7 +3,7 @@ title: SDKs
 description: QAuth's SDK packages, what each one is for, and which one to use.
 sidebar:
   order: 0
-lastVerified: '2026-12-15'
+lastVerified: '2026-12-24'
 ---
 
 QAuth speaks standard OAuth 2.1 and OpenID Connect, so any conformant library works with it. Its
@@ -14,14 +14,14 @@ under the `@qauth-labs` scope on npm, set by
 
 ## Which one to use
 
-| You are building                                                    | Use                                                     | Guide                                                |
-| ------------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------- |
-| An API or an MCP server that accepts QAuth's access tokens          | `@qauth-labs/resource-guard`                            | [resource-guard](/sdks/resource-guard/)              |
-| A server-side web app, or the backend for frontend of a browser app | `@qauth-labs/node`                                      | [node](/sdks/node/)                                  |
-| A script, CI job or tool that manages realms as a service account   | `@qauth-labs/admin`                                     | [admin](/sdks/admin/)                                |
-| A native app that signs users in with its own screens               | The `/first-party` subpath of `@qauth-labs/node`, later | [First-party sign-in](/sdks/first-party/)            |
-| Any of these in another language                                    | Your language's OAuth library, and QAuth's rules        | [Raw HTTP](/sdks/raw-http/)                          |
-| An AuthMethod plugin that adds a way to sign in                     | `@qauth-labs/plugin-sdk`                                | [AuthMethod contract](/extend/auth-method-contract/) |
+| You are building                                                    | Use                                                            | Guide                                                |
+| ------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
+| An API or an MCP server that accepts QAuth's access tokens          | `@qauth-labs/resource-guard`                                   | [resource-guard](/sdks/resource-guard/)              |
+| A server-side web app, or the backend for frontend of a browser app | `@qauth-labs/node`                                             | [node](/sdks/node/)                                  |
+| A script, CI job or tool that manages realms as a service account   | `@qauth-labs/admin`                                            | [admin](/sdks/admin/)                                |
+| A native app that signs users in with its own screens               | The `/first-party` subpath of `@qauth-labs/node`, experimental | [First-party sign-in](/sdks/first-party/)            |
+| Any of these in another language                                    | Your language's OAuth library, and QAuth's rules               | [Raw HTTP](/sdks/raw-http/)                          |
+| An AuthMethod plugin that adds a way to sign in                     | `@qauth-labs/plugin-sdk`                                       | [AuthMethod contract](/extend/auth-method-contract/) |
 
 **There is no browser token SDK.** A browser app signs in through its own server, a backend for
 frontend (BFF), with `@qauth-labs/node`: the server keeps the tokens and the browser holds only a
@@ -32,14 +32,14 @@ session cookie. A token in browser storage is readable by any script that runs o
 Every package carries QAuth's version: `@qauth-labs/node@0.3.1` is the SDK of QAuth 0.3.1. At this
 page's last check, npm's `latest` tag was 0.3.0 and its `next` tag 0.3.0-rc.0.
 
-| Package                                | Status today                                        | In 1.0                    |
-| -------------------------------------- | --------------------------------------------------- | ------------------------- |
-| `@qauth-labs/resource-guard`           | Published; DPoP and the delegation chain from 0.3.1 | Stable                    |
-| `@qauth-labs/node`                     | Published                                           | Stable                    |
-| `@qauth-labs/node/first-party`         | Planned, in #717                                    | Experimental              |
-| `@qauth-labs/admin`                    | From 0.3.1; the admin API it calls is experimental  | Stable                    |
-| `@qauth-labs/agent` and `qauth-broker` | Planned, in #720                                    | Stable                    |
-| `@qauth-labs/plugin-sdk`               | Published; the plugin API is experimental           | Experimental with the API |
+| Package                                | Status today                                          | In 1.0                    |
+| -------------------------------------- | ----------------------------------------------------- | ------------------------- |
+| `@qauth-labs/resource-guard`           | Published; DPoP and the delegation chain from 0.3.1   | Stable                    |
+| `@qauth-labs/node`                     | Published                                             | Stable                    |
+| `@qauth-labs/node/first-party`         | Experimental; the endpoint it calls is off by default | Experimental              |
+| `@qauth-labs/admin`                    | From 0.3.1; the admin API it calls is experimental    | Stable                    |
+| `@qauth-labs/agent` and `qauth-broker` | Planned, in #720                                      | Stable                    |
+| `@qauth-labs/plugin-sdk`               | Published; the plugin API is experimental             | Experimental with the API |
 
 Stable means the promise of ADR-018 §5: a deprecation is announced in a minor release, and the
 removal comes at least 12 months later, in a new major release only. Until QAuth 1.0.0, no package

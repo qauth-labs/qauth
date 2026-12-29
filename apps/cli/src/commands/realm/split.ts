@@ -107,7 +107,7 @@ function expiresInOf(value: string | undefined): number | undefined {
 function checkWhereTheUrlGoes(runtime: Runtime, printSecrets: boolean): void {
   if (runtime.stdoutIsTerminal || printSecrets) return;
   throw new CliError(
-    "The split answers the enrolment URL of the new operator realm's first admin, a live secret, and prints it once on standard output, which is not a terminal here: a CI log or a file would keep it. Nothing was sent. Run the split from a terminal, or give --print-secrets where the output may hold a secret."
+    "The split answers the enrolment URL of the new operator realm's first admin, a live secret, and prints it once on standard output, which is not a terminal here, or is a CI job's: a CI log or a file would keep it. Nothing was sent. Run the split from a terminal, or give --print-secrets where the output may hold a secret."
   );
 }
 
@@ -223,7 +223,7 @@ export const splitCommand: Command = {
         ? undefined
         : uuidFlag(values, 'approval', "the approval's id");
     const reason = stringFlag(values, 'reason');
-    if (reason !== undefined && [...reason].length > MAX_REASON_LENGTH) {
+    if (reason !== undefined && Array.from(reason).length > MAX_REASON_LENGTH) {
       throw new UsageError(`--reason holds at most ${MAX_REASON_LENGTH} characters.`);
     }
     checkWhereTheUrlGoes(runtime, switchFlag(values, 'print-secrets'));

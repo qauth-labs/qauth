@@ -40,7 +40,7 @@ pnpm nx run auth-server:service-accounts -- create \
   --jwks-uri https://ci.example.com/.well-known/jwks.json \
   --grant security-admin@*
 # In the auth-server image, from /app:
-tsx src/service-accounts.ts create --name ci-realm-import --client-id ci-realm-import \
+node service-accounts.js create --name ci-realm-import --client-id ci-realm-import \
   --jwks /etc/qauth/ci-realm-import.jwks.json --grant viewer@master
 ```
 
@@ -65,7 +65,9 @@ public half. Any asymmetric algorithm the server's discovery document lists
 under `token_endpoint_auth_signing_alg_values_supported` works; an EC P-256
 key with `ES256` is a good default. To rotate the key, publish the new key
 beside the old one at the `--jwks-uri`, switch the automation to it, then
-remove the old one.
+remove the old one. Keys given inline are fixed, since `clients.update` does
+not change a service account's client: create a new service account with the new
+keys, switch the automation to it, then delete the old one.
 
 `list` shows the operator realm's service accounts; `disable --name <name>`
 and `enable --name <name>` switch one.
@@ -73,7 +75,7 @@ and `enable --name <name>` switch one.
 An operator-realm admin does the same through the admin API
 ([Admin API](/reference/admin-api/#admins-admin-roles-and-service-accounts)):
 `serviceAccounts.create` takes the name, the `client_id` and the public keys
-as `jwks` or `jwksUri`, and every operation that changes a service account is
+as `jwks` or `jwksUri` (at most 1,000 characters), and every operation that changes a service account is
 a security operation that needs `serviceAccounts.security` and an approval.
 Through the API a service account is created with no grant: give it its roles
 with `adminGrants.create`, a self-protecting operation, which needs a second
@@ -174,7 +176,8 @@ for a person.
 
 A service account's client is not deleted while the service account binds it:
 the admin API's `clients.delete` answers `409`, and the database refuses the
-deletion from anywhere else. The admin API's `serviceAccounts.delete` removes
+deletion from anywhere else. The admin API's `serviceAccounts.delete`, which
+answers `409` while an entry of `admin.workloadIssuers` names the account, removes
 a service account: its binding, its client and its account, with the grants
 the account held, in one transaction. The command line has no removal, so
 disable it there. Being a service account is a lasting fact of its account, which a

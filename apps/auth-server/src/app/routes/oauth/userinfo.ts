@@ -1,11 +1,11 @@
 import { addMappedClaims } from '@qauth-labs/shared-claim-mappers';
 import { InvalidRequestError, JWTInvalidError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
-import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
 import { tokenClientRefusal } from '../../helpers/client-validity';
 import { resolveUserinfoEndpoint } from '../../helpers/discovery';
@@ -212,11 +212,15 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // applies the same rule at every token mint site.
     Object.assign(responseBody, await resolveEmailClaimsForScopes(fastify, user, grantedScopes));
 
-    // OIDC Core §5.1 `name` — the end-user display name, derived from the
-    // stored first/last name parts. Released only under the `profile` scope;
-    // omitted when neither part is set. The ID token resolves it through the
-    // same helper (#755), so the two release the same profile claims.
-    Object.assign(responseBody, resolveProfileClaimsForScopes(user, grantedScopes));
+    // OIDC Core §5.1 `name` — the end-user display name: the person's own, or
+    // the first and last name an admin gave (#1094). Released only under the
+    // `profile` scope; omitted when the account has none. The ID token
+    // resolves it through the same helper (#755), so the two release the same
+    // profile claims.
+    Object.assign(
+      responseBody,
+      await resolveProfileClaimsForScopes(fastify, realm, user, grantedScopes)
+    );
 
     // The claims the realm's token mappers give the userinfo response (#703):
     // the token's client's mappers, and those of each scope it was granted,
@@ -346,8 +350,8 @@ async function resolveUserinfoTokenPreHandler(
  * authenticated end-user, gated by the access token's granted scopes.
  */
 export default async function (fastify: FastifyInstance) {
-  // ONE rate-limit config shared by both methods so POST is throttled
-  // identically to GET.
+  // ONE rate-limit config shared by both methods, and one count
+  // (`countMethodsTogether`), so a client has the limit once, not per method.
   const rateLimit = {
     max: env.USERINFO_RATE_LIMIT,
     timeWindow: env.USERINFO_RATE_WINDOW * 1000,
@@ -378,6 +382,7 @@ export default async function (fastify: FastifyInstance) {
         // challenge (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
         rateLimit,
+        countMethodsTogether: true,
       },
     },
     handler
@@ -390,6 +395,7 @@ export default async function (fastify: FastifyInstance) {
   app.post(
     '/userinfo',
     {
+      bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       preHandler: (request: FastifyRequest, reply: FastifyReply) =>
         resolveUserinfoTokenPreHandler(fastify, request, reply),
       schema: {
@@ -408,6 +414,7 @@ export default async function (fastify: FastifyInstance) {
         // challenge (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
         rateLimit,
+        countMethodsTogether: true,
       },
     },
     handler

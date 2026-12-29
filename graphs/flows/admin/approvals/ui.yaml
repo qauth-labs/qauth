@@ -25,6 +25,7 @@ status: captured
 title: The admin console's approvals page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Approvals.task }
 changes: { key: Approvals.changes }
 samples:
@@ -349,7 +350,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: Approvals.cancelLabel, params: { operation: row.title } }
     text: { key: Approvals.cancelOpen }
     emits: WITHDRAW

@@ -30,6 +30,7 @@ status: captured
 title: The admin console's user events and admin events pages
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Events.task }
 samples:
   realm: Acme
@@ -70,7 +71,7 @@ nodes:
       - events_page.failed
     script: optional
     frame: never
-    source: apps/admin-console/src/components/events.tsx:92
+    source: apps/admin-console/src/components/events.tsx:91
 
   # The page's heading and what it lists.
   userHeading:
@@ -88,7 +89,7 @@ nodes:
       - events_page.event_not_on_page
       - events_page.refused
       - events_page.failed
-    source: apps/admin-console/src/components/events.tsx:97
+    source: apps/admin-console/src/components/events.tsx:96
   adminHeading:
     type: text
     component: Heading
@@ -104,7 +105,7 @@ nodes:
       - events_page.event_not_on_page
       - events_page.refused
       - events_page.failed
-    source: apps/admin-console/src/components/events.tsx:97
+    source: apps/admin-console/src/components/events.tsx:96
   userBody:
     type: text
     component: Text
@@ -119,7 +120,7 @@ nodes:
       - events_page.event_not_on_page
       - events_page.refused
       - events_page.failed
-    source: apps/admin-console/src/components/events.tsx:101
+    source: apps/admin-console/src/components/events.tsx:100
   adminBody:
     type: text
     component: Text
@@ -134,7 +135,7 @@ nodes:
       - events_page.event_not_on_page
       - events_page.refused
       - events_page.failed
-    source: apps/admin-console/src/components/events.tsx:102
+    source: apps/admin-console/src/components/events.tsx:101
   refusedNotice:
     type: status
     component: Status
@@ -166,7 +167,7 @@ nodes:
       - events_page.nothing_yet
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:151
+    source: apps/admin-console/src/components/events.tsx:150
   retentionOldest:
     type: text
     component: Text
@@ -179,7 +180,7 @@ nodes:
       - events_page.nothing_yet
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:153
+    source: apps/admin-console/src/components/events.tsx:152
 
   # A realm that holds no event of the category yet.
   emptyHeading:
@@ -188,13 +189,13 @@ nodes:
     role: heading
     text: { oneOf: [Events.emptyUserHeading, Events.emptyAdminHeading] }
     in: [events_page.nothing_yet]
-    source: apps/admin-console/src/components/events.tsx:166
+    source: apps/admin-console/src/components/events.tsx:165
   emptyBody:
     type: text
     component: Text
     text: { oneOf: [Events.emptyUserBody, Events.emptyAdminBody] }
     in: [events_page.nothing_yet]
-    source: apps/admin-console/src/components/events.tsx:171
+    source: apps/admin-console/src/components/events.tsx:170
   emptyGuide:
     type: action
     component: LinkButton
@@ -203,7 +204,7 @@ nodes:
     text: { key: Events.emptyGuide }
     emits: NAVIGATE
     in: [events_page.nothing_yet]
-    source: apps/admin-console/src/components/events.tsx:176
+    source: apps/admin-console/src/components/events.tsx:175
 
   # The filters: a GET form to the page, a search landmark named "Filter the events".
   invalidNotice:
@@ -213,7 +214,7 @@ nodes:
     tone: danger
     text: { key: Events.invalidNotice }
     in: [events_page.filter_refused]
-    source: apps/admin-console/src/components/events.tsx:303
+    source: apps/admin-console/src/components/events.tsx:302
   userField:
     type: field
     component: TextField
@@ -227,7 +228,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:308
+    source: apps/admin-console/src/components/events.tsx:307
   clientField:
     type: field
     component: TextField
@@ -241,7 +242,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:309
+    source: apps/admin-console/src/components/events.tsx:308
   ipField:
     type: field
     component: TextField
@@ -255,7 +256,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:310
+    source: apps/admin-console/src/components/events.tsx:309
   actorField:
     type: field
     component: TextField
@@ -269,7 +270,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:314
+    source: apps/admin-console/src/components/events.tsx:313
   targetField:
     type: field
     component: TextField
@@ -283,7 +284,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:315
+    source: apps/admin-console/src/components/events.tsx:314
   # A native <select> of the category's types, each by its title; a type the list does not hold stays chosen by itself.
   typeSelect:
     type: field
@@ -297,7 +298,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:252
+    source: apps/admin-console/src/components/events.tsx:251
   fromField:
     type: field
     component: TextField
@@ -310,7 +311,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:319
+    source: apps/admin-console/src/components/events.tsx:318
   toField:
     type: field
     component: TextField
@@ -323,7 +324,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:326
+    source: apps/admin-console/src/components/events.tsx:325
   daysHelp:
     type: text
     component: Text
@@ -334,7 +335,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:333
+    source: apps/admin-console/src/components/events.tsx:332
   # Under each marked filter, what it takes; the field is aria-invalid and described by it.
   fieldError:
     type: text
@@ -351,7 +352,7 @@ nodes:
           ],
       }
     in: [events_page.filter_refused]
-    source: apps/admin-console/src/components/events.tsx:235
+    source: apps/admin-console/src/components/events.tsx:234
   submitButton:
     type: action
     component: Button
@@ -366,7 +367,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:338
+    source: apps/admin-console/src/components/events.tsx:337
   # Shown while the address names a filter: the page with none.
   clearLink:
     type: action
@@ -382,7 +383,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:340
+    source: apps/admin-console/src/components/events.tsx:339
 
   # The table of the page's events, oldest first.
   eventsTable:
@@ -396,7 +397,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:486
+    source: apps/admin-console/src/components/events.tsx:485
   timeHeader:
     type: text
     component: Text
@@ -408,7 +409,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:435
+    source: apps/admin-console/src/components/events.tsx:434
   eventHeader:
     type: text
     component: Text
@@ -420,7 +421,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:440
+    source: apps/admin-console/src/components/events.tsx:439
   userHeader:
     type: text
     component: Text
@@ -433,7 +434,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:451
+    source: apps/admin-console/src/components/events.tsx:450
   clientHeader:
     type: text
     component: Text
@@ -446,7 +447,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:456
+    source: apps/admin-console/src/components/events.tsx:455
   ipHeader:
     type: text
     component: Text
@@ -459,7 +460,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:461
+    source: apps/admin-console/src/components/events.tsx:460
   adminHeader:
     type: text
     component: Text
@@ -472,7 +473,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:470
+    source: apps/admin-console/src/components/events.tsx:469
   targetHeader:
     type: text
     component: Text
@@ -485,7 +486,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:475
+    source: apps/admin-console/src/components/events.tsx:474
   operationHeader:
     type: text
     component: Text
@@ -498,7 +499,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:480
+    source: apps/admin-console/src/components/events.tsx:479
   # Each event's row: its time in UTC, and its title, a link that opens it in the drawer, with its raw type under it.
   eventTime:
     type: text
@@ -508,7 +509,7 @@ nodes:
     repeat: events.rows
     when: "answer == 'events'"
     in: [events_page.listed, events_page.event_open, events_page.event_not_on_page]
-    source: apps/admin-console/src/components/events.tsx:436
+    source: apps/admin-console/src/components/events.tsx:435
   eventLink:
     type: action
     component: LinkButton
@@ -519,7 +520,7 @@ nodes:
     repeat: events.rows
     when: "answer == 'events'"
     in: [events_page.listed, events_page.event_open, events_page.event_not_on_page]
-    source: apps/admin-console/src/components/events.tsx:360
+    source: apps/admin-console/src/components/events.tsx:359
   eventType:
     type: text
     component: Text
@@ -527,14 +528,14 @@ nodes:
     repeat: events.rows
     when: "answer == 'events' and descriptions == 'read'"
     in: [events_page.listed, events_page.event_open, events_page.event_not_on_page]
-    source: apps/admin-console/src/components/events.tsx:365
+    source: apps/admin-console/src/components/events.tsx:364
   # Why the table is empty: a marked filter, the read reached a stretch the filters do not match, or the newest event.
   emptyText:
     type: text
     component: Text
     text: { oneOf: [Events.emptyInvalid, Events.emptyReadOn, Events.emptyLater] }
     in: [events_page.none_on_page, events_page.filter_refused]
-    source: apps/admin-console/src/components/events.tsx:493
+    source: apps/admin-console/src/components/events.tsx:492
   # The table's own pages link (libs/ui DataTable), while the read answered a cursor to read on from.
   nextPage:
     type: action
@@ -549,7 +550,7 @@ nodes:
       - events_page.none_on_page
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:508
+    source: apps/admin-console/src/components/events.tsx:507
   # On a page read from a cursor: the same filters from the oldest event the realm keeps.
   firstPage:
     type: action
@@ -565,7 +566,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:512
+    source: apps/admin-console/src/components/events.tsx:511
 
   # The detail drawer (?event=), above the table, rendered by the server.
   drawerTitle:
@@ -574,20 +575,20 @@ nodes:
     role: heading
     text: { key: Events.drawerTitle, params: { title: title } }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:758
+    source: apps/admin-console/src/components/events.tsx:757
   drawerMissingHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Events.detailHeading }
     in: [events_page.event_not_on_page]
-    source: apps/admin-console/src/components/events.tsx:758
+    source: apps/admin-console/src/components/events.tsx:757
   drawerMissing:
     type: text
     component: Text
     text: { key: Events.detailMissing }
     in: [events_page.event_not_on_page]
-    source: apps/admin-console/src/components/events.tsx:763
+    source: apps/admin-console/src/components/events.tsx:762
   # The page as it was, without the event.
   drawerClose:
     type: action
@@ -597,19 +598,19 @@ nodes:
     text: { key: Events.detailClose }
     emits: NAVIGATE
     in: [events_page.event_open, events_page.event_not_on_page]
-    source: apps/admin-console/src/components/events.tsx:760
+    source: apps/admin-console/src/components/events.tsx:759
   fieldType:
     type: text
     component: Text
     text: { key: Events.fieldType }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:689
+    source: apps/admin-console/src/components/events.tsx:688
   fieldTypeValue:
     type: text
     component: Text
     text: { key: Events.fieldTypeValue, params: { type: type } }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:689
+    source: apps/admin-console/src/components/events.tsx:688
   # What QAuth records it for, and its severity, from the registry.
   fieldAbout:
     type: text
@@ -617,83 +618,83 @@ nodes:
     text: { key: Events.fieldAbout }
     when: "descriptions == 'read'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:693
+    source: apps/admin-console/src/components/events.tsx:692
   fieldSeverity:
     type: text
     component: Text
     text: { key: Events.fieldSeverity }
     when: "descriptions == 'read'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:697
+    source: apps/admin-console/src/components/events.tsx:696
   fieldTime:
     type: text
     component: Text
     text: { key: Events.fieldTime }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:700
+    source: apps/admin-console/src/components/events.tsx:699
   fieldId:
     type: text
     component: Text
     text: { key: Events.fieldId }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:701
+    source: apps/admin-console/src/components/events.tsx:700
   fieldIdValue:
     type: text
     component: Text
     text: { key: Events.fieldIdValue, params: { eventId: eventId } }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:701
+    source: apps/admin-console/src/components/events.tsx:700
   fieldActor:
     type: text
     component: Text
     text: { key: Events.fieldActor }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:704
+    source: apps/admin-console/src/components/events.tsx:703
   fieldOperation:
     type: text
     component: Text
     text: { key: Events.fieldOperation }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:711
+    source: apps/admin-console/src/components/events.tsx:710
   fieldTarget:
     type: text
     component: Text
     text: { key: Events.fieldTarget }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:716
+    source: apps/admin-console/src/components/events.tsx:715
   fieldUser:
     type: text
     component: Text
     text: { key: Events.fieldUser }
     when: "category == 'user'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:723
+    source: apps/admin-console/src/components/events.tsx:722
   fieldClient:
     type: text
     component: Text
     text: { key: Events.fieldClient }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:729
+    source: apps/admin-console/src/components/events.tsx:728
   fieldIp:
     type: text
     component: Text
     text: { key: Events.fieldIp }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:734
+    source: apps/admin-console/src/components/events.tsx:733
   fieldUserAgent:
     type: text
     component: Text
     text: { key: Events.fieldUserAgent }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:739
+    source: apps/admin-console/src/components/events.tsx:738
   fieldTrace:
     type: text
     component: Text
     text: { key: Events.fieldTrace }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:744
+    source: apps/admin-console/src/components/events.tsx:743
 
   # An admin change's diff: always shown, field by field, every secret masked.
   diffTable:
@@ -703,7 +704,7 @@ nodes:
     name: { key: Events.diffHeading }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:541
+    source: apps/admin-console/src/components/events.tsx:540
   diffFieldHeader:
     type: text
     component: Text
@@ -711,7 +712,7 @@ nodes:
     text: { key: Events.diffField }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:546
+    source: apps/admin-console/src/components/events.tsx:545
   diffBeforeHeader:
     type: text
     component: Text
@@ -719,7 +720,7 @@ nodes:
     text: { key: Events.diffBefore }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:554
+    source: apps/admin-console/src/components/events.tsx:553
   diffAfterHeader:
     type: text
     component: Text
@@ -727,7 +728,7 @@ nodes:
     text: { key: Events.diffAfter }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:559
+    source: apps/admin-console/src/components/events.tsx:558
   diffPath:
     type: text
     component: Text
@@ -736,7 +737,7 @@ nodes:
     repeat: event.diff
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:549
+    source: apps/admin-console/src/components/events.tsx:548
   # A secret's value reads *** with "(secret, masked)" beside it; a field that did not exist reads "Not set".
   diffBeforeValue:
     type: text
@@ -746,7 +747,7 @@ nodes:
     repeat: event.diff
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:555
+    source: apps/admin-console/src/components/events.tsx:554
   diffAfterValue:
     type: text
     component: Text
@@ -755,21 +756,21 @@ nodes:
     repeat: event.diff
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:560
+    source: apps/admin-console/src/components/events.tsx:559
   diffMasked:
     type: text
     component: Text
     text: { key: Events.diffMasked }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:529
+    source: apps/admin-console/src/components/events.tsx:528
   diffNote:
     type: text
     component: Text
     text: { key: Events.diffNote }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:567
+    source: apps/admin-console/src/components/events.tsx:566
 
   # The approvals an admin change ran on.
   approvalsHeading:
@@ -779,21 +780,21 @@ nodes:
     text: { key: Events.approvalsHeading }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:581
+    source: apps/admin-console/src/components/events.tsx:580
   requesterLabel:
     type: text
     component: Text
     text: { key: Events.approvalsRequester }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:588
+    source: apps/admin-console/src/components/events.tsx:587
   approvalsNone:
     type: text
     component: Text
     text: { key: Events.approvalsNone }
     when: "category == 'admin' and approvals == 'none'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:594
+    source: apps/admin-console/src/components/events.tsx:593
   # Each approval: the requester's own step-up, or another admin's approval.
   approvalTitle:
     type: text
@@ -802,7 +803,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:604
+    source: apps/admin-console/src/components/events.tsx:603
   approverLabel:
     type: text
     component: Text
@@ -810,7 +811,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:612
+    source: apps/admin-console/src/components/events.tsx:611
   approverValue:
     type: text
     component: Text
@@ -818,7 +819,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:613
+    source: apps/admin-console/src/components/events.tsx:612
   credentialLabel:
     type: text
     component: Text
@@ -826,7 +827,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:618
+    source: apps/admin-console/src/components/events.tsx:617
   credentialValue:
     type: text
     component: Text
@@ -834,7 +835,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:619
+    source: apps/admin-console/src/components/events.tsx:618
   createdByLabel:
     type: text
     component: Text
@@ -842,7 +843,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:624
+    source: apps/admin-console/src/components/events.tsx:623
   approvedAtLabel:
     type: text
     component: Text
@@ -850,7 +851,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:629
+    source: apps/admin-console/src/components/events.tsx:628
 
   # A native <summary>: it opens and closes all the event recorded, as JSON, in place.
   dataSummary:
@@ -860,7 +861,7 @@ nodes:
     name: { key: Events.detailData }
     text: { key: Events.detailData }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:774
+    source: apps/admin-console/src/components/events.tsx:773
 
 rules:
   - id: read-only

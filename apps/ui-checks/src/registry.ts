@@ -47,8 +47,8 @@ const stateSchema = z
      * The language the checks ask for, as the browser's locale (its `Accept-Language`): the app
      * shows the page in it when it has the locale installed. The ceremony app's test locale `en-XA`
      * (accented and 30% longer, #574) shows that a page's text comes from the catalog and still
-     * fits a phone. Such a state has no visual baseline: its text is machine-made, and the phone
-     * check is what it is for.
+     * fits a phone. Such a state has no visual baseline, in the gallery either: its text is
+     * machine-made, and the phone check is what it is for.
      */
     locale: languageTag.optional(),
     /**
@@ -123,6 +123,12 @@ const appSchema = z
         url: loopbackOrigin,
       })
       .strict(),
+    /**
+     * Other listed apps whose servers a run on this one starts too: an end-to-end test of this app
+     * goes on to their pages, as from a brand saved in the admin console to the sign-in page that
+     * shows it (#1599). Their own pages are not checked in that run.
+     */
+    alsoServes: z.array(kebab).min(1).optional(),
     pages: z.array(pageSchema).min(1),
     /**
      * A CSS selector for parts of the pages whose controls draw a focus ring all the time, as a
@@ -165,6 +171,15 @@ const pagesFileSchema = z
       ['apps']
     );
     file.apps.forEach((app, a) => {
+      for (const name of app.alsoServes ?? []) {
+        if (name === app.project || !file.apps.some((other) => other.project === name)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `also serves ${name}, which is not another app the file lists`,
+            path: ['apps', a, 'alsoServes'],
+          });
+        }
+      }
       // Whatever the path's spelling, the checks open only the app's own origin.
       const origin = new URL(app.server.url).origin;
       for (const path of app.pages.flatMap((page) => [
@@ -294,12 +309,19 @@ function target(
 }
 
 /**
- * Whether the visual check compares the target with a baseline: every page and state but one
- * shown in another language, whose text is machine-made (the test locale's) and is checked by
- * the phone, keyboard and accessibility checks instead.
+ * The one app the visual check keeps baselines of: libs/ui's component gallery. ADR-020 §5
+ * criterion 8 asks for visual regression tests of the components. The apps' pages are built from
+ * them and have none: one change to a shared part redrew hundreds of full-page images.
+ */
+export const BASELINE_APP = 'ui';
+
+/**
+ * Whether the visual check compares the target with a baseline: every page and state of
+ * `BASELINE_APP` but one shown in another language, whose text is machine-made (the test
+ * locale's) and is checked by the phone, keyboard and accessibility checks instead.
  */
 export function hasBaseline(target: PageTarget): boolean {
-  return target.locale === undefined;
+  return target.app === BASELINE_APP && target.locale === undefined;
 }
 
 /**
@@ -320,6 +342,15 @@ export function selectApps(file: PagesFile, selection: string | undefined): Regi
     }
     return app;
   });
+}
+
+/**
+ * The apps whose servers a run on `apps` starts: those apps, and the ones they also serve
+ * (`alsoServes`), each once.
+ */
+export function servedApps(file: PagesFile, apps: readonly RegisteredApp[]): RegisteredApp[] {
+  const names = new Set(apps.flatMap((app) => [app.project, ...(app.alsoServes ?? [])]));
+  return file.apps.filter((app) => names.has(app.project));
 }
 
 const allowlistEntrySchema = z

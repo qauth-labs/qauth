@@ -725,6 +725,7 @@ export interface AdminOperations {
   'plugins.update': {
     request: {
       path: { realmId: string; plugin: string };
+      headers: { 'if-match': string };
       body: {
         /** The version of the realm's state of the plugin this configure replaces, as its read gave it (`0` before it was first configured). The approval binds it; a state that moved since answers 412. */
         version: number;
@@ -783,6 +784,7 @@ export interface AdminOperations {
   'plugins.enable': {
     request: {
       path: { realmId: string; plugin: string };
+      headers: { 'if-match': string };
       body: {
         /** The version of the realm's state of the plugin this enable acts on, as its read gave it (`0` before it was first configured). The approval binds it; a state that moved since answers 412. */
         version: number;
@@ -1302,7 +1304,7 @@ export interface AdminOperations {
         user: {
           /** The user's id: the `sub` of the tokens the client was issued. */
           id: string;
-          /** The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
+          /** The first and last name an admin or an import gave the user, never the display name the user gave themselves; `null` when the account has neither, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
           displayName: string | null;
         };
         /** The scopes its live refresh token carries. */
@@ -1340,7 +1342,7 @@ export interface AdminOperations {
         user: {
           /** The user's id: the `sub` of the tokens the client was issued. */
           id: string;
-          /** The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
+          /** The first and last name an admin or an import gave the user, never the display name the user gave themselves; `null` when the account has neither, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
           displayName: string | null;
         };
         /** When the user signed in to QAuth with this session. */
@@ -2688,7 +2690,7 @@ export const OPERATIONS = {
       plugin: '^[a-z][a-z0-9_-]{0,62}$',
     },
     query: [],
-    headers: [],
+    headers: ['if-match'],
     bodyMediaType: 'application/json',
     security: true,
     deprecated: false,
@@ -2705,7 +2707,7 @@ export const OPERATIONS = {
       plugin: '^[a-z][a-z0-9_-]{0,62}$',
     },
     query: [],
-    headers: [],
+    headers: ['if-match'],
     bodyMediaType: 'application/json',
     security: true,
     deprecated: false,

@@ -92,6 +92,7 @@ export function upstreamRefusalCodeOf(reason: string): UpstreamProviderError | n
     case 'invalid_response':
     case 'method_fault':
     case 'verification_refused':
+    case 'sign_in_not_fresh':
       return 'provider_error';
     case 'upstream_unavailable':
       return 'provider_unavailable';

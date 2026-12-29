@@ -20,6 +20,7 @@ status: captured
 title: The Roles tab of a client's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ClientRoles.task }
 changes: { key: ClientRoles.changes }
 samples:
@@ -254,6 +255,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: ClientRoles.removeLabel, params: { role: role } }
     text: { key: ClientRoles.remove }
     emits: REMOVE_ROLE

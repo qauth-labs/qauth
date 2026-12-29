@@ -21,6 +21,26 @@ export interface DatabasePoolConfig {
   idleTimeoutMillis?: number;
   /** Connection timeout in milliseconds @default 2000 */
   connectionTimeoutMillis?: number;
+  /**
+   * How long one statement may run, in milliseconds, before Postgres cancels
+   * it (`statement_timeout`). `0` sets no limit here, so whatever the database
+   * or its role sets applies. @default 0
+   */
+  statementTimeoutMillis?: number;
+  /**
+   * How long one statement may wait for a lock, in milliseconds, before
+   * Postgres cancels it (`lock_timeout`); an advisory lock counts too. `0` as
+   * above. @default 0
+   */
+  lockTimeoutMillis?: number;
+  /**
+   * How long an open transaction may sit with no statement running, in
+   * milliseconds, before Postgres ends its connection
+   * (`idle_in_transaction_session_timeout`). `0` as above. @default 0
+   */
+  idleInTransactionSessionTimeoutMillis?: number;
+  /** The name each connection shows in `pg_stat_activity` @default 'qauth' */
+  applicationName?: string;
 }
 
 /**

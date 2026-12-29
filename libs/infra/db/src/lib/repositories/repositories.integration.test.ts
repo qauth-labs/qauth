@@ -19,17 +19,26 @@
  * coverage gate (vitest.config.mts) exclude it — CI runs it via the dedicated
  * `test-integration` target in the `integration` job of ci.yml.
  */
+import { randomUUID } from 'node:crypto';
+
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbClient, RefreshToken, RefreshTokensRepository } from '../../types';
 import { oauthClients, oauthConsents, refreshTokens } from '../schema';
 import {
+  CONSENT_MAX_RESOURCES,
+  CONSENT_RESOURCE_SCOPES_MAX_BYTES,
+  CONSENT_RESOURCE_SCOPES_TARGET_BYTES,
+} from '../schema/consents';
+import {
   createApiKeysRepository,
   createAuditLogsRepository,
   createAuthorizationCodesRepository,
+  createOAuthClientSecretsRepository,
   createOAuthClientsRepository,
   createOAuthConsentsRepository,
   createRealmsRepository,
@@ -42,8 +51,7 @@ import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 
 describe('repository integration (real Postgres)', () => {
   let ctx: IntegrationDb | undefined;
-  // Resolved in beforeAll (Docker probe is async — avoids top-level await,
-  // which the lib's CommonJS typecheck disallows). When Docker is absent each
+  // Resolved in beforeAll (the Docker probe is async). When Docker is absent each
   // test self-skips so non-Docker lanes stay green instead of failing.
   let dockerUp = false;
 
@@ -109,6 +117,88 @@ describe('repository integration (real Postgres)', () => {
       grantTypes: ['authorization_code', 'refresh_token'],
     });
   }
+
+  // --- the secrets of a client whose authentication method changes -----------
+
+  describe('oauth clients: a change of authentication method retires the secrets', () => {
+    type Method = 'none' | 'private_key_jwt' | 'client_secret_basic' | 'client_secret_post';
+    const WRITES = ['update', 'updateByAdmin', 'updateByImport'] as const;
+
+    async function secretClient(realmId: string) {
+      const clients = createOAuthClientsRepository(db().database.db);
+      return clients.create({
+        realmId,
+        clientId: 'secret-client',
+        clientSecretHash: 'first-hash',
+        name: 'Secret client',
+        redirectUris: [],
+        scopes: ['read:foo'],
+        grantTypes: ['client_credentials'],
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      });
+    }
+
+    it.each(WRITES)('%s: no old secret comes back with a secret method', async (write) => {
+      const realm = await seedRealm();
+      const client = await secretClient(realm.id);
+      const clients = createOAuthClientsRepository(db().database.db);
+      const secrets = createOAuthClientSecretsRepository(db().database.db);
+      await db().database.db.transaction((tx) =>
+        secrets.add(
+          { realmId: realm.id, clientId: client.id, secretHash: 'second-hash', label: 'Second' },
+          tx
+        )
+      );
+      const move = (tokenEndpointAuthMethod: Method) =>
+        clients[write](realm.id, client.id, { tokenEndpointAuthMethod });
+
+      const away = await move('private_key_jwt');
+      expect(away.clientSecretHash).not.toBe('first-hash');
+      expect(await secrets.listByClient(realm.id, client.id)).toEqual([]);
+
+      const back = await move('client_secret_post');
+      const held = await secrets.listByClient(realm.id, client.id);
+      expect(held.map((secret) => secret.secretHash)).toEqual([back.clientSecretHash]);
+      expect(['first-hash', 'second-hash']).not.toContain(back.clientSecretHash);
+    });
+
+    it('retires what a client moved away before kept, when it returns', async () => {
+      const realm = await seedRealm();
+      const client = await secretClient(realm.id);
+      const clients = createOAuthClientsRepository(db().database.db);
+      const secrets = createOAuthClientSecretsRepository(db().database.db);
+      // As a node of the previous release moves it: the method alone.
+      await db().database.pool.query(
+        "UPDATE oauth_clients SET token_endpoint_auth_method = 'none' WHERE id = $1",
+        [client.id]
+      );
+      expect(await secrets.listByClient(realm.id, client.id)).toHaveLength(1);
+
+      await clients.update(realm.id, client.id, {
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      });
+
+      const held = await secrets.listByClient(realm.id, client.id);
+      expect(held.map((secret) => secret.secretHash)).not.toContain('first-hash');
+    });
+
+    it.each(WRITES)('%s: a change between two secret methods keeps the secret', async (write) => {
+      const realm = await seedRealm();
+      const client = await secretClient(realm.id);
+      const clients = createOAuthClientsRepository(db().database.db);
+      const secrets = createOAuthClientSecretsRepository(db().database.db);
+
+      const updated = await clients[write](realm.id, client.id, {
+        name: 'Renamed',
+        tokenEndpointAuthMethod: 'client_secret_post',
+      });
+
+      expect(updated.clientSecretHash).toBe('first-hash');
+      expect(
+        (await secrets.listByClient(realm.id, client.id)).map((secret) => secret.secretHash)
+      ).toEqual(['first-hash']);
+    });
+  });
 
   // --- authorization-code single-use (CAS) ---------------------------------
 
@@ -456,7 +546,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, other.id));
-      expect(otherRow[0].revoked).toBe(false);
+      expect(otherRow[0]?.revoked).toBe(false);
     });
 
     it('deleteExpired deletes a family whole once its newest token has expired, and keeps every family with a live token', async () => {
@@ -580,6 +670,25 @@ describe('repository integration (real Postgres)', () => {
       expect(await tokens.findByUserId(userB.id)).toHaveLength(1);
     });
 
+    it('revokeAllForUser revokes a token that expired since a refresh read it', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const tokens = createRefreshTokensRepository(db().database.db);
+      const read = await seedToken(user.id, client.id, 'f'.repeat(64), 'fam-x', {
+        familyId: undefined,
+        expiresAt: Date.now() - 1,
+      });
+
+      await tokens.revokeAllForUser(user.id, 'logout');
+
+      // The rotation of the request that read it finds nothing to spend.
+      const rotated = await db().database.db.transaction((tx) =>
+        tokens.revokeIfActive(read.id, 'rotated', tx)
+      );
+      expect(rotated).toBeUndefined();
+    });
+
     it('only one of two concurrent rotation compare-and-sets wins (race)', async () => {
       const realm = await seedRealm();
       const user = await seedUser(realm.id);
@@ -619,6 +728,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, token.id));
+      assert.isDefined(row);
       expect(row.revokedReason).toBe('rotated');
     });
 
@@ -653,6 +763,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, alreadyRevoked.id));
+      assert.isDefined(previous);
       expect(previous.revokedReason).toBe('rotated');
     });
 
@@ -751,6 +862,7 @@ describe('repository integration (real Postgres)', () => {
           .database.db.select()
           .from(refreshTokens)
           .where(eq(refreshTokens.id, rotation.child.id));
+        assert.isDefined(child);
         expect(child.revoked).toBe(true);
         expect(child.revokedReason).not.toBe('rotated');
       });
@@ -807,7 +919,7 @@ describe('repository integration (real Postgres)', () => {
             WHERE locktype = 'advisory' AND NOT granted
               AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
         );
-        if (Number(rows[0].waiting) >= count) return;
+        if (Number(defined(rows[0]).waiting) >= count) return;
         if (Date.now() > deadline) {
           throw new Error(`expected ${count} sessions waiting on an advisory lock`);
         }
@@ -899,6 +1011,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, parent.id));
+      assert.isDefined(stored);
       expect(stored.revokedReason).toBe('first_party_profile_removed');
     });
 
@@ -996,6 +1109,7 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, id));
+      assert.isDefined(row);
       return row;
     }
 
@@ -1150,7 +1264,9 @@ describe('repository integration (real Postgres)', () => {
       await seedCode('other-session-code', other.id);
       await seedCode('no-session-code');
 
-      expect(await codes.invalidateForSessions(user.id, [opened.id])).toBe(1);
+      // More sessions than one statement takes parameters for.
+      const many = [...Array.from({ length: 70_000 }, () => randomUUID()), opened.id];
+      expect(await codes.invalidateForSessions(user.id, many)).toBe(1);
       expect(await codes.findByCode(realm.id, 'opened-code')).toBeUndefined();
       expect(await codes.findByCode(realm.id, 'other-session-code')).toBeDefined();
       expect(await codes.findByCode(realm.id, 'no-session-code')).toBeDefined();
@@ -1207,7 +1323,12 @@ describe('repository integration (real Postgres)', () => {
       const othersAtTheSameTime = await seedToken('other-user-hash', other.id, openedAt);
 
       expect(
-        await tokens.revokeFamiliesOfSignIns(user.id, [openedAt], 'new_credential_removed')
+        await tokens.revokeFamiliesOfSignIns(
+          user.id,
+          // More times than one statement takes parameters for.
+          [...Array.from({ length: 70_000 }, (_, n) => n + 1), openedAt],
+          'new_credential_removed'
+        )
       ).toBe(3);
       const rows = await db()
         .database.db.select({
@@ -1448,7 +1569,7 @@ describe('repository integration (real Postgres)', () => {
         .from(oauthConsents)
         .where(eq(oauthConsents.id, grant.id));
       expect(all).toHaveLength(1);
-      expect(all[0].revokedAt).toBeTypeOf('number');
+      expect(all[0]?.revokedAt).toBeTypeOf('number');
     });
 
     it('upsertGrant unions scopes on the active row instead of dropping any', async () => {
@@ -1486,6 +1607,131 @@ describe('repository integration (real Postgres)', () => {
         [a]: ['read:foo', 'write:foo'],
         [b]: ['write:foo'],
       });
+    });
+
+    it('keeps a bounded number of resources, always the ones granted now', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const consents = createOAuthConsentsRepository(db().database.db);
+      const batch = (n: number) =>
+        Array.from({ length: 10 }, (_, i) => `https://r${n}-${i}.example/`);
+
+      for (let n = 0; n < 11; n += 1) {
+        const grant = await consents.upsertGrant(realm.id, user.id, client.id, [`s${n}`], batch(n));
+        expect(grant.resourceScopes).toMatchObject(
+          Object.fromEntries(batch(n).map((uri) => [uri, [`s${n}`]]))
+        );
+      }
+
+      const stored = await consents.findActive(realm.id, user.id, client.id);
+      assert.isDefined(stored);
+      expect(Object.keys(stored.resourceScopes)).toHaveLength(CONSENT_MAX_RESOURCES);
+      // What is left was approved, each with its own scopes; nothing was added.
+      for (const [uri, scopes] of Object.entries(stored.resourceScopes)) {
+        expect(scopes).toEqual([`s${/r(\d+)-/.exec(uri)?.[1]}`]);
+      }
+      expect(stored.scopes).toHaveLength(11);
+    });
+
+    it('keeps a bounded record of long resources', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const consents = createOAuthConsentsRepository(db().database.db);
+      const batch = (n: number) =>
+        Array.from({ length: 10 }, (_, i) => `https://r${n}-${i}.example/${'p'.repeat(1_500)}`);
+
+      let last = await consents.upsertGrant(realm.id, user.id, client.id, ['openid'], batch(0));
+      for (let n = 1; n < 8; n += 1) {
+        last = await consents.upsertGrant(realm.id, user.id, client.id, ['openid'], batch(n));
+      }
+      expect(Object.keys(last.resourceScopes)).toEqual(expect.arrayContaining(batch(7)));
+      expect(JSON.stringify(last.resourceScopes).length).toBeLessThanOrEqual(
+        CONSENT_RESOURCE_SCOPES_TARGET_BYTES
+      );
+      expect(Object.keys(last.resourceScopes).length).toBeGreaterThan(30);
+    });
+
+    it('brings an oversized record back inside its bounds, with the scopes of the resource granted', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const { db: database, pool } = db().database;
+      const consents = createOAuthConsentsRepository(database);
+      const kept = 'https://kept.example/';
+      const grant = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo'], [kept]);
+      await pool.query(
+        `UPDATE oauth_consents SET resource_scopes = resource_scopes || (
+           SELECT jsonb_object_agg('https://s' || i || '.example/' || repeat('p', 1000), '["openid"]'::jsonb)
+           FROM generate_series(1, 500) i) WHERE id = $1`,
+        [grant.id]
+      );
+
+      const merged = await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['write:foo'],
+        [kept, 'https://new.example/']
+      );
+      expect(merged.resourceScopes).toEqual({
+        [kept]: ['read:foo', 'write:foo'],
+        'https://new.example/': ['write:foo'],
+      });
+    });
+
+    it('reads one consent of its user, and a page, without the resources', async () => {
+      const [realm, otherRealm] = [await seedRealm(), await seedRealm('other')];
+      const [user, other] = [await seedUser(realm.id), await seedUser(realm.id)];
+      const client = await seedClient(realm.id);
+      const consents = createOAuthConsentsRepository(db().database.db);
+      const grant = await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['openid'],
+        ['https://a.example/']
+      );
+
+      const found = await consents.findActiveSummaryForUser(realm.id, user.id, grant.id);
+      assert.isDefined(found);
+      expect(found).toMatchObject({
+        id: grant.id,
+        oauthClientId: client.id,
+        clientClientId: client.clientId,
+        scopes: ['openid'],
+      });
+      expect(found).not.toHaveProperty('resourceScopes');
+      expect(await consents.pageActiveSummariesForUser(realm.id, user.id, { limit: 5 })).toEqual([
+        found,
+      ]);
+      expect(await consents.findActiveSummaryForUser(realm.id, other.id, grant.id)).toBeUndefined();
+      expect(
+        await consents.findActiveSummaryForUser(otherRealm.id, user.id, grant.id)
+      ).toBeUndefined();
+      await consents.revoke(realm.id, grant.id);
+      expect(await consents.findActiveSummaryForUser(realm.id, user.id, grant.id)).toBeUndefined();
+    });
+
+    it('refuses a record past the size the table allows', async () => {
+      const realm = await seedRealm();
+      const user = await seedUser(realm.id);
+      const client = await seedClient(realm.id);
+      const { db: database, pool } = db().database;
+      const grant = await createOAuthConsentsRepository(database).upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['openid']
+      );
+      await expect(
+        pool.query(
+          `UPDATE oauth_consents SET resource_scopes = jsonb_build_object('u', jsonb_build_array(repeat('p', $2::int)))
+           WHERE id = $1`,
+          [grant.id, CONSENT_RESOURCE_SCOPES_MAX_BYTES]
+        )
+      ).rejects.toMatchObject({ constraint: 'oauth_consents_resource_scopes_size' });
     });
 
     it('a grant without a resource records none (column default)', async () => {
@@ -1803,6 +2049,109 @@ describe('repository integration (real Postgres)', () => {
     });
   });
 
+  // --- Unused CIMD clients -------------------------------------------------
+
+  describe('oauth_clients — the purge of unused CIMD clients', () => {
+    const LATER = () => Date.now() + 60_000;
+
+    async function stored(realmId: string, name: string) {
+      return createOAuthClientsRepository(db().database.db).upsertCimdClient({
+        realmId,
+        clientId: `https://${name}.example.com/client.json`,
+        clientSecretHash: 'sentinel-hash',
+        name,
+        redirectUris: ['https://app.example.com/cb'],
+        tokenEndpointAuthMethod: 'none' as const,
+        enabled: true,
+        metadata: { registrationType: 'cimd' },
+      });
+    }
+
+    async function left(): Promise<string[]> {
+      const { rows } = await db().database.pool.query<{ name: string }>(
+        `SELECT name FROM oauth_clients ORDER BY name`
+      );
+      return rows.map(({ name }) => name);
+    }
+
+    it('deletes those that never obtained a token, more than one batch of them', async () => {
+      const realm = await seedRealm('unused-cimd-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      await stored(realm.id, 'first');
+      await db().database.pool.query(
+        `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris, metadata, unused_since)
+         SELECT $1, 'https://h' || n || '.example.com/c.json', 'x', 'h' || n, '[]',
+                '{"registrationType": "cimd"}', 1
+           FROM generate_series(1, 1100) n`,
+        [realm.id]
+      );
+      // One stored just now is not old enough.
+      await expect(clients.deleteUnusedCimdClients(Date.now() - 60_000)).resolves.toBe(1100);
+      expect(await left()).toEqual(['first']);
+      await expect(clients.deleteUnusedCimdClients(LATER())).resolves.toBe(1);
+      expect(await left()).toEqual([]);
+    });
+
+    it('keeps one that obtained a token, and resolving its document again changes nothing', async () => {
+      const realm = await seedRealm('used-cimd-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      const used = await stored(realm.id, 'used');
+      expect(used.unusedSince).toEqual(expect.any(Number));
+      await clients.markCimdClientUsed(used.id);
+      expect((await stored(realm.id, 'used')).unusedSince).toBeNull();
+
+      const waiting = await stored(realm.id, 'waiting');
+      expect((await stored(realm.id, 'waiting')).unusedSince).toBe(waiting.unusedSince);
+
+      await expect(clients.deleteUnusedCimdClients(LATER())).resolves.toBe(1);
+      expect(await left()).toEqual(['used']);
+    });
+
+    it('keeps one that something names or an operator configured, and every other kind', async () => {
+      const realm = await seedRealm('named-cimd-realm');
+      const user = await seedUser(realm.id);
+      const { pool } = db().database;
+      const clients = createOAuthClientsRepository(db().database.db);
+
+      const consented = await stored(realm.id, 'consented');
+      await pool.query(
+        `INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
+         VALUES ($1, $2, $3, '["openid"]')`,
+        [user.id, consented.id, realm.id]
+      );
+      const coded = await stored(realm.id, 'coded');
+      await createAuthorizationCodesRepository(db().database.db).create({
+        code: 'live',
+        oauthClientId: coded.id,
+        userId: user.id,
+        redirectUri: 'https://app.example.com/cb',
+        codeChallenge: 'challenge',
+        codeChallengeMethod: 'S256',
+        scopes: ['openid'],
+        expiresAt: LATER(),
+      });
+      const off = await stored(realm.id, 'disabled');
+      await pool.query('UPDATE oauth_clients SET enabled = false WHERE id = $1', [off.id]);
+      const lifted = await stored(realm.id, 'was suspended');
+      await pool.query('UPDATE oauth_clients SET suspended = true WHERE id = $1', [lifted.id]);
+      await pool.query('UPDATE oauth_clients SET suspended = false WHERE id = $1', [lifted.id]);
+      const granted = await stored(realm.id, 'granted');
+      await pool.query(`UPDATE oauth_clients SET scopes = '["read:foo"]' WHERE id = $1`, [
+        granted.id,
+      ]);
+      // An ordinary client never has the time.
+      expect((await seedClient(realm.id)).unusedSince).toBeNull();
+      await stored(realm.id, 'unused');
+
+      await expect(clients.deleteUnusedCimdClients(LATER())).resolves.toBe(1);
+      expect(await left()).toEqual(
+        ['Client A', 'coded', 'consented', 'disabled', 'granted', 'was suspended'].sort((a, b) =>
+          a.localeCompare(b)
+        )
+      );
+    });
+  });
+
   // --- CIMD upsert never re-enables a row ----------------------------------
 
   describe('oauth_clients — upsertCimdClient narrows `enabled` only', () => {
@@ -2052,9 +2401,9 @@ describe('repository integration (real Postgres)', () => {
       const activity = await audit.findByRealmAndActorClientId(realm.id, 'agent-a');
       expect(activity).toHaveLength(2);
       // Newest first (created_at desc).
-      expect(activity[0].event).toBe('oauth.stepup.elevation');
-      expect(activity[0].scopeMode).toBe('exec');
-      expect(activity[1].scopeMode).toBe('readonly');
+      expect(activity[0]?.event).toBe('oauth.stepup.elevation');
+      expect(activity[0]?.scopeMode).toBe('exec');
+      expect(activity[1]?.scopeMode).toBe('readonly');
       // Strictly scoped to agent-a — agent-b's action is not returned.
       expect(activity.every((r) => r.actorClientId === 'agent-a')).toBe(true);
 
@@ -2063,7 +2412,7 @@ describe('repository integration (real Postgres)', () => {
         eventType: 'token',
       });
       expect(tokenOnly).toHaveLength(1);
-      expect(tokenOnly[0].event).toBe('oauth.token.exchange.success');
+      expect(tokenOnly[0]?.event).toBe('oauth.token.exchange.success');
     });
 
     it('findByRealmAndActorClientId is REALM-ISOLATED — same client_id in two realms does not leak', async () => {
@@ -2101,13 +2450,13 @@ describe('repository integration (real Postgres)', () => {
 
       const activityA = await audit.findByRealmAndActorClientId(realmA.id, 'agent-shared');
       expect(activityA).toHaveLength(1);
-      expect(activityA[0].userId).toBe(userA.id);
-      expect(activityA[0].scopeMode).toBe('readonly');
+      expect(activityA[0]?.userId).toBe(userA.id);
+      expect(activityA[0]?.scopeMode).toBe('readonly');
 
       const activityB = await audit.findByRealmAndActorClientId(realmB.id, 'agent-shared');
       expect(activityB).toHaveLength(1);
-      expect(activityB[0].userId).toBe(userB.id);
-      expect(activityB[0].scopeMode).toBe('exec');
+      expect(activityB[0]?.userId).toBe(userB.id);
+      expect(activityB[0]?.scopeMode).toBe('exec');
     });
   });
 
@@ -2153,7 +2502,7 @@ describe('repository integration (real Postgres)', () => {
       ).rejects.toBeInstanceOf(UniqueConstraintError);
 
       // listByClient returns the live key.
-      const listed = await apiKeys.listByClient(realm.id, client.id);
+      const listed = await apiKeys.listByClient(realm.id, client.id, 10);
       expect(listed.map((k) => k.id)).toContain(created.id);
 
       // Revoke stamps revokedAt; a second revoke is idempotent (revokedAt unchanged).

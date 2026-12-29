@@ -25,6 +25,7 @@ status: proposed
 title: The account chooser
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 samples:
   accounts:
     - { identifier: alice@example.com, state: 'Signed in, last used on this browser' }

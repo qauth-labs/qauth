@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -243,7 +244,10 @@ describe('first-party profile write paths and the provisioned system client (rea
   });
 
   it('a management call before provisioning creates a placeholder that holds no secret and no profile', async () => {
-    const early = await listClients(await managementToken('early@example.test'));
+    const token = await managementToken('early@example.test');
+    // The helper that signs the token makes its client; before provisioning there is none.
+    await app().dbPool.query(`DELETE FROM oauth_clients WHERE client_id = 'system'`);
+    const early = await listClients(token);
     expect(early.statusCode, early.body).toBe(200);
 
     const { rows } = await app().dbPool.query<{
@@ -304,7 +308,7 @@ describe('first-party profile write paths and the provisioned system client (rea
     );
     expect(rows).toEqual([
       {
-        id: placeholder.id,
+        id: defined(placeholder).id,
         token_endpoint_auth_method: 'private_key_jwt',
         first_party_profile: 'web_redirect',
         first_party_policy: null,

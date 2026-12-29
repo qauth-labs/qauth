@@ -27,6 +27,7 @@ status: captured
 title: The admin console's realm settings screens
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: RealmSettings.task }
 changes: { key: RealmSettings.changes }
 samples:
@@ -42,12 +43,10 @@ samples:
   placeholders: '{realm}'
   key: ceremony.sign-in.heading
   seconds: '30'
-  attempts: '100'
-  window: '60'
-  lockout: '60'
-  free: '5'
+  attempts: '5'
+  lockout: '900'
   first: '1'
-  longest: '15'
+  ceiling: '100'
 
 focus:
   saved: outcome
@@ -203,7 +202,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: libs/ui/src/primitives/setting-row.tsx:103
+    source: libs/ui/src/primitives/setting-row.tsx:117
   docsLink:
     type: action
     component: LinkButton
@@ -223,7 +222,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: libs/ui/src/primitives/setting-row.tsx:131
+    source: libs/ui/src/primitives/setting-row.tsx:145
 
   # The login screen.
   loginSection:
@@ -464,7 +463,7 @@ nodes:
     text: { key: RealmSettings.consoleOrigin }
     when: "edit == 'invalid' and screen == 'login'"
     in: [editing, previewFailed]
-    source: libs/ui/src/primitives/setting-row.tsx:140
+    source: libs/ui/src/primitives/setting-row.tsx:154
 
   # The sessions and tokens screen.
   sessionsSection:
@@ -651,7 +650,7 @@ nodes:
     text: { key: RealmSettings.integer, params: { min: min, max: max } }
     when: "edit == 'invalid' and screen in ['sessions', 'email', 'retention', 'signIn', 'passwordPolicy', 'bruteForce']"
     in: [editing, previewFailed]
-    source: libs/ui/src/primitives/setting-row.tsx:140
+    source: libs/ui/src/primitives/setting-row.tsx:154
 
   # The email screen: every change is a security change.
   emailSecurity:
@@ -1062,7 +1061,7 @@ nodes:
     text: { key: Brand.contrastLow, params: { ratio: lowRatio, min: min } }
     when: "screen == 'brand' and contrast == 'low' and edit == 'invalid'"
     in: [editing, previewFailed]
-    source: libs/ui/src/primitives/setting-row.tsx:140
+    source: libs/ui/src/primitives/setting-row.tsx:154
   fontSelect:
     type: field
     component: Select
@@ -1283,7 +1282,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/localization-settings.tsx:172
+    source: apps/admin-console/src/components/localization-settings.tsx:192
   localizationSectionBody:
     type: text
     component: Text
@@ -1301,14 +1300,14 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/localization-settings.tsx:173
+    source: apps/admin-console/src/components/localization-settings.tsx:193
   noOverrides:
     type: text
     component: Text
     text: { key: Localization.none }
     when: "screen == 'localization' and edit == 'none'"
     in: [editing, saved]
-    source: apps/admin-console/src/components/localization-settings.tsx:258
+    source: apps/admin-console/src/components/localization-settings.tsx:278
   # One for each override of the language: its key labels it.
   overrideField:
     type: field
@@ -1318,14 +1317,18 @@ nodes:
     value: { literal: 'Sign in to {realm}' }
     when: "screen == 'localization' and edit != 'none'"
     in: [editing, previewing, previewFailed, reviewing, saving, notMade]
-    source: apps/admin-console/src/components/localization-settings.tsx:280
+    source: apps/admin-console/src/components/localization-settings.tsx:300
   overrideProblem:
     type: text
     component: Text
-    text: { oneOf: [Localization.missing, Localization.extra, Localization.empty] }
+    text:
+      {
+        oneOf:
+          [Localization.missing, Localization.extra, Localization.brackets, Localization.empty],
+      }
     when: "screen == 'localization' and edit == 'invalid'"
     in: [editing, previewFailed]
-    source: apps/admin-console/src/components/localization-settings.tsx:297
+    source: apps/admin-console/src/components/localization-settings.tsx:317
   removeOverrideButton:
     type: action
     component: Button
@@ -1336,7 +1339,7 @@ nodes:
     when: "screen == 'localization' and edit != 'none'"
     in: [editing, previewing, previewFailed, reviewing, saving, notMade]
     disabledIn: [previewing, reviewing, saving, notMade]
-    source: apps/admin-console/src/components/localization-settings.tsx:302
+    source: apps/admin-console/src/components/localization-settings.tsx:322
   addOverrideField:
     type: field
     component: TextField
@@ -1356,7 +1359,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/localization-settings.tsx:326
+    source: apps/admin-console/src/components/localization-settings.tsx:346
   addOverrideButton:
     type: action
     component: Button
@@ -1389,7 +1392,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/localization-settings.tsx:346
+    source: apps/admin-console/src/components/localization-settings.tsx:366
 
   # The sign-in methods screen (#696). The sign-in reads every setting on it on each step (#1504), so a save reaches
   # the sign-ins in progress. Unticking a method the realm allows today says whom it locks out, before the review:
@@ -2035,7 +2038,8 @@ nodes:
       ]
     source: apps/admin-console/src/components/sign-in-settings.tsx:420
 
-  # The brute-force screen (#696): the thresholds within the floor, the bot challenge, and what the server fixes.
+  # The brute-force screen (#696): when the realm's failure ladder starts to wait and its longest wait, within the floor
+  # (#1603), the bot challenge, and what the server fixes.
   bruteForceSection:
     type: text
     component: Heading
@@ -2054,7 +2058,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:478
+    source: apps/admin-console/src/components/sign-in-settings.tsx:480
   bruteForceSectionBody:
     type: text
     component: Text
@@ -2072,27 +2076,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:478
-  lockoutEnabledBox:
-    type: field
-    component: Checkbox
-    role: checkbox
-    text: { key: BruteForce.enabledText }
-    checked: true
-    when: "screen == 'bruteForce'"
-    in:
-      [
-        editing,
-        sealingPassword,
-        previewing,
-        previewFailed,
-        reviewing,
-        saving,
-        steppingUp,
-        notMade,
-        saved,
-      ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:482
+    source: apps/admin-console/src/components/sign-in-settings.tsx:480
   maxAttemptsField:
     type: field
     component: TextField
@@ -2112,27 +2096,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:495
-  windowField:
-    type: field
-    component: TextField
-    role: spinbutton
-    text: { key: BruteForce.window }
-    value: { literal: '900' }
-    when: "screen == 'bruteForce'"
-    in:
-      [
-        editing,
-        sealingPassword,
-        previewing,
-        previewFailed,
-        reviewing,
-        saving,
-        steppingUp,
-        notMade,
-        saved,
-      ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:510
+    source: apps/admin-console/src/components/sign-in-settings.tsx:484
   lockoutField:
     type: field
     component: TextField
@@ -2152,7 +2116,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:525
+    source: apps/admin-console/src/components/sign-in-settings.tsx:499
   challengeSection:
     type: text
     component: Heading
@@ -2171,7 +2135,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:541
+    source: apps/admin-console/src/components/sign-in-settings.tsx:515
   challengeAtSignUpBox:
     type: field
     component: Checkbox
@@ -2191,7 +2155,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:545
+    source: apps/admin-console/src/components/sign-in-settings.tsx:519
   difficultyField:
     type: field
     component: TextField
@@ -2211,7 +2175,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:558
+    source: apps/admin-console/src/components/sign-in-settings.tsx:532
   providerFact:
     type: text
     component: Text
@@ -2229,7 +2193,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:573
+    source: apps/admin-console/src/components/sign-in-settings.tsx:547
   providerValue:
     type: text
     component: Text
@@ -2247,7 +2211,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:573
+    source: apps/admin-console/src/components/sign-in-settings.tsx:547
   fixedSection:
     type: text
     component: Heading
@@ -2266,7 +2230,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:589
+    source: apps/admin-console/src/components/sign-in-settings.tsx:563
   floorFact:
     type: text
     component: Text
@@ -2284,15 +2248,11 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:593
+    source: apps/admin-console/src/components/sign-in-settings.tsx:567
   floorValue:
     type: text
     component: Text
-    text:
-      {
-        key: BruteForce.floorValue,
-        params: { attempts: attempts, window: window, lockout: lockout },
-      }
+    text: { key: BruteForce.floorValue, params: { attempts: attempts, lockout: lockout } }
     when: "screen == 'bruteForce'"
     in:
       [
@@ -2306,7 +2266,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:593
+    source: apps/admin-console/src/components/sign-in-settings.tsx:567
   ladderFact:
     type: text
     component: Text
@@ -2324,11 +2284,11 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:604
+    source: apps/admin-console/src/components/sign-in-settings.tsx:577
   ladderValue:
     type: text
     component: Text
-    text: { key: BruteForce.ladderValue, params: { free: free, first: first, longest: longest } }
+    text: { key: BruteForce.ladderValue, params: { first: first, ceiling: ceiling } }
     when: "screen == 'bruteForce'"
     in:
       [
@@ -2342,7 +2302,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:604
+    source: apps/admin-console/src/components/sign-in-settings.tsx:577
 
   # The environment posture screen (#696): tightening saves at once, loosening steps up.
   environmentSection:
@@ -2363,7 +2323,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:641
+    source: apps/admin-console/src/components/sign-in-settings.tsx:613
   environmentSectionBody:
     type: text
     component: Text
@@ -2381,7 +2341,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:641
+    source: apps/admin-console/src/components/sign-in-settings.tsx:613
   ceilingSelect:
     type: field
     component: Select
@@ -2401,7 +2361,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:645
+    source: apps/admin-console/src/components/sign-in-settings.tsx:617
 
   # The self-registration screen (#696): one scope or domain on each line of its lists.
   dcrSection:
@@ -2422,7 +2382,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:702
+    source: apps/admin-console/src/components/sign-in-settings.tsx:674
   dcrBody:
     type: text
     component: Text
@@ -2440,7 +2400,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:702
+    source: apps/admin-console/src/components/sign-in-settings.tsx:674
   dcrEnabledBox:
     type: field
     component: Checkbox
@@ -2460,7 +2420,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:706
+    source: apps/admin-console/src/components/sign-in-settings.tsx:678
   scopesField:
     type: field
     component: TextField
@@ -2480,7 +2440,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:719
+    source: apps/admin-console/src/components/sign-in-settings.tsx:691
   cimdSection:
     type: text
     component: Heading
@@ -2499,7 +2459,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:735
+    source: apps/admin-console/src/components/sign-in-settings.tsx:707
   cimdBody:
     type: text
     component: Text
@@ -2517,7 +2477,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:735
+    source: apps/admin-console/src/components/sign-in-settings.tsx:707
   cimdEnabledBox:
     type: field
     component: Checkbox
@@ -2537,7 +2497,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:739
+    source: apps/admin-console/src/components/sign-in-settings.tsx:711
   trustPolicySelect:
     type: field
     component: Select
@@ -2557,7 +2517,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:752
+    source: apps/admin-console/src/components/sign-in-settings.tsx:724
   trustedDomainsField:
     type: field
     component: TextField
@@ -2577,7 +2537,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:771
+    source: apps/admin-console/src/components/sign-in-settings.tsx:743
   deniedDomainsField:
     type: field
     component: TextField
@@ -2597,7 +2557,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:785
+    source: apps/admin-console/src/components/sign-in-settings.tsx:757
 
   # The resource server approval screen (#705): one setting, whether a developer's new resource server waits for an
   # admin (the queue of flows/admin/resource-servers).
@@ -2619,7 +2579,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:829
+    source: apps/admin-console/src/components/sign-in-settings.tsx:801
   approvalSectionBody:
     type: text
     component: Text
@@ -2637,7 +2597,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:830
+    source: apps/admin-console/src/components/sign-in-settings.tsx:802
   approvalRequiredBox:
     type: field
     component: Checkbox
@@ -2657,7 +2617,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:833
+    source: apps/admin-console/src/components/sign-in-settings.tsx:805
 
   # Under a list the screen refuses (#696).
   choicesError:
@@ -2789,11 +2749,12 @@ rules:
     rule: >-
       A draft the admin API would refuse is refused on the screen first, with why under its control: a number out of
       bounds, admin events kept fewer than 90 days, brand colours under 4.5:1, an override that drops or adds a
-      placeholder.
+      placeholder or a tag of its message.
   - id: fixed-values-read-only
     rule: >-
       What QAuth's code fixes for every realm (the passkey relying party and its lock, user verification, the
-      authenticator app codes, the brute-force floor, the failure ladder and the deployment's bot challenge provider)
+      authenticator app codes, the brute-force floor, what no realm sets of the failure ladder and the deployment's bot
+      challenge provider)
       is shown read-only beside the settings, each with what it does, its docs and the mark that it is fixed; no
       control edits it.
   - id: secret-write-only

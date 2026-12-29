@@ -37,6 +37,14 @@ scope:
     - "the sign-out itself and the admin API's checks of it (flows/admin/realm-sign-out,
       flows/admin/realm-sign-out-run)"
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/sessions
+    - POST /admin/v1-rc.0/realms/{realmId}/sessions/revoke-all
+    - GET /admin/v1-rc.0/realms/{realmId}/session-revocations/{revocationId}
+  admin-console:
+    - /sessions
+
 context:
   tab:
     values: [live, ended]

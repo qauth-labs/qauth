@@ -1,0 +1,236 @@
+/*
+ * The look of libs/ui on the screens delurio draws (kit.yaml), from the tokens of tokens.json and dark.json. A token is
+ * the custom property its path names: `color.surface.card` is `--color-surface-card`. `&` is the drawn screen; no rule
+ * leaves it. Each block says which component's classes it writes out; no colour or size is written here that a token
+ * holds.
+ */
+
+/* styles/base.css */
+& {
+  background: var(--color-surface-background);
+  color: var(--color-text-body);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-base);
+  line-height: var(--font-line-height-relaxed);
+}
+
+/* primitives/heading.tsx, level 2 */
+.q-heading {
+  margin: 0;
+  color: var(--color-text-foreground);
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--font-line-height-snug);
+  text-wrap: balance;
+}
+
+/* primitives/text.tsx */
+.q-text,
+.q-term,
+.q-quote {
+  margin: 0;
+  text-wrap: pretty;
+}
+.q-term {
+  color: var(--color-text-muted-foreground);
+  font-size: var(--font-size-sm);
+}
+.q-quote {
+  border-left: 2px solid var(--color-line-border);
+  padding-left: calc(var(--space-unit) * 3);
+}
+.q-code {
+  color: var(--color-text-foreground);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+.q-image {
+  display: inline-block;
+  min-width: calc(var(--space-unit) * 24);
+  min-height: calc(var(--space-unit) * 24);
+  border: 1px solid var(--color-line-border);
+  background: var(--color-surface-muted);
+}
+
+/* A text in a tone keeps the page's background */
+.q-text.q-success,
+.q-item.q-success {
+  color: var(--color-feedback-success);
+}
+.q-text.q-warning,
+.q-item.q-warning {
+  color: var(--color-feedback-warning);
+}
+.q-text.q-danger,
+.q-item.q-danger {
+  color: var(--color-feedback-destructive);
+}
+.q-text.q-neutral {
+  color: var(--color-text-muted-foreground);
+}
+
+/* primitives/button.tsx */
+.q-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: calc(var(--space-unit) * 9);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  padding: calc(var(--space-unit) * 1.5) calc(var(--space-unit) * 4);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--font-line-height-normal);
+}
+.q-button.q-primary {
+  background: var(--color-primary-primary);
+  color: var(--color-primary-primary-foreground);
+}
+.q-button.q-secondary {
+  background: var(--color-surface-secondary);
+  color: var(--color-text-secondary-foreground);
+}
+.q-button.q-outline {
+  border-color: var(--color-line-input);
+  background: var(--color-surface-background);
+  color: var(--color-text-foreground);
+}
+.q-button.q-danger {
+  border-color: var(--color-feedback-destructive);
+  background: var(--color-surface-destructive-surface);
+  color: var(--color-feedback-destructive);
+}
+.q-button:disabled {
+  opacity: 0.5;
+}
+
+/* primitives/link.tsx */
+.q-link {
+  color: var(--color-text-primary-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.q-link.q-danger {
+  color: var(--color-feedback-destructive);
+}
+
+/* primitives/form-field.tsx, label.tsx and input.tsx */
+.q-field {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-unit) * 1.5);
+}
+.q-label {
+  color: var(--color-text-foreground);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--font-line-height-tight);
+}
+.q-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(var(--space-unit) * 9);
+  border: 1px solid var(--color-line-input);
+  border-radius: var(--radius-control);
+  background: transparent;
+  padding: var(--space-unit) calc(var(--space-unit) * 3);
+  color: var(--color-text-foreground);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+}
+.q-input:disabled {
+  background: var(--color-surface-muted);
+  opacity: 0.5;
+}
+
+/* interactive/checkbox.tsx */
+.q-choice {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: calc(var(--space-unit) * 2);
+  color: var(--color-text-foreground);
+  font-size: var(--font-size-sm);
+}
+.q-choice input {
+  flex-shrink: 0;
+  margin-top: var(--space-unit);
+  accent-color: var(--color-primary-primary);
+}
+
+/* Lists, groups and primitives/data-table.tsx */
+.q-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-unit) * 2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.q-group,
+.q-region,
+.q-listbox,
+.q-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-unit) * 2);
+}
+.q-listbox {
+  border: 1px solid var(--color-line-border);
+  background: var(--color-surface-popover);
+  padding: var(--space-unit);
+  color: var(--color-text-popover-foreground);
+}
+.q-option {
+  padding: calc(var(--space-unit) * 1.5) calc(var(--space-unit) * 2);
+  font-size: var(--font-size-sm);
+}
+.q-table {
+  border-top: 1px solid var(--color-line-border);
+  border-bottom: 1px solid var(--color-line-border);
+  font-size: var(--font-size-sm);
+}
+.q-cell {
+  padding: calc(var(--space-unit) * 2) 0;
+  overflow-wrap: anywhere;
+}
+.q-columnheader {
+  color: var(--color-text-muted-foreground);
+  font-weight: var(--font-weight-medium);
+}
+
+/* primitives/alert.tsx */
+.q-alert,
+.q-status {
+  border: 1px solid var(--color-line-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+  padding: calc(var(--space-unit) * 2) calc(var(--space-unit) * 3);
+  color: var(--color-text-foreground);
+  font-size: var(--font-size-sm);
+}
+.q-alert.q-success,
+.q-status.q-success {
+  border-color: var(--color-feedback-success);
+  background: var(--color-surface-success-surface);
+  color: var(--color-feedback-success);
+}
+.q-alert.q-warning,
+.q-status.q-warning {
+  border-color: var(--color-feedback-warning);
+  background: var(--color-surface-warning-surface);
+  color: var(--color-feedback-warning);
+}
+.q-alert.q-danger,
+.q-status.q-danger {
+  border-color: var(--color-feedback-destructive);
+  background: var(--color-surface-destructive-surface);
+  color: var(--color-feedback-destructive);
+}
+.q-progress {
+  width: 100%;
+  accent-color: var(--color-primary-primary);
+}

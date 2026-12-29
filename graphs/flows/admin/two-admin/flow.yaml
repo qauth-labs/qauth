@@ -44,6 +44,16 @@ scope:
     - 'which operation is ticked: the checkboxes change the page alone, and what the change takes (needs) stands for
       them'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/security-operations
+    - GET /admin/v1-rc.0/realms/{realmId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/policies
+    - POST /admin/v1-rc.0/realms/{realmId}/policies/preview
+    - GET /admin/v1-rc.0/realms/{realmId}/admins
+  admin-console:
+    - /two-admin
+
 context:
   needs:
     values: [none, one, two]

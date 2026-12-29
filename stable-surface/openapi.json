@@ -773,7 +773,7 @@
               "rejected",
               "disabled"
             ],
-            "description": "pending: waiting for an administrator; approved: in force; rejected: an administrator did not approve it; disabled: an administrator turned it off. Only an approved resource server is in force: a token request that names any other is refused (invalid_target)."
+            "description": "pending: waiting for an administrator; approved: in force; rejected: an administrator did not approve it; disabled: an administrator turned it off. Only an approved resource server is in force. A token request that names a disabled one, or one an administrator approved before, is refused (invalid_target); one never approved is treated as a URL no one registered."
           },
           "createdAt": {
             "type": "string",
@@ -1951,6 +1951,143 @@
           },
           "415": {
             "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/authorization-error/{errorId}": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "The page an interaction ends on when its authorization request ends in an error and no operator provisioned the client: it shows the error (HTTP 400) and a link that carries the full error response to the redirect URI, as /oauth/authorize does. The server sends the browser here itself; the address works for ten minutes. An unknown or expired one gets the page of a sign-in that is over or, in a realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy), 303 to that page with code=interaction_expired.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "errorId",
+            "required": true,
+            "description": "The random id the server gave the error."
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/brand/logo/{digest}": {
+      "get": {
+        "tags": [
+          "Interaction"
+        ],
+        "description": "A logo of the realm’s brand (#1599), light or dark, a PNG an admin uploaded, at the path a step read’s `brand.logo` names. `digest` is the SHA-256 of the image in hex, so the answer never changes and is cached for good; one the realm does not have, or no longer has, is 404. Unauthenticated.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "in": "path",
+            "name": "digest",
+            "required": true
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "The image.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "description": "The bytes of the PNG."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3582,7 +3719,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Unlink one of the token's user's upstream accounts: the account no longer signs in through its provider. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
+        "description": "Unlink one of the token's user's upstream accounts: the account no longer signs in through its provider, and the browser sessions, codes and refresh tokens of the sign-ins through it end, as does every sign-in in progress; the session the token names stays. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
         "parameters": [
           {
             "schema": {
@@ -3860,7 +3997,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Unlink one of the token's user's wallets: its credential no longer signs in to the account. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
+        "description": "Unlink one of the token's user's wallets: its credential no longer signs in to the account, and the account's other browser sessions, its codes, its refresh tokens and every sign-in in progress end; the session the token names stays. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The account's last way to sign in is 409 last_credential; one of another user is 404, as one that does not exist.",
         "parameters": [
           {
             "schema": {
@@ -5639,7 +5776,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Issue a new set of ten recovery codes for the token's user, answered once; every code of the old set stops working. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. An account without a second factor or a passkey is 409 conflict. The \"recovery codes regenerated\" notice goes out.",
+        "description": "Issue a new set of ten recovery codes for the token's user, answered once; every code of the old set stops working. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. An account without a second factor or a passkey is 409 conflict, and so is a sign-in with the password alone while a second factor of the account is new. The \"recovery codes regenerated\" notice goes out.",
         "security": [
           {
             "bearerAuth": []
@@ -6719,7 +6856,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Start changing the token's account's sign-in address (`use: sign_in`, an account with a password) or its contact address (`use: contact`, an account without one): an 8-digit code goes to the new address through the capped sender, valid ten minutes, and nothing changes until it is confirmed. The answer is the same, in body and timing, whether or not the new address is another account's sign-in address; that account's owner is told, and no code goes out. The other `use`, and the address the account has already, are 409 conflict; a realm that keeps sign-in address changes for an admin answers `use: sign_in` with 403 disabled_by_realm. A new start replaces one not yet confirmed. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
+        "description": "Start changing the token's account's sign-in address (`use: sign_in`, an account with a password) or its contact address (`use: contact`, an account without one): an 8-digit code goes to the new address through the capped sender, valid ten minutes, and nothing changes until it is confirmed. The answer is the same, in body and timing, whether or not the new address is another account's sign-in address; that account's owner is told, and no code goes out. The other `use`, and the address the account has already, are 409 conflict; a realm that keeps sign-in address changes for an admin answers `use: sign_in` with 403 disabled_by_realm. A new start replaces one not yet confirmed. An account that has used up its answers for the day is 429 until they return. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6886,7 +7023,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Complete the token's account's address change with the code mailed to the new address. A new sign-in address replaces the old one, verified, and the account's other browser sessions and refresh-token families end, the session the token names staying; a contact address is added or replaced, verified, and ends nothing. The old address, if any, is told. A wrong code is 400 invalid_code, and the fifth ends the change. No change started, or one that lapsed or ended, is 404; a realm that blocked sign-in address changes since the start answers 403 disabled_by_realm, and an address another account's password took since the start 409 conflict. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
+        "description": "Complete the token's account's address change with the code mailed to the new address. A new sign-in address replaces the old one, verified, and the account's other browser sessions and refresh-token families end, the session the token names staying; a contact address is added or replaced, verified, and ends nothing. The old address, if any, is told. A wrong code is 400 invalid_code, and the fifth ends the change. An account has 15 answers in 24 hours over all its changes, right or wrong; past them the answer is 429 with Retry-After, and nothing is compared. No change started, or one that lapsed or ended, is 404; a realm that blocked sign-in address changes since the start answers 403 disabled_by_realm, and an address another account's password took since the start 409 conflict. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7396,6 +7533,116 @@
                   "required": [
                     "delivery",
                     "notices"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/text-overrides": {
+      "get": {
+        "operationId": "account.textOverrides.get",
+        "tags": [
+          "Account API"
+        ],
+        "description": "The realm’s own texts for messages of QAuth’s account console, by locale and message key. Display data of the realm, the same for every account of it.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "textOverrides.read",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "accepted",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "overrides": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "maxLength": 35
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "description": "The texts by locale, then by message key (`account.` and `ui.`); empty when the realm overrides none."
+                    }
+                  },
+                  "required": [
+                    "overrides"
                   ],
                   "additionalProperties": false
                 }
@@ -12240,7 +12487,7 @@
                                 "description": "The user's id: the `sub` of the tokens the client was issued."
                               },
                               "displayName": {
-                                "description": "The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope.",
+                                "description": "The first and last name an admin or an import gave the user, never the display name the user gave themselves; `null` when the account has neither, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope.",
                                 "type": [
                                   "string",
                                   "null"
@@ -12583,7 +12830,7 @@
                                 "description": "The user's id: the `sub` of the tokens the client was issued."
                               },
                               "displayName": {
-                                "description": "The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope.",
+                                "description": "The first and last name an admin or an import gave the user, never the display name the user gave themselves; `null` when the account has neither, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope.",
                                 "type": [
                                   "string",
                                   "null"
@@ -13352,7 +13599,7 @@
         "tags": [
           "Developer API"
         ],
-        "description": "Register a resource server owned by the token's developer: its resource indicator, its name and the scopes it defines, each with its consent texts. Its scopes are open to every client of the realm. While the realm asks for an administrator's approval (resourceServers.approvalRequired, on by default) it starts pending, and no token names it until an administrator approves it; the developer is told by mail. Otherwise it is approved at once. An indicator that is not an https URL (or, in a development realm, an http URL of a loopback host), or that has a fragment or a trailing slash, is 422; one the realm already registered, or that a client the developer does not own names as an audience or as its client_id, is 409. A scope the realm already holds (in its scope catalog, defined by a resource server the developer does not own, or listed by a client the developer does not own) is 422. A developer registers at most 20 resource servers (403).",
+        "description": "Register a resource server owned by the token's developer: its resource indicator, its name and the scopes it defines, each with its consent texts. Its scopes are open to every client of the realm. While the realm asks for an administrator's approval (resourceServers.approvalRequired, on by default) it starts pending, and binds none of its scopes until an administrator approves it: until then a token for its URL is issued as for a URL no one registered; the developer is told by mail. Otherwise it is approved at once. An indicator that is not an https URL (or, in a development realm, an http URL of a loopback host), that has a fragment or a trailing slash, or that is the realm's issuer or an endpoint under it, is 422; one the realm already registered, or that a client the developer does not own names as an audience, an ID-JAG target or its client_id, is 409. A scope the realm already holds (in its scope catalog, defined by a resource server the developer does not own, or listed by a client the developer does not own) is 422. A developer registers at most 20 resource servers, and a realm holds at most 1000 pending ones (403).",
         "requestBody": {
           "required": true,
           "content": {
@@ -14676,7 +14923,8 @@
                   },
                   "client_secret": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 1024
                   },
                   "client_assertion_type": {
                     "type": "string",
@@ -15088,7 +15336,8 @@
                 "properties": {
                   "token": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 32768
                   },
                   "token_type_hint": {
                     "type": "string",
@@ -15102,7 +15351,8 @@
                   },
                   "client_secret": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 1024
                   },
                   "client_assertion_type": {
                     "type": "string",
@@ -15572,6 +15822,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
           }
         }
       }
@@ -15582,7 +15842,7 @@
           "OAuth",
           "Revocation"
         ],
-        "description": "RFC 7009 token revocation. Send the token and confidential client credentials in an application/x-www-form-urlencoded body. Always returns 200 with an empty body on success.",
+        "description": "RFC 7009 token revocation. Send the token and the client credentials, or the client_id alone for a public client, in an application/x-www-form-urlencoded body. A client revokes only its own tokens. Revoking the last refresh token of a native app sign-in also ends its logout-only session. Always returns 200 with an empty body on success.",
         "requestBody": {
           "required": true,
           "content": {
@@ -15592,7 +15852,8 @@
                 "properties": {
                   "token": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 32768
                   },
                   "token_type_hint": {
                     "type": "string",
@@ -15609,7 +15870,8 @@
                   },
                   "client_secret": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 1024
                   },
                   "client_assertion_type": {
                     "type": "string",
@@ -15721,7 +15983,8 @@
                       },
                       "code": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 512
                       },
                       "redirect_uri": {
                         "type": "string"
@@ -15758,7 +16021,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -15816,7 +16080,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -15878,7 +16143,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -15978,7 +16244,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -16041,7 +16308,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",
@@ -16099,7 +16367,8 @@
                       },
                       "client_secret": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 1024
                       },
                       "client_assertion_type": {
                         "type": "string",

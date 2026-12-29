@@ -1,4 +1,4 @@
-import type { ProfileField } from '@qauth-labs/shared-user-profile';
+import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
 import { describe, expect, it } from 'vitest';
 
 import { identityKey, type ImportRealm, issuerOf, planExtras } from './import-users-realm';
@@ -77,6 +77,20 @@ describe('planExtras (#1343)', () => {
       },
       leftOut: [],
     });
+  });
+
+  it('takes a display name the field takes, in NFC, and leaves out one it refuses (#1094)', () => {
+    const realm = { fields: [DEFAULT_DISPLAY_NAME_FIELD] };
+    expect(plan({ attributes: { name: 'Zoe\u0308' } }, { realm }).planned.attributes).toEqual([
+      { name: 'name', value: 'Zo\u00eb' },
+    ]);
+    for (const name of ['', '  ', 'x'.repeat(101), 'Ada\u0007']) {
+      const { planned, leftOut } = plan({ attributes: { name } }, { realm });
+      expect(planned.attributes, JSON.stringify(name)).toEqual([]);
+      expect(leftOut).toEqual([
+        { member: 'attributes', name: 'name', reason: 'invalid_attribute' },
+      ]);
+    }
   });
 
   it('lists everything the realm lacks, and never a value of the person’s', () => {

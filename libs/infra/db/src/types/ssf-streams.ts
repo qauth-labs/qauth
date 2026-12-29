@@ -137,7 +137,8 @@ export interface SsfStreamsRepository {
     now: number
   ): Promise<SsfStream | undefined>;
   /**
-   * Add a subject. `present` when the stream has it already; `full` when the
+   * Add a subject, or start again one the sweep ended. `present` when the
+   * stream has it already; `full` when the
    * stream holds `maxSubjects` and this one is new; `missing` when the stream
    * no longer exists, such as one its receiver deleted meanwhile.
    */
@@ -178,6 +179,9 @@ export interface SsfStreamsRepository {
    * behind the realm's SSF fan-out position, and none of the stream's
    * deliveries about the user is pending (held, queued or retrying). So the
    * event that ended the relation, a withdrawn consent's say, is still sent.
+   * A subject that only a pending delivery keeps is ended instead: the queued
+   * deliveries are still sent, nothing new is queued for it, and a later sweep
+   * deletes it. {@link addSubject} starts it again.
    * Client subjects and subjects QAuth cannot place are left alone.
    *
    * @returns how many subjects it deleted

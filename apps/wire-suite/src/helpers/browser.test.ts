@@ -114,6 +114,8 @@ beforeAll(async () => {
               : step(STEPS.emailCode, 'invalid_code'),
         });
       case STEPS.newPassword:
+        return json(200, { result: 'step', interaction: step(STEPS.profile) });
+      case STEPS.profile:
         return leave(`${origin}/ui/interaction/${CONSENT_ID}`);
       case STEPS.password:
         if (body['password'] !== PASSWORD) {
@@ -217,7 +219,7 @@ describe('a browser answering the sign-in and consent steps', () => {
     ).rejects.toThrow(/refused the answer of d@example\.com and asked again.*invalid_credentials/s);
   });
 
-  it('signs up with the mailed code and a new password, then allows', async () => {
+  it('signs up with the mailed code and a new password, gives no name, then allows', async () => {
     const response = await new Browser().authorize(
       new URL('/authorize?prompt=create', server.url),
       REDIRECT_URI,
@@ -232,11 +234,13 @@ describe('a browser answering the sign-in and consent steps', () => {
       STEPS.identifier,
       STEPS.emailCode,
       STEPS.newPassword,
+      STEPS.profile,
       STEPS.consent,
     ]);
-    expect(posts.slice(1, 3)).toEqual([
+    expect(posts.slice(1, 4)).toEqual([
       { type: STEPS.emailCode, csrf: `csrf-of-${STEPS.emailCode}`, otp: MAILED_CODE },
       { type: STEPS.newPassword, csrf: `csrf-of-${STEPS.newPassword}`, new_password: PASSWORD },
+      { type: STEPS.profile, csrf: `csrf-of-${STEPS.profile}` },
     ]);
     expect(response.params.get('code')).toBe('c1');
   });

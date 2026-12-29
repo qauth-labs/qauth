@@ -1,4 +1,5 @@
 import { generateSigningKeyPair, type SigningKey } from '@qauth-labs/core-crypto';
+import type { FastifyInstance } from 'fastify';
 import { exportJWK, type JWK, SignJWT } from 'jose';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -72,11 +73,10 @@ function fastifyStub() {
   const redis = createExpiringRedis();
   return {
     redis,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     fastify: {
       redis,
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    } as any,
+    } as unknown as FastifyInstance,
   };
 }
 
@@ -376,7 +376,7 @@ describe('validateWorkloadToken (#526)', () => {
       )
     ).toBe('unresolvable_key');
     expect(none).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(none).mock.calls[1][0]).toMatchObject({ forceRefresh: true });
+    expect(vi.mocked(none).mock.calls[1]?.[0]).toMatchObject({ forceRefresh: true });
   });
 
   it('resolves keys through discovery as an admin destination of the realm', async () => {

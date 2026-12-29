@@ -62,78 +62,92 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
   {
     // #658: the bundled ceremony app shows the chooser, so nothing waits for it.
     name: 'ACCOUNT_CHOOSER_ENABLED',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'The account chooser is always served, and the bundled ceremony app shows it, so no switch turns it on; a ceremony app of your own must show the select_account step.',
   },
   {
     // #709 (ADR-019 Decision 5): the interaction is the only path.
     name: 'INTERACTION_UI_ENABLED',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'Every browser sign-in runs as an interaction on the ceremony page /ui/interaction/{id} now, and the auth server serves no page under /ui/, so no switch turns it on or off; a ceremony app must serve /ui/ on every realm host, as the bundled one behind the reference proxy does (operate/reverse-proxy.md).',
   },
   {
     // #709: it only lifted the boot refusal of the switch above.
     name: 'CEREMONY_APP_DEPLOYED',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'It acknowledged a ceremony app while INTERACTION_UI_ENABLED could turn one on; every browser sign-in needs one now (operate/reverse-proxy.md), and the auth server no longer asks.',
   },
   // #711 (ADR-017 Decision 12): the limits of the removed /auth routes.
   {
     name: 'VERIFICATION_RATE_LIMIT',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'POST /auth/verify is gone: an address is proved with an emailed code inside the hosted sign-in, whose answers count under LOGIN_RATE_LIMIT and LOGIN_RATE_WINDOW.',
   },
   {
     name: 'VERIFICATION_RATE_WINDOW',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'POST /auth/verify is gone: an address is proved with an emailed code inside the hosted sign-in, whose answers count under LOGIN_RATE_LIMIT and LOGIN_RATE_WINDOW.',
   },
   {
     name: 'RESEND_VERIFICATION_RATE_LIMIT',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
   },
   {
     name: 'RESEND_VERIFICATION_RATE_WINDOW',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
   },
   {
     name: 'RESEND_VERIFICATION_EMAIL_LIMIT',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
   },
   {
     name: 'RESEND_VERIFICATION_EMAIL_WINDOW',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
   },
   {
     name: 'RESEND_VERIFICATION_MIN_INTERVAL',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
   },
   {
     name: 'LOGOUT_RATE_LIMIT',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'POST /auth/logout is gone: an app ends its session at the end-session endpoint (/oauth/end-session), and a person signs out everywhere in the account console.',
   },
   {
     name: 'LOGOUT_RATE_WINDOW',
-    removedIn: '0.3.2',
+    removedIn: '0.4.0',
     replacement:
       'POST /auth/logout is gone: an app ends its session at the end-session endpoint (/oauth/end-session), and a person signs out everywhere in the account console.',
+  },
+  // #1603 (ADR-017 Decision 7): the two of the four lockout settings that mean
+  // nothing on the failure ladder.
+  {
+    name: 'FAILED_LOGIN_TRACKING_ENABLED',
+    removedIn: '0.4.0',
+    replacement:
+      'Every sign-in counts its wrong passwords on the per-account failure ladder, which nothing turns off; FAILED_LOGIN_MAX_ATTEMPTS and FAILED_LOGIN_LOCKOUT_DURATION seed how strict a new realm makes it.',
+  },
+  {
+    name: 'FAILED_LOGIN_WINDOW',
+    removedIn: '0.4.0',
+    replacement:
+      'The per-account failure ladder counts wrong passwords in a row, not those of a window; FAILED_LOGIN_MAX_ATTEMPTS and FAILED_LOGIN_LOCKOUT_DURATION seed how strict a new realm makes it.',
   },
 ]);
 
@@ -141,11 +155,11 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
  * Removed keys that are set. The boot fails, naming every one at once.
  */
 export class RemovedConfigKeyError extends Error {
-  constructor(
-    readonly keys: readonly string[],
-    messages: readonly string[]
-  ) {
+  readonly keys: readonly string[];
+
+  constructor(keys: readonly string[], messages: readonly string[]) {
     super(messages.join(' '));
+    this.keys = keys;
     this.name = 'RemovedConfigKeyError';
   }
 }

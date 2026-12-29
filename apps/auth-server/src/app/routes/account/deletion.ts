@@ -15,6 +15,7 @@ import {
   SelfDeletionConflictError,
 } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import type { EngineMailer } from '../../helpers/engine-mail';
 import { createServerLadderParts, passwordFailureClearing } from '../../helpers/password-attempts';
 import { requestRealm } from '../../helpers/request-realm';
@@ -112,7 +113,7 @@ export function registerAccountDeletionRoutes(
       'x-qauth-errors': [401, 403],
       response: { 200: deletionPreviewSchema },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request) => {
       const { realm, userId } = ownerOf(request);
       return previewAccountDeletion(fastify, realm, userId);
@@ -132,7 +133,7 @@ export function registerAccountDeletionRoutes(
       body: deletionBodySchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const deleted = await deleteOwnAccount(fastify, request, deps, ownerOf(request));
       switch (deleted.kind) {

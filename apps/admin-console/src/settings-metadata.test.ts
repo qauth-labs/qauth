@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { REALM_POLICY_SETTINGS } from '@qauth-labs/shared-admin-settings';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, describe, expect, it } from 'vitest';
 
 import {
   checkRenderedSettings,
@@ -59,17 +59,19 @@ describe('the settings check', () => {
     return { root, extraction: extractRenderedSettings([root], root) };
   }
 
+  const [SETTING] = REALM_POLICY_SETTINGS.settings;
+  assert.isDefined(SETTING);
   const METADATA = {
     settings: [
       {
-        ...REALM_POLICY_SETTINGS.settings[0],
+        ...SETTING,
         path: 'password.minLength',
         summary: 'The fewest characters a new password may have.',
         docs: 'https://docs.qauth.dev/reference/realm-policies/#password',
       },
-      { ...REALM_POLICY_SETTINGS.settings[0], path: 'mail.fromName', summary: '', docs: '' },
+      { ...SETTING, path: 'mail.fromName', summary: '', docs: '' },
       {
-        ...REALM_POLICY_SETTINGS.settings[0],
+        ...SETTING,
         path: 'accounts.allowSignUp',
         summary: 'Lets people sign up. Or not.',
         docs: 'https://example.com/signup',

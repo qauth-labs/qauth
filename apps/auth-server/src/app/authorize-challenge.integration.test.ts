@@ -2,7 +2,7 @@ import { SIGN_IN_MIN_RESPONSE_TIME_MS } from '@qauth-labs/fastify-plugin-sign-in
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   type ClientAssertionClaims,
@@ -380,6 +380,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expect(response.json()).toEqual({ error: 'redirect_to_web', iss: issuer });
 
       const [event, ...more] = await events(EVENT.redirectedToWeb);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.client_id).toBe(NATIVE_ID);
       expect(event.request_ip).toBe(END_USER_IP);
@@ -454,6 +455,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'unauthorized_client');
 
       const [event, ...more] = await events(EVENT.clientRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.client_id).toBe(refused.clientId);
       expect(event.data).toEqual({
@@ -482,6 +484,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 401, 'invalid_client');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       // The caller did not authenticate: no client is recorded.
       expect(event.client_id).toBeNull();
@@ -503,6 +506,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.client_id).toBe(NATIVE_ID);
       expect(event.data).toEqual({
@@ -529,6 +533,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.data).toEqual({
         error: 'invalid_request',
@@ -544,6 +549,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'unauthorized_client');
 
       const [event, ...more] = await events(EVENT.clientRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       // Not authenticated: no client is named.
       expect(event.client_id).toBeNull();
@@ -581,6 +587,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       // Refused before it authenticated: no client is named.
       expect(event.client_id).toBeNull();
@@ -598,6 +605,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 413, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
+      assert.isDefined(event);
       expect(more).toEqual([]);
       expect(event.data).toEqual({
         error: 'invalid_request',
@@ -673,6 +681,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         expectAnswer(response, 400, 'invalid_session');
         expect(response.json()).toEqual({ error: 'invalid_session', iss: issuer });
         const [event, ...more] = await events(EVENT.sessionRejected);
+        assert.isDefined(event);
         expect(more).toEqual([]);
         expect(event.client_id).toBe(SECOND_ID);
         expect(event.request_ip).toBe(END_USER_IP);
@@ -920,6 +929,46 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         const refused = await refresh(rotated.refresh_token);
         expect(refused.statusCode, refused.body).toBe(400);
         expect(refused.json()).toMatchObject({ error: 'invalid_grant' });
+      });
+
+      it('ends the app sign-in session when the app revokes its refresh token, with no ID token', async () => {
+        await registerPasswordAccount(server(), ACCOUNT_EMAIL);
+        const pkce = pkcePair();
+        const response = await post(
+          ROUTE,
+          await roundZero(
+            {
+              interaction_types_supported: LISTING,
+              login_hint: ACCOUNT_EMAIL,
+              qauth_interaction_type: PASSWORD,
+              password: E2E_PASSWORD,
+            },
+            pkce.challenge
+          )
+        );
+        expect(response.statusCode, response.body).toBe(200);
+        const exchanged = await exchange(
+          String((response.json() as Record<string, unknown>)['authorization_code']),
+          pkce.verifier
+        );
+        const tokens = exchanged.json() as { id_token: string; refresh_token: string };
+        const sid = String(decodeJwtClaims(tokens.id_token)['sid']);
+
+        const revoked = await post('/oauth/revoke', {
+          token: tokens.refresh_token,
+          ...(await clientAssertionFields(nativeKey, NATIVE_ID, audience)),
+        });
+        expect(revoked.statusCode, revoked.body).toBe(200);
+
+        const { rows } = await server().dbPool.query(
+          'SELECT revoked_reason FROM sessions WHERE id = $1',
+          [sid]
+        );
+        expect(rows).toEqual([{ revoked_reason: 'sign_out' }]);
+        const { rows: signedOut } = await server().dbPool.query(
+          "SELECT data FROM events WHERE type = 'urn:qauth:event:user.signed_out:v1-rc.0'"
+        );
+        expect(signedOut).toEqual([{ data: { sid } }]);
       });
 
       it('answers the first 403 alike, in body and time, for an account, an unknown address and a disabled account', async () => {
@@ -1201,10 +1250,11 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       {
         url: '/oauth/token',
         form: { grant_type: 'client_credentials' } as Record<string, string>,
-        routeCap: TOKEN_CAP,
+        routeCap: 600,
       },
       {
         url: '/oauth/revoke',
+        // Counted before its client is looked up, as one that proves nothing.
         form: { token: 'not-a-token' } as Record<string, string>,
         routeCap: REVOKE_CAP,
       },

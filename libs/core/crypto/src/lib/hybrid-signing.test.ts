@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { jwtVerify } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   getSignatureBackend,
@@ -286,6 +286,7 @@ describe('hybrid signing (#245) — downgrade / stripping / mix-and-match', () =
       signOpts
     );
     const [h, p, s] = hybrid.token.split('.');
+    assert.isDefined(p);
     // Flip a base64url char in the payload segment.
     const tamperedPayload = p[0] === 'A' ? `B${p.slice(1)}` : `A${p.slice(1)}`;
     const tampered = { ...hybrid, token: [h, tamperedPayload, s].join('.') };

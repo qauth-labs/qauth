@@ -99,9 +99,26 @@ describe('pageLinkedWallets', () => {
 });
 
 describe('unlinkWallet', () => {
+  const ended: string[] = [];
+  const revokeAllForUser = vi.fn(async (_input: unknown) => {
+    ended.push('sessions');
+    return { sessions: [] };
+  });
   const fastify = {
-    db: { transaction: async (work: (tx: unknown) => Promise<unknown>) => work('tx') },
-    repositories: { users: { ownContactAddress: async () => 'ada@example.com' } },
+    db: {
+      transaction: async (work: (tx: unknown) => Promise<unknown>) => {
+        const outcome = await work('tx');
+        ended.push('commit');
+        return outcome;
+      },
+    },
+    redis: { time: async () => ['1798000000', '0'], set: async () => void ended.push('cutoff') },
+    sessionService: { revokeAllForUser },
+    repositories: {
+      users: { ownContactAddress: async () => 'ada@example.com' },
+      authorizationCodes: { invalidateForUser: async () => void ended.push('codes') },
+      refreshTokens: { revokeAllForUser: async () => void ended.push('families') },
+    },
   } as never;
   const request = {} as FastifyRequest;
   const sendUncounted = vi.fn();
@@ -110,12 +127,14 @@ describe('unlinkWallet', () => {
     realm,
     userId: USER,
     credentialId: 'wallet-1',
+    exceptSid: 'the-callers-session',
     mailer: { sendUncounted } as unknown as EngineMailer,
   };
 
   beforeEach(() => {
     removeAccountCredential.mockReset();
     sendUncounted.mockReset();
+    ended.length = 0;
   });
 
   it('removes the wallet by id as its owner, never the last way in, in one transaction', async () => {
@@ -133,6 +152,19 @@ describe('unlinkWallet', () => {
     expect(sendUncounted).toHaveBeenCalledExactlyOnceWith(realm, 'ada@example.com', {
       template: 'wallet_unlinked',
     });
+    expect(ended).toEqual([
+      'codes',
+      'families',
+      'cutoff',
+      'commit',
+      'cutoff',
+      'sessions',
+      'codes',
+      'families',
+    ]);
+    expect(revokeAllForUser).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ userId: USER, reason: 'reset', exceptSid: 'the-callers-session' })
+    );
   });
 
   it('passes on what the removal refuses', async () => {
@@ -141,5 +173,6 @@ describe('unlinkWallet', () => {
       expect(await unlinkWallet(fastify, request, input)).toEqual({ kind });
     }
     expect(sendUncounted).not.toHaveBeenCalled();
+    expect(ended).toEqual(['commit', 'commit']);
   });
 });

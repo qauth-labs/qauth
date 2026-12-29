@@ -57,7 +57,7 @@ import {
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../config/env', () => ({
   env: {},
@@ -188,6 +188,7 @@ async function fetchJwks(app: FastifyInstance): Promise<{ keys: Array<Record<str
  */
 function decodeClaims(token: string): Record<string, unknown> {
   const [, payload] = token.split('.');
+  assert.isDefined(payload);
   return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
 }
 
@@ -198,6 +199,7 @@ function decodeClaims(token: string): Record<string, unknown> {
  */
 function decodeHeader(token: string): Record<string, unknown> {
   const [header] = token.split('.');
+  assert.isDefined(header);
   return JSON.parse(Buffer.from(header, 'base64url').toString('utf8'));
 }
 
@@ -211,6 +213,7 @@ function importJwk(jwk: Record<string, unknown> | undefined): KeyObject {
 /** Whether `token`'s EdDSA signature verifies under `key`, with `node:crypto` only. */
 function verifiesEdDsa(token: string, key: KeyObject): boolean {
   const [h, p, s] = token.split('.');
+  assert.isDefined(s);
   return verify(null, Buffer.from(`${h}.${p}`), key, Buffer.from(s, 'base64url'));
 }
 
@@ -321,6 +324,7 @@ describe('OIDC conformance — JWKS', () => {
       const jwks = await fetchJwks(app);
       expect(jwks.keys).toHaveLength(1);
       const [jwk] = jwks.keys;
+      assert.isDefined(jwk);
       expect(jwk['kty']).toBe('OKP');
       expect(jwk['crv']).toBe('Ed25519');
       expect(jwk['use']).toBe('sig');
@@ -428,6 +432,7 @@ describe('OIDC conformance — RS256 ID token signing (#309, cert #286)', () => 
 
       const rsaKey = importJwk(rsaJwk);
       const [h, p, s] = idToken.split('.');
+      assert.isDefined(s);
       const signatureValid = createVerify('RSA-SHA256')
         .update(`${h}.${p}`)
         .verify(rsaKey, Buffer.from(s, 'base64url'));
@@ -492,6 +497,7 @@ describe('OIDC conformance — ID token validation against the published key (OI
       const jwks = await fetchJwks(app);
       expect(jwks.keys).toHaveLength(1);
       const [jwk] = jwks.keys;
+      assert.isDefined(jwk);
       const header = decodeHeader(idToken);
       expect(header['alg']).toBe('EdDSA');
       expect(header['kid']).toBe(jwk['kid']);

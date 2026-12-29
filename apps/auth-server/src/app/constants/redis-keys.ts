@@ -290,6 +290,23 @@ export const REDIS_KEYS = {
   ACCOUNT_ADDRESS_CHANGE: (realmId: string, userId: string) =>
     `account-address-change:${realmId}:${userId}`,
   /**
+   * How many answers to its address changes an account had compared, over all
+   * of them, as a counter that lapses a day after its first (`PEXPIRE`). A new
+   * start leaves it as it is. Both components are UUIDs.
+   */
+  ACCOUNT_ADDRESS_CHANGE_ANSWERS: (realmId: string, userId: string) =>
+    `account-address-change-answers:${realmId}:${userId}`,
+  /**
+   * How many new CIMD clients one registrable domain added to a realm in the
+   * hour `hour` (hours since the epoch), as a counter that expires with it. The
+   * domain is a host name or the fixed word `ip`, never raw input.
+   */
+  CIMD_NEW_CLIENTS_OF_DOMAIN: (realmId: string, domain: string, hour: number) =>
+    `cimd:new:${realmId}:${hour}:domain:${domain}`,
+  /** How many documents of unused CIMD clients a realm cached in the hour `hour`, as above. */
+  CIMD_UNUSED_DOCUMENTS_CACHED: (realmId: string, hour: number) =>
+    `cimd:unused-cached:${realmId}:${hour}`,
+  /**
    * The state of one round of a first-party sign-in at the authorization
    * challenge endpoint (#647, ADR-017 Decision 6), as JSON, under the realm
    * and the SHA-256 (hex) of the round's `auth_session` handle: the handle
@@ -366,8 +383,8 @@ export const REDIS_KEYS = {
   /**
    * A count of user code entries at the code-entry page (#660, ADR-020 §3):
    * failed entries from one address (`address`, an IPv6 address by its /64),
-   * one browser session (`session`) or one account (`account`), or every
-   * entry of one user code (`code`), in one 15-minute window of the clock
+   * one browser session (`session`) or one account (`account`), the same
+   * for codes a link brought (`link_address` and so on), or every entry of one user code (`code`), in one 15-minute window of the clock
    * (`window`, the count of whole windows since the epoch). Keyed by the
    * SHA-256 (hex) of the address key, the `sid`, the user id or the
    * normalized code, never by the value. `INCR`ed before the code is looked
@@ -376,7 +393,14 @@ export const REDIS_KEYS = {
    */
   DEVICE_ENTRY_COUNT: (
     realmId: string,
-    bucket: 'address' | 'session' | 'account' | 'code',
+    bucket:
+      | 'address'
+      | 'session'
+      | 'account'
+      | 'link_address'
+      | 'link_session'
+      | 'link_account'
+      | 'code',
     valueHash: string,
     window: number
   ) => `device-entry:${realmId}:${bucket}:${valueHash}:${window}`,
@@ -415,4 +439,10 @@ export const REDIS_KEYS = {
    */
   DEVICE_ACCESS_TOKENS: (deviceAuthorizationId: string) =>
     `device-access-tokens:${deviceAuthorizationId}`,
+  /**
+   * The grant an access token was issued from, by its `jti`: the records above
+   * the other way round, so that a token exchanged for it is recorded against
+   * the same grant. Expires with the token.
+   */
+  ACCESS_TOKEN_GRANT: (jti: string) => `access-token-grant:${jti}`,
 } as const;

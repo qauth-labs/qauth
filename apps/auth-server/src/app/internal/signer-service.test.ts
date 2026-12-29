@@ -101,7 +101,12 @@ function loggable(value: unknown): string {
 /** A JSON replacer that keeps what an error's own enumerable fields leave out. */
 function withErrors(_key: string, field: unknown): unknown {
   return field instanceof Error
-    ? { ...field, name: field.name, message: field.message, stack: field.stack, cause: field.cause }
+    ? Object.assign({}, field, {
+        name: field.name,
+        message: field.message,
+        stack: field.stack,
+        cause: field.cause,
+      })
     : field;
 }
 

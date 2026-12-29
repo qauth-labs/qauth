@@ -74,7 +74,9 @@ the open work.
   registration remains as a fallback.
 - [`@qauth-labs/node`](./libs/sdk/node/README.md) signs users in to a
   server-side app or a backend for frontend: redirect login with PKCE, `state`,
-  `nonce` and `iss` checked, and the ID token validated.
+  `nonce` and `iss` checked, and the ID token validated. Its experimental
+  `/first-party` subpath signs users in on a native app's own screens, through
+  the app's backend.
 
 **MCP servers and AI agents**
 
@@ -144,10 +146,11 @@ cp .env.docker.example .env
 
 Fill in these values in `.env`:
 
-| Variable      | How to make it                                                                                        |
-| ------------- | ----------------------------------------------------------------------------------------------------- |
-| `KEK`         | `openssl rand -base64 32`. Keep a copy with your backups: without it, the stored keys cannot be read. |
-| `DB_PASSWORD` | Any strong password.                                                                                  |
+| Variable         | How to make it                                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| `KEK`            | `openssl rand -base64 32`. Keep a copy with your backups: without it, the stored keys cannot be read. |
+| `DB_PASSWORD`    | `openssl rand -hex 24`. PostgreSQL's password.                                                        |
+| `REDIS_PASSWORD` | `openssl rand -hex 24`. Redis's password.                                                             |
 
 The signing keys are not set here: the first boot generates each realm's key
 set in the encrypted key store, a P-384 key with an ML-DSA-87 and an
@@ -167,9 +170,9 @@ then starts the auth server and the ceremony app, which draws the sign-in
 pages, behind one origin on port 3000, and the developer portal on port 3001,
 with PostgreSQL 18 and Redis 7. The interactive API docs at `/docs` are
 off in production; `ENABLE_SWAGGER=true` turns them on.
-The account console and the admin console have no screens yet; they start
-only with `docker compose --profile consoles up -d`, on ports 3003 and 3004,
-once `.env` holds a session secret for each (see `.env.docker.example`).
+The admin console and the account console start once you turn them on:
+[Consoles](https://docs.qauth.dev/operate/consoles/) takes you from here to
+your first admin, signed in with a passkey.
 
 The [Docker guide](https://docs.qauth.dev/operate/docker/) covers the
 development setup and troubleshooting.
@@ -178,13 +181,13 @@ development setup and troubleshooting.
 
 Guides and reference live at **[docs.qauth.dev](https://docs.qauth.dev)**:
 
-| Section                                        | Start with                                                                                                                                                                                                                                                                                                                                      |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Integrate](https://docs.qauth.dev/integrate/) | [MCP quickstart](https://docs.qauth.dev/integrate/mcp-quickstart/) · [OAuth 2.1 flow](https://docs.qauth.dev/integrate/oauth-flow/) · [Agent authorization](https://docs.qauth.dev/integrate/agent-authorization/) · [API reference](https://docs.qauth.dev/integrate/api-reference/)                                                           |
-| [SDKs](https://docs.qauth.dev/sdks/)           | [resource-guard](https://docs.qauth.dev/sdks/resource-guard/) · [node](https://docs.qauth.dev/sdks/node/) · [admin](https://docs.qauth.dev/sdks/admin/) · [Raw HTTP](https://docs.qauth.dev/sdks/raw-http/)                                                                                                                                     |
-| [Operate](https://docs.qauth.dev/operate/)     | [Docker](https://docs.qauth.dev/operate/docker/) · [Topology](https://docs.qauth.dev/operate/topology/) · [Configuration](https://docs.qauth.dev/operate/configuration/) · [Keys](https://docs.qauth.dev/operate/keys/) · [Reverse proxy](https://docs.qauth.dev/operate/reverse-proxy/) · [Upgrades](https://docs.qauth.dev/operate/upgrades/) |
-| [Extend](https://docs.qauth.dev/extend/)       | [Architecture](https://docs.qauth.dev/extend/architecture/) · [Repository map](https://docs.qauth.dev/extend/repo-map/) · [Adding a credential provider](https://docs.qauth.dev/extend/adding-a-credential-provider/) · [Testing](https://docs.qauth.dev/extend/testing/)                                                                       |
-| [Reference](https://docs.qauth.dev/reference/) | [Status](https://docs.qauth.dev/reference/status/) · [Events](https://docs.qauth.dev/reference/events/) · [API conventions](https://docs.qauth.dev/reference/api-conventions/) · [Experimental features](https://docs.qauth.dev/reference/experimental-features/) · [Design records](https://docs.qauth.dev/reference/records/)                 |
+| Section                                        | Start with                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Integrate](https://docs.qauth.dev/integrate/) | [MCP quickstart](https://docs.qauth.dev/integrate/mcp-quickstart/) · [OAuth 2.1 flow](https://docs.qauth.dev/integrate/oauth-flow/) · [Agent authorization](https://docs.qauth.dev/integrate/agent-authorization/) · [API reference](https://docs.qauth.dev/integrate/api-reference/)                                                                                                                  |
+| [SDKs](https://docs.qauth.dev/sdks/)           | [resource-guard](https://docs.qauth.dev/sdks/resource-guard/) · [node](https://docs.qauth.dev/sdks/node/) · [admin](https://docs.qauth.dev/sdks/admin/) · [Raw HTTP](https://docs.qauth.dev/sdks/raw-http/)                                                                                                                                                                                            |
+| [Operate](https://docs.qauth.dev/operate/)     | [Docker](https://docs.qauth.dev/operate/docker/) · [Consoles](https://docs.qauth.dev/operate/consoles/) · [Topology](https://docs.qauth.dev/operate/topology/) · [Configuration](https://docs.qauth.dev/operate/configuration/) · [Keys](https://docs.qauth.dev/operate/keys/) · [Reverse proxy](https://docs.qauth.dev/operate/reverse-proxy/) · [Upgrades](https://docs.qauth.dev/operate/upgrades/) |
+| [Extend](https://docs.qauth.dev/extend/)       | [Architecture](https://docs.qauth.dev/extend/architecture/) · [Repository map](https://docs.qauth.dev/extend/repo-map/) · [Adding a credential provider](https://docs.qauth.dev/extend/adding-a-credential-provider/) · [Testing](https://docs.qauth.dev/extend/testing/)                                                                                                                              |
+| [Reference](https://docs.qauth.dev/reference/) | [Status](https://docs.qauth.dev/reference/status/) · [Events](https://docs.qauth.dev/reference/events/) · [API conventions](https://docs.qauth.dev/reference/api-conventions/) · [Experimental features](https://docs.qauth.dev/reference/experimental-features/) · [Design records](https://docs.qauth.dev/reference/records/)                                                                        |
 
 For language models, [docs.qauth.dev/llms.txt](https://docs.qauth.dev/llms.txt)
 indexes every page and [llms-full.txt](https://docs.qauth.dev/llms-full.txt) holds

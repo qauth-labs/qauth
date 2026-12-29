@@ -29,14 +29,14 @@ function exportedDeclarations(source: string): { name: string; doc: string }[] {
       );
     if (match === null) return;
     let end = index - 1;
-    while (end >= 0 && lines[end].trim() === '') end -= 1;
+    while (end >= 0 && lines[end]?.trim() === '') end -= 1;
     let doc = '';
-    if (end >= 0 && lines[end].trim().endsWith('*/')) {
+    if (end >= 0 && lines[end]?.trim().endsWith('*/')) {
       let start = end;
-      while (start >= 0 && !lines[start].trim().startsWith('/**')) start -= 1;
+      while (start >= 0 && !lines[start]?.trim().startsWith('/**')) start -= 1;
       doc = lines.slice(Math.max(start, 0), end + 1).join('\n');
     }
-    found.push({ name: match[1], doc });
+    found.push({ name: match[1] ?? '', doc });
   });
   return found;
 }

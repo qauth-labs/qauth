@@ -22,13 +22,16 @@ import { join, relative } from 'node:path';
 import tls, { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { stripVTControlCharacters } from 'node:util';
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { build } from 'esbuild';
+import { afterAll, afterEach, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { explicitCurveCertificate, serverFirstFlight } from '../testing/hostile-handshake';
 import { createTestCertificate } from '../testing/test-certificate';
 import {
   createFrameReader,
   dialPinned,
+  encodeExchange,
+  encodeInit,
   encodeOutcome,
   encodeSecured,
   exchange,
@@ -39,12 +42,14 @@ import {
   FRAME,
   FRAME_HEADER_BYTES,
   MAX_FAILURE_PAYLOAD_BYTES,
+  MAX_FRAME_PAYLOAD_BYTES,
   MAX_RESPONSE_FIELDS_BYTES,
 } from './exchange';
 import {
   createProcessPool,
   egressPoolStats,
   fetchProcessFrameLimit,
+  fetchProcessProgram,
   opensslSetup,
   parseFetchProcessFrame,
   type ProcessPool,
@@ -338,7 +343,8 @@ describe('fetch processes (integration: real processes, local TLS servers)', PRO
     const median = (values: readonly number[]): number => {
       const sorted = [...values].sort((x, y) => x - y);
       const mid = sorted.length >> 1;
-      return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      const upper = sorted[mid] ?? Number.NaN;
+      return sorted.length % 2 === 1 ? upper : ((sorted[mid - 1] ?? Number.NaN) + upper) / 2;
     };
     const timed = async (fetches: ProcessPool, call: ExchangeJob): Promise<number> => {
       const startedAt = performance.now();
@@ -407,8 +413,10 @@ describe('fetch processes (integration: real processes, local TLS servers)', PRO
     await until(() => stallClosed === 1);
     await until(() => fetches.stats().processes === 1);
     if (LINUX) {
+      const [stalled] = stalledPids;
+      assert.isDefined(stalled);
       expect(stalledPids).toHaveLength(1);
-      expect(alive(stalledPids[0])).toBe(false);
+      expect(alive(stalled)).toBe(false);
       expect(fetchProcessPids()).not.toContain(stalledPids[0]);
     }
 
@@ -519,6 +527,63 @@ describe('fetch processes (integration: real processes, local TLS servers)', PRO
     expect(fetches.stats()).toMatchObject({ waiting: 0, deadlineKills: 2 });
     await until(() => stallClosed === 2);
     expect(stallMostOpen).toBe(2);
+  });
+
+  it('keeps processes and room in the queue for the other calls when clients name many hosts', async () => {
+    const fetches = pool();
+    const controller = new AbortController();
+    const named = (hostname: string, extra: Partial<ExchangeJob> = {}) =>
+      fetches.exchange(
+        stallJob(hostname, { connectTimeoutMs: 30_000, clientNamed: true, ...extra }),
+        controller.signal
+      );
+    // Every host its own registrable domain, more of them than pool and queue hold.
+    const calls = Array.from({ length: 80 }, (_, i) => named(`client-${i}.test`));
+    await until(() => stallOpen === 4);
+    expect(fetches.stats()).toMatchObject({ busy: 4, waiting: 32 });
+
+    // Calls the operator or an admin set still run, four at once, also to a
+    // domain the clients named.
+    const others = await Promise.all(
+      [okJob(), okJob(), job('client-0.egress.test', okPort), okJob()].map((next) =>
+        fetches.exchange(next, within(CALL_MS))
+      )
+    );
+    expect(others.map(text)).toEqual(['ok', 'ok', 'ok', 'ok']);
+    expect(stallMostOpen).toBe(4);
+
+    controller.abort();
+    const outcomes = await Promise.all(calls);
+    expect(outcomes.filter((o) => o.kind === 'failed' && o.reason === 'busy')).toHaveLength(44);
+    expect(outcomes.filter((o) => o.kind === 'failed' && o.reason === 'timeout')).toHaveLength(36);
+  });
+
+  it('counts a host a client named apart from the other calls to its domain', async () => {
+    const fetches = pool({ maxProcessesPerFamily: 1 });
+    const controller = new AbortController();
+    const held = fetches.exchange(
+      stallJob('a.egress.test', { connectTimeoutMs: 30_000, clientNamed: true }),
+      controller.signal
+    );
+    await until(() => stallOpen === 1);
+    expect(text(await fetches.exchange(okJob(), within(CALL_MS)))).toBe('ok');
+    controller.abort();
+    await expect(held).resolves.toMatchObject({ reason: 'timeout' });
+  });
+
+  it('counts the IP addresses clients name as one family', async () => {
+    const fetches = pool();
+    const controller = new AbortController();
+    // No until: the pool has placed the calls when `exchange` returns.
+    const calls = ['127.0.0.2', '127.0.0.3', '127.0.0.4', '127.0.0.5'].map((address) =>
+      fetches.exchange(
+        stallJob(address, { literalFamily: 4, clientNamed: true }),
+        controller.signal
+      )
+    );
+    expect(fetches.stats()).toMatchObject({ busy: 2, waiting: 2 });
+    controller.abort();
+    await Promise.all(calls);
   });
 
   it('refuses a call at once when the whole queue is full', async () => {
@@ -674,6 +739,7 @@ describe.skipIf(!LINUX)(
       );
       await until(() => stallOpen === 1);
       const [pid] = fetchProcessPids();
+      assert.isDefined(pid);
       process.kill(pid, 'SIGKILL');
       await expect(call).resolves.toEqual({
         kind: 'failed',
@@ -718,6 +784,7 @@ describe.skipIf(!LINUX)(
         const fetches = pool();
         expect(text(await fetches.exchange(okJob(), within(CALL_MS)))).toBe('ok');
         const [pid] = fetchProcessPids();
+        assert.isDefined(pid);
         const mine = new Set(openFiles('self').values());
         const theirs = openFiles(pid);
 
@@ -779,6 +846,81 @@ describe.skipIf(!LINUX)(
     }, 120_000);
   }
 );
+
+describe('fetchProcessProgram', () => {
+  it('is the TypeScript file beside this library’s module when it runs from source', () => {
+    expect(fetchProcessProgram('/qauth/libs/server/egress/src/lib/process-pool.ts')).toEqual({
+      file: '/qauth/libs/server/egress/src/lib/exchange.ts',
+      inputType: 'module-typescript',
+    });
+  });
+
+  it('is the compiled program beside the auth server’s bundle', () => {
+    expect(fetchProcessProgram('/app/main.js')).toEqual({
+      file: '/app/egress-exchange.js',
+      inputType: 'commonjs',
+    });
+  });
+
+  // The program as the auth server's build compiles it
+  // (apps/auth-server/esbuild.config.cjs), started as the pool starts it.
+  it('runs exchanges over the channel once it is compiled', PROCESS_TEST, async () => {
+    const compiled = await build({
+      entryPoints: [join(__dirname, 'exchange.ts')],
+      bundle: true,
+      platform: 'node',
+      target: 'esnext',
+      format: 'cjs',
+      write: false,
+    });
+    const script = compiled.outputFiles[0]?.text;
+    assert.isDefined(script);
+    const child = spawn(
+      process.execPath,
+      ['--input-type=commonjs', '--eval', script, FETCH_PROCESS_TAG],
+      { env: {}, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }
+    );
+    try {
+      const channel = child.stdio[3] as Socket;
+      const frames: number[] = [];
+      const send = (parts: readonly Uint8Array[]) => parts.forEach((part) => channel.write(part));
+      const answered = new Promise<void>((done, fail) => {
+        const read = createFrameReader({
+          limit: () => MAX_FRAME_PAYLOAD_BYTES,
+          frame: (type) => {
+            frames.push(type);
+            if (type === FRAME.ready) send(encodeExchange(1, okJob()));
+            else if (type !== FRAME.secured) done();
+            return true;
+          },
+          refuse: () => fail(new Error('the program sent a frame that cannot be read')),
+        });
+        channel.on('data', read);
+        child.on('exit', (code) => fail(new Error(`the program ended with ${code}`)));
+      });
+      send(
+        encodeInit({
+          ca: getCACertificates('default'),
+          tls: {
+            ciphers: tls.DEFAULT_CIPHERS,
+            minVersion: tls.DEFAULT_MIN_VERSION,
+            maxVersion: tls.DEFAULT_MAX_VERSION,
+          },
+          opensslStore: {},
+        })
+      );
+      await answered;
+      expect(frames).toEqual([FRAME.ready, FRAME.secured, FRAME.response]);
+    } finally {
+      child.removeAllListeners('exit');
+      const exited = new Promise((done) => child.once('exit', done));
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGKILL');
+        await exited;
+      }
+    }
+  });
+});
 
 describe('opensslSetup', () => {
   it('passes nothing on for a server with no OpenSSL settings', () => {

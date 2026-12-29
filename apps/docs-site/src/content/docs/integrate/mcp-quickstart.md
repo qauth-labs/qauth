@@ -77,15 +77,20 @@ cd qauth
 # Create your .env from the example
 cp .env.docker.example .env
 
+# The database's and Redis's passwords, one each
+openssl rand -hex 24
+openssl rand -hex 24
+
 # The key-encryption key, which wraps the stored keys
 openssl rand -base64 32
 ```
 
-Edit `.env` and set the database password, the KEK (the output above; keep a
+Edit `.env` and set the two passwords, the KEK (the last output above; keep a
 copy with your backups) and the issuer:
 
 ```dotenv
-DB_PASSWORD=change_me
+DB_PASSWORD=...output of openssl rand -hex 24...
+REDIS_PASSWORD=...another one...
 
 KEK=...output of openssl rand -base64 32...
 
@@ -289,7 +294,7 @@ cat > /tmp/mcp-demo-clients.json <<'JSON'
 }
 JSON
 
-# Seed it (prints the generated client_secret once — capture it):
+# Seed it (writes the generated client_secret to a file only you can read, and names the file):
 DATABASE_URL="postgresql://qauth:${DB_PASSWORD}@localhost:5432/qauth" \
   pnpm nx run infra-db:db:seed-oauth-clients -- --manifest=/tmp/mcp-demo-clients.json
 ```
@@ -298,7 +303,7 @@ Exchange the credentials for an audience-bound token, then call the resource:
 
 ```bash
 CLIENT_ID=memory-mcp-demo
-CLIENT_SECRET=<paste the secret printed above>
+CLIENT_SECRET=<the secret in that file>
 
 ACCESS_TOKEN=$(curl -s -X POST http://localhost:3000/oauth/token \
   -u "$CLIENT_ID:$CLIENT_SECRET" \

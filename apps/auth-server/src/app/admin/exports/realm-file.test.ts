@@ -8,6 +8,7 @@ import {
   realmFileClientSchema,
   serializeRealmFile,
 } from '@qauth-labs/realm-file';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { IMPORT_SECTIONS, planImport } from '../imports/plan';
@@ -131,7 +132,7 @@ describe('exportRealmFile (#530)', () => {
       ],
       policies: policiesOf((document) => {
         // The same groups, members written in another order.
-        const reversed = Object.fromEntries(Object.entries(document['tokens']).reverse());
+        const reversed = Object.fromEntries(Object.entries(defined(document['tokens'])).reverse());
         document['tokens'] = reversed;
       }),
     });
@@ -144,7 +145,7 @@ describe('exportRealmFile (#530)', () => {
   it('writes a file the format parses, and that imports back into the state with no change', () => {
     const state = stateOf({
       policies: policiesOf((document) => {
-        document['password']['minScore'] = 4;
+        defined(document['password'])['minScore'] = 4;
       }),
     });
     const file = parseRealmFile(JSON.parse(textOf(state)));
@@ -171,10 +172,10 @@ describe('exportRealmFile (#530)', () => {
     const state = stateOf({
       setSecrets: ['mail.smtp.password'],
       policies: policiesOf((document) => {
-        document['mail']['provider'] = 'smtp';
-        document['mail']['fromAddress'] = 'no-reply@example.com';
-        document['mail']['smtp'] = {
-          ...(document['mail']['smtp'] as object),
+        defined(document['mail'])['provider'] = 'smtp';
+        defined(document['mail'])['fromAddress'] = 'no-reply@example.com';
+        defined(document['mail'])['smtp'] = {
+          ...(defined(document['mail'])['smtp'] as object),
           host: 'smtp.example.com',
           port: 587,
           user: 'mailer',
@@ -186,7 +187,7 @@ describe('exportRealmFile (#530)', () => {
     const text = textOf(state);
     expect(text).not.toContain('hunter2-not-exported');
     expect(text).not.toMatch(/passwordSet|apiKey/);
-    const smtp = (JSON.parse(text) as { policies: Document }).policies['mail']['smtp'];
+    const smtp = defined((JSON.parse(text) as { policies: Document }).policies['mail'])['smtp'];
     expect(smtp).toMatchObject({ host: 'smtp.example.com', port: 587, user: 'mailer' });
     expect(Object.keys(smtp as object)).not.toContain('password');
     // The import names the secret the target lacks; the file only selects smtp.
@@ -197,7 +198,7 @@ describe('exportRealmFile (#530)', () => {
   it('keeps the fields bound to the environment', () => {
     const state = stateOf({
       policies: policiesOf((document) => {
-        document['posture']['maxEnvironmentLaxity'] = 'staging';
+        defined(document['posture'])['maxEnvironmentLaxity'] = 'staging';
       }),
       clients: [
         client({

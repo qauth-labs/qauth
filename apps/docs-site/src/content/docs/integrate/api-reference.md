@@ -297,7 +297,8 @@ API's `device_code` step, with a flow cookie of its own. **Query**:
 names a pending device authorization, the interaction starts at the
 `device_confirm` step instead, which is always asked; when it names nothing,
 at `device_code` with `invalid_user_code`; past a hard stop of the code entry,
-at an empty `device_code` step. A browser with no session gets
+at an empty `device_code` step. Codes that come with the link have their own
+hard stops, so visits to links never stop a person who types a code. A browser with no session gets
 `303` to the ceremony page of a sign-in that carries the code, and the code
 entry starts once the sign-in finishes. The redirect carries the interaction
 id alone, never the user code, and every answer carries
@@ -468,9 +469,10 @@ Sent as a Bearer token, in the header or the form body, it gets `401`
 
 ### `POST /oauth/revoke`
 
-RFC 7009 token revocation. Confidential client authentication required, by
-the method the client registered (`client_secret_basic`, `client_secret_post` or
-`private_key_jwt`, the same as introspection and the token endpoint).
+RFC 7009 token revocation. A confidential client authenticates by
+the method it registered (`client_secret_basic`, `client_secret_post` or
+`private_key_jwt`, the same as introspection and the token endpoint). A public
+client (`none`) sends its `client_id` alone.
 
 **Request** (form-urlencoded): `token` (required), `token_type_hint`
 (`access_token` | `refresh_token`, optional/advisory), plus client credentials
@@ -478,7 +480,8 @@ if not sent via HTTP Basic: `client_id` and `client_secret`, or
 `client_assertion_type` and `client_assertion`.
 
 **`200 OK`**, empty body — **always**, per RFC 7009 §2.2. A refresh token
-revokes its whole rotation family; an access token is denylisted by `jti` for
+revokes its whole rotation family, and the last live one of a native app's
+sign-in ends that sign-in's logout-only session; an access token is denylisted by `jti` for
 its remaining lifetime. A token the caller doesn't own, or an unknown/invalid
 token, is a silent no-op (not an error), so the endpoint cannot be used to
 probe whether a token exists. The only non-`200` outcomes are a client
@@ -764,7 +767,9 @@ own:
 | ------------------------------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/interaction/v1-rc.0/upstream/{type}/start`           | GET    | `?interaction=<id>`: start the upstream provider the interaction chose, then the waiting page that sends the browser on                                                                                                                                              |
 | `/interaction/v1-rc.0/client/{clientId}/logo/{digest}` | GET    | The logo an admin gave a client, a PNG, at the path the admin API names. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the client no longer has. No sign-in or consent screen shows it                                            |
+| `/interaction/v1-rc.0/brand/logo/{digest}`             | GET    | A logo of the realm's brand, light or dark, a PNG, as a step read's `brand.logo` names it. `digest` is the image's SHA-256, so the answer is cached for good and a changed logo has a new path; `404` for one the realm does not have. Reads no cookie               |
 | `/interaction/v1-rc.0/upstream/{type}/icon/{digest}`   | GET    | The icon of an upstream provider's button, a PNG, as the `upstream` step names it. `digest` is the image's SHA-256, so the answer is cached for good; `404` for one the provider no longer has. Reads no cookie                                                      |
+| `/interaction/v1-rc.0/authorization-error/{errorId}`   | GET    | The page an interaction ends on when its authorization request ends in an error and no operator provisioned the client: the error, and a link that carries it to the redirect URI. The server sends the browser here; the address works for ten minutes              |
 | `/interaction/v1-rc.0/account/status`                  | GET    | The page a sign-in, or a wallet link, that no app started ends on. `?result=` is `signed_in`, `closed`, `cancelled` or `refused`; any other value reads as `closed`. A realm that names its ceremony app's error page gets `303` to it, with `code=account_finished` |
 
 A person manages their account in the account console, on the
@@ -776,10 +781,11 @@ The pages themselves are steps of the
 [Interaction API](/reference/interaction-api/#wallet), drawn by the ceremony app
 (#620); see [Wallet sign-in](/integrate/wallet-login/) for the flow.
 
-| Endpoint                             | Method | Purpose                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/interaction/v1-rc.0/wallet/return` | GET    | The same-device return leg: `?response_code=` carries the single-use Response Code the wallet received from `POST /oid4vp/response`. Spent first, then bound to the browser and the interaction that started the flow; every refusal renders one identical page (#405).                                                                                                            |
-| `/interaction/v1-rc.0/wallet/link`   | GET    | Starts linking a wallet credential to the signed-in account (issue #238) and sends the browser to its page (`303`). A signed-out browser signs in first and comes back. Linking is same-device only. An app that needs the browser back sends an authorization request with [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet) instead. |
+| Endpoint                                   | Method | Purpose                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/interaction/v1-rc.0/wallet/return`       | GET    | The same-device return leg: `?response_code=` carries the single-use Response Code the wallet received from `POST /oid4vp/response`. Spent first, then bound to the browser and the interaction that started the flow; every refusal renders one identical page (#405). For a link it shows the credential the wallet sent and asks the person to confirm it.                      |
+| `/interaction/v1-rc.0/wallet/link/confirm` | POST   | The answer to that page, posted as a form from the realm's own origin: `token`, which the page carries, and `decision`, `link` or `cancel`. A completed link gets a page that says so (`200`); one that was cancelled or refused sends the browser to its page (`303`). Every other request gets the return leg's refusal page.                                                    |
+| `/interaction/v1-rc.0/wallet/link`         | GET    | Starts linking a wallet credential to the signed-in account (issue #238) and sends the browser to its page (`303`). A signed-out browser signs in first and comes back. Linking is same-device only. An app that needs the browser back sends an authorization request with [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet) instead. |
 
 ---
 
@@ -932,7 +938,13 @@ their defaults, `enabled` true). `enabled` does not lift an operator's suspensio
 
 The merged client must pass the rules a create checks, and a refusal answers as there: `400`
 `invalid_redirect_uri` (a user-facing grant left without a redirect URI) or `invalid_client_metadata`
-(grant and response types that do not fit, a scope the realm does not allow).
+(grant and response types that do not fit, a scope the realm does not allow). `client_credentials`
+cannot be added to a client that holds a scope or an audience an administrator gave it: an
+administrator adds the grant, with the scopes it covers.
+
+A client moved onto a secret method, or off one, keeps none of its secrets. Add one
+(`POST …/secrets`) after a move onto a secret method; a move between `client_secret_basic` and
+`client_secret_post` keeps them.
 
 **`200 OK`**: the client and its new `ETag`. Errors: `400` (`validation_error`, also for a member the
 patch may not name, such as `client_id`; the create rules above), `401`, `403`, `404`, `412` (`precondition_failed`: the client
@@ -978,7 +990,7 @@ endpoints. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (no such sec
 ### `GET /developer/v1-rc.1/clients/{clientId}/refresh-families`
 
 A client's live refresh families, newest first (#625): each with its `familyId`, its `user`
-(`{ "id", "displayName" }`: the user's id and their profile's display name, `null` when they have
+(`{ "id", "displayName" }`: the user's id and the first and last name an admin or an import gave them, `null` when they have
 none or have not shared their profile with the client, that is, their consent to it does not hold
 `profile`), `scopes`,
 `createdAt`, `lastUsedAt` (the client's last refresh; `null` before the first) and `expiresAt`.
@@ -1021,8 +1033,9 @@ A client's static API keys, newest first, masked (`prefix`, `last4`), revoked on
 ### `POST /developer/v1-rc.1/clients/{clientId}/api-keys`
 
 Mint a key: `{ "name": "ci" }`. Only while the client's effective environment is `development`
-(ADR-008 §6). **`201 Created`**: the key's fields and the plaintext `key`, in this answer only.
-Errors: `400`, `401`, `403` (the scope, or not a development client: use `client_credentials`), `404`, `429`.
+(ADR-008 §6). A client holds at most 100 keys that work. **`201 Created`**: the key's fields and the
+plaintext `key`, in this answer only. Errors: `400`, `401`, `403` (the scope, not a development
+client: use `client_credentials`, or 100 keys that work: revoke one), `404`, `429`.
 
 ### `DELETE /developer/v1-rc.1/clients/{clientId}/api-keys/{keyId}`
 
@@ -1165,12 +1178,13 @@ as one that does not exist (ADR-012). Reads need `qauth:developer:read`, writes
 `qauth:developer:write`.
 
 While the realm asks for an administrator's approval (the `resourceServers.approvalRequired` realm
-policy, on by default), a new resource server is `pending`, and no token names it until an
-administrator approves it with the admin API: a request whose `resource` names it is refused with
-`invalid_target`, at the authorization endpoint and at the token endpoint alike. With the policy off,
-it is `approved` at once. An administrator may also reject it (`rejected`) or turn it off
-(`disabled`); the developer is told by mail when it is approved or rejected. A resource no one
-registered is not refused.
+policy, on by default), a new resource server is `pending`, and its scopes are not granted for it
+until an administrator approves it with the admin API: a request whose `resource` names it is
+answered as one that names a resource no one registered. With the policy off, it is `approved` at
+once. An administrator may also reject it (`rejected`) or turn it off (`disabled`); the developer is
+told by mail when it is approved or rejected. A request that names a disabled one, or one that was
+approved before and waits again, is refused with `invalid_target`, at the authorization endpoint and
+at the token endpoint alike.
 
 The representation:
 
@@ -1196,17 +1210,17 @@ The caller's resource servers, newest first, one page at a time (`limit`, `curso
 Register a resource server. **Body**: `resource`, `name` and `scopes`. `resource` is an `https` URL
 with no fragment and no trailing slash (write `https://mcp.example.com`, as
 `@qauth-labs/resource-guard` serves it), unique in the realm; a development realm also takes an
-`http` URL of a loopback host (`localhost`, `127.0.0.1`, `::1`). It may not be an audience the
-realm's tokens name already: one of the `audience` values or the `client_id` of a client the
-caller does not own. No scope may be one of QAuth's own (`openid`, `profile`, `email`,
+`http` URL of a loopback host (`localhost`, `127.0.0.1`, `::1`). It may not be the realm's issuer or
+an endpoint under it, nor an audience the realm's tokens name already: one of the `audience` values,
+the ID-JAG targets or the `client_id` of a client the caller does not own. No scope may be one of QAuth's own (`openid`, `profile`, `email`,
 `offline_access`, `agent:*`, `qauth:*`), nor one the realm already holds for someone else: in its
 scope catalog, defined by a resource server the caller does not own, or listed by a client the
 caller does not own. A resource server's scopes are granted only for it once it is approved, so
 such a scope would be taken from the clients that hold it. **`201 Created`**, with the
 representation, its `ETag` and `Location`. Errors: `400`, `401`, `403` (a developer registers at
-most 20 resource servers), `409` (the realm already registered the indicator, or names it as a
-client's audience or `client_id`), `422` (an indicator that is not `https`, has a fragment or a
-trailing slash, a scope already in use, each named by the pointer of its scope, or a resource server
+most 20 resource servers, and a realm holds at most 1,000 pending ones), `409` (the realm already registered the indicator, or names it as a
+client's audience, ID-JAG target or `client_id`), `422` (an indicator that is not `https`, has a
+fragment or a trailing slash, or is the realm's own, a scope already in use, each named by the pointer of its scope, or a resource server
 an approver could not be shown in full).
 
 ### `GET /developer/v1-rc.1/resource-servers/{resourceServerId}`
@@ -1306,7 +1320,9 @@ in again. Errors: `400`, `401`, `403`.
 ### `DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}`
 
 Unlink one of the user's upstream accounts: the account no longer signs in through that provider,
-and the owner gets an email notice. Needs a fresh sign-in with the account's strongest factor and
+and the owner gets an email notice. The browser sessions, the unredeemed codes and the refresh
+tokens of sign-ins through it end, and so does every sign-in in progress; the session the token
+names in `sid` stays signed in. Needs a fresh sign-in with the account's strongest factor and
 refuses an act-chain token, as every change to the ways into the account does. The account's last
 way to sign in is `409` `last_credential`; one of another user is the same `404` as one that does
 not exist. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
@@ -1324,7 +1340,10 @@ Takes an act-chain token. Errors: `400`, `401`, `403`.
 
 ### `DELETE /account/v1-rc.1/wallets/{walletId}`
 
-Unlink one of the user's wallets: it no longer signs the account in. The rules are those of a linked
+Unlink one of the user's wallets: it no longer signs the account in. A session does not say which
+wallet opened it, so the account's other browser sessions, its unredeemed codes, its refresh tokens,
+the calling app's included, and every sign-in in progress end; the session the token names in `sid`
+stays signed in. The rules are those of a linked
 account above: a fresh sign-in with the account's strongest factor, no act-chain token, `409`
 `last_credential` for the last way to sign in, and the same `404` for another user's wallet as for
 one that does not exist. The security log records it, and the owner gets an email notice.
@@ -1498,7 +1517,8 @@ form checks before it sends: `minLength`, `maxLength`, `format` (`email` or `url
 for a date, `options` for a choice; a rule the realm does not set is left out. `value` is `null`
 while the field is empty. `editable` says whether the user may change it: a field an admin edits is
 not, and neither is one whose value the server verified (`verified`, such as a wallet credential's
-claim under the field's name), which shows the verified value. Never an identifier, the contact
+claim under the field's name), which shows the verified value. The field `name` shows what apps are
+told as the `name` claim, never a credential's. Never an identifier, the contact
 address or a claim the server sets itself. The `ETag` covers the fields, not the groups. Takes an
 act-chain token. Errors: `401`, `403`.
 
@@ -1514,8 +1534,10 @@ or `sub`, `read_only` for a field an admin edits or the server verified, `requir
 field emptied, and `too_short`, `too_long`, `invalid_format` or `not_allowed` for a value the field
 does not take. A name that cannot be a field's, such as `email_verified`, is `400`. A value is
 stored as `self_reported`, never verified: it signs nobody in, matches no account, and reaches a
-token only through a mapper the realm attaches. No event is recorded. Answers the profile after the
-change. Needs no fresh sign-in and takes an act-chain token. Errors: `400`, `401`, `403`, `412`,
+token only through a mapper the realm attaches, but for the field `name`, which is the
+[`name` claim](/integrate/oauth-flow/#the-name-claim). A change records
+[`user.profile_changed`](/reference/events/#userprofile_changed-v1-rc0), which names the fields and
+no value. Answers the profile after the change. Needs no fresh sign-in and takes an act-chain token. Errors: `400`, `401`, `403`, `412`,
 `415`, `422`, `428`.
 
 ### `GET /account/v1-rc.1/addresses`
@@ -1537,12 +1559,12 @@ the address it signs in with (`use: sign_in`); one without adds or changes its c
 capped sender, valid ten minutes; nothing changes until it is confirmed, and a new start replaces
 one not yet confirmed. The answer is the same `202` `{ use, expiresAt }`, in body and timing,
 whether or not the new address is another account's sign-in address: that account's owner gets the
-"account already exists" notice and no code goes out, so the change cannot be confirmed. The other
+"account already exists" notice, at most once a day, and no code goes out, so the change cannot be confirmed. The other
 `use`, and the address the account has already, are `409` `conflict`; a sign-in address change in
 a realm that keeps it for an admin is `403` `disabled_by_realm`. The send caps count the account in
 place of an end-user IP: past ten starts an hour, as past the per-address ceiling of 30 a day, the
 answer is `429` with `Retry-After`; past three in fifteen minutes to one address, the code is
-quietly not sent.
+quietly not sent, and the start counts all the same.
 Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.
 **`202 Accepted`**. Errors: `400`, `401`, `403`, `409`, `429`, `503`.
 
@@ -1570,6 +1592,16 @@ notice the server sends, in a fixed order, each with its `notice` name, whether 
 whether the account receives it now (`enabled`). Only one that is not mandatory can be off, and only
 the realm switches it (`notices.*`): there is no operation that changes them. A later release may add a
 notice, so ignore a name you do not know. Takes an act-chain token. Errors: `401`, `403`.
+
+### `GET /account/v1-rc.1/text-overrides`
+
+The realm's own texts for messages of QAuth's account console (#1599), from its
+[`localization` policy](/reference/realm-policies/): `overrides`, by locale, then by message key
+(`account.` and `ui.`), empty when the realm wrote none. Display data of the realm, the same for
+every account of it. The texts are ICU MessageFormat, as the
+[step read's](/reference/interaction-api/#text-overrides) are; a text the display rule refuses is
+left out, and so is one for a line that says who runs a connected app, whether that was verified or
+what it may do, or that asks to confirm a security change. An app with messages of its own has no use for it. Takes an act-chain token. Errors: `401`, `403`.
 
 ### `GET /account/v1-rc.1/deletion`
 
@@ -1744,7 +1776,7 @@ Public clients (`tokenEndpointAuthMethod: "none"`) get **no** `clientSecret`.
 A repeated scope is stored once. A client created here is not
 operator-provisioned: an authorization error that `/oauth/authorize` would send
 before the user sees any QAuth page (for example `login_required` for
-`prompt=none`) is shown on an issuer page with a link to the redirect URI, not
+`prompt=none`), or that a request ends in after the user signed in, is shown on an issuer page with a link to the redirect URI, not
 redirected automatically (see [Errors](/integrate/oauth-flow/#errors)). A developer may own at most
 `MAX_CLIENTS_PER_DEVELOPER` clients (default 100), counting the ones registered
 with attribution through `POST /oauth/register`.
@@ -1768,7 +1800,10 @@ Partially update a client. Any subset of: `name`, `description`,
 `developerId` are **immutable** here (unknown/immutable keys are ignored). The
 _effective_ configuration (request value or persisted value) is re-validated:
 grant/response-type consistency, a redirect URI for user-involving grants, and
-the realm scope cap when `scopes` is changed.
+the realm scope cap when `scopes` is changed. `client_credentials` cannot be
+added to a client that holds a scope or an audience an administrator gave it,
+and a client moved onto a secret method, or off one, keeps none of its secrets:
+make a new one with `POST /api/clients/{id}/regenerate-secret`.
 
 `enabled` is the owner's switch and may be set either way. It does not lift an
 operator's suspension: `suspended` cannot be written here, and a suspended
@@ -1841,12 +1876,15 @@ Mint a static API key for the client.
 }
 ```
 
-Errors: `400`, `401`, `403` (client not in a development environment), `404`.
+Errors: `400`, `401`, `403` (client not in a development environment, or it
+holds 100 keys that work already), `404`.
 
 ### `GET /api/clients/{clientId}/api-keys`
 
 List the client's API keys — masked fields only (`prefix` + `last4`, never the
-key or its hash). Includes revoked keys (`revokedAt` set).
+key or its hash). Includes revoked keys (`revokedAt` set). At most 500 keys:
+every key that works, and the newest revoked ones; the developer API pages
+through them all.
 
 **`200 OK`**: `{ "apiKeys": [ { "id": "...", "clientId": "...", "name": "...", "prefix": "...", "last4": "...", "createdAt": 0, "lastUsedAt": null, "revokedAt": null } ] }`
 

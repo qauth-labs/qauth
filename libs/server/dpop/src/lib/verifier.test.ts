@@ -6,6 +6,7 @@ import {
   sign as nodeSign,
 } from 'node:crypto';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair } from 'jose';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -105,7 +106,7 @@ describe('a valid proof', () => {
     expect(store.calls).toEqual([
       { key: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), ttlMs: 181_000 },
     ]);
-    expect(store.calls[0].key).not.toContain('jti-0001');
+    expect(defined(store.calls[0]).key).not.toContain('jti-0001');
   });
 
   it.each(DEFAULT_DPOP_ALGORITHMS)('verifies %s, on the default allowlist', async (alg) => {

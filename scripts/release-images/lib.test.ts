@@ -8,6 +8,7 @@ import {
   documentedCommands,
   documentedImages,
   matrixImages,
+  neededJobs,
   publishedOutputs,
   releaseImageProblems,
 } from './lib.mjs';
@@ -25,6 +26,7 @@ function workflow({
   publish = ['auth-server', 'ceremony-app'],
   verify = ['auth-server', 'ceremony-app'],
   outputs = ['auth-server', 'ceremony-app'],
+  tagNeeds = ['publish', 'verify', 'deployment', 'scan'],
   signature = 'cosign verify "$REF" \\\n            --certificate-oidc-issuer https://issuer.example.com',
 } = {}): string {
   return [
@@ -48,6 +50,10 @@ function workflow({
     '      - run: |',
     '          gh attestation verify "oci://$REF" \\',
     '            --source-ref "refs/tags/v$VERSION"',
+    '',
+    '  tag:',
+    `    needs: [${tagNeeds.join(', ')}]`,
+    '    steps: []',
     '',
   ].join('\n');
 }
@@ -81,6 +87,7 @@ describe('what is read of the workflow and the page', () => {
     expect(matrixImages(text, 'publish')).toEqual(['two', 'three']);
     expect(matrixImages(text, 'absent')).toEqual([]);
     expect(publishedOutputs(text).map(({ name }) => name)).toEqual(['auth-server', 'ceremony-app']);
+    expect(neededJobs(text, 'tag')).toEqual(['publish', 'verify', 'deployment', 'scan']);
     expect(documentedImages(PAGE)).toEqual(['auth-server', 'ceremony-app']);
     expect(documentedCommands(PAGE)).toEqual([
       'cosign verify $REF --certificate-oidc-issuer https://issuer.example.com',
@@ -116,6 +123,13 @@ describe('the workflow against the page', () => {
     );
     expect(releaseImageProblems(text, PAGE)).toEqual([
       expect.stringContaining('output ceremony-app is not that image'),
+    ]);
+  });
+
+  it.each(['verify', 'deployment', 'scan'])('fails a tag job that does not wait for %s', (job) => {
+    const tagNeeds = ['publish', 'verify', 'deployment', 'scan'].filter((name) => name !== job);
+    expect(releaseImageProblems(workflow({ tagNeeds }), PAGE)).toEqual([
+      `the tag job does not wait for the ${job} job`,
     ]);
   });
 

@@ -2,7 +2,7 @@
  * THE INTERNAL LISTENER OF THE REAL ENTRY POINT (issue #496, ADR-019
  * Decision 8).
  *
- * Each case starts `src/main.ts` under tsx, as the image runs it, as a child
+ * Each case starts `src/main.ts` from source, under tsx, as a child
  * process, as `admin-listener-boot.integration.test.ts` does for the admin
  * listener: `main.ts` decides whether the internal listener runs, reads its
  * TLS files, binds it, reloads its files and stops it on a signal.

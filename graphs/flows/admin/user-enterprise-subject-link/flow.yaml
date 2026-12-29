@@ -45,6 +45,12 @@ scope:
       where the tab offers no form"
     - 'how an identity assertion for the subject obtains tokens for the account, at the token endpoint (#432)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects
+  admin-console:
+    - /users/{userId}
+
 context:
   kind:
     values: [person, serviceAccount]

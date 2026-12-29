@@ -74,6 +74,7 @@ vi.mock('../../helpers/background-tasks', async (importOriginal) => {
 });
 
 import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { env } from '../../../config/env';
 import {
@@ -142,9 +143,15 @@ function expectConsent(state: { readonly redirected?: string }): void {
   expect(input.transaction).toMatchObject({ userId: expect.any(String), sid: expect.any(String) });
 }
 
+/** A route handler as a test calls it: with only the request fields the route reads. */
+type Handler = (
+  request: { realm?: unknown; [key: string]: unknown },
+  reply: unknown
+) => Promise<unknown>;
+
 interface TestContext {
-  handler?: (request: any, reply: any) => Promise<unknown>;
-  postHandler?: (request: any, reply: any) => Promise<unknown>;
+  handler?: Handler;
+  postHandler?: Handler;
 }
 
 const REALM = testRealm({ id: 'realm-1' });
@@ -169,7 +176,7 @@ function createReply() {
     redirected?: string;
     body?: unknown;
   } = { headers: {} };
-  const reply: any = {
+  const reply = {
     code(n: number) {
       state.statusCode = n;
       return reply;
@@ -209,14 +216,14 @@ function makeFastify() {
   const findByClientId = vi.fn();
   // The browser sessions the `__Host-qauth_session` cookie names (#488).
   const sessions = createBrowserSessionFixture();
-  const fastify: any = {
+  const fastify = {
     withTypeProvider: () => {
       const route = {
-        get: (_url: string, _opts: unknown, handler: any) => {
+        get: (_url: string, _opts: unknown, handler: Handler) => {
           ctx.handler = withRequestRealm(handler);
           return route;
         },
-        post: (_url: string, _opts: unknown, handler: any) => {
+        post: (_url: string, _opts: unknown, handler: Handler) => {
           ctx.postHandler = withRequestRealm(handler);
           return route;
         },
@@ -234,7 +241,7 @@ function makeFastify() {
         })),
       },
       // No registered protected resource (#1087): the client's list alone.
-      protectedResources: { listByRealm: async () => [] },
+      protectedResources: { findByResource: async () => undefined, listForRequest: async () => [] },
       realmScopes: { listByRealm: async () => [] },
       // No audience mapper (#703): the consent shows the client's own audience.
       tokenMappers: { listForToken: async () => [] },
@@ -287,7 +294,7 @@ function makeFastify() {
     },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
-  return { fastify: fastify as FastifyInstance, ctx, sessions };
+  return { fastify: fastify as unknown as FastifyInstance, ctx, sessions };
 }
 
 /** The `sub` of the portal token a test presents as a Bearer token: a user id. */
@@ -327,7 +334,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
 
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: BASE_QUERY,
         url: '/oauth/authorize?response_type=code&client_id=app-123',
@@ -354,7 +361,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     const { cookie } = await sessions.signIn({ sid: 'sid-1', realmId: REALM.id, userId: 'user-1' });
 
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: BASE_QUERY,
         url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
@@ -382,7 +389,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     const { cookie } = await sessions.signIn({ sid: 'sid-2', realmId: REALM.id, userId: 'user-1' });
 
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: BASE_QUERY,
         url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
@@ -395,8 +402,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
     // The consent is re-read under a lock, in the transaction the code is
     // written in.
-    const [, tx] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0];
+    const [, tx] = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    );
     expect(tx).toMatchObject({ tx: true });
     // Both consent reads are in the request's realm (#489).
     expect(fastify.repositories.oauthConsents.findActive).toHaveBeenCalledWith(
@@ -446,7 +454,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     });
     const { reply, state } = createReply();
     const call = () =>
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           query: { ...BASE_QUERY, ...query },
           url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
@@ -466,7 +474,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     expect(state.redirected).toContain('code=');
     const create = fastify.repositories.authorizationCodes.create as unknown as Mock;
     const recordClient = fastify.repositories.sessions.recordClient as unknown as Mock;
-    const [code, tx] = create.mock.calls[0];
+    const [code, tx] = defined(create.mock.calls[0]);
     expect(code).toMatchObject({ sessionId: 'sid-549', userId: 'user-1' });
     // #916: the skip rests on a standing approval, and never serves an agent.
     expect(code).toMatchObject({ remembered: true, agentClient: false });
@@ -479,7 +487,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     });
     // Recorded first: a session that ended gets no code at all.
     expect(recordClient.mock.invocationCallOrder[0]).toBeLessThan(
-      create.mock.invocationCallOrder[0]
+      defined(create.mock.invocationCallOrder[0])
     );
   });
 
@@ -641,7 +649,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       });
 
       const { reply, state } = createReply();
-      await ctx.handler!(
+      await defined(ctx.handler)(
         {
           query: { ...BASE_QUERY, ...extraQuery },
           url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
@@ -679,7 +687,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     });
 
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: { ...BASE_QUERY, prompt: 'none' },
         url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email&prompt=none',
@@ -722,7 +730,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     const { cookie } = await sessions.signIn({ sid: 'sid-3', realmId: REALM.id, userId: 'user-1' });
 
     const { reply } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: { ...BASE_QUERY, resource: ['https://api.example.com/v1'] },
         url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email&resource=https%3A%2F%2Fapi.example.com%2Fv1',
@@ -733,8 +741,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     );
 
     expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.resource).toEqual(['https://api.example.com/v1']);
   });
 
@@ -758,7 +767,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
         userId: 'user-1',
       });
       const { reply, state } = createReply();
-      await ctx.handler!(
+      await defined(ctx.handler)(
         {
           query: { ...BASE_QUERY, resource },
           url: '/oauth/authorize',
@@ -786,8 +795,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
         DEVELOPER_AUDIENCE,
       ]);
       expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
-      const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-        .calls[0][0];
+      const createArg = defined(
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      )[0];
       expect(createArg.resource).toEqual([DEVELOPER_AUDIENCE]);
     });
   });
@@ -809,7 +819,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     const { cookie } = await sessions.signIn({ sid: 'sid-4', realmId: REALM.id, userId: 'user-1' });
 
     const { reply } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         // `request.query` intentionally DOES NOT include `resource` — the
         // schema saw the unknown key `?resource` and stripped it.
@@ -821,8 +831,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       reply
     );
 
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.resource).toEqual([]);
   });
 
@@ -841,7 +852,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     const { cookie } = await sessions.signIn({ sid: 'sid-5', realmId: REALM.id, userId: 'user-1' });
 
     const { reply } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: {
           ...BASE_QUERY,
@@ -857,8 +868,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       reply
     );
 
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.resource).toEqual([
       'https://api.example.com/v1',
       'https://api2.example.com/v1',
@@ -897,7 +909,7 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       });
 
       const { reply, state } = createReply();
-      await ctx.handler!(
+      await defined(ctx.handler)(
         {
           query: { ...BASE_QUERY, prompt, resource: ['https://other.example.com/v1'] },
           url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email&resource=https%3A%2F%2Fother.example.com%2Fv1',
@@ -935,7 +947,7 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
 
     expect(ctx.postHandler).toBeDefined();
     const { reply, state } = createReply();
-    await ctx.postHandler!(
+    await defined(ctx.postHandler)(
       {
         method: 'POST',
         body: { ...BASE_QUERY, scope: 'email' },
@@ -953,8 +965,9 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     expect(state.redirected).toContain('state=xyz');
 
     // OIDC Core §2: the REAL session auth-time (ms) is persisted on the code.
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.authTime).toBe(session.authTime);
     // #552: and the session's absolute end, which caps the refresh family.
     expect(createArg.sessionExpiresAt).toBe(session.expiresAt);
@@ -995,7 +1008,7 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
       expect(session.assuranceLevel).toBe(sessionLevel);
 
       const { reply } = createReply();
-      await ctx.postHandler!(
+      await defined(ctx.postHandler)(
         {
           method: 'POST',
           body: { ...BASE_QUERY, scope: 'email' },
@@ -1007,8 +1020,9 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
         reply
       );
 
-      const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-        .calls[0][0];
+      const createArg = defined(
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      )[0];
       expect(createArg.assuranceLevel).toBe(expected);
     }
   );
@@ -1020,7 +1034,7 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
 
     const { reply, state } = createReply();
-    await ctx.postHandler!(
+    await defined(ctx.postHandler)(
       {
         method: 'POST',
         body: { ...BASE_QUERY, scope: 'email' },
@@ -1055,7 +1069,7 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     for (let i = 0; i < 100; i += 1) nested = [nested, ''];
 
     const { reply, state } = createReply();
-    await ctx.postHandler!(
+    await defined(ctx.postHandler)(
       {
         method: 'POST',
         body: { ...BASE_QUERY, scope: 'email', dpop_jkt: nested, nonce: { toString } },
@@ -1088,7 +1102,7 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     });
 
     const { reply } = createReply();
-    await ctx.postHandler!(
+    await defined(ctx.postHandler)(
       {
         method: 'POST',
         body: { ...BASE_QUERY, scope: 'email', resource: ['https://api.example.com/v1'] },
@@ -1100,8 +1114,9 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
       reply
     );
 
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.resource).toEqual(['https://api.example.com/v1']);
   });
 });
@@ -1124,18 +1139,18 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
   /** `cimd`: the request realm's CIMD policy (#534); the seeded defaults (on) when absent. */
   function makeCimdFastify(cimd?: CimdPolicy) {
     const ctx: {
-      handler?: (req: any, reply: any) => Promise<unknown>;
-      postHandler?: (req: any, reply: any) => Promise<unknown>;
+      handler?: Handler;
+      postHandler?: Handler;
     } = {};
     const store = new Map<string, string>();
-    const fastify: any = {
+    const fastify = {
       withTypeProvider: () => {
         const route = {
-          get: (_url: string, _opts: unknown, handler: any) => {
+          get: (_url: string, _opts: unknown, handler: Handler) => {
             ctx.handler = withRequestRealm(handler);
             return route;
           },
-          post: (_url: string, _opts: unknown, handler: any) => {
+          post: (_url: string, _opts: unknown, handler: Handler) => {
             ctx.postHandler = withRequestRealm(handler);
             return route;
           },
@@ -1155,7 +1170,7 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
         oauthClients: {
           // No pre-registered row → falls through to CIMD resolution.
           findByClientId: vi.fn().mockResolvedValue(undefined),
-          upsertCimdClient: vi.fn(async (row: any) => ({
+          upsertCimdClient: vi.fn(async (row: Record<string, unknown>) => ({
             ...row,
             id: '22222222-2222-2222-2222-222222222222',
             audience: null,
@@ -1163,7 +1178,10 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
           })),
         },
         // No registered protected resource (#1087): the client's list alone.
-        protectedResources: { listByRealm: async () => [] },
+        protectedResources: {
+          findByResource: async () => undefined,
+          listForRequest: async () => [],
+        },
         realmScopes: { listByRealm: async () => [] },
         // No audience mapper (#703): the consent shows the client's own audience.
         tokenMappers: { listForToken: async () => [] },
@@ -1177,7 +1195,7 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
       },
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     };
-    return { fastify: fastify as FastifyInstance, ctx };
+    return { fastify: fastify as unknown as FastifyInstance, ctx };
   }
 
   // #534: the switch is the realm's. A realm that turned CIMD off answers a
@@ -1196,7 +1214,7 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
       });
       await authorizeRoute(fastify);
       const { reply } = createReply();
-      const refusal = await ctx.handler!(
+      const refusal = await defined(ctx.handler)(
         {
           query: {
             response_type: 'code',
@@ -1239,7 +1257,7 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 
     const { reply } = createReply();
     await expect(
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           query: {
             response_type: 'code',
@@ -1285,7 +1303,7 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 
       const { reply, state } = createReply();
       await expect(
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             query: {
               response_type: 'code',
@@ -1321,10 +1339,10 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
   // `invalid_client` on the issuer, a document it cannot fetch now `503`, and
   // neither ever sends the browser to the client.
   describe('CIMD -03 failures (#1178)', () => {
-    async function authorize(fastify: FastifyInstance, ctx: { handler?: any }) {
+    async function authorize(fastify: FastifyInstance, ctx: { handler?: Handler }) {
       await authorizeRoute(fastify);
       const { reply, state } = createReply();
-      const refusal = await ctx.handler!(
+      const refusal = await defined(ctx.handler)(
         {
           query: {
             response_type: 'code',
@@ -1404,7 +1422,7 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
       egressGet.mockReset();
       egressGet.mockImplementation(() => Promise.reject(failedEgress('timed out')));
       const { fastify, ctx } = makeCimdFastify();
-      (fastify as any).policyStore = testPolicyStore(
+      (fastify as unknown as { policyStore: unknown }).policyStore = testPolicyStore(
         {},
         { ceremonyApp: { errorPage: '/ui/error' } }
       );
@@ -1426,7 +1444,6 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
             headers: { location: 'https://app.example.com/callback' },
           }),
       ],
-      ['a blocked address', () => Promise.reject(blockedEgress('resolves to 10.0.0.1'))],
       ['a malformed document', () => Promise.resolve({ status: 200, body: '{', headers: {} })],
     ])('answers invalid_client, not a redirect, after %s', async (_label, fetch) => {
       egressGet.mockReset();
@@ -1437,6 +1454,24 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 
       expect(refusal).toBeInstanceOf(CimdClientRefusedError);
       expect(state.redirected).toBeUndefined();
+    });
+
+    it('answers a host with a private address as one that does not resolve', async () => {
+      const answers = [];
+      for (const failure of [
+        blockedEgress('resolves to 10.0.0.1'),
+        failedEgress('the name did not resolve'),
+      ]) {
+        egressGet.mockReset();
+        egressGet.mockRejectedValue(failure);
+        const { fastify, ctx } = makeCimdFastify();
+        const { refusal, state } = await authorize(fastify, ctx);
+        expect(state.redirected).toBeUndefined();
+        answers.push(refusal);
+      }
+      const [blocked, unresolved] = answers;
+      expect(blocked).toBeInstanceOf(TemporarilyUnavailableError);
+      expect(blocked).toEqual(unresolved);
     });
   });
 
@@ -1449,7 +1484,7 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
 
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: {
           response_type: 'code',
@@ -1483,7 +1518,7 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
 
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: {
           response_type: 'code',
@@ -1534,7 +1569,7 @@ describe('GET /oauth/authorize — redirect URI scheme gate', () => {
 
         const { reply, state } = createReply();
         await expect(
-          ctx.handler!(
+          defined(ctx.handler)(
             {
               query: { ...BASE_QUERY, redirect_uri: uri, prompt: 'none' },
               url: '/oauth/authorize?response_type=code&client_id=app-123',
@@ -1565,7 +1600,7 @@ describe('GET /oauth/authorize — redirect URI scheme gate', () => {
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
 
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: { ...BASE_QUERY, redirect_uri: 'com.example.app:/oauth2redirect' },
         url: '/oauth/authorize?response_type=code&client_id=app-123',
@@ -1595,7 +1630,7 @@ describe('GET /oauth/authorize — redirect URI scheme gate', () => {
       (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
       const { reply, state } = createReply();
       const run = () =>
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             query: { ...BASE_QUERY, redirect_uri: uri },
             url: '/oauth/authorize?response_type=code&client_id=app-123',
@@ -1608,7 +1643,7 @@ describe('GET /oauth/authorize — redirect URI scheme gate', () => {
     }
 
     it('refuses a registered bare scheme when the setting is empty', async () => {
-      const { fastify, run, state } = await authorizeWith(cursorCallback, 'production');
+      const { run, state } = await authorizeWith(cursorCallback, 'production');
       await expect(run()).rejects.toBeInstanceOf(InvalidRequestError);
       expect(state.redirected).toBeUndefined();
       expect(emitUserEventMock).toHaveBeenCalledWith(
@@ -1656,7 +1691,7 @@ describe('GET /oauth/authorize — plain-http redirect gate', () => {
 
       const { reply, state } = createReply();
       await expect(
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             query: { ...BASE_QUERY, redirect_uri: 'http://app.example.com/callback' },
             url: '/oauth/authorize?response_type=code&client_id=app-123',
@@ -1717,7 +1752,7 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
           );
     const { reply, state } = createReply();
     const call = () =>
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           query: { ...BASE_QUERY, ...query },
           url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
@@ -1734,7 +1769,7 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
   function codeFor(fastify: FastifyInstance) {
     const create = fastify.repositories.authorizationCodes.create as unknown as Mock;
     expect(create).toHaveBeenCalledOnce();
-    const [code] = create.mock.calls[0];
+    const [code] = defined(create.mock.calls[0]);
     return { userId: code.userId, sessionId: code.sessionId };
   }
 
@@ -1865,8 +1900,8 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     expect(needsConsent.state.headers['Set-Cookie']).toBeUndefined();
   });
 
-  it('answers prompt=none for a hinted account whose request is refused a scope as for one the browser does not hold', async () => {
-    // agent:exec is refused for a client that is not an agent once there is an account to act for.
+  it('answers prompt=none for a hinted account whose request the client may not make as for one the browser does not hold', async () => {
+    // agent:exec is refused for a client that is not an agent, before any account is read.
     const refused = await authorizeWithAccounts([ALICE, BOB], {
       prompt: 'none',
       login_hint: BOB.identifier,
@@ -1887,8 +1922,58 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     await notHeld.call();
 
     expect(refused.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    expect(redirectedError(refused.state).error).toBe('login_required');
+    expect(redirectedError(refused.state).error).toBe('invalid_scope');
     expect(refused.state.redirected).toBe(notHeld.state.redirected);
+  });
+
+  it.each([
+    ['an agent scope above the cap', { scope: 'email agent:exec' }, 'invalid_scope'],
+    [
+      'an audience the client does not list',
+      { resource: ['urn:qauth:aud:admin:v1-rc.0'] },
+      'invalid_target',
+    ],
+  ])('refuses %s alike whichever accounts the browser holds', async (_label, asked, error) => {
+    const requests: readonly (readonly [Parameters<typeof authorizeWithAccounts>[0], object])[] = [
+      [[ALICE, BOB], { login_hint: BOB.identifier }],
+      [[ALICE], { login_hint: BOB.identifier }],
+      [[ALICE], {}],
+      [[], {}],
+      [[ALICE, BOB], { prompt: 'select_account' }],
+    ];
+    const answers = new Set<string>();
+    for (const [accounts, hint] of requests) {
+      const { state, call } = await authorizeWithAccounts(accounts, { ...hint, ...asked });
+      await call();
+      answers.add(String(state.redirected));
+    }
+
+    expect([...answers]).toEqual([expect.stringContaining(`error=${error}`)]);
+    expect(startInteraction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a browser with no account', [], {}],
+    ['a browser with another account', [ALICE], {}],
+    ['the account chooser', [ALICE, BOB], { prompt: 'select_account' }],
+  ] as const)('holds the account an id_token_hint names, for %s', async (_label, held, asked) => {
+    const { fastify, call } = await authorizeWithAccounts(held, {
+      ...asked,
+      id_token_hint: 'hint.for.bob',
+    });
+    const verify = vi.fn().mockResolvedValue({ sub: BOB.userId, aud: [CLIENT.clientId] });
+    (fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = verify;
+
+    await call();
+
+    const started = startInteraction.mock.calls[0]?.[2] as StartInteractionInput;
+    expect(started.request).toMatchObject({ hinted_sub: BOB.userId });
+    expect(started.request).not.toHaveProperty('id_token_hint');
+  });
+
+  it('takes no hinted_sub from the request itself', () => {
+    const parsed = authorizeQuerySchema.parse({ ...BASE_QUERY, hinted_sub: BOB.userId });
+    expect(parsed).not.toHaveProperty('hinted_sub');
   });
 
   it('asks the account a hint names for the consent, holds no ID token, and changes no cookie', async () => {
@@ -1987,9 +2072,9 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     await hinted.call();
 
     expect(codeFor(hinted.fastify)).toEqual({ userId: BOB.userId, sessionId: BOB.sid });
-    const cookie = hinted.state.headers['Set-Cookie'];
+    const cookie = defined(hinted.state.headers['Set-Cookie']);
     expect(cookie).toMatch(/^__Host-qauth_session=/);
-    const value = cookie.split(';')[0].slice('__Host-qauth_session='.length);
+    const value = defined(cookie.split(';')[0]).slice('__Host-qauth_session='.length);
     await expect(readSessionCookie(hinted.fastify, REALM.id, value)).resolves.toEqual({
       sessionIds: [BOB.sid, ALICE.sid],
       activeSessionId: BOB.sid,
@@ -2052,7 +2137,7 @@ describe('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)', ()
     });
     const { cookie } = await sessions.signIn({ sid, realmId: REALM.id, userId: 'user-1' });
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: { ...BASE_QUERY, client_id: (client as { clientId: string }).clientId, scope },
         url: `/oauth/authorize?response_type=code&client_id=${(client as { clientId: string }).clientId}&scope=${encodeURIComponent(scope)}`,
@@ -2073,7 +2158,7 @@ describe('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)', ()
       expect.anything(),
       'urn:qauth:event:authorization.failed:v1-rc.0',
       { error: 'invalid_scope', reason: 'agent_scope_mode_exceeded' },
-      expect.objectContaining({ clientId: READONLY_AGENT.clientId, actor: 'user' })
+      expect.objectContaining({ clientId: READONLY_AGENT.clientId, actor: 'client' })
     );
   });
 
@@ -2149,8 +2234,8 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       client_id: clientId,
       scope: opts.scope,
     };
-    if (opts.prompt) query.prompt = opts.prompt;
-    if (opts.maxAge) query.max_age = Number(opts.maxAge);
+    if (opts.prompt) query['prompt'] = opts.prompt;
+    if (opts.maxAge) query['max_age'] = Number(opts.maxAge);
     const urlParams = new URLSearchParams({
       response_type: 'code',
       client_id: clientId,
@@ -2159,7 +2244,7 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       ...(opts.maxAge ? { max_age: opts.maxAge } : {}),
     });
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query,
         url: `/oauth/authorize?${urlParams.toString()}`,
@@ -2550,8 +2635,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       });
       expect(state.redirected).toContain('https://example.com/cb?code=');
       expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
-      const [code, tx] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-        .calls[0];
+      const [code, tx] = defined(
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      );
       // #958: the code records that the administrative consent let it through,
       // which the token endpoint reads to decide on a refresh family.
       expect(code).toMatchObject({ consentBasis: 'administrative' });
@@ -2587,7 +2673,7 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         userId: 'user-1',
       });
       const { reply, state } = createReply();
-      await ctx.handler!(
+      await defined(ctx.handler)(
         {
           query: { ...BASE_QUERY, client_id: 'portal', resource: ['https://rs.example/'] },
           url: '/oauth/authorize?client_id=portal&resource=https%3A%2F%2Frs.example%2F',
@@ -2801,7 +2887,7 @@ describe('GET /oauth/authorize — the retired Bearer path (#524)', () => {
       aud: 'urn:qauth:aud:developer:v1-rc.1',
     });
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: { ...BASE_QUERY, scope: 'openid email', ...query },
         url: '/oauth/authorize?response_type=code&client_id=app-123&scope=openid%20email',
@@ -2901,7 +2987,7 @@ describe('GET /oauth/authorize — environment localhost redirect gate (ADR-008 
       fastify,
       state,
       call: () =>
-        ctx.handler!(
+        defined(ctx.handler)(
           {
             query: LOCALHOST_QUERY,
             url: '/oauth/authorize?response_type=code&client_id=app-123',
@@ -2980,7 +3066,7 @@ describe('GET /oauth/authorize — loopback redirect on any port (RFC 8252 §7.3
 
     const { reply, state } = createReply();
     const call = () =>
-      ctx.handler!(
+      defined(ctx.handler)(
         {
           query: { ...BASE_QUERY, redirect_uri: redirectUri },
           url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
@@ -3008,8 +3094,8 @@ describe('GET /oauth/authorize — loopback redirect on any port (RFC 8252 §7.3
         // The transaction the consent was re-read and locked in.
         expect.anything()
       );
-      expect(state.redirected!.startsWith(`${requested}?`)).toBe(true);
-      expect(new URL(state.redirected!).searchParams.get('code')).toBeTruthy();
+      expect(state.redirected?.startsWith(`${requested}?`)).toBe(true);
+      expect(new URL(defined(state.redirected)).searchParams.get('code')).toBeTruthy();
     }
   );
 
@@ -3065,7 +3151,7 @@ describe("GET /oauth/authorize — the realm's error page for a refusal it canno
       algorithms: ['ES256'],
       verifyRequest: vi.fn(),
     };
-    (fastify as any).policyStore = testPolicyStore(
+    (fastify as unknown as { policyStore: unknown }).policyStore = testPolicyStore(
       {},
       {
         ceremonyApp: {
@@ -3080,7 +3166,7 @@ describe("GET /oauth/authorize — the realm's error page for a refusal it canno
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
     const { reply, state } = createReply();
     const query = { ...BASE_QUERY, ...options.query };
-    const outcome = await ctx.handler!(
+    const outcome = await defined(ctx.handler)(
       {
         id: 'req-708',
         query,
@@ -3211,7 +3297,7 @@ describe('GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization res
 
     const query = { ...BASE_QUERY, ...opts.query };
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query,
         url: `/oauth/authorize?response_type=code&client_id=${query.client_id}&scope=${encodeURIComponent(String(query.scope))}`,
@@ -3378,13 +3464,13 @@ describe('GET /oauth/authorize — error responses for clients no operator provi
     }
     const query = {
       ...BASE_QUERY,
-      client_id: client.clientId,
-      redirect_uri: (client.redirectUris as string[])[0],
+      client_id: client['clientId'],
+      redirect_uri: (client['redirectUris'] as string[])[0],
       scope: opts.scope ?? 'email',
       ...(opts.prompt ? { prompt: opts.prompt } : {}),
     };
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       { query, url: '/oauth/authorize?response_type=code', headers, ip: '127.0.0.1' },
       reply
     );
@@ -3515,7 +3601,7 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
     });
 
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query,
         url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
@@ -3568,8 +3654,9 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
     // Site 3 boundary: the values handed to the repository are untruncated.
     // (The varchar(255) DDL that used to reject them lives in infra-db and is
     // asserted against real Postgres in repositories.integration.test.ts.)
-    const createArg = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0][0];
+    const createArg = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    )[0];
     expect(createArg.state).toBe(LONG_STATE);
     expect(createArg.nonce).toBe(LONG_NONCE);
 
@@ -3595,7 +3682,7 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
     });
 
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: { ...BASE_QUERY, state: LONG_STATE, nonce: LONG_NONCE, scope: 'email' },
         url: `/oauth/authorize?response_type=code&client_id=app-123&scope=email&state=${encodeURIComponent(
@@ -3636,7 +3723,7 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
       userId: 'user-1',
     });
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: { ...BASE_QUERY, dpop_jkt: dpopJkt },
         url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
@@ -3650,8 +3737,9 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
 
   it('stores the thumbprint on the code while DPoP is on', async () => {
     const { fastify, state } = await issueCode(true, JKT);
-    const [created] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-      .calls[0];
+    const [created] = defined(
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+    );
     expect(created.dpopJkt).toBe(JKT);
     expect(state.redirected).toContain('code=');
   });
@@ -3674,8 +3762,9 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
     // of any length went through; with DPoP off it still does.
     for (const value of [JKT, 'not-a-thumbprint', [JKT, JKT], 'x'.repeat(5000)]) {
       const { fastify, state } = await issueCode(false, value);
-      const [created] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-        .calls[0];
+      const [created] = defined(
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      );
       expect(created.dpopJkt).toBeNull();
       expect(state.redirected).toContain('code=');
     }
@@ -3697,7 +3786,7 @@ describe('GET /oauth/authorize — resources that take different access-token al
    */
   async function authorizeFor(resource: string[], client: Client = LISTING_CLIENT) {
     const { fastify, ctx } = makeFastify();
-    const listByRealm = vi.fn(async () => [
+    const listForRequest = vi.fn(async () => [
       {
         resource: RSA_RESOURCE,
         scopes: [],
@@ -3706,12 +3795,12 @@ describe('GET /oauth/authorize — resources that take different access-token al
         accessTokenSigningAlg: 'RS256',
       },
     ]);
-    Object.assign(fastify.repositories, { protectedResources: { listByRealm } });
+    Object.assign(fastify.repositories, { protectedResources: { listForRequest } });
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: { ...BASE_QUERY, resource },
         url: '/oauth/authorize',
@@ -3720,7 +3809,7 @@ describe('GET /oauth/authorize — resources that take different access-token al
       },
       reply
     );
-    return { fastify, state, listByRealm };
+    return { fastify, state, listForRequest };
   }
 
   it('refuses them with invalid_target at the redirect URI, before anyone signs in', async () => {
@@ -3770,11 +3859,11 @@ describe('GET /oauth/authorize — resources that take different access-token al
   });
 
   it('reads no registration for QAuth API audiences alone', async () => {
-    const { listByRealm } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.1'], {
+    const { listForRequest } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.1'], {
       ...CLIENT,
       audience: ['urn:qauth:aud:developer:v1-rc.1'],
     });
-    expect(listByRealm).not.toHaveBeenCalled();
+    expect(listForRequest).not.toHaveBeenCalled();
     startInteraction.mockClear();
   });
 });
@@ -3806,11 +3895,11 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
         userId: 'user-1',
         ...(options.identifier === undefined ? {} : { side: { identifier: options.identifier } }),
       });
-      headers.cookie = signedIn.cookie;
+      headers['cookie'] = signedIn.cookie;
       authTime = (await sessions.service.get({ realmId: REALM.id, sid: 'sid-628' }))?.authTime;
     }
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       { query: { ...BASE_QUERY, ...query }, url: '/oauth/authorize', headers, ip: '127.0.0.1' },
       reply
     );
@@ -3885,18 +3974,19 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
     expect(startedInteraction().personal).toEqual({});
   });
 
-  it('refuses a scope the consent step cannot show with invalid_scope, and starts nothing', async () => {
+  it('shows on the issuer, not to the client, that the consent step cannot show a scope', async () => {
     const { state, fastify } = await authorize(
       { scope: 'odd<scope' },
       { scopes: ['odd<scope'], signedIn: true }
     );
 
     expect(startInteraction).not.toHaveBeenCalled();
-    const location = new URL(state.redirected as string);
-    expect(`${location.origin}${location.pathname}`).toBe(BASE_QUERY.redirect_uri);
-    expect(location.searchParams.get('error')).toBe('invalid_scope');
-    expect(location.searchParams.get('state')).toBe(BASE_QUERY.state);
-    expect(location.searchParams.get('iss')).toBeTruthy();
+    // A browser with no session gets the sign-in: an error sent to the client
+    // here would tell it that this one holds an account.
+    expect(state.redirected).toBeUndefined();
+    expect(state.statusCode).toBe(400);
+    expect(String(state.body)).toContain('invalid_scope');
+    expect(String(state.body)).not.toContain('was not set up by the operator');
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
@@ -3943,7 +4033,7 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
     const find = fastify.repositories.realmUpstreamProviders.find as unknown as Mock;
     find.mockResolvedValue(row);
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       { query: { ...BASE_QUERY, ...query }, url: '/oauth/authorize', headers: {}, ip: '127.0.0.1' },
       reply
     );
@@ -3973,7 +4063,7 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
       { ...PROVIDER_ROW, type: 'oidc_hidden', displayName: 'Hidden Corp' },
     ]);
     const { reply } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       { query: BASE_QUERY, url: '/oauth/authorize', headers: {}, ip: '127.0.0.1' },
       reply
     );
@@ -4065,10 +4155,10 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
         realmId: REALM.id,
         userId: 'user-1',
       });
-      headers.cookie = signedIn.cookie;
+      headers['cookie'] = signedIn.cookie;
     }
     const { reply, state } = createReply();
-    await ctx.handler!(
+    await defined(ctx.handler)(
       {
         query: { ...BASE_QUERY, ...CREATE_QUERY, ...query },
         url: '/oauth/authorize',

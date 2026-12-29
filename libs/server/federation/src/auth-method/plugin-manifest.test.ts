@@ -8,7 +8,7 @@ import {
   authMethodPluginManifest,
   UPSTREAM_OIDC_METHOD_ID,
 } from '@qauth-labs/plugin-sdk';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import { createSampleAuthMethod } from '../../testing/sample-auth-method.fixture';
 import {
@@ -90,7 +90,9 @@ describe('describeAuthMethodPlugins (#950)', () => {
       skipped: [{ package: THIRD_PARTY, reason: 'plugin-api-off' }],
     });
     expect(readManifest).not.toHaveBeenCalled();
-    expect(skippedAuthMethodPluginMessage(plugins.skipped[0])).toBe(
+    const [skipped] = plugins.skipped;
+    assert.isDefined(skipped);
+    expect(skippedAuthMethodPluginMessage(skipped)).toBe(
       `The AuthMethod plugin ${THIRD_PARTY} is not loaded: it is not a first-party plugin, and the experimental plugin API is off. Set PLUGIN_API_ENABLED=true to load it, or remove it from AUTH_METHOD_PLUGINS`
     );
   });
@@ -130,6 +132,7 @@ describe('describeAuthMethodPlugins (#950)', () => {
   it('answers what the manifest says, frozen, with the package', async () => {
     const { format: _format, ...manifest } = manifestOf('corp_sso', 'corp-sso');
     const [plugin] = (await describeThird(manifestOf('corp_sso', 'corp-sso'))).described;
+    assert.isDefined(plugin);
     expect(plugin).toEqual({ package: THIRD_PARTY, firstParty: false, ...manifest });
     expect(plugin.secretPaths).toEqual(['clientSecret']);
     expect(Object.isFrozen(plugin)).toBe(true);

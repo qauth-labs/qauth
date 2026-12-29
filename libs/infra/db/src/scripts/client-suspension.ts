@@ -29,6 +29,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { createAuthorizationCodesRepository } from '../lib/repositories/authorization-codes.repository';
 import { createEventsRepository } from '../lib/repositories/events.repository';
 import { createRefreshTokensRepository } from '../lib/repositories/refresh-tokens.repository';
+import { returnedRow } from '../lib/repositories/returned-row';
 import { oauthClients, realms } from '../lib/schema/core';
 import type { Database, DbTransaction } from '../types';
 
@@ -153,7 +154,7 @@ export async function setClientSuspension(
       return { status: 'unchanged' as const, ...client };
     }
 
-    const [updated] = await tx
+    const rows = await tx
       .update(oauthClients)
       .set({
         suspended: args.suspend,
@@ -167,6 +168,7 @@ export async function setClientSuspension(
         suspended: oauthClients.suspended,
         enabled: oauthClients.enabled,
       });
+    const updated = returnedRow(rows, 'client suspension: updating the client');
 
     // The event commits with the change. The tool's database handle has a
     // schema generic of its own; at run time it is the same node-postgres

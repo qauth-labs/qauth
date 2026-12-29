@@ -34,11 +34,9 @@ coverage
 .env.test
 
 # Secrets at any depth. A pattern here matches only at the context's root
-# unless it starts with `**/`, and `pnpm deploy` copies every file of a
-# workspace package into the auth-server image (`deployAllFiles` in
-# pnpm-workspace.yaml), so a registry token in a package's `.npmrc`, an
+# unless it starts with `**/`, so a registry token in a package's `.npmrc`, an
 # environment file or a KEK file beside a package would otherwise reach the
-# image of a local build.
+# builder stage of a local build, and stay in its layer cache.
 **/.npmrc
 **/.env
 **/.env.*
@@ -92,6 +90,10 @@ apps/ceremony-app
 apps/account-console
 apps/admin-console
 
+# The browser checks (#557). No image builds them, and they depend implicitly
+# on the project `graphs` (#568), which is in no context: Nx refuses a project
+# graph with a dependency on a project it cannot see.
+apps/ui-checks
 # A native ML-DSA binding built on the host (crypto-native:build-native) is
 # for the host's platform; the image builds its own for the image's platform
 # (#1196), and a host build must not reach the image beside it.

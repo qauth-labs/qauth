@@ -38,7 +38,8 @@ const TEST_FILE = /\.(?:test|spec|fixture)\.[cm]?[jt]sx?$/;
  * They may still name no plugin package.
  */
 const FOREIGN_FORMATS: ReadonlySet<string> = new Set([
-  // The offline converter of an export: of whose people does it hold the `sub` (#1343)?
+  // The offline converter of an export: of whose people does it hold the `sub` (#1343), and who
+  // has a plugin (#1339)?
   join('apps', 'cli', 'src', 'commands', 'migrate', 'keycloak', 'upstream-links.ts'),
 ]);
 

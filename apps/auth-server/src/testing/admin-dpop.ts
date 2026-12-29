@@ -3,6 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type JWK } from 'jose';
 
+import { ensureTokenClient } from './access-tokens';
+
 /**
  * TEST SUPPORT — DPoP-bound admin tokens (#520).
  *
@@ -105,6 +107,7 @@ export async function signBoundAccessToken(
   // Imported here, after the harness booted the app, so the helper reads the
   // configuration the app was booted with.
   const { issueAccessToken } = await import('../app/helpers/hybrid-token');
+  await ensureTokenClient(app, realm.id, claims.clientId);
   const token = await issueAccessToken(app, realm, {
     ...claims,
     authTime: Object.hasOwn(claims, 'authTime') ? claims.authTime : Date.now(),

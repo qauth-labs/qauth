@@ -21,13 +21,19 @@ export type {
 };
 
 /**
- * Default pool configuration values
+ * Default pool configuration values. No time limit is set unless the caller
+ * gives one: the auth server passes its configuration's, and a host command,
+ * which an operator watches, runs as long as its work takes.
  */
 export const DEFAULT_POOL_CONFIG: Required<DatabasePoolConfig> = {
   max: 20,
   min: 2,
   idleTimeoutMillis: 10000,
   connectionTimeoutMillis: 2000,
+  statementTimeoutMillis: 0,
+  lockTimeoutMillis: 0,
+  idleInTransactionSessionTimeoutMillis: 0,
+  applicationName: 'qauth',
 };
 
 /**
@@ -70,6 +76,12 @@ export function createDatabase(config: DatabaseConfig): DatabaseInstance {
     min: poolConfig.min,
     idleTimeoutMillis: poolConfig.idleTimeoutMillis,
     connectionTimeoutMillis: poolConfig.connectionTimeoutMillis,
+    // Sent as each connection starts, so they hold for its whole session; pg
+    // sends no limit of 0. One set in the connection string wins.
+    statement_timeout: poolConfig.statementTimeoutMillis,
+    lock_timeout: poolConfig.lockTimeoutMillis,
+    idle_in_transaction_session_timeout: poolConfig.idleInTransactionSessionTimeoutMillis,
+    application_name: poolConfig.applicationName,
   });
 
   // pg-pool re-emits the connection error of an idle client here after it has
@@ -80,6 +92,16 @@ export function createDatabase(config: DatabaseConfig): DatabaseInstance {
   pool.on('error', (error) => {
     logger.error(`PostgreSQL: idle client error: ${error.message}`);
   });
+
+  // pg-pool listens only while a client is idle. Postgres ends a transaction
+  // left idle too long by closing its connection, between two statements, when
+  // no query is there to take the error: unheard, it would end the process.
+  // The transaction's next statement fails, and the pool drops the client.
+  const onErrorInUse = (error: Error): void => {
+    logger.error(`PostgreSQL: connection lost while in use: ${error.message}`);
+  };
+  pool.on('acquire', (client) => client.on('error', onErrorInUse));
+  pool.on('release', (_error, client) => client.removeListener('error', onErrorInUse));
 
   // Over TLS (an `sslmode` in the connection string), the group each new
   // connection's key exchange negotiated (#1188): logged once, and again only

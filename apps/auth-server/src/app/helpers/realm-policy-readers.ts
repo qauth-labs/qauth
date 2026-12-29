@@ -52,6 +52,12 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   'accounts.requireVerifiedAccount',
   'password.minLength',
   'password.minScore',
+  // The password failure ladder (`realmPasswordLadderReader` in
+  // `helpers/password-attempts.ts`, #1603): the wrong passwords in a row
+  // before each attempt waits, and the longest wait, read for every password
+  // the server checks.
+  'bruteForce.maxAttempts',
+  'bruteForce.lockoutSeconds',
   // The realm's mail sender (`helpers/realm-secrets.ts`, #529): its
   // transport and sender, read for every mail. The SMTP password and the
   // Resend API key are secrets, seeded once into the realm's secret store,
@@ -97,11 +103,23 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // `helpers/account-policies.ts`, #693), which no environment key seeds:
   // where `/auth/security-log` leads, and whether a notice links there.
   'accounts.consoleUrl',
-  // What the realm's mail looks like (`helpers/realm-secrets.ts`, #693),
-  // which no environment key seeds: the light colours, and the English name
-  // and footer, read for every mail with its transport.
+  // The realm's brand on its sign-in pages (`readRealmPageSettings` in
+  // `helpers/realm-brand.ts`, #1599), which no environment key seeds: read on
+  // every step read. The realm's mail takes the light colours, and the English
+  // name and footer (`helpers/realm-secrets.ts`, #693), read for every mail
+  // with its transport.
   'brand.colors.light',
+  'brand.colors.dark',
+  'brand.font',
+  'brand.darkMode',
+  'brand.links.terms',
+  'brand.links.privacy',
+  'brand.links.help',
   'brand.strings',
+  // The realm's own texts for messages of its pages (`helpers/realm-brand.ts`,
+  // #1599), which no environment key seeds: read on every step read, and by
+  // the account API's read of the account console's.
+  'localization.overrides',
   // The security notices a realm may switch off (#693), which no environment
   // key seeds: read for every mail, and by the account API's read of the
   // notification preferences.
@@ -131,16 +149,11 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
 /**
  * The realm policies nothing reads, neither from the realm row nor from the
  * environment: only the password routes that #711 removed applied the
- * lockout, the verification link's lifetime and the resend rule. Failed
- * sign-ins are held back by the failure ladder, which no policy configures.
- * The boot step says so for each of their keys the environment sets, and
- * never that the realm's stored value applies.
+ * verification link's lifetime and the resend rule. The boot step says so for
+ * each of their keys the environment sets, and never that the realm's stored
+ * value applies.
  */
 export const POLICIES_WITHOUT_EFFECT: ReadonlySet<string> = new Set([
-  'bruteForce.enabled',
-  'bruteForce.maxAttempts',
-  'bruteForce.windowSeconds',
-  'bruteForce.lockoutSeconds',
   'mail.verificationTokenExpirySeconds',
   'mail.invalidateExistingTokensOnResend',
 ]);

@@ -1,8 +1,10 @@
+import { defaultsFromEnv } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
   createHardActionArming,
   createPasswordAttempts,
   createPasswordHardAction,
   PASSWORD_DISABLED_ALERT,
+  PASSWORD_LADDER_POLICY,
   type PasswordAttempts,
   type PasswordAttemptsDependencies,
   type PasswordDisabledNotices,
@@ -14,7 +16,11 @@ import {
   type ClientAddressSource,
   UNKNOWN_CLIENT_ADDRESS,
 } from './client-address';
-import { ladderEndUserIp, serverHardActionArming } from './password-attempts';
+import {
+  ladderEndUserIp,
+  realmPasswordLadderReader,
+  serverHardActionArming,
+} from './password-attempts';
 
 const REALM_ID = 'realm-1';
 const IDENTIFIER = 'user@example.com';
@@ -81,6 +87,7 @@ function gateOver(ladder: PasswordAttemptsDependencies['ladder']): PasswordAttem
     ladder,
     hardAction: {
       ceilingReached: async () => undefined,
+      ceilingWhileDisabled: async () => undefined,
       clearIgnoredMark: async () => undefined,
     },
     hardActionArmed: async () => false,
@@ -127,11 +134,57 @@ describe('the failure ladder’s known-IP exemption (#615) for a request with no
   });
 });
 
+describe('realmPasswordLadderReader (#1603, ADR-017 Decision 7)', () => {
+  type BruteForce = ReturnType<typeof defaultsFromEnv>['bruteForce'];
+
+  /** The ladder of a realm that saved `saved`, and the store it was read from. */
+  function ladderOf(saved: Partial<BruteForce> = {}) {
+    const defaults = defaultsFromEnv({});
+    const policies = { ...defaults, bruteForce: { ...defaults.bruteForce, ...saved } };
+    const get = vi.fn(async () => ({ policies }) as never);
+    return { get, read: realmPasswordLadderReader({ get }) };
+  }
+
+  it('is the ladder every realm had, for one that saved nothing', async () => {
+    expect(await ladderOf().read(REALM_ID)).toEqual(PASSWORD_LADDER_POLICY);
+  });
+
+  it('takes the free failures and the longest wait from the realm, by its id alone', async () => {
+    const { get, read } = ladderOf({ maxAttempts: 3, lockoutSeconds: 3_600 });
+    expect(await read(REALM_ID)).toEqual({
+      ...PASSWORD_LADDER_POLICY,
+      freeFailures: 3,
+      maxWaitMs: 3_600_000,
+    });
+    expect(get).toHaveBeenCalledExactlyOnceWith(REALM_ID);
+  });
+
+  // Acceptance criterion of #1603: no setting of the group is without effect.
+  it('gives every field of the group something to rule', async () => {
+    const stricter: BruteForce = { maxAttempts: 4, lockoutSeconds: 901 };
+    expect(Object.keys(stricter).sort()).toEqual(
+      Object.keys(defaultsFromEnv({}).bruteForce).sort()
+    );
+    for (const [name, value] of Object.entries(stricter)) {
+      const ladder = await ladderOf({ [name]: value }).read(REALM_ID);
+      expect(ladder, name).not.toEqual(PASSWORD_LADDER_POLICY);
+    }
+  });
+
+  it('refuses a realm it cannot find, and one whose numbers are looser than the floor', async () => {
+    const missing = realmPasswordLadderReader({ get: async () => undefined });
+    await expect(missing(REALM_ID)).rejects.toThrow('no policies to read');
+    await expect(ladderOf({ maxAttempts: 6 }).read(REALM_ID)).rejects.toThrow(
+      /looser than the floor/
+    );
+  });
+});
+
 /** A password-disabled notice whose `canSend` answers `canSend`. */
 function noticesThat(canSend: boolean) {
   return {
     canSend: vi.fn<PasswordDisabledNotices['canSend']>(async () => canSend),
-    passwordDisabled: vi.fn<PasswordDisabledNotices['passwordDisabled']>(async () => undefined),
+    passwordDisabled: vi.fn<PasswordDisabledNotices['passwordDisabled']>(async () => true),
   };
 }
 
@@ -164,8 +217,10 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
       const credentials = {
         // A password whose address the mailbox proved: one the reset reaches.
         findByRealmProviderSub: vi.fn(async () => ({
+          id: 'credential-1',
           credentialData: { password_hash: 'a-hash', email_verified: true },
         })),
+        recordDisabledNotice: vi.fn(async () => true),
         setDisabledAt: vi.fn(async () => ({ id: 'credential-1' })),
         clearDisabledAt: vi.fn(async () => undefined),
       };
@@ -181,12 +236,13 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
 
     it('disables the password, alerts the operator and tells the owner, while the notice can be sent', async () => {
       const { hardAction, notices, credentials, log } = hardActionWith(true);
-      await hardAction.ceilingReached(INPUT);
+      await hardAction.ceilingReached({ ...INPUT, passwordHash: 'a-hash' });
       expect(credentials.setDisabledAt).toHaveBeenCalledWith(
         REALM_ID,
         'password',
         IDENTIFIER,
-        1_700_000_000_000
+        1_700_000_000_000,
+        'a-hash'
       );
       expect(log.error).toHaveBeenCalledWith(
         { realmId: REALM_ID, userId: 'user-1', credentialId: 'credential-1' },
@@ -198,7 +254,7 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
 
     it('disables nothing and only warns, while the owner cannot be told', async () => {
       const { hardAction, notices, credentials, log } = hardActionWith(false);
-      await hardAction.ceilingReached(INPUT);
+      await hardAction.ceilingReached({ ...INPUT, passwordHash: 'a-hash' });
       expect(credentials.setDisabledAt).not.toHaveBeenCalled();
       expect(notices.passwordDisabled).not.toHaveBeenCalled();
       expect(log.error).not.toHaveBeenCalled();

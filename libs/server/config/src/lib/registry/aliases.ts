@@ -22,8 +22,11 @@ export interface AliasedEnv {
  * two statements. The message names both variables.
  */
 export class KeyAliasConflictError extends Error {
-  constructor(readonly conflicts: readonly string[]) {
+  readonly conflicts: readonly string[];
+
+  constructor(conflicts: readonly string[]) {
     super(conflicts.join(' '));
+    this.conflicts = conflicts;
     this.name = 'KeyAliasConflictError';
   }
 }

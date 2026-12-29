@@ -11,6 +11,7 @@ import type {
   SessionsEndedListener,
   SessionService,
 } from '@qauth-labs/fastify-plugin-sessions';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import { type Mock, vi } from 'vitest';
 
@@ -455,7 +456,7 @@ export async function browserSessionsCookie(
   fastify: CookieKeyHolder,
   realmId: string,
   sessionIds: readonly string[],
-  activeSessionId: string = sessionIds[0]
+  activeSessionId: string = defined(sessionIds[0])
 ): Promise<string> {
   return `${SESSION_COOKIE_NAME}=${await signSessionCookieContents(fastify, realmId, {
     sessionIds,

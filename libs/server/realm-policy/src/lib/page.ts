@@ -57,14 +57,22 @@ const tableCell = (value: string) =>
     .replace(/\|/g, '\\|')
     .replace(/\s+/g, (run) => (run.includes('\n') ? ' ' : run));
 
+/** An entry of a list: an object that has a name, such as a profile field, by its name. */
+const describeEntry = (entry: unknown): string =>
+  valueCode(
+    typeof entry === 'object' && entry !== null && 'name' in entry
+      ? String(entry.name)
+      : String(entry)
+  );
+
 /** A default as the table shows it. */
 export function describePolicyDefault(field: PolicyField): string {
   const value: unknown = field.default;
   if (value === null) return 'none';
   if (Array.isArray(value)) {
-    return value.length === 0 ? 'empty' : value.map((entry) => valueCode(String(entry))).join(', ');
+    return value.length === 0 ? 'empty' : value.map(describeEntry).join(', ');
   }
-  return valueCode(String(value));
+  return valueCode(typeof value === 'string' ? value : JSON.stringify(value));
 }
 
 /** "Stricter when", in words. */
@@ -87,7 +95,7 @@ export function describeStricterWhen(field: PolicyField): string {
       return 'not ordered';
     default: {
       const order = typeof direction === 'string' ? [] : direction.order;
-      return `closer to ${valueCode(order[order.length - 1])} (${order.map(valueCode).join(' < ')})`;
+      return `closer to ${valueCode(order.at(-1) ?? '')} (${order.map(valueCode).join(' < ')})`;
     }
   }
 }
@@ -164,8 +172,9 @@ passkey after a password sign-in, the ceremony app's error page, whether a resou
 developer registers waits for an admin's approval, whether a person may change the address
 their account signs in with or delete their account, where the realm's account console is, and
 which of the security notices a realm may switch off still go out. Every other security notice
-always goes out, and has no field here. Six fields are stored and have no effect:
-the \`bruteForce\` group and the verification link's lifetime and resend rule, which only password
+always goes out, and has no field here. The \`bruteForce\` group sets how strict the realm's
+[failure ladder](/operate/observability/#per-account-failure-ladder) for passwords is. Two fields are
+stored and have no effect: the verification link's lifetime and resend rule, which only password
 routes QAuth has removed read
 ([The password routes under \`/auth/\` are gone](/operate/upgrades/#the-password-routes-under-auth-are-gone)). The
 \`admin\` group, which no environment key seeds, is read from the realm row as well: the two-admin
@@ -220,7 +229,12 @@ needs what its strictest change needs.
   issuer, audience and subject of a workload token and its service account, which a URL does not.
   1-rc.4 raises a stored brute-force value past the floor to the floor: at most 100 attempts, a
   window and a lockout of at least 60 seconds. 1-rc.5 raises a stored
-  \`signIn.stepUp.freshSignInSeconds\` under 60 to 60.
+  \`signIn.stepUp.freshSignInSeconds\` under 60 to 60. 1-rc.6 gives a new realm the profile field
+  \`name\`; a realm that stored no \`userProfile.fields\` is written down as having none. 1-rc.7 moves a
+  stored \`bruteForce.maxAttempts\` above 5 to 5 and a stored \`bruteForce.lockoutSeconds\` under 900 to
+  900, and removes \`bruteForce.enabled\` and \`bruteForce.windowSeconds\`. 1-rc.8 removes a stored
+  \`localization.overrides\` text of a message that says what a connected app may do or asks the
+  person to confirm a security change.
 - A field added within a schema version always has a default, so a stored document that predates
   it still parses.
 - **Secret** fields, such as the SMTP password, are write-only. Their value is never stored in the

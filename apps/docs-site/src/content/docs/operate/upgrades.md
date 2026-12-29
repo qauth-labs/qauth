@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-28'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -64,7 +64,7 @@ for the first, then finds nothing to do.
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `0`       | The database is current: the run applied the pending migrations, or there were none.                                                                                                             |
 | `1`       | A migration failed. The error names it, and the whole run rolled back: no migration of the run was applied. With `--check`: migrations are pending.                                              |
-| `2`       | Usage error: an unknown flag, `DATABASE_URL` is not set, or the system-client, account-console-client or `DB_USER_*` variables are incomplete or invalid. Nothing was done.                      |
+| `2`       | Usage error: an unknown flag, `DATABASE_URL` is not set, or the system-client, account-console-client, `DB_USER_*` or `DB_MIGRATION_*` variables are incomplete or invalid. Nothing was done.    |
 | `3`       | The run could not start: the database is unreachable, or the migrations folder cannot be read.                                                                                                   |
 | `4`       | Every migration is applied, but the system client set by `SYSTEM_CLIENT_REDIRECT_URI` could not be provisioned. The error names why.                                                             |
 | `5`       | Every migration is applied, but the grants of the roles' database users named by `DB_USER_*` could not be applied. They are as they were. It wins over `4` when both fail; the errors name both. |
@@ -82,7 +82,10 @@ The database lacks 1 of 36 migrations: 0035_event_deliveries. Run the migration 
 ```
 
 A failed run changed nothing. Fix the cause the error names, then run the
-runner again.
+runner again. A migration that waits more than two minutes for a lock, or a
+statement that runs more than an hour, fails too (`55P03` and `57014`):
+[the migration runner's limits](/operate/database-limits/#the-migration-runners-limits)
+says what to do and which variables change them.
 
 ### 3. Start the new version
 
@@ -121,9 +124,17 @@ server logs a warning with the number of newer migrations and starts.
 
 ### Release notes that need more than these steps
 
-Read the release's `CHANGELOG.md` entry before you upgrade. Two upgrades need
-more: the upgrade from 0.1 to 0.2, in the next section, and migration 0011 in
-QAuth's history, at the end of this page.
+Read the release's `CHANGELOG.md` entry before you upgrade. These upgrades need
+more:
+
+- the upgrade from 0.1 to 0.2, in the next section;
+- to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
+  hand
+  ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
+- to the release that makes the ceremony app the only sign-in: without one,
+  nobody can sign in with a browser
+  ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
+- migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
 
@@ -869,11 +880,11 @@ come from the row:
   upgrade, until a node of this release boots again).
 - The verified-account gate, the lowest password score and the failed sign-in
   lockout ([#528](https://github.com/qauth-labs/qauth/issues/528)):
-  `REQUIRE_VERIFIED_ACCOUNT`, `PASSWORD_MIN_SCORE` and the four
+  `REQUIRE_VERIFIED_ACCOUNT`, `PASSWORD_MIN_SCORE` and the
   `FAILED_LOGIN_*` keys apply to a realm only while it has no policies, and
   each realm's own `accounts` and `password` policies apply once it has them
-  (the `bruteForce` policies have
-  [no effect any more](#the-password-routes-under-auth-are-gone)). In particular, on a deployment that already ran this release,
+  (the `bruteForce` policies rule the
+  [failure ladder](#the-realms-brute-force-settings-rule-the-failure-ladder) now). In particular, on a deployment that already ran this release,
   setting `REQUIRE_VERIFIED_ACCOUNT=false` no longer lets unverified accounts
   of the existing realms sign in; change the realm's stored policy instead.
 - The mail transport and sender
@@ -1318,7 +1329,7 @@ At sign-in the list is checked, and a new password asked for, only in the
 Interaction API: a user whose password is on the list is asked for a new one at
 their next sign-in, after a code mailed to their address (or their second
 factor). `POST /auth/login` checks neither the list nor a pending update. Before
-0.3.2 a sign-in ran in the Interaction API only with `INTERACTION_UI_ENABLED`
+0.4.0 a sign-in ran in the Interaction API only with `INTERACTION_UI_ENABLED`
 on ([below](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui)).
 
 Migration 0059 adds the `user_required_actions` table, which holds the
@@ -3053,8 +3064,10 @@ admin API lists an account's consents, revokes one, and exports them with the
 account's data ([#699](https://github.com/qauth-labs/qauth/issues/699)). It
 also ends one session of an account (#699) and one client's part of a session
 ([#625](https://github.com/qauth-labs/qauth/issues/625)), and each revokes the
-refresh families that session's sign-in opened, which
-`session_refresh_families` links to it.
+refresh families that session's sign-in opened. To find them it reads
+`session_refresh_families`, which links the families of a session that is not a
+browser's, and those an admin's consent started. A browser session's other
+families have no row there: they are found by the sign-in's `auth_time`.
 
 A deployment whose migration runner grants the roles' database users
 ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
@@ -3073,6 +3086,35 @@ with `500` and log `permission denied`. Without the second, ending one session
 of an account (`users.sessions.delete`) or of a client
 (`clients.sessions.delete`) fails the same way, and changes nothing. Listing
 sessions, and revoking all of an account's or a client's, need neither grant.
+
+### Required actions for an account or a group: migration 0106
+
+An admin now requires an action of an account at its next sign-in, alone or
+for every member of a group
+([#700](https://github.com/qauth-labs/qauth/issues/700)). Migration 0106 adds
+the table `required_action_jobs`, one row per request for a group, and two
+nullable columns to `user_required_actions` that say who asked. It rewrites no
+row, and a node of the previous release works on the new schema.
+
+**Run it at a quiet hour.** It locks three tables until the runner commits, on
+nodes of either version. Reads and writes of `user_required_actions` wait, and
+so does a sign-in that reads the account's required actions. Writes to `realms`
+and `groups` wait; reads of them go on.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON TABLE "required_action_jobs" TO <admin_role>;
+GRANT DELETE ON TABLE "user_required_actions" TO <admin_role>;
+```
+
+Without the first, requiring an action of a group's members
+(`groups.requiredActionJobs.create`) and reading that job fail with `500` and
+log `permission denied`. Without the second, clearing an account's required
+action fails the same way. Neither changes anything then.
 
 ### Scripts move to an operator-listed CLI client
 
@@ -3123,6 +3165,53 @@ Without them, a password reset at the endpoint, or a registration or a reset
 of an unclaimed account's address, fails with `permission denied` in the log,
 and the endpoint answers `503`.
 
+### A realm's brand logos: migration 0112
+
+An admin uploads a realm's logos, one for the light and one for the dark
+scheme ([#695](https://github.com/qauth-labs/qauth/issues/695),
+[The brand logo](/reference/admin-api/#the-brand-logo)), and the sign-in pages
+and the realm's mail show them. Migration 0112 adds the table
+`realm_brand_logos` and rewrites no row. Its foreign key makes writes to
+`realms` wait until the runner commits; reads go on.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "realm_brand_logos" TO <admin_role>;
+GRANT SELECT ON TABLE "realm_brand_logos" TO <web_role>, <api_role>;
+```
+
+**Without the `web` role's grant nobody signs in on the hosted pages:** every
+step of a sign-in reads the realm's logos, uploaded or not, so each fails with
+`500` and logs `permission denied for table realm_brand_logos`. Without the
+`admin` role's, the logo operations fail the same way. Without the `api` role's,
+the mail that role sends goes out without the logo, with a warning.
+
+### Profile values: migration 0113
+
+A realm's user profile schema names the fields its accounts have
+([#697](https://github.com/qauth-labs/qauth/issues/697)). Migration 0113 adds
+the function `user_attributes_set_profile_value`, which writes one field's
+value as the table's owner. The `admin` role runs it when an admin edits an
+account's profile, and the `web` role when a person fills in the `profile` step
+of a sign-in or a registration. It changes no table and locks none.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint) TO <admin_role>, <web_role>;
+```
+
+Without it an edited profile is not saved: the request fails and logs
+`permission denied`. The `api` role needs the same grant for a person's own
+edits ([below](#the-account-console-edits-the-persons-profile-upgrade-the-auth-server-first)).
+
 ### Each realm's scope catalog: migration 0114
 
 Each realm now holds a scope catalog: its scopes, their consent texts by
@@ -3159,6 +3248,31 @@ request, discovery and the consent page fail with `500` and log
 `permission denied`, as do the scope catalog operations and an import of a
 realm file.
 
+### The event viewers: migration 0115
+
+The admin console shows a realm's user events and admin events, and the admin
+API's `events.list` filters by four more members
+([#706](https://github.com/qauth-labs/qauth/issues/706),
+[Events](/reference/admin-api/#events)). Migration 0115 adds the function
+`events_oldest_kept` and a second `events_read_page`, with thirteen arguments.
+The one with nine arguments stays for the nodes of the previous release. It
+changes no table and locks none.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint, text, text, text, bigint) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "events_oldest_kept"(uuid) TO <admin_role>;
+```
+
+Without the first, **every** `events.list` request fails with `500` and logs
+`permission denied`, with a new filter or without one: a consumer that reads the
+event API stops. Its cursor stays good, so it reads on once the grant is there.
+Without the second, `eventRetention.get` fails the same way.
+
 ### Resource servers a developer registers: migration 0116
 
 A developer now registers resource servers through the developer API and the portal
@@ -3169,8 +3283,7 @@ no row, so every resource registered before stays in force, and the realm file, 
 admin API go on registering resources that are in force at once.
 
 The new realm policy `resourceServers.approvalRequired` is on in every realm: a resource server a
-developer registers is `pending`, binds no scope and is the audience of no token until an admin
-approves it. An admin turns it off per realm (a loosening, `security` change).
+developer registers is `pending` and binds no scope until an admin approves it. An admin turns it off per realm (a loosening, `security` change).
 
 The `api` role now writes `protected_resources`, as the developer API registers, changes and
 deletes a developer's resource servers. A deployment whose migration runner grants the roles'
@@ -3185,9 +3298,40 @@ GRANT INSERT, UPDATE, DELETE ON TABLE "protected_resources" TO <api_role>;
 Without it a registration fails with `500` and logs `permission denied`.
 
 During a rolling upgrade, a node of the previous release reads every resource as in force: it
-issues a token for a resource server that is pending, rejected or disabled. Finish the rollout
+grants the scopes of a resource server that is pending, rejected or disabled. Finish the rollout
 before developers register resource servers, or keep the portal's new pages from them until it is
 done.
+
+### Token mappers: migration 0117
+
+A realm turns an account's attributes, roles and groups into claims of its
+tokens with mappers
+([#703](https://github.com/qauth-labs/qauth/issues/703),
+[Token mappers](/reference/admin-api/#token-mappers)). No realm has one after
+the upgrade, so no token changes. Migration 0117 adds the table `token_mappers`
+and a unique constraint to `realm_scopes`, and rewrites no row. Its foreign keys
+make writes to `realms` and `oauth_clients`, such as a client registration, wait
+until the runner commits; reads go on.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT ON TABLE "token_mappers" TO <web_role>, <api_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "token_mappers" TO <admin_role>;
+GRANT SELECT ON TABLE "roles", "user_roles", "groups", "group_members", "group_roles" TO <api_role>;
+```
+
+**Without the first, no user gets a token:** the token endpoint looks for
+mappers at every grant that names an account, whether the realm has one or not,
+and fails with `500` and `permission denied for table token_mappers` in the log.
+The userinfo endpoint and the consent page fail too. Without the second, the
+mapper operations and the export of a realm file fail. Without the third, these
+fail: a token with a role or group mapper, every `client_credentials` token,
+which reads the roles of the client's service account, and a person's profile in
+the account API, which lists their groups.
 
 ### The security log and device recognition: migration 0118
 
@@ -3280,6 +3424,34 @@ pages carries its own. A link that the JSON API started and the upgrade
 interrupted, six minutes at most, ends on the refusal page and links nothing;
 the person starts again. If your reverse proxy routes `/consents` or
 `/auth/link/wallet` by name, take those rules out.
+
+### A person changes their own address: migration 0119
+
+A person changes the address they sign in with, or their contact address, in
+the account console ([#690](https://github.com/qauth-labs/qauth/issues/690)).
+**It is on in every realm after the upgrade.** To keep changes of the sign-in
+address for an admin, set the realm policy `accounts.allowIdentifierChange` to
+`false`; the contact address stays the person's to change.
+
+Migration 0119 adds three functions that run as their owner,
+`users_change_own_password_identifier`, `users_own_contact_address` and
+`users_change_own_contact_address`. It changes no table and locks none.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "users_change_own_password_identifier"(uuid, uuid, varchar, varchar) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "users_own_contact_address"(uuid, uuid) TO <api_role>, <web_role>;
+GRANT EXECUTE ON FUNCTION "users_change_own_contact_address"(uuid, uuid, varchar, varchar) TO <api_role>;
+```
+
+Without them the console's address page and the change fail with `500` and log
+`permission denied`. Without the second, a person cannot delete their own
+account either, and the
+[security notices](#security-notices-and-mail-in-the-realms-brand) are not sent.
 
 ### A person can delete their own account: migration 0120
 
@@ -3381,9 +3553,9 @@ time:
   gives the agent no refresh token, even when a stored consent covers the request; until now the page
   hid the box then and counted the approval as remembered
   ([An AI agent client](/integrate/hosted-ui/#an-ai-agent-client));
-- the realm's `bruteForce` policy no longer covers the browser sign-in, which counts failures on the
-  per-account failure ladder alone. The policy has no effect any more
-  ([below](#the-password-routes-under-auth-are-gone));
+- the realm's `bruteForce` policy starts no lockout of its own any more. A browser sign-in counts
+  failures on the per-account failure ladder, which the policy rules
+  ([below](#the-realms-brute-force-settings-rule-the-failure-ladder));
 - the realm's MFA policy, required actions and breach list apply to every browser sign-in, and a
   passkey or an authenticator app is asked for;
 - the 100th wrong password in a row disables the password, where the deployment can mail its owner
@@ -3475,13 +3647,52 @@ After the upgrade:
   manifest's `system_client` then. Until the row has the flow, the portal's "Create account" ends
   in `unauthorized_client`. The portal has no registration or verification page of its own any more:
   `/register` leads to the hosted sign-up, and `/verify` is gone.
-- **These realm policies have no effect any more:** `bruteForce.*`,
-  `mail.verificationTokenExpirySeconds` and `mail.invalidateExistingTokensOnResend`, with the
-  environment keys that seed them. They configured the removed routes alone, and may stay set: the
-  server names each key that is set in a warning at boot.
-  Failed passwords are held back by the
-  [per-account failure ladder](/operate/observability/#per-account-failure-ladder) and the round
-  limits, which are not configurable.
+- **These realm policies have no effect any more:** `mail.verificationTokenExpirySeconds` and
+  `mail.invalidateExistingTokensOnResend`, with the environment keys that seed them. They configured
+  the removed routes alone, and may stay set: the server names each key that is set in a warning at
+  boot. The `bruteForce` policies configured them too, and rule the
+  [failure ladder](#the-realms-brute-force-settings-rule-the-failure-ladder) now.
+
+### The realm's brute-force settings rule the failure ladder
+
+Two of the four `bruteForce` policies now set how strict the realm's
+[per-account failure ladder](/operate/observability/#a-stricter-ladder-for-a-realm) is, for every
+password a person types ([#1603](https://github.com/qauth-labs/qauth/issues/1603)). The other two are
+gone, because the ladder is never off and counts wrong passwords in a row, not in a window. There is
+no migration.
+
+| Until now                   | Now                                                                        |
+| --------------------------- | -------------------------------------------------------------------------- |
+| `bruteForce.maxAttempts`    | The wrong passwords in a row from which each further attempt waits: 1 to 5 |
+| `bruteForce.lockoutSeconds` | The longest wait in seconds: 900 to 86400                                  |
+| `bruteForce.enabled`        | Removed                                                                    |
+| `bruteForce.windowSeconds`  | Removed                                                                    |
+
+Before the upgrade:
+
+- **Unset `FAILED_LOGIN_TRACKING_ENABLED` and `FAILED_LOGIN_WINDOW`**, whatever their value. The server
+  does not start while one is set. Look in `.env`, which has them if it was copied from
+  `.env.example`.
+- **Check `FAILED_LOGIN_MAX_ATTEMPTS` and `FAILED_LOGIN_LOCKOUT_DURATION`.** They seed new realms, and
+  the server does not start with more than 5 of the first or less than 900 of the second.
+- **Look at what each realm has saved.** A realm keeps its values, and they start to work: one with
+  `maxAttempts` 3 makes an address wait after 3 wrong passwords, no longer 5. A value looser than the
+  range reads as its end, 5 or 900, which is how every sign-in on the hosted pages behaved already.
+- **What the environment seeded is saved too**, though nobody opened the console: a realm created or
+  first booted with `FAILED_LOGIN_MAX_ATTEMPTS=3` or `FAILED_LOGIN_LOCKOUT_DURATION=86400` holds those
+  values, and they start to work. With the second, anyone who knows an address can make its password
+  sign-in wait up to a day, no longer 15 minutes. A realm with the defaults behaves as before.
+- **Stop the nodes of the previous release before the new one boots.** They keep the ladder of 5
+  failures and 15 minutes, so a stricter realm is not stricter on them.
+
+After it:
+
+- **Take the two removed policies out of realm files and scripts.** An import and the admin API refuse
+  a document that names one, and one with a value out of the range, with the name of the setting. A
+  file that an earlier `qauth migrate keycloak` wrote names both: run the command again, or delete the
+  two lines.
+- **`GET` of a realm's policies answers without them**, so a program that reads them must not expect
+  them.
 
 ### First-party native backends use DPoP by default
 
@@ -3546,6 +3757,31 @@ If you write a plugin, see [The manifest](/extend/auth-method-contract/#the-mani
 `secretDestinationMembers` replaces the `secretDestination()` hook, and a preset whose client signs
 with the signer's key adds `clientAssertions`.
 
+### Identity-provider mappers: migration 0121
+
+A realm copies claims an upstream identity provider sends into the attributes of
+the accounts that sign in through it
+([#713](https://github.com/qauth-labs/qauth/issues/713),
+[Identity-provider mappers](/reference/admin-api/#identity-provider-mappers)).
+Migration 0121 adds the table `upstream_provider_mappers` and rewrites no row.
+Its foreign keys make writes to `realms`, `realm_upstream_providers` and
+`realm_auth_method_plugins` wait until the runner commits; reads go on.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT ON TABLE "upstream_provider_mappers" TO <web_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "upstream_provider_mappers" TO <admin_role>;
+```
+
+Without the first, a sign-in through a provider goes on, but copies no claim, and
+logs `the claim mappers of an upstream provider could not run`. Without the
+second, the mapper operations and the export of a realm file fail with `500` and log
+`permission denied`.
+
 ### A weaker password hash is replaced at sign-in: migration 0122
 
 A sign-in with the right password now replaces a stored hash weaker than the
@@ -3564,7 +3800,14 @@ server's own ([#1342](https://github.com/qauth-labs/qauth/issues/1342),
   an imported PBKDF2 hash, without giving the `admin` role's user the hashes.
   `EXECUTE` on it is revoked from `PUBLIC`. In a deployment with one
   [user per role](/operate/topology/#one-user-per-role), the migration runner
-  grants it to `admin` after its migrations. The migration changes no table.
+  grants it to `admin` after its migrations. One that applies the grants by hand
+  adds the one below: without it, the admin API's list of accounts and its read
+  of one answer `500` and log `permission denied`. The migration changes no
+  table.
+
+```sql
+GRANT EXECUTE ON FUNCTION "user_credentials_imported_hash_formats"(uuid, uuid[]) TO <admin_role>;
+```
 
 ### The account console manages linked sign-ins: upgrade the auth server first
 
@@ -3809,6 +4052,677 @@ is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
 
 There is no migration.
 
+### The images are built on Debian, not Alpine
+
+QAuth's images move from Alpine, whose C library is musl, to Debian 13 with
+glibc ([#1550](https://github.com/qauth-labs/qauth/issues/1550),
+[What the images are built on](/operate/images/#what-the-images-are-built-on)).
+A deployment on the repository's own Compose files needs nothing. For any
+other, check these before you upgrade:
+
+- **The user stays uid 1001, and its group changes.** The process ran with the
+  group 65533 (`nogroup`), and runs with 1001 (`nodejs`) now. A file or a
+  mounted directory that belongs to uid 1001 is read as before. One that only
+  the group 65533 may read is not. Give a key file to uid 1001, readable by its
+  owner alone (`chown 1001`, `chmod 600`).
+- **`wget` and the rest of BusyBox are gone from every image**, and none has
+  `curl`. A healthcheck, an exec probe or a script of your own that calls
+  `wget`, `nc`, `nslookup` or `ps` in a container stops working, on the auth
+  server too. Call `node` instead, as the repository's Compose files do:
+  `["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]`.
+- **Five images have no shell**: the migration runner, the ceremony app, the
+  account console, the admin console and the developer portal. There, a
+  `CMD-SHELL` healthcheck and an `sh -c` command stop working as well. The
+  auth server's image keeps `sh`.
+- **The four web apps start with `node` as their entrypoint.** A Compose
+  `command:` of your own drops it, `["server/index.mjs"]`. One that replaces the
+  entrypoint too, as `command` does on Kubernetes, keeps it. The migration
+  runner's `command:` is its arguments, as before.
+- **Three paths move.**
+  - In the five images without a shell, node is `/nodejs/bin/node`, and was
+    `/usr/local/bin/node`. `node` alone finds it.
+  - The system's CA certificates are at `/etc/ssl/certs/ca-certificates.crt`, as
+    before, and no longer at `/etc/ssl/cert.pem` too. Check a `sslrootcert` in
+    `DATABASE_URL`, and `SSL_CERT_FILE`.
+  - In the auth server's image, the native ML-DSA binding is
+    `qauth-crypto-native.linux-x64-gnu.node` (`linux-arm64-gnu` on arm64), and
+    was `…-musl.node`. So is the attested artifact of the `crypto-native`
+    workflow you compare it with
+    ([The native ML-DSA-65 binding](/operate/images/#the-native-ml-dsa-65-binding)).
+- **An image of your own on top of `auth-server`** uses `apt-get` where it used
+  `apk`. Build every native addon in it again on `node:26-trixie-slim`: one
+  compiled or installed on Alpine does not load. That holds for the
+  [PKCS#11 adapter](https://github.com/qauth-labs/qauth/blob/main/libs/keys/pkcs11/README.md#installing)'s
+  binding, and for a
+  [plugin](/operate/images/#add-a-plugin-to-the-image) with a native
+  dependency. A signer that was built on Debian by hand to load an HSM vendor's
+  glibc library no longer needs that change.
+
+The images of Postgres, Redis and nginx that the Compose files run stay on
+Alpine. Do not move an existing Postgres volume to a Debian image: the two C
+libraries sort text differently, and the indexes on text columns would be wrong
+until you rebuild them.
+
+There is no migration.
+
+### Closed approvals are deleted after 90 days: migration 0128
+
+An approval for a security operation used to stay in `admin_approvals` for good. Now the hourly
+`approval-purge` job of the `admin` role deletes a closed one 90 days after it expired
+([#903](https://github.com/qauth-labs/qauth/issues/903)). It leaves the admin console's
+**Approvals** page and `approvals.list` then, and its id answers `404`.
+
+:::caution[Copy what you must keep before the upgrade]
+The job's first run deletes every closed approval already past the 90 days, within an hour of the
+upgrade and for good. The admin audit log keeps what was filed, decided and run. It does not hold
+what the approver was shown (`display`), which for a request that was denied, withdrawn or left to
+expire is the only record of the values its body asked for
+([Approval retention](/operate/observability/#approval-retention)). If you need those, copy the
+table first.
+:::
+
+Migration 0128 adds two indexes on `admin_approvals`, one for the job and one for the deletion of a
+realm. It rewrites no row. While it builds them it locks the table against writes, so filing,
+approving and using an approval wait until the runner commits. A deployment whose migration runner
+grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT DELETE ON "admin_approvals" TO <admin_role>;
+```
+
+Without it the job fails every hour, logs `permission denied for table admin_approvals` and deletes
+nothing; no route needs the grant.
+
+### What ends a sign-in ends more: migrations 0132 and 0133
+
+A sign-out everywhere, a new password, a person's own change of sign-in address or a withdrawn consent now also ends a
+device a person approved and the device has not collected yet, and an account's unused set-up or
+reset link ends as [accounts](/operate/accounts/#manage-accounts-through-the-admin-api) says. An
+operation of the account API that asks for a fresh sign-in needs the token's session to be live
+([Fresh authentication](/integrate/account-api-backend/#fresh-authentication)): **a backend that
+makes such a call with a refreshed token gets the step-up challenge**, and makes it with the token
+of a new code exchange instead. A code or a device approval that holds a scope taken off its client
+since is refused with `invalid_scope`, as a refresh is.
+
+Migration 0132 adds the value `device_authorization` to `authorization_code_issued_via` and widens
+two CHECKs of `authorization_codes`. Migration 0133 adds the function `user_invitations_end` and
+replaces the bodies of three functions of migration 0101. Neither rewrites a row. A deployment whose
+migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "user_invitations_end"(uuid, uuid) TO <web_role>, <api_role>;
+```
+
+Without it a password change and a password reset fail with
+`permission denied for function user_invitations_end`, and the old password stays.
+
+A device approved on the previous version and not collected before the upgrade keeps waiting until
+its code expires (`DEVICE_CODE_LIFETIME`): the person starts again on the device.
+
+### A malformed authorization request goes back to the client
+
+A request to `/oauth/authorize` with a parameter missing, repeated, malformed or
+over its bound used to leave the browser on a JSON page, `400` with
+`invalid_request`. When its `client_id` and `redirect_uri` check out, the
+browser now follows a redirect to the client with `error=invalid_request`,
+`error_description`, `state` and `iss`, as OAuth 2.1 asks
+([#1402](https://github.com/qauth-labs/qauth/issues/1402)). For a client the
+operator did not provision, the browser gets QAuth's "Sign-in not completed"
+page instead, with a link that carries the same error. This holds in every
+realm, with or without a ceremony error page.
+
+A client that handles the errors of the authorization endpoint at its redirect
+URI needs nothing. A test or a monitor that sends such a request and expects
+`400` expects a `302` now. A request whose `client_id` or `redirect_uri` is
+missing, unknown or not registered is answered as before and never redirected,
+as is one over the rate limit. Each error that goes back is recorded as
+`authorization.failed` with the reason `request_malformed`. There is no
+migration.
+
+### A new realm asks people for their name: realm policy schema 1-rc.6
+
+The user profile schema of a **new** realm starts with a field, `name`: the person's display name,
+optional, which apps receive as the [`name` claim](/integrate/oauth-flow/#the-name-claim)
+([#1094](https://github.com/qauth-labs/qauth/issues/1094),
+[The display name](/integrate/hosted-ui/#the-display-name)). There is no migration.
+
+- **A realm you have keeps the schema it has.** The first boot writes down that a realm which stored
+  none has no field, under the policy schema `1-rc.6`. Its sign-ups ask nothing new, and its
+  people's `name` stays the first and last name you gave them. To ask for names there, add the field.
+  A realm that has no stored policies at all, last booted by a release before 0.2, counts as new.
+- **A field you had already named `name` is the claim now**, before the first and last name, for the
+  clients that were granted `profile`. Rename it, or remove it, if that is not what it holds.
+- **A realm file that leaves out `policies.userProfile` gets the field**, as every member a file
+  leaves out takes its default. The plan of an import shows it. To keep a realm without it, write
+  `"userProfile": { "fields": [] }`.
+- **A sign-up in a new realm has one more step**, `urn:qauth:ia:profile:v1-rc.0`, after the
+  password. A script that signs people up through the Interaction API answers it, with no `values`
+  for no name.
+- `user.profile_changed` is now also recorded when a person gives profile details at a sign-up or a
+  sign-in.
+- During a rolling upgrade, a node of the previous release releases `name` as it did, from the first
+  and last name alone.
+
+### The auth-server image runs a bundle
+
+The image no longer holds QAuth's sources or `tsx`. It holds Node and one program for each thing it
+runs, in `/app` ([#1549](https://github.com/qauth-labs/qauth/issues/1549)). A deployment that only
+starts the image changes nothing. Three others do:
+
+- **Operator commands have new names.** Where a script or a runbook runs
+  `tsx src/<command>.ts` in the image, run `node <command>.js`, with the same options:
+  `break-glass`, `import-users`, `keys-create`, `keys-retire`, `keys-rewrap`, `seed-oauth-clients`
+  and `service-accounts`. In a checkout they run as before.
+- **A KEK adapter is built before it is installed.** Node runs no TypeScript under `node_modules`, so
+  an adapter copied there from source stops the boot. An image that adds `@qauth-labs/keys-aws-kms`,
+  `@qauth-labs/keys-vault` or `@qauth-labs/keys-pkcs11` takes the package's build output instead; the
+  "Installing" section of its README has the new steps. Rebuild that image with this release before
+  you upgrade a node that holds the signer.
+- **An image with its own entrypoint** starts `node /app/main.js`: `/app/docker-entrypoint.sh` is
+  gone. The native ML-DSA binding and its checksum now lie in `/app` itself.
+
+An AuthMethod plugin installs as before, at `/app/node_modules/<package name>`.
+
+### Time limits on the server's database work
+
+The server now has Postgres end a statement after 30 seconds, a wait for a lock
+after 10 and a transaction left idle after 60, and the migration runner has
+longer limits of its own
+([#1548](https://github.com/qauth-labs/qauth/issues/1548),
+[Database time limits](/operate/database-limits/)). Before, nothing did, unless
+the database set a limit itself. Check two things before you upgrade:
+
+- **A connection pooler** between QAuth and Postgres may refuse the new settings,
+  and then neither the runner nor the server connects. Follow
+  [Behind a connection pooler](/operate/database-limits/#behind-a-connection-pooler)
+  first.
+- **Limits you set on the database or its user** no longer apply to the server's
+  connections, which bring their own; nor do those in the `options` parameter of
+  `DATABASE_URL`. To keep yours, set `DB_STATEMENT_TIMEOUT`,
+  `DB_LOCK_TIMEOUT` and `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT` to `0`, or to the
+  same values.
+
+There is no migration.
+
+### Compose passes every setting on
+
+Only a deployment that runs the repository's `docker-compose.yml` is concerned.
+That file passes the auth server a fixed list of settings, and until now it left
+out many of them, such as `SMTP_HOST`, `WEBAUTHN_ENABLED`, `SERVICE_ROLES`, the
+`INTERNAL_*` settings and most of the rate limits. One of those in `.env` did
+nothing, with no word about it
+([#1601](https://github.com/qauth-labs/qauth/issues/1601)). It takes effect now,
+and an invalid value stops the server from starting, with a message that names
+the setting.
+
+To see what changes, run the first command in the old checkout and the second in
+the new one, with the same `.env`, and compare the two files. They hold your
+secrets, so delete them afterwards:
+
+```bash
+(umask 077 && docker compose config auth-server > ../auth-server-old.yml)
+(umask 077 && docker compose config auth-server > ../auth-server-new.yml)
+```
+
+A name with `null` is not set, and the server keeps its default. A name with
+`""` is set to an empty value, which is `0` for many numbers: a blank
+`SECURITY_HSTS_MAX_AGE=` tells browsers to forget HSTS. Look first at the
+settings that can lower security: `SECURITY_HSTS_ENABLED`,
+`SECURITY_HSTS_MAX_AGE`, `INTERNAL_TLS_ALLOW_X25519_DOWNGRADE`,
+`PLUGIN_API_ENABLED`, `ENABLE_SWAGGER`, `DEFAULT_DYNAMIC_REGISTRATION_SCOPES`
+and `DYNAMIC_CLIENT_BADGE_DAYS`. Remove from `.env` what you do not want. An override file of yours that added a setting to
+the list still works, and is no longer needed for that.
+
+There is no migration.
+
+### Migrations 0129 and 0130 hold writes to clients and consents
+
+Migration 0129 builds an index on `oauth_clients`: registering or changing a
+client waits until the migration run commits. Migration 0130 locks
+`oauth_consents` until the run commits, and adds a limit of 1 MiB on the resources
+one consent remembers: sign-ins that read a consent, approvals and revocations
+wait. A consent already past that limit keeps its scopes and forgets its
+resources, so the person is asked again. From this version a consent remembers at
+most 100 resources, and about 64 KiB of them.
+
+Run the migrations at a quiet time.
+
+### This release's migrations can meet running nodes in a deadlock
+
+The runner applies every pending migration in one transaction, and holds each
+table it changed until the end. Migration 0132 locks `authorization_codes` and
+0134 then asks for `sessions`; a node of the previous release that issues a code
+takes the two in the opposite order. From 0.3.1, migrations 0107, 0109 and 0110
+meet a sign-in or a code exchange the same way. Postgres then ends one side with
+`deadlock detected`: either that one sign-in or exchange fails, and the person or
+the app tries again, or the migration run fails with nothing applied. **If the
+run fails so, run it again.** To avoid it, stop the nodes of the previous release
+before the run.
+
+The run also holds `oauth_clients` from migration 0107 to its end. While it does,
+every request that reads a client waits, token requests included, and migration
+0138 reads the whole event log in that time.
+
+### Sign-ins with a wallet or an upstream provider may ask for one more step
+
+A sign-in with a wallet now follows the realm's MFA policy (`signIn.mfa`). A
+person whose realm asks for a second factor proves a passkey or an authenticator
+app's code after the credential, or sets one up. Nothing changes in a realm whose
+policy is `off`.
+
+With wallet federation on, take the servers of the previous release out of
+service soon after the first new one starts: the new wallet pages and steps
+apply only to a sign-in or a link that a new server finishes.
+
+Where a request needs a new sign-in (`prompt=login`, `max_age`, `qauth_action`, a
+scope the step-up guards, or the sign-in that links an account), an upstream
+provider must show that the person signed in there just then: QAuth sends
+`prompt=login` and `max_age=0`, asks for `auth_time` with the `claims` parameter,
+and reads it in the ID token. **Before the upgrade,** check that each provider your apps use with such
+requests answers with a new sign-in and an `auth_time`; some need it turned on in
+the app's registration. With one that does
+not, the person is asked for a passkey or an authenticator app of the account
+beside it, and an account that has neither cannot finish such a request through
+that provider. Every other sign-in through it works as before.
+
+Migration 0134 adds the nullable column `silent_sign_in` to `sessions`. It is
+quick, and the previous release keeps running on the new schema. A session that
+an upstream provider alone signed in before the upgrade does not count as a
+recent sign-in: a request that needs one asks for it again. While old and new
+servers run side by side, a sign-in one started and the other continues may have
+to start over.
+
+Migration 0142 adds the same nullable column to `authorization_codes` and
+`refresh_tokens`, as quickly. The tokens of a sign-in in which an upstream
+provider did not show when the person signed in there now carry no `auth_time`,
+also in families from before the upgrade. An app or a resource server that
+requires a recent sign-in, the admin and account APIs included, sends such a
+person to sign in again. No role needs a new grant.
+
+### The `delivery` and `api` roles need new grants for SSF subjects
+
+Migration 0131 adds the column `ended_at` to `ssf_stream_subjects` and the
+function `ssf_subject_fan_out_pending`. The hourly sweep of the
+[SSF transmitter](/operate/ssf-transmitter/) marks with it a user a receiver is
+no longer related to, and the delivery role queues nothing new about that user.
+Both changes are quick, and the previous release keeps running on the new
+schema.
+
+A deployment whose roles connect as one database user needs nothing, nor does
+one whose migration runner grants the roles' users (`DB_USER_*`). One that
+applies the grants by hand does so after the migration and before the new
+version starts, by running `db:grants` or with the statements it adds:
+
+```sql
+GRANT SELECT ("ended_at") ON TABLE "ssf_stream_subjects" TO <delivery_role>;
+GRANT UPDATE ON TABLE "ssf_stream_subjects" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_subject_fan_out_pending"(uuid, text) TO <api_role>;
+```
+
+Nothing checks the grants at boot. Without the first, a delivery node with the
+SSF transmitter on queues no event of any kind, webhooks and back-channel logout
+included. Without the other two, adding a subject to a stream and the sweep fail
+with `permission denied`.
+
+A receiver that adds a user while nodes of both releases run may be answered by
+the previous one, which does not lift the mark. Have it add the user again once
+every node runs the new version.
+
+### The `admin` role needs two new grants for admin credentials
+
+Migration 0137 adds the functions `admin_enrolments_withdraw` and
+`admin_recovery_codes_delete`. The admin API's `admins.credentials.update` ends
+an admin's unused enrolment link and recovery codes through them. It changes no
+table, and the previous release keeps running on the new schema.
+
+A deployment whose roles connect as one database user needs nothing, nor does
+one whose migration runner grants the roles' users (`DB_USER_*`). One that
+applies the grants by hand does so after the migration and before the new
+version starts, by running `db:grants` or with the statements it adds:
+
+```sql
+GRANT EXECUTE ON FUNCTION "admin_enrolments_withdraw"(uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_recovery_codes_delete"(uuid, uuid) TO <admin_role>;
+```
+
+Without them `admins.credentials.update` fails with `permission denied`, and
+changes nothing. A node of the previous release still ends only the account's
+sessions, so change an admin's credentials once every node runs the new version.
+An approval filed before that no longer matches the account's state: file it
+again.
+
+### An account keeps its claim when an admin changes its address
+
+Migration 0138 adds the column `claimed_at` to `users` and replaces two
+functions. When an admin changes a proved sign-in address, the account is no
+longer an [unclaimed one](/operate/accounts/#unclaimed-accounts) until the new
+address is proved: a proof of the new mailbox, in a registration or a password
+reset, neither ends the account nor resets its password. The person signs in
+with the password they have, or opens a reset link an admin copied. No grant
+changes, and the previous release keeps running on the new schema.
+
+Sign-ins wait while the migration reads the event log once. It also marks each
+account whose address an admin changed before it
+and that nobody proved since, from the `user.identifier_changed` events. Where
+your event retention has removed some of them, look for accounts you changed
+earlier with the query in
+[Unclaimed accounts](/operate/accounts/#unclaimed-accounts), and
+[verify](/operate/accounts/#verify-an-account) the ones to keep.
+
+### Compose asks for the stores' passwords
+
+Only a deployment that runs the repository's `docker-compose.yml` is concerned.
+Do this before you start the new version:
+
+1. **Set `DB_PASSWORD`.** The file no longer has a value of its own for it, and
+   `docker compose` stops while it is unset. PostgreSQL keeps the password its
+   volume was made with. If your `.env` set none, or still has the value of the
+   example file, give the database a new one
+   right before you stop the old version, then set the same one in `.env`:
+
+   ```bash
+   docker exec -it qauth-postgres psql -U qauth -d qauth -c '\password qauth'
+   ```
+
+   Keep it to letters and digits, such as the output of `openssl rand -hex 24`:
+   it is part of a URL.
+
+2. **Set `REDIS_PASSWORD`**, to another such value. Redis now starts with it, and
+   `docker compose` stops while it is unset. Redis's data stays.
+3. **Check who uses ports 5432 and 6379.** They are published on `127.0.0.1`
+   alone. A program on another machine that used one needs a tunnel, such as
+   SSH's, and one on this machine that uses Redis needs the password.
+4. **Look at `REDIS_DB`.** A value other than `0` takes effect now: the server then starts with an empty Redis database.
+
+An override file of yours that sets `REDIS_URL` for the auth server still wins
+over these settings: put the password into it, or remove it. One that adds a
+`ports:` entry to `postgres` or `redis` adds to the file's: write it with
+`127.0.0.1:` in front.
+
+There is no migration.
+
+### A provider's verified switch decides at every read
+
+`marksVerified` of an upstream provider now also decides whether QAuth asserts
+an email address the provider verified before
+([Admin API](/reference/admin-api/#identity-providers)). Where the switch is
+off, the addresses stored while it was on leave the tokens, the userinfo
+response and the profile, until it is on again. Deleting the provider while the
+switch is off makes that final.
+
+An address the person proved by a code QAuth sent there stays, whatever the
+switch says. Migration `0135` marks the addresses proved before the upgrade. One
+proved on a node of the previous release after the migration ran is not marked:
+upgrade the remaining nodes soon after it.
+
+A provider deleted before the upgrade has no switch left to read, so its
+addresses stay asserted. If you once deleted a provider you no longer trusted,
+look in `user_attributes` for verified `email` rows whose `source` names no
+provider of the realm and whose `provenance` does not hold `addressProved`.
+
+The `api` role reads the switch of a provider an AuthMethod plugin brings. A
+deployment whose migration runner grants the roles' users (`DB_USER_*`), or
+whose roles connect as one database user, needs nothing. One that applies the
+grants by hand runs `db:grants`, or this, before the new version starts:
+
+```sql
+GRANT SELECT ("realm_id", "plugin_type", "marks_verified")
+  ON TABLE "realm_auth_method_plugins" TO <api_role>;
+```
+
+Without it, the token and userinfo endpoints fail with `permission denied for
+table realm_auth_method_plugins` for an account that has an address from such a
+provider.
+
+### Who vouched for a resource server: migration 0136
+
+`protected_resources` gains `vouched`: whether an operator registered the
+resource or an admin has approved it. A developer's registration that no admin
+has ever approved now changes nothing for its URL: a request that names it is
+answered as if no one had registered it, where it was refused before. To have
+no token issued for such a URL, disable the resource server
+([Admin API](/reference/admin-api/#resource-servers)). Migration 0136 marks
+the registrations of developers that are `pending` or `rejected` as not
+approved, one that was approved before and changed since among them: review
+those after the upgrade. It also builds an index on the scopes of the table's
+rows, which locks its writes for a moment.
+
+The `api` role needs no new grant.
+
+### The access tokens of a deleted client
+
+A token whose client the realm no longer holds is refused from now on, at the
+introspection, userinfo and token endpoints and by QAuth's own APIs. Before,
+the access tokens of a deleted client went on until they expired. A resource
+server that checks tokens by signature alone accepts one until it expires, as
+after a sign-out.
+
+### Native apps ask for consent at each sign-in
+
+A public client that signs in with a loopback or private-use redirect URI, such
+as a command-line tool or a desktop app, now shows the consent screen at every
+authorization request, also when the person allowed it before, and
+`prompt=none` answers `consent_required`. Its refresh tokens work as before. To
+sign people in without the screen, use a claimed `https` redirect URI or a
+client that authenticates.
+
+### CIMD clients: a bound on new ones, and unused ones go
+
+Under `accept-any-https` one registrable domain adds at most 50 new CIMD clients
+to a realm in an hour. A platform that publishes more documents than that under
+one domain belongs in the realm's `trustedDomains`, with the `allowlist` policy
+([New clients of one domain](/operate/docker/#new-clients-of-one-domain)).
+
+Migration 0139 adds `oauth_clients.unused_since` and an index on it, which
+locks the table's writes for a moment. A CIMD client stored before the upgrade
+that has no consent, code, refresh token or session, and no scopes from an
+operator, has a day to obtain a token; then the hourly `purge-expired` job
+deletes it. No role needs a new grant.
+
+### An index for the account security log
+
+Migration 0140 adds an index on `events` and replaces the function that reads a
+page of the account security log, with the same answers. Building the index
+reads `events` once and locks its writes until the migration commits, so on a
+large table run the upgrade at a quiet hour. No role needs a new grant.
+
+### A public client revokes its own tokens
+
+`/oauth/revoke` takes a public client by its `client_id` alone, and the
+revocation endpoint's methods in discovery list `none`. Revoking the last live
+refresh token of a native app's sign-in now also ends its logout-only session,
+so an app needs no RP-initiated logout after it; one that still sends it loses
+nothing. Migration 0141 adds the nullable column
+`user_credentials.disabled_notice_at`. No role needs a new grant.
+
+### The size of a realm file import
+
+An import through the admin API takes a file of at most 5,000 entries and makes
+at most 5,000 changes, and an answer names the first 100 problems of a file.
+Split a larger import into several files, each without `prune`. The seed on the
+host has no such limit on entries.
+
+### Sign-ins waiting for a password check
+
+At most `PASSWORD_SIGN_IN_QUEUE_LIMIT` sign-ins (64 when unset) wait for a
+password check in one process. Past it a sign-in is answered that the service is
+busy (`503` with `Retry-After`), which counts as no failed attempt. Raise it for
+a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
+
+### Clients: secrets, the client credentials grant and API keys
+
+- A client moved onto a secret method, or off one, keeps none of its secrets,
+  through every API and the realm file. After a move onto one, add a secret. A
+  client that was moved back before the upgrade keeps what it holds: retire a
+  secret you no longer use.
+- A client's owner cannot add `client_credentials` to a client that holds a
+  scope or an audience an administrator gave it. An administrator adds the
+  grant, with the scopes it covers. A client that has the grant keeps it.
+- A client holds at most 100 static API keys that work. One with more keeps them
+  and mints no other until enough are revoked. `GET /api/clients/{id}/api-keys`
+  answers at most 500 keys.
+- A CIMD agent exchanges another client's token only when that client's
+  configured audience lists the agent. In a chain that is the client the token
+  was last issued to: where agent B hands on to CIMD agent C, B's audience lists
+  C. List a URL in an audience only when its host may act as such an agent, or
+  register it as a protected resource.
+
+### The admin API: approvals, plugins, imports and service accounts
+
+- `plugins.update` and `plugins.enable` need `If-Match` with the `ETag` of the
+  plugin's last read: `428` without it, `412` once the plugin moved. The approver
+  sees every member they set or turn on, so a configuration that does not fit
+  the approval page (50 lines) is refused with `422`. **Before the upgrade,**
+  add the header to your scripts.
+- Filing an approval for an operation that shows the values it replaces also
+  needs the read permission of its area, such as `realms.read`. `users.delete` needs
+  none, since it shows the account masked. **Before the upgrade,** add the
+  permission to a custom role that holds only a `.security` one, and request
+  `qauth:admin:read` beside `qauth:admin:security`.
+- An approval of an admin who was disabled since, or lost the grant it was given
+  with, no longer runs the operation: file again. A caller whose grant ends while
+  its request is still arriving is refused.
+- A scope added to a first-party client needs `clients.security` and an
+  approval.
+- An import creates no client whose `client_id` is a protected resource's
+  indicator, a name in `urn:qauth:` or an account's id (`422`). A client that
+  exists under the indicator of a registered resource, and has no `audience`,
+  gets no `client_credentials` token (`invalid_target`): **before the upgrade,**
+  look for one, and list the resource in its `audience` in the seed manifest if
+  it should have tokens for it.
+- A realm file says which clients are suspended (`suspended`), and an import
+  creates them suspended. A client that is switched off is exported so too. An
+  earlier release refuses a file that holds the member. Clients created by an
+  earlier import are as they were: check any whose original was suspended.
+- An import takes at most 20,000 items in the lists inside its entries.
+- `serviceAccounts.delete` answers `409` while an entry of the realm policy
+  `admin.workloadIssuers` names the service account: remove the entry first.
+  **After the upgrade,** look for an entry whose service account is gone, and
+  remove it.
+- An account's security log lists changes an admin made with the account id in
+  upper case from the upgrade on; those recorded before stay under the id as it
+  was typed.
+
+### Keys, limits, logs and mail
+
+- The `mock` mail provider no longer writes a mail's text to the log in
+  production, or with `NODE_ENV` unset: it logs that a mail was not delivered. A
+  production server also logs a warning at boot for each realm on `mock`.
+  **Before the upgrade,** point a realm or a sandbox whose codes you read from
+  the log at `smtp`, such as a local mail catcher.
+- `HEAD` and `GET` of a route spend one count of its rate limit, and so do every
+  method of `/oauth/authorize`, `/oauth/userinfo` and `/oauth/end-session`. A
+  client that used both may reach the limit sooner: raise `USERINFO_RATE_LIMIT`
+  or `AUTHORIZE_RATE_LIMIT` if so. During a rolling upgrade the two releases
+  count apart.
+- `keys.retire` in the admin API answers `429` past 12 emergency retirements of a
+  realm in an hour. `auth-server:keys:retire` has no limit.
+- The internal listener closes the longest-waiting connection once 128 from one
+  address, or 256 in all, wait for their TLS handshake. Nodes behind one address
+  that open more than that at once connect again.
+- A person who starts more than 60 sign-ins a minute from other sites gets a page
+  with a button to continue. A ceremony app of your own needs no change.
+- The log line `pqc_hbs_signing_queue_full` names the service role in `caller`,
+  and is written once per realm and role.
+
+### The consoles, the portal and the consent page
+
+- The realm policy document is now `1-rc.8`: `localization.overrides` no longer
+  takes the texts that say what a confirmation in the account console does, such
+  as `account.passkeys.remove.title`. A stored override of one is dropped as the
+  realm is read, and a save that names one is refused. **Before the upgrade,**
+  take them out of your realm files.
+- The admin console takes the realm's logout notice at
+  `/auth/backchannel-logout`. **After the upgrade,** set the
+  **Back-channel logout URI** of the client `admin-console` to
+  `https://<your admin console>/auth/backchannel-logout`. The auth server must reach that host
+  at a public address. Without it the console works as before: signing out of the realm
+  leaves its session open for up to eight hours, so sign out in the console too.
+- A signed-in page of the admin console that another site or host opens shows a page with
+  a link first. Bookmarks, typed addresses and links in a mail program open as
+  before; a link in webmail or a chat in the browser takes one more click.
+- A client that names itself by a metadata document has a `client_id` of URI
+  characters alone (RFC 3986): one with a raw `\`, `^`, `|`, `` ` ``, `{` or `}` in
+  its query is refused. Its developer writes the character percent-encoded.
+- A change in the account console that asked for a new sign-in is made once the
+  person confirms it on the page they come back to.
+- A text of your own that quotes the consent page may say that "Allow" is
+  available after a second. A ceremony app of your own needs no change; hold its
+  "Allow" back the same way if it runs scripts.
+- The developer portal sends a strict Content Security Policy. A proxy that adds
+  scripts to its pages finds them refused.
+
+### The Node SDK, the seed, the reference proxy and the CLI
+
+- **`@qauth-labs/node`:** a sign-in that is under way while you deploy starts again
+  once, since a pending login now names its issuer and client. When your store
+  fails, you get a `LoginError` or a `SessionError` with the code
+  `store_unavailable`, not the store's own error: log that one in the store's
+  client. `sessions.create` can throw `session_ended`: send the person to sign in
+  again. A session store of your own takes two new optional methods, `markEnded`
+  and `endedAt`; add them so that a sign-out reaches a sign-in that is completing.
+- **`pnpm nx run infra-db:db:seed-oauth-clients`** writes new secrets to a file
+  that only you can read, and names it: a script that reads them from the output
+  passes `--secrets-file=<path>` and reads that file. The command in the image,
+  `node seed-oauth-clients.js`, prints them as before. **After the upgrade,**
+  delete the directory `.nx/cache` in a checkout you seeded from, and rotate the
+  secrets if others can read it: Nx keeps what a target printed there.
+- **The reference proxy** logs the path of a request without its query and
+  `Referer`, in a format of its own, and errors of a request only from the level
+  `crit` on. Adapt a tool that reads the access log. **After the upgrade,** delete
+  the old logs, or restrict who reads them. A proxy of your own should do
+  [the same](/operate/reverse-proxy/).
+- **The distributed reference deployment** publishes port 443 on IPv4 alone. If
+  you set `QAUTH_HTTPS_PUBLISH` to a port such as 8443, put the address
+  `0.0.0.0` and a colon before it.
+- **The `qauth` CLI** treats a CI job as no terminal, also where the runner gives
+  it one: a job that creates clients with a secret, or splits the operator realm,
+  needs `--print-secrets`.
+- **`qauth migrate`** gives `setup_mfa` to a person whose only second factor was
+  recovery codes. If you converted an export before and have not imported it,
+  convert it again.
+
+### Sign-in requests, first-party apps and wallets
+
+- A person who links an upstream account sees which account at the provider it is,
+  in a short form (`a…@gmail.com`), and the notice email names it too. A
+  `qauth_link` request therefore shows the `upstream_link` step after the
+  provider, with `create: false`, before the sign-in. A ceremony page of your own
+  that already serves that step needs no change; to show the account, read
+  `account` from the step's personal data.
+- When a person signs in to another account than the one a request's
+  `id_token_hint` names, the client gets `login_required` and no code. An app
+  that lets people change accounts sends the request again without the hint.
+- A request whose consent screen cannot be shown now ends on a page of QAuth with
+  a link back to the client's `redirect_uri`, not on a redirect.
+- `emailCodeAfterPassword: true` (`email_code_after_password` in a seed manifest)
+  is refused: the check it names is not built yet. **Before the upgrade,** look
+  for a first-party client that has it on, and set it to `false`. Until then the
+  client is not treated as first-party.
+- Linking a wallet asks for a sign-in with the account's strongest factor: a
+  passkey, else the authenticator app, else the password. A person who signed in
+  another way signs in once more. In a realm that turned the password off, an
+  account that still holds one and nothing stronger links a wallet only with a
+  recovery code.
+- With wallet federation on, a status list whose token has no `exp` is refused
+  once it is older than `OID4VP_STATUS_LIST_MAX_AGE` seconds, two days unless
+  set, and the credential with it. **Before the upgrade,** ask an issuer whose
+  lists have no `exp` how often it signs them, and set a longer age if needed.
+- Certificate chains of credential issuers, status lists and key attestations,
+  and the verifier's own chain at boot, are held to RFC 5280: a critical
+  extension QAuth does not know, or a chain longer than a CA's `pathlen`, is
+  refused. **Before the upgrade,** check your verifier certificate's chain; a
+  server whose own chain fails does not start.
+- A credential that discloses `key_storage`, or a part of it, selectively is
+  refused. Record a grade only for an issuer that puts it in plain claims; see
+  [wallet sign-in](/integrate/wallet-login/).
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]
@@ -3882,7 +4796,9 @@ GRANT SELECT ON "realm_brand_logos" TO <web_role>, <api_role>;
 
 Without the first, the notices the hosted pages raise are not sent; each is
 logged as an error and counted as `failed` in `qauth_security_notices_total`.
-Without the second, mail goes out without the logo, with a warning.
+Without the second, mail goes out without the logo, with a warning, and the
+hosted sign-in pages fail
+([migration 0112](#a-realms-brand-logos-migration-0112)).
 
 A proxy that lists the paths of the `web` role adds `/auth/security-log`
 (the reference proxy's `realms.conf` has it).
@@ -4164,6 +5080,8 @@ of that release's migrations — nothing to sequence around.
   previous release working, and the CI check that refuses one that does not.
 - [Docker](/operate/docker/) — the `migration-runner` service; its
   Troubleshooting section points back here for a migration 0011 failure.
+- [Database time limits](/operate/database-limits/) — how long a migration may
+  run and wait for a lock.
 - [Configuration](/operate/configuration/) — `DB_MIGRATION_WAIT_MS`, the auth
   server's wait for missing migrations at boot.
 - [Keys](/operate/keys/) — the key store and the KEK that the upgrade to 0.2

@@ -8,6 +8,7 @@ import {
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
   createLocalJWKSet,
@@ -333,7 +334,7 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
        RETURNING id::text AS id`,
       [realmId, clientId, uri, uri === null ? null : 'client', uri !== null]
     );
-    return { id: rows[0].id, clientId };
+    return { id: defined(rows[0]).id, clientId };
   }
 
   /** Record that the session signed in to `clients`, as the code mint records it. */
@@ -545,7 +546,7 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
       outcome: 'succeeded',
       approvals: [],
     });
-    expect(audited[0].masked_diff?.before).toMatchObject({
+    expect(audited[0]?.masked_diff?.before).toMatchObject({
       userId,
       endedSessions: sessions.length,
     });

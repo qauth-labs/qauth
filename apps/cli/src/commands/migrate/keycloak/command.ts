@@ -27,9 +27,9 @@ import { USERS_FILE } from './users';
 
 /**
  * `qauth migrate keycloak <export>` (#1337): a Keycloak realm's export as a
- * realm file for `policies`, `scopes`, `clients`, `mappers`, `roles` and
- * `groups`, its people as a file for `db:import-users` (#1341), and a report of
- * what became of each element of the export. It works offline. The users file
+ * realm file for `policies`, `scopes`, `clients`, `mappers`, `roles`, `groups`
+ * and `identityProviders`, its people as a file for `db:import-users` (#1341),
+ * and a report of what became of each element of the export. It works offline. The users file
  * alone holds secrets: the hashes of the passwords, and the keys of the
  * authenticator apps (#1343).
  */
@@ -138,8 +138,8 @@ export const keycloakCommand: Command = {
     'Reads the export of a Keycloak realm (Keycloak 24 to 26) and writes:',
     '',
     '  realm.json   the realm file: the realm settings as policies, the client scopes,',
-    '               the clients, the protocol mappers as token mappers, the roles and',
-    '               the groups',
+    '               the clients, the protocol mappers as token mappers, the roles, the',
+    '               groups and the OpenID Connect identity providers',
     '  users.jsonl  the people QAuth can import, for db:import-users: only you can read it,',
     '               since it holds the hashes of their passwords and the keys of their',
     '               authenticator apps. Not written when there are none',

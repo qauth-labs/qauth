@@ -306,7 +306,7 @@ describe('the token response carries the access token signature beside it (#1233
     expect(key?.['kty']).toBe('AKP');
     expect(key?.['alg']).toBe(PQC_ALG_ML_DSA_87);
     try {
-      ML_DSA_87.verify(
+      await ML_DSA_87.verify(
         ML_DSA_87.importKey(String(key?.['pub']), 'public'),
         extractJwsSigningInput(token),
         new Uint8Array(Buffer.from(signature, 'base64url'))

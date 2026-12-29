@@ -370,6 +370,9 @@ DATABASE_URL="postgresql://qauth:${DB_PASSWORD}@localhost:5432/qauth" \
   pnpm nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json
 ```
 
+The client's secret is in a new file that only you can read, which the command names;
+`--secrets-file=<path>` names one of your own. Store the secret, then delete the file.
+
 ---
 
 ## 4. Step-up authentication before dangerous operations
@@ -415,7 +418,9 @@ plus the standard OIDC `prompt` / `max_age` request parameters:
   covered by a remembered prior consent ⇒ **fresh login** required. A
   state-changing capability is only granted right after the user proves
   presence; a stale grant cannot satisfy it, and no client opt-in is involved.
-- **`prompt=login`** ⇒ fresh login.
+- **`prompt=login`** ⇒ fresh login. A session at an upstream provider is not one: QAuth asks the
+  provider to sign the person in again, and takes its answer alone only when the ID token's
+  `auth_time` shows it did.
 - **`max_age`** present and the session is older than it ⇒ fresh login
   (`max_age=0` demands a brand-new authentication; second-granularity flooring
   makes the post-login round-trip terminate instead of looping).

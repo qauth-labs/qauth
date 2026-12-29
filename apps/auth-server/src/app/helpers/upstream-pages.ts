@@ -1,4 +1,4 @@
-import type { FastifyReply } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { html, render } from './html';
 import { walletPageStyles } from './wallet-ui';
@@ -111,4 +111,21 @@ export function sendUpstreamPage(
   reply.header('Cache-Control', 'no-store');
   reply.code(statusCode);
   return reply.send(body);
+}
+
+/** The one error page, with the request's trace id. */
+export function sendUpstreamErrorPage(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  wayBack?: string
+): FastifyReply {
+  return sendUpstreamPage(
+    reply,
+    upstreamErrorPage({
+      cspNonce: reply.cspNonce.style,
+      traceId: request.id,
+      ...(wayBack === undefined ? {} : { wayBack }),
+    }),
+    400
+  );
 }

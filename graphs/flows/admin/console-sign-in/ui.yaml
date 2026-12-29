@@ -8,6 +8,8 @@
 # - The shell carries the console's name alone here: no navigation, no realm selector and no sign-out, as nobody is
 #   signed in.
 # - A console whose sign-in is not set up says so and offers nothing to press; the ?failed alert is not drawn there.
+# - A signed-in page that another site opened is preceded by a page with one link to it, which works without JavaScript
+#   too (apps/admin-console/src/components/console-arrival.tsx).
 # - Not drawn: the console's error pages (the not-found page of the sign-in routes while the console has no sign-in
 #   settings, and the error page of a request that fails), which are the console's one error page with its trace id
 #   (apps/admin-console/src/components/console-error.tsx).
@@ -19,6 +21,7 @@ status: captured
 title: The admin console's signed-out page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ConsoleSignIn.task }
 
 nodes:
@@ -35,6 +38,28 @@ nodes:
     text: { key: ConsoleSignIn.console }
     in: [signed_out_page, signed_out_page.failed, signed_out_page.not_set_up]
     source: apps/admin-console/src/components/console-shell.tsx:240
+  arrivalHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ConsoleSignIn.arrival.heading }
+    in: [arrival_shown]
+    source: apps/admin-console/src/components/console-arrival.tsx:13
+  arrivalExplanation:
+    type: text
+    component: Text
+    text: { key: ConsoleSignIn.arrival.explanation }
+    in: [arrival_shown]
+    source: apps/admin-console/src/components/console-arrival.tsx:15
+  arrivalLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ConsoleSignIn.arrival.continue }
+    text: { key: ConsoleSignIn.arrival.continue }
+    emits: NAVIGATE
+    in: [arrival_shown]
+    source: apps/admin-console/src/components/console-arrival.tsx:17
   heading:
     type: text
     component: Heading

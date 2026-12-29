@@ -2,7 +2,7 @@ import { createPrivateKey, generateKeyPairSync, randomBytes } from 'node:crypto'
 
 import type { SignatureAlgorithm } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 // A pass-through spy: the boot step's comparisons run as they do in production.
 const { timingSafeEqualSpy } = vi.hoisted(() => ({
@@ -13,6 +13,8 @@ vi.mock('node:crypto', async (importOriginal) => {
   timingSafeEqualSpy.mockImplementation(actual.timingSafeEqual);
   return { ...actual, timingSafeEqual: timingSafeEqualSpy };
 });
+
+import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { isZeroed, recordPrivateKeyExports } from '../testing/key-exports';
@@ -137,6 +139,9 @@ describe('bootRealmKeys — first boot after the upgrade', () => {
     const { imported } = await boot(store, { environmentKeys: UPGRADE });
 
     const [ed25519, rs256, cookie] = imported;
+    assert.isDefined(ed25519);
+    assert.isDefined(rs256);
+    assert.isDefined(cookie);
     expect(rs256.kid).toBe('rsa-1');
     expect(ed25519.kid).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(storedKey(store, ed25519.kid)).toMatchObject({
@@ -164,6 +169,9 @@ describe('bootRealmKeys — first boot after the upgrade', () => {
     });
 
     const [ed25519, rs256, cookie] = imported;
+    assert.isDefined(ed25519);
+    assert.isDefined(rs256);
+    assert.isDefined(cookie);
     const edMaterial = await open(store, ed25519.kid, provider);
     expect(
       createPrivateKey({ key: edMaterial, format: 'der', type: 'pkcs8' }).equals(
@@ -201,6 +209,8 @@ describe('bootRealmKeys — first boot after the upgrade', () => {
     });
 
     const [ed25519, mlDsa] = imported;
+    assert.isDefined(ed25519);
+    assert.isDefined(mlDsa);
     const pairId = storedKey(store, ed25519.kid).pairId;
     expect(pairId).toEqual(expect.any(String));
     expect(storedKey(store, mlDsa.kid)).toMatchObject({ algorithm: 'ML-DSA-65', pairId });
@@ -231,7 +241,7 @@ describe('bootRealmKeys — a P-384 JWT_PRIVATE_KEY (#1245)', () => {
     expect(imported).toEqual([
       expect.objectContaining({ purpose: 'token_signing', algorithm: 'ES384' }),
     ]);
-    expect(storedKey(store, imported[0].kid)).toMatchObject({
+    expect(storedKey(store, defined(imported[0]).kid)).toMatchObject({
       algorithm: 'ES384',
       status: 'active',
       pairId: null,
@@ -256,6 +266,8 @@ describe('bootRealmKeys — a P-384 JWT_PRIVATE_KEY (#1245)', () => {
     });
 
     const [es384, mlDsa] = imported;
+    assert.isDefined(es384);
+    assert.isDefined(mlDsa);
     expect(es384.algorithm).toBe('ES384');
     const pairId = storedKey(store, es384.kid).pairId;
     expect(pairId).toEqual(expect.any(String));
@@ -266,7 +278,7 @@ describe('bootRealmKeys — a P-384 JWT_PRIVATE_KEY (#1245)', () => {
   it('replaces the stored Ed25519 token key with it: a realm signs with one classical key', async () => {
     const store = createMemoryKeyStore();
     const { imported } = await boot(store, { environmentKeys: UPGRADE });
-    const oldKid = imported[0].kid;
+    const oldKid = defined(imported[0]).kid;
 
     const result = await boot(store, {
       now: () => LATER,
@@ -300,6 +312,7 @@ describe('bootRealmKeys — a P-384 JWT_PRIVATE_KEY (#1245)', () => {
       algorithm: 'EdDSA',
       status: 'next',
     });
+    assert.isDefined(waiting);
     const statuses = () => store.rows.map(({ key }) => `${key.kid}:${key.status}`).sort();
     const before = statuses();
 
@@ -359,7 +372,7 @@ describe('bootRealmKeys — a mode that names the hash-based set (#1248)', () =>
       environmentKeys: PAIR,
     });
 
-    const pairId = storedKey(store, imported[0].kid).pairId;
+    const pairId = storedKey(store, defined(imported[0]).kid).pairId;
     expect(pairId).toEqual(expect.any(String));
     const slh = generated.find((key) => key.algorithm === 'SLH-DSA-SHA2-128f');
     expect(slh).toMatchObject({
@@ -440,7 +453,7 @@ describe('bootRealmKeys — a mode that names the hash-based set (#1248)', () =>
       hybridSigning: true,
       environmentKeys: PAIR,
     });
-    const oldPair = storedKey(store, first.imported[0].kid).pairId;
+    const oldPair = storedKey(store, defined(first.imported[0]).kid).pairId;
 
     // The variables are removed: the realm holds the pair itself now.
     const again = await boot(store, {
@@ -461,7 +474,7 @@ describe('bootRealmKeys — a mode that names the hash-based set (#1248)', () =>
     expect(pairIds.size).toBe(1);
     expect(pairIds.has(oldPair)).toBe(false);
     // The stored pair still signs until the switch.
-    expect(storedKey(store, first.imported[0].kid).status).toBe('active');
+    expect(storedKey(store, defined(first.imported[0]).kid).status).toBe('active');
   });
 });
 
@@ -501,6 +514,7 @@ describe('bootRealmKeys — the move to the default key set (#1195)', () => {
   it('pre-publishes a P-384, ML-DSA-87 and SLH-DSA set for an Ed25519 realm, once', async () => {
     const store = createMemoryKeyStore();
     const [ed25519] = await ed25519Realm(store);
+    assert.isDefined(ed25519);
 
     const result = await boot(store, {
       now: () => LATER,
@@ -533,7 +547,7 @@ describe('bootRealmKeys — the move to the default key set (#1195)', () => {
       hybridSigning: true,
       prepublishMs: WEEK,
     });
-    expect(again.move).toMatchObject({ kind: 'waiting', nextKid: keys[0].kid });
+    expect(again.move).toMatchObject({ kind: 'waiting', nextKid: defined(keys[0]).kid });
     expect(again.generated).toEqual([]);
   });
 
@@ -550,7 +564,7 @@ describe('bootRealmKeys — the move to the default key set (#1195)', () => {
     });
     const keys = result.move?.kind === 'planned' ? result.move.keys : [];
     expect(keys.map((key) => key.algorithm)).toEqual(['ES384', 'ML-DSA-87', 'SLH-DSA-SHA2-128f']);
-    expect(keys.some((key) => key.pairId === pair[0].pairId)).toBe(false);
+    expect(keys.some((key) => key.pairId === defined(pair[0]).pairId)).toBe(false);
   });
 
   it('moves an Ed25519 realm to a P-384 key alone with hybrid signing off', async () => {
@@ -682,6 +696,7 @@ describe(
       const [oldRsa] = store.rows
         .map(({ key }) => key)
         .filter((key) => key.purpose === 'token_signing' && key.algorithm === 'RS256');
+      assert.isDefined(oldRsa);
       expect(oldRsa).toMatchObject({ status: 'active', pairId: null });
       const before = new Set(store.rows.map(({ key }) => key.kid));
 
@@ -709,8 +724,8 @@ describe(
       );
       // A new pair: two new keys under a new pair id.
       expect(keys.every((key) => !before.has(key.kid))).toBe(true);
-      expect(keys[0].pairId).not.toBeNull();
-      expect(keys[1].pairId).toBe(keys[0].pairId);
+      expect(defined(keys[0]).pairId).not.toBeNull();
+      expect(keys[1]?.pairId).toBe(defined(keys[0]).pairId);
       // The RS256 key that exists stays outside any set, and signs until the
       // switch: no ML-DSA key is paired with it.
       expect(storedKey(store, oldRsa.kid)).toMatchObject({ status: 'active', pairId: null });
@@ -720,7 +735,7 @@ describe(
       // The realm set's own move does not borrow the RS256 pair's partner.
       const tokenSet = result.move?.kind === 'planned' ? result.move.keys : [];
       expect(tokenSet.map((key) => key.algorithm)).toEqual(['ES384', 'ML-DSA-65']);
-      expect(tokenSet[0].pairId).not.toBe(keys[0].pairId);
+      expect(defined(tokenSet[0]).pairId).not.toBe(defined(keys[0]).pairId);
     });
 
     it('moves the event key to its own set, and nothing with hybrid signing off', async () => {
@@ -729,6 +744,7 @@ describe(
       const [oldEvent] = store.rows
         .map(({ key }) => key)
         .filter((key) => key.purpose === 'event_signing');
+      assert.isDefined(oldEvent);
       expect(oldEvent.pairId).toBeNull();
 
       const classical = await boot(store, {
@@ -803,7 +819,7 @@ describe('bootRealmKeys — later boots', () => {
   it('replaces the active key when a variable holds a new one, retiring and unpublishing it at once', async () => {
     const store = createMemoryKeyStore();
     const { imported } = await boot(store, { environmentKeys: UPGRADE });
-    const oldKid = imported[0].kid;
+    const oldKid = defined(imported[0]).kid;
 
     const result = await boot(store, {
       now: () => LATER,
@@ -811,6 +827,7 @@ describe('bootRealmKeys — later boots', () => {
     });
 
     const [replacement] = result.imported;
+    assert.isDefined(replacement);
     expect(replacement).toMatchObject({ purpose: 'token_signing', algorithm: 'EdDSA' });
     expect(replacement.kid).not.toBe(oldKid);
     expect(result.replaced).toEqual([{ ...replacement, retiredKids: [oldKid] }]);
@@ -911,16 +928,16 @@ describe('bootRealmKeys — later boots', () => {
     expect(result.replaced).toEqual([]);
     expect(result.alreadyStored).toEqual([]);
     expect(result.inactive).toEqual([
-      { ...imported[0], status: 'retired', activeKid: replacements[0].kid },
+      { ...imported[0], status: 'retired', activeKid: defined(replacements[0]).kid },
     ]);
     expect(store.rows).toHaveLength(rows);
-    expect(storedKey(store, replacements[0].kid).status).toBe('active');
+    expect(storedKey(store, defined(replacements[0]).kid).status).toBe('active');
   });
 
   it('refuses a variable that holds a key the realm marked compromised', async () => {
     const store = createMemoryKeyStore();
     const { imported } = await boot(store, { environmentKeys: UPGRADE });
-    const stored = store.rows.find(({ key }) => key.kid === imported[0].kid);
+    const stored = store.rows.find(({ key }) => key.kid === defined(imported[0]).kid);
     if (stored === undefined) throw new Error('not stored');
     (stored.key as { status: string }).status = 'compromised';
 
@@ -941,6 +958,7 @@ describe('bootRealmKeys — later boots', () => {
     });
 
     const [replacement] = result.imported;
+    assert.isDefined(replacement);
     expect(replacement).toMatchObject({
       purpose: 'cookie_hmac',
       algorithm: 'HS256',
@@ -983,7 +1001,7 @@ describe('bootRealmKeys — later boots', () => {
       ({ key }) => key.purpose === 'cookie_hmac' && key.status === 'active'
     );
     expect(active).toHaveLength(1);
-    const opened = await open(store, active[0].key.kid, localProvider({ KEK: KEK_A }));
+    const opened = await open(store, defined(active[0]).key.kid, localProvider({ KEK: KEK_A }));
     expect(opened.equals(Buffer.from(changed, 'utf8'))).toBe(true);
   });
 
@@ -1048,10 +1066,10 @@ describe('bootRealmKeys — later boots', () => {
     expect(result.imported).toEqual([]);
     expect(result.replaced).toEqual([]);
     expect(result.inactive).toEqual([
-      { ...first, status: 'retired', activeKid: replacements[0].kid },
+      { ...first, status: 'retired', activeKid: defined(replacements[0]).kid },
     ]);
     expect(store.rows).toHaveLength(rows);
-    expect(storedKey(store, replacements[0].kid).status).toBe('active');
+    expect(storedKey(store, defined(replacements[0]).kid).status).toBe('active');
   });
 
   it('refuses a cookie secret the realm marked compromised', async () => {
@@ -1127,7 +1145,9 @@ describe('bootRealmKeys — later boots', () => {
     });
 
     const [ed25519, mlDsa] = result.imported;
-    expect(result.replaced).toEqual([{ ...ed25519, retiredKids: [imported[0].kid] }]);
+    assert.isDefined(ed25519);
+    assert.isDefined(mlDsa);
+    expect(result.replaced).toEqual([{ ...ed25519, retiredKids: [defined(imported[0]).kid] }]);
     const pairId = storedKey(store, ed25519.kid).pairId;
     expect(pairId).toEqual(expect.any(String));
     expect(storedKey(store, mlDsa.kid)).toMatchObject({ status: 'active', pairId });
@@ -1143,7 +1163,7 @@ describe('bootRealmKeys — later boots', () => {
         mlDsa: { seed: source(SEED, 'JWT_MLDSA_PRIVATE_KEY') },
       },
     });
-    const oldPair = storedKey(store, first.imported[0].kid).pairId;
+    const oldPair = storedKey(store, defined(first.imported[0]).kid).pairId;
 
     const result = await boot(store, {
       ...hybrid,
@@ -1154,10 +1174,12 @@ describe('bootRealmKeys — later boots', () => {
     });
 
     expect(result.replaced.map((key) => [key.algorithm, key.retiredKids])).toEqual([
-      ['EdDSA', [first.imported[0].kid]],
-      ['ML-DSA-65', [first.imported[1].kid]],
+      ['EdDSA', [defined(first.imported[0]).kid]],
+      ['ML-DSA-65', [defined(first.imported[1]).kid]],
     ]);
     const [ed25519, mlDsa] = result.imported;
+    assert.isDefined(ed25519);
+    assert.isDefined(mlDsa);
     const newPair = storedKey(store, ed25519.kid).pairId;
     expect(newPair).not.toBe(oldPair);
     expect(storedKey(store, mlDsa.kid).pairId).toBe(newPair);
@@ -1178,6 +1200,8 @@ describe('bootRealmKeys — later boots', () => {
       purpose: 'token_signing',
       companion: 'ML-DSA-87',
     });
+    assert.isDefined(lead);
+    assert.isDefined(partner);
 
     const result = await boot(store, {
       ...hybrid,
@@ -1234,6 +1258,7 @@ describe('bootRealmKeys — later boots', () => {
       },
     });
     const [oldEd25519, oldMlDsa] = first.imported.map((key) => key.kid);
+    assert.isDefined(oldMlDsa);
 
     const result = await boot(store, {
       enabledSignatureAlgorithms: HYBRID_CAPABLE,
@@ -1244,7 +1269,7 @@ describe('bootRealmKeys — later boots', () => {
       expect.objectContaining({ algorithm: 'EdDSA', retiredKids: [oldEd25519, oldMlDsa] }),
     ]);
     expect(storedKey(store, oldMlDsa)).toMatchObject({ status: 'retired', unpublishAt: NOW });
-    expect(storedKey(store, result.imported[0].kid).pairId).toBeNull();
+    expect(storedKey(store, defined(result.imported[0]).kid).pairId).toBeNull();
   });
 });
 
@@ -1263,6 +1288,7 @@ describe('bootRealmKeys — the OID4VP verifier key (#546)', () => {
 
     const first = await boot(store, { environmentKeys: { ...UPGRADE, ...verifier(value) } });
     const [key] = first.imported.filter((one) => one.purpose === 'oid4vp_request_signing');
+    assert.isDefined(key);
 
     expect(key).toMatchObject({
       purpose: 'oid4vp_request_signing',
@@ -1294,6 +1320,7 @@ describe('bootRealmKeys — the OID4VP verifier key (#546)', () => {
     const store = createMemoryKeyStore();
     const { imported } = await boot(store, { environmentKeys: verifier(verifierPem()) });
     const [old] = imported;
+    assert.isDefined(old);
 
     const result = await boot(store, {
       now: () => LATER,
@@ -1479,13 +1506,17 @@ describe('bootRealmKeys — what is stored', () => {
       Buffer.from(COOKIE_SECRET, 'utf8'),
     ];
     // The raw scalar of the Ed25519 key: the last 32 bytes of its PKCS#8 form.
-    secrets.push(secrets[0].subarray(secrets[0].length - 32));
+    secrets.push(defined(secrets[0]).subarray(defined(secrets[0]).length - 32));
     const texts = [ED25519_PEM, RSA_PEM, SEED, COOKIE_SECRET];
     // The private JWK members of both PEM keys, as a JWK would carry them.
     const privateJwks = [ED25519_PEM, RSA_PEM].map(
       (value) => createPrivateKey(value).export({ format: 'jwk' }) as Record<string, string>
     );
-    texts.push(privateJwks[0]['d'], privateJwks[1]['d'], privateJwks[1]['p']);
+    texts.push(
+      defined(privateJwks[0]?.['d']),
+      defined(privateJwks[1]?.['d']),
+      defined(privateJwks[1]?.['p'])
+    );
 
     for (const { key, publicJwk } of store.rows) {
       for (const value of Object.values(key)) {

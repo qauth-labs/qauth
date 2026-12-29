@@ -20,6 +20,7 @@ status: captured
 title: The Roles and Groups tabs of an account's page in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: UserAccess.task }
 changes: { key: UserAccess.changes }
 samples:
@@ -158,6 +159,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: UserAccess.removeLabel, params: { role: role } }
     text: { key: UserAccess.remove }
     emits: REMOVE_ROLE
@@ -247,6 +249,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: UserAccess.leaveLabel, params: { group: group } }
     text: { key: UserAccess.leave }
     emits: LEAVE_GROUP

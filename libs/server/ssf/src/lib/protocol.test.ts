@@ -11,6 +11,7 @@ import {
   checkDelivery,
   keptDescription,
   SsfRequestError,
+  streamConfigRequestSchema,
   streamConfiguration,
 } from './stream-config';
 import {
@@ -245,6 +246,68 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
     expect(() => assertTransmitterMembers({ inactivity_timeout: 60 }, current)).toThrow(
       SsfRequestError
     );
+  });
+
+  it('takes only bounded values of the right type for the members the transmitter supplies', () => {
+    const accepts = (members: Record<string, unknown>) =>
+      streamConfigRequestSchema.safeParse(members).success;
+    // What QAuth returns, sent back as an update (§8.1.1.3).
+    expect(
+      accepts(
+        streamConfiguration(
+          {
+            id: 's1',
+            audience: 'receiver',
+            eventsRequested: ['https://example/a'],
+            deliveryMethod: SSF_PUSH_METHOD,
+            endpointUrl: 'https://receiver.example/events',
+            description: null,
+          },
+          ISSUER,
+          ssfEventsSupported()
+        )
+      )
+    ).toBe(true);
+    // §8.1.1: `aud` is a string or an array of strings.
+    expect(accepts({ aud: ['receiver'], inactivity_timeout: 60 })).toBe(true);
+    for (const members of [
+      { iss: [ISSUER] },
+      { iss: 'a'.repeat(2049) },
+      { aud: [['receiver']] },
+      { aud: Array.from({ length: 65 }, () => 'receiver') },
+      { events_supported: [['https://example/a']] },
+      { events_supported: 'https://example/a' },
+      { events_supported: Array.from({ length: 257 }, () => 'https://example/a') },
+      { events_delivered: ['a'.repeat(256)] },
+      { min_verification_interval: '10' },
+      { min_verification_interval: 1.5 },
+      { inactivity_timeout: [60] },
+    ]) {
+      expect(accepts(members), JSON.stringify(members).slice(0, 60)).toBe(false);
+    }
+  });
+
+  it('refuses a nested list as fast as a flat one', () => {
+    const nested = JSON.parse(
+      `{"events_supported":[${'['.repeat(1000)}["\u20ac"${',{}'.repeat(40_000)}]${',0]'.repeat(1000)}]}`
+    );
+    const current = streamConfiguration(
+      {
+        id: 's1',
+        audience: 'receiver',
+        eventsRequested: [],
+        deliveryMethod: SSF_PUSH_METHOD,
+        endpointUrl: 'https://receiver.example/events',
+        description: null,
+      },
+      ISSUER,
+      ['https://example/a']
+    );
+    const started = performance.now();
+    expect(() =>
+      assertTransmitterMembers(streamConfigRequestSchema.parse(nested), current)
+    ).toThrow();
+    expect(performance.now() - started).toBeLessThan(250);
   });
 
   it('takes push to an https URL, and refuses poll, other methods and odd URLs', () => {

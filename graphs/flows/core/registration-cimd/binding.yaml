@@ -4,15 +4,12 @@
 # Never run it against a deployment that serves real users: it switches the realm's CIMD off and on, changes the hosts
 # it trusts, and puts back the defaults, not what was there before.
 #
-# Nothing replays it yet, and two things come first:
-#
-# - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
-#   issuer; and `databaseUrl` and `cacheUrl`, how a command reaches the server's stores. Commands run from the
-#   repository's root.
-# - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and
-#   sets AUTHORIZE_RATE_LIMIT above the walks' requests. The realm starts with CIMD on and the policy
-#   accept-any-https, their defaults, and with no error page. The server, its database and its cache are throwaway ones:
-#   the walks store clients that nothing deletes, and change the realm master.
+# The server, its stores and the PKCE challenge are those of the shared server binding, which this file extends, and its
+# commands run from the repository's root. The job that starts the server (#568) loads
+# graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and sets AUTHORIZE_RATE_LIMIT above the walks'
+# requests. The realm starts with CIMD on and the policy accept-any-https, their defaults, and with no error page. The
+# server, its database and its cache are throwaway ones: the walks store clients that nothing deletes, and change the
+# realm master.
 #
 # The documents come from apps/auth-server/src/testing/cimd-document-server.ts, which a scenario's setup starts. QAuth
 # fetches a document over https alone, with a verified certificate, from a public address (ADR-019 Decision 8), and no
@@ -32,17 +29,15 @@
 # apps/auth-server/src/testing/cimd-document-server.test.ts holds that each document gives its own.
 #
 # No scenario reaches the failures of the database (server_error.revocation, invalid_client.revocation_owed and
-# invalid_client.store_failed), which a replay cannot make fail.
+# invalid_client.store_failed), which a replay cannot make fail. A flow test on the real server does
+# (apps/auth-server/src/app/client-registration.flow.integration.test.ts).
 schema: delurio-graph/0
 kind: binding
 flow: core.registration-cimd
-extends: ../../../bindings/server.binding.yaml # written by #565
+extends: ../../../bindings/server.binding.yaml
 
 vars:
   redirectUri: http://127.0.0.1/callback # the one every document of the fixture has
-  pkce:
-    # a throwaway pair, for replays only: the challenge is the S256 of the verifier core.authorization's binding has
-    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
   documents:
     directory: tmp/cimd-documents # the certificates, from apps/auth-server; git ignores tmp/
     address: 192.31.196.10

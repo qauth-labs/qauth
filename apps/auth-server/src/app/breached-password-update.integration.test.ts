@@ -12,7 +12,7 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   baseEnvironment,
@@ -26,6 +26,7 @@ import {
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
+  withoutProfileFields,
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
 
@@ -129,13 +130,17 @@ interface StepRead {
 
 /** A browser without JavaScript: a cookie jar and plain HTTP form posts on a real socket. */
 class Browser {
+  private readonly port: number;
   readonly cookies = new Map<string, string>();
 
-  constructor(private readonly port: number) {}
+  constructor(port: number) {
+    this.port = port;
+  }
 
   absorb(header: string | string[] | undefined): void {
     for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
       const [pair] = line.split(';');
+      assert.isDefined(pair);
       const eq = pair.indexOf('=');
       if (/Max-Age=0/i.test(line)) this.cookies.delete(pair.slice(0, eq));
       else this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
@@ -212,7 +217,7 @@ class Browser {
 /** Where an answer sent the browser, as a URL. */
 function locationOf(answer: Answer): URL {
   expect(answer.status, answer.body).toBe(303);
-  return new URL(String(answer.headers.location));
+  return new URL(String(answer.headers['location']));
 }
 
 /**
@@ -302,6 +307,7 @@ describe('the breach list and the forced password update (#635, real containers)
     notices.clear();
     // The boot step puts the default realm back, with the policies' defaults.
     await resetE2eState(server.app);
+    await withoutProfileFields(server.app);
   });
 
   function app(): FastifyInstance {
@@ -431,7 +437,7 @@ describe('the breach list and the forced password update (#635, real containers)
     // A new password before the mailbox is proved is not read: the code step
     // is offered again, and nothing is written.
     const eager = await browser.answer(id, NEW_PASSWORD, { new_password: GOOD_NEW_PASSWORD });
-    expect(eager.headers.location ?? '').not.toContain(AUTHORIZE_REQUEST.redirect_uri);
+    expect(eager.headers['location'] ?? '').not.toContain(AUTHORIZE_REQUEST.redirect_uri);
     expect((await browser.read(id)).step).toBe(EMAIL_CODE);
 
     const proved = await browser.answer(id, EMAIL_CODE, { otp: code });
@@ -529,6 +535,109 @@ describe('the breach list and the forced password update (#635, real containers)
     expect(codes.get(email)).toHaveLength(1);
   });
 
+  it('refuses the current password as the new one, and keeps the required action', async () => {
+    const email = 'same-password@example.com';
+    const userId = await accountWithConsent(email, E2E_PASSWORD);
+    const id = await realmId();
+    await setBreachListSource('local');
+    await app().repositories.userRequiredActions.add({
+      realmId: id,
+      userId,
+      action: 'update_password',
+      source: 'admin',
+    });
+
+    const browser = new Browser(port);
+    const interaction = await toNewPasswordStep(browser, email, E2E_PASSWORD, 'admin');
+    const same = await browser.answer(interaction, NEW_PASSWORD, { new_password: E2E_PASSWORD });
+
+    expectNotCompleted(same, interaction);
+    const read = await browser.read(interaction);
+    expect(read.step).toBe(NEW_PASSWORD);
+    expect(read.params?.[NEW_PASSWORD]).toMatchObject({ reasons: ['blocklisted'] });
+    expect(await app().repositories.userRequiredActions.listForUser(id, userId)).toHaveLength(1);
+  });
+
+  /** A form post to the token endpoint, as the suite's public client. */
+  function tokenRequest(fields: Record<string, string>) {
+    return app().inject({
+      method: 'POST',
+      url: '/oauth/token',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({
+        client_id: AUTHORIZE_REQUEST.client_id,
+        ...fields,
+      }).toString(),
+    });
+  }
+
+  /** The code a completed sign-in left for the client with. */
+  function codeOf(answer: Answer): string {
+    return new URL(leavePageTarget(answer)).searchParams.get('code') ?? '';
+  }
+
+  /** Redeem a code of {@link AUTHORIZE_REQUEST}, whose challenge is RFC 7636's example. */
+  function redeem(code: string) {
+    return tokenRequest({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: AUTHORIZE_REQUEST.redirect_uri,
+      code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+    });
+  }
+
+  it('ends what the old password opened once the update is done, and keeps the sign-in that made it', async () => {
+    const email = 'update-ends-the-rest@example.com';
+    const userId = await accountWithConsent(email, E2E_PASSWORD);
+    await app().dbPool.query(
+      `UPDATE oauth_clients SET grant_types = '["authorization_code","refresh_token"]'::jsonb
+        WHERE client_id = $1`,
+      [AUTHORIZE_REQUEST.client_id]
+    );
+    // Two other browsers signed in with the old password: one app redeemed
+    // its code, the other has not yet.
+    const other = await signInWithPassword(new Browser(port), email, E2E_PASSWORD);
+    const opened = await redeem(codeOf(other.answer));
+    expect(opened.statusCode, opened.body).toBe(200);
+    const held = codeOf((await signInWithPassword(new Browser(port), email, E2E_PASSWORD)).answer);
+    await app().repositories.userRequiredActions.add({
+      realmId: await realmId(),
+      userId,
+      action: 'update_password',
+      source: 'admin',
+    });
+
+    const browser = new Browser(port);
+    const id = await toNewPasswordStep(browser, email, E2E_PASSWORD, 'admin');
+    // A third one is in the middle of its own update.
+    const late = new Browser(port);
+    const lateSignIn = await signInWithPassword(late, email, E2E_PASSWORD);
+    const lateCode = await mailedCode(email, 2);
+    const done = await browser.answer(id, NEW_PASSWORD, { new_password: GOOD_NEW_PASSWORD });
+
+    const refreshed = await tokenRequest({
+      grant_type: 'refresh_token',
+      refresh_token: opened.json<{ refresh_token: string }>().refresh_token,
+    });
+    expect(refreshed.statusCode, refreshed.body).toBe(400);
+    expect((await redeem(held)).statusCode).toBe(400);
+    const { rows } = await app().dbPool.query(
+      'SELECT revoked_reason FROM sessions WHERE user_id = $1 ORDER BY created_at',
+      [userId]
+    );
+    expect(rows).toEqual([
+      { revoked_reason: 'reset' },
+      { revoked_reason: 'reset' },
+      { revoked_reason: null },
+    ]);
+    await late.answer(lateSignIn.id, EMAIL_CODE, { otp: lateCode });
+    expect((await late.read(lateSignIn.id)).step).toBe(IDENTIFIER);
+
+    expectCompleted(done);
+    const own = await redeem(codeOf(done));
+    expect(own.statusCode, own.body).toBe(200);
+  });
+
   it('refuses a listed password at registration, creating no account', async () => {
     const email = 'register-listed@example.com';
     await updatePolicies({
@@ -558,7 +667,7 @@ describe('the breach list and the forced password update (#635, real containers)
       }).toString()}`
     );
     expect(authorized.status, authorized.body).toBe(302);
-    const { pathname } = new URL(String(authorized.headers.location), ORIGIN);
+    const { pathname } = new URL(String(authorized.headers['location']), ORIGIN);
     expect(pathname.startsWith(CEREMONY_PAGE_PREFIX), pathname).toBe(true);
     const id = pathname.slice(CEREMONY_PAGE_PREFIX.length);
     expectNotCompleted(await browser.answer(id, IDENTIFIER, { login_hint: email }), id);

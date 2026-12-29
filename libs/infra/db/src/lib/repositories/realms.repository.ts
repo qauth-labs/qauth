@@ -22,8 +22,8 @@ import {
   desc,
   eq,
   inArray,
-  InferInsertModel,
-  InferSelectModel,
+  type InferInsertModel,
+  type InferSelectModel,
   isNull,
   lt,
   ne,
@@ -33,9 +33,10 @@ import {
 
 import type { DbTransaction } from '../../types';
 import type { KeysetPage } from '../../types/repository';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { realmHosts, realms } from '../schema/core';
-import { BaseRepository } from './base.repository';
+import type { BaseRepository } from './base.repository';
+import { withLongStatement } from './long-statement';
 import {
   REALM_POLICY_COLUMNS,
   type RealmPolicyColumnName,
@@ -43,6 +44,7 @@ import {
   realmPolicyRecord,
   splitRealmPolicies,
 } from './realm-policy-record';
+import { returnedRow } from './returned-row';
 
 export type Realm = InferSelectModel<typeof realms>;
 
@@ -652,6 +654,23 @@ function assertDynamicRegistrationScopes(data: {
   }
 }
 
+/** Insert a realm and its primary host, in the caller's transaction. */
+async function insertRealmWithHost(
+  tx: DbClient,
+  row: typeof realms.$inferInsert,
+  host: string
+): Promise<{ realm: Realm; host: RealmHost }> {
+  const realm = returnedRow(
+    await tx.insert(realms).values(row).returning(),
+    'realms: creating the realm'
+  );
+  const realmHost = returnedRow(
+    await tx.insert(realmHosts).values({ host, realmId: realm.id, kind: 'primary' }).returning(),
+    'realms: creating the primary host'
+  );
+  return { realm, host: realmHost };
+}
+
 /** Map a duplicate key to {@link UniqueConstraintError}; rethrow anything else. */
 function rethrowUnique(error: unknown, fallbackConstraint: string): never {
   if (isUniqueConstraintError(error)) {
@@ -735,8 +754,8 @@ export function createRealmsRepository(
       const row = seeded(data);
       const invoker = tx ?? defaultDb;
       try {
-        const [realm] = await invoker.insert(realms).values(row).returning();
-        return realm;
+        const rows = await invoker.insert(realms).values(row).returning();
+        return returnedRow(rows, 'realms.create');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint = extractConstraintName(error) || 'realms_name_unique';
@@ -836,12 +855,7 @@ export function createRealmsRepository(
         // A savepoint inside an outer transaction, so a realm is never left
         // without its primary host when the caller catches the error and goes on.
         return await invoker.transaction(async (innerTx) => {
-          const [realm] = await innerTx.insert(realms).values(row).returning();
-          const [realmHost] = await innerTx
-            .insert(realmHosts)
-            .values({ host, realmId: realm.id, kind: 'primary' })
-            .returning();
-          return { realm, host: realmHost };
+          return insertRealmWithHost(innerTx, row, host);
         });
       } catch (error) {
         rethrowUnique(error, REALM_HOSTS_PKEY);
@@ -868,12 +882,7 @@ export function createRealmsRepository(
       try {
         // A savepoint inside an outer transaction, as in createWithPrimaryHost.
         return await invoker.transaction(async (innerTx) => {
-          const [realm] = await innerTx.insert(realms).values(row).returning();
-          const [realmHost] = await innerTx
-            .insert(realmHosts)
-            .values({ host, realmId: realm.id, kind: 'primary' })
-            .returning();
-          return { realm, host: realmHost };
+          return insertRealmWithHost(innerTx, row, host);
         });
       } catch (error) {
         throwIfSandboxRule(error);
@@ -922,11 +931,14 @@ export function createRealmsRepository(
 
           let realm = current;
           if (current.issuer === null) {
-            [realm] = await innerTx
-              .update(realms)
-              .set({ issuer, updatedAt: Date.now() })
-              .where(eq(realms.id, realmId))
-              .returning();
+            realm = returnedRow(
+              await innerTx
+                .update(realms)
+                .set({ issuer, updatedAt: Date.now() })
+                .where(eq(realms.id, realmId))
+                .returning(),
+              'realms.assignIssuer'
+            );
           } else if (current.issuer !== issuer) {
             throw new BadRequestError(
               'Realm already has a different issuer; an issuer is permanent'
@@ -947,10 +959,10 @@ export function createRealmsRepository(
             return { realm, host: primary };
           }
 
-          const [realmHost] = await innerTx
-            .insert(realmHosts)
-            .values({ host, realmId, kind: 'primary' })
-            .returning();
+          const realmHost = returnedRow(
+            await innerTx.insert(realmHosts).values({ host, realmId, kind: 'primary' }).returning(),
+            'realms.assignIssuer'
+          );
           return { realm, host: realmHost };
         });
       } catch (error) {
@@ -1025,12 +1037,12 @@ export function createRealmsRepository(
             "Realm's passkey RP ID is locked by its first passkey enrolment; another RP ID would orphan every enrolled passkey"
           );
         }
-        const [updated] = await innerTx
+        const updated = await innerTx
           .update(realms)
           .set({ webauthnRpId: normalised, updatedAt: Date.now() })
           .where(eq(realms.id, realmId))
           .returning();
-        return updated;
+        return returnedRow(updated, 'realms.setWebAuthnRpId');
       });
     },
 
@@ -1133,11 +1145,11 @@ export function createRealmsRepository(
       const normalised = normaliseRealmHost(host, 'endpoint');
       const invoker = tx ?? defaultDb;
       try {
-        const [realmHost] = await invoker
+        const rows = await invoker
           .insert(realmHosts)
           .values({ host: normalised, realmId, kind: 'endpoint' })
           .returning();
-        return realmHost;
+        return returnedRow(rows, 'realms.addEndpointHost');
       } catch (error) {
         rethrowUnique(error, REALM_HOSTS_PKEY);
       }
@@ -1261,10 +1273,10 @@ export function createRealmsRepository(
      */
     async delete(id: string, tx?: DbClient): Promise<boolean> {
       if (!UUID_PATTERN.test(id)) return false;
-      const invoker = tx ?? defaultDb;
       try {
-        const { rows } = await invoker.execute<{ id: string }>(
-          sql`select "id" from "realms_delete"(${id}::uuid)`
+        // The delete cascades to every row the realm holds.
+        const { rows } = await withLongStatement(defaultDb, tx, (invoker) =>
+          invoker.execute<{ id: string }>(sql`select "id" from "realms_delete"(${id}::uuid)`)
         );
         return rows.length > 0;
       } catch (error) {

@@ -8,6 +8,7 @@
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -103,7 +104,7 @@ describe('applyCimdClientGrant (real Postgres)', () => {
     });
     expect(result).toEqual({ clientId: CLIENT_ID, status: 'created' });
 
-    const pending = await row(r.id);
+    const pending = defined(await row(r.id));
     expect(pending.metadata).toEqual({
       registrationType: 'cimd',
       client_id_metadata_url: CLIENT_ID,
@@ -131,7 +132,7 @@ describe('applyCimdClientGrant (real Postgres)', () => {
     const clients = createOAuthClientsRepository(db());
     const resolved = await clients.upsertCimdClient(resolvedFromDocument(r.id));
     await clients.update(r.id, resolved.id, { enabled: false });
-    const before = await row(r.id);
+    const before = defined(await row(r.id));
 
     const result = await applyCimdClientGrant(db(), r.id, {
       client_id: CLIENT_ID,
@@ -139,7 +140,7 @@ describe('applyCimdClientGrant (real Postgres)', () => {
     });
 
     expect(result.status).toBe('updated');
-    const after = await row(r.id);
+    const after = defined(await row(r.id));
     expect(after.scopes).toEqual(['mcp:read']);
     expect(after.audience).toBeNull();
     expect(withoutGrant(after)).toEqual(withoutGrant(before));
@@ -150,12 +151,12 @@ describe('applyCimdClientGrant (real Postgres)', () => {
     const r = await realm('cimd-grant-3');
     const spec = { client_id: CLIENT_ID, scopes: ['mcp:read'], audience: null };
     await applyCimdClientGrant(db(), r.id, spec);
-    const before = await row(r.id);
+    const before = defined(await row(r.id));
 
     const again = await applyCimdClientGrant(db(), r.id, spec);
 
     expect(again.status).toBe('unchanged');
-    expect((await row(r.id)).updatedAt).toBe(before.updatedAt);
+    expect((await row(r.id))?.updatedAt).toBe(before.updatedAt);
   });
 
   it('refuses a pre-registered client with the same client_id and leaves it alone', async () => {
@@ -190,7 +191,7 @@ describe('applyCimdClientGrant (real Postgres)', () => {
       scopes: ['notes:read', 'ssf:stream'],
       client_credentials_scopes: ['ssf:stream'],
     });
-    expect((await row(r.id)).clientCredentialsScopes).toEqual(['ssf:stream']);
+    expect((await row(r.id))?.clientCredentialsScopes).toEqual(['ssf:stream']);
 
     const resolved = await createOAuthClientsRepository(db()).upsertCimdClient({
       ...resolvedFromDocument(r.id),
@@ -209,15 +210,15 @@ describe('applyCimdClientGrant (real Postgres)', () => {
     await clients.upsertCimdClient(resolvedFromDocument(r.id));
     const spec = { client_id: CLIENT_ID, scopes: ['notes:read', 'ssf:stream'] };
     await applyCimdClientGrant(db(), r.id, spec);
-    expect((await row(r.id)).clientCredentialsScopes).toBeNull();
-    const before = await row(r.id);
+    expect((await row(r.id))?.clientCredentialsScopes).toBeNull();
+    const before = defined(await row(r.id));
 
     const opened = await applyCimdClientGrant(db(), r.id, {
       ...spec,
       client_credentials_scopes: ['ssf:stream'],
     });
     expect(opened).toEqual({ clientId: CLIENT_ID, status: 'updated' });
-    const after = await row(r.id);
+    const after = defined(await row(r.id));
     expect(after.clientCredentialsScopes).toEqual(['ssf:stream']);
     expect(withoutGrant(after)).toEqual(withoutGrant(before));
 
@@ -233,7 +234,7 @@ describe('applyCimdClientGrant (real Postgres)', () => {
       status: 'updated',
       removedClientCredentialsScopes: ['ssf:stream'],
     });
-    expect((await row(r.id)).clientCredentialsScopes).toBeNull();
+    expect((await row(r.id))?.clientCredentialsScopes).toBeNull();
   });
 
   it('grants per realm', async () => {
@@ -242,7 +243,7 @@ describe('applyCimdClientGrant (real Postgres)', () => {
 
     await applyCimdClientGrant(db(), a.id, { client_id: CLIENT_ID, scopes: ['mcp:read'] });
 
-    expect((await row(a.id)).scopes).toEqual(['mcp:read']);
+    expect((await row(a.id))?.scopes).toEqual(['mcp:read']);
     expect(await row(b.id)).toBeUndefined();
   });
 });

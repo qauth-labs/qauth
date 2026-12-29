@@ -1,5 +1,6 @@
 import { html, render, safe, type SafeHtml } from './html';
 import { uiStylesheetLink } from './ui-assets';
+import type { PresentedWalletLink } from './wallet-presentation';
 
 /**
  * The pages the auth server renders at the end of a wallet's return leg
@@ -42,6 +43,88 @@ export interface ResponseCodeScrub {
   returnPath: string;
 }
 
+/** Copy of the page that asks before a presented credential is linked. */
+export const WALLET_LINK_CONFIRM_TITLE = 'Link this wallet credential?';
+export const WALLET_LINK_CONFIRM =
+  'Your wallet sent this credential. Link it only if it is yours: whoever holds it will be able to sign in to your account.';
+
+/** Where the confirmation page posts its answer. */
+export const WALLET_LINK_CONFIRM_PATH = '/interaction/v1-rc.0/wallet/link/confirm';
+
+/** The most claims the confirmation page lists, and the longest text it shows for one value. */
+const SHOWN_CLAIMS = 20;
+const SHOWN_TEXT_LENGTH = 200;
+
+/**
+ * `value` as one line of the confirmation page: control, format and separator
+ * characters, which could reorder or hide text, become spaces, and a long
+ * value is cut. {@link html} escapes it.
+ */
+function shownText(value: unknown): string {
+  const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
+  const line = Array.from(
+    text.slice(0, SHOWN_TEXT_LENGTH * 4).replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ')
+  );
+  return line.length > SHOWN_TEXT_LENGTH
+    ? `${line.slice(0, SHOWN_TEXT_LENGTH).join('')}…`
+    : line.join('');
+}
+
+/**
+ * The page a link's return leg renders before anything is linked (ADR-013 as
+ * amended 2026-12-26): the credential the wallet sent, the account it would be
+ * added to, and a form whose post links it or drops it.
+ *
+ * What the credential says is the holder's and the issuer's text, so every
+ * value is bounded here ({@link shownText}) and escaped. The form works without
+ * JavaScript, and `token` is what makes its post the answer to this page.
+ */
+export function walletLinkConfirmPage(opts: {
+  cspNonce: string;
+  presented: PresentedWalletLink;
+  token: string;
+  scrub: ResponseCodeScrub;
+}): string {
+  const { cspNonce, presented, token, scrub } = opts;
+  const { claims } = presented;
+  const row = (name: string, value: unknown) =>
+    html`<li><strong>${shownText(name)}</strong>: ${shownText(value)}</li>`;
+  const more = claims.length - SHOWN_CLAIMS;
+  return render(
+    html`<!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <meta name="robots" content="noindex" />
+          <title>${WALLET_LINK_CONFIRM_TITLE} — QAuth</title>
+          ${walletPageStyles(cspNonce)}
+        </head>
+        <body>
+          <div class="card">
+            <h1>${WALLET_LINK_CONFIRM_TITLE}</h1>
+            <p>${WALLET_LINK_CONFIRM}</p>
+            <p>Your account: <strong>${shownText(presented.accountIdentifier)}</strong></p>
+            <p>The credential:</p>
+            <ul>
+              ${row('Issuer', presented.issuer)} ${row('Type', presented.credentialType)}
+              ${claims.slice(0, SHOWN_CLAIMS).map(([name, value]) => row(name, value))}
+            </ul>
+            ${more > 0 ? html`<p>And ${more} more.</p>` : ''}
+            <form method="post" action="${WALLET_LINK_CONFIRM_PATH}">
+              <input type="hidden" name="token" value="${token}" />
+              <button type="submit" name="decision" value="link">Link this credential</button>
+              <button type="submit" name="decision" value="cancel" class="secondary">
+                Don't link it
+              </button>
+            </form>
+          </div>
+          ${scrubResponseCodeScript(scrub.scriptNonce, scrub.returnPath)}
+        </body>
+      </html>`
+  );
+}
+
 /** Copy of the page a completed link renders (#238, #405). */
 export const WALLET_LINKED_TITLE = 'Wallet credential linked';
 export const WALLET_LINKED =
@@ -50,8 +133,8 @@ export const WALLET_LINK_REBOUND =
   'Your wallet credential was updated. You can sign in with it or with your password.';
 
 /**
- * The page a completed link renders on the return leg (#238, #405), in the tab
- * the wallet opened.
+ * The page a completed link renders (#238, #405), in the tab the wallet opened,
+ * once the person confirmed it there ({@link walletLinkConfirmPage}).
  *
  * `rebound` picks the sentence: a credential that was already linked to THIS
  * account and has been re-keyed reads differently from a first link. A
@@ -110,8 +193,13 @@ export const WALLET_SIGNED_IN_TITLE = "You're signed in";
 export const WALLET_SIGNED_IN =
   "Go back to the tab or window where you started — it's continuing there on its own.";
 
+/** The same page, where the sign-in owes a further step: nobody is signed in yet. */
+export const WALLET_CONTINUES_TITLE = 'One more step';
+export const WALLET_CONTINUES =
+  'Your wallet confirmed it was you. Go back to the tab or window where you started to finish signing in.';
+
 /**
- * The inline script both return-leg pages carry: scrub the Response Code from
+ * The inline script the return-leg pages carry: scrub the Response Code from
  * the address bar (#405).
  *
  * The code rides in the query string (OID4VP 1.0 §8.2 permits it; a fragment
@@ -191,14 +279,18 @@ export function walletReturnRefusalPage(opts: {
  * @param opts.continueTo - the interaction's ceremony page, built from the
  * flow record and the realm, never from the request.
  * @param opts.returnPath - the route's own path, for the address-bar scrub.
+ * @param opts.furtherStep - the sign-in owes a further step, such as the
+ * realm's second factor: the page says so, and claims no sign-in.
  */
 export function walletSignedInPage(opts: {
   cspNonce: string;
   scriptNonce: string;
   continueTo: string;
   returnPath: string;
+  furtherStep?: boolean;
 }): string {
-  const { cspNonce, scriptNonce, continueTo, returnPath } = opts;
+  const { cspNonce, scriptNonce, continueTo, returnPath, furtherStep = false } = opts;
+  const title = furtherStep ? WALLET_CONTINUES_TITLE : WALLET_SIGNED_IN_TITLE;
 
   return render(
     html`<!doctype html>
@@ -207,13 +299,13 @@ export function walletSignedInPage(opts: {
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width,initial-scale=1" />
           <meta name="robots" content="noindex" />
-          <title>${WALLET_SIGNED_IN_TITLE} — QAuth</title>
+          <title>${title} — QAuth</title>
           ${walletPageStyles(cspNonce)}
         </head>
         <body>
           <div class="card">
-            <h1>${WALLET_SIGNED_IN_TITLE}</h1>
-            <p role="status">${WALLET_SIGNED_IN}</p>
+            <h1>${title}</h1>
+            <p role="status">${furtherStep ? WALLET_CONTINUES : WALLET_SIGNED_IN}</p>
             <a class="alt-action" href="${continueTo}">Continue here instead</a>
           </div>
           ${scrubResponseCodeScript(scriptNonce, returnPath)}

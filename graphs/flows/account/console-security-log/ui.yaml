@@ -28,6 +28,7 @@ status: captured
 title: The account console's security log page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: SecurityLog.task }
 changes: { key: SecurityLog.changes }
 samples:
@@ -54,6 +55,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -62,7 +64,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:557
+    source: apps/account-console/src/components/security-log.tsx:562
   heading:
     type: text
     component: Heading
@@ -72,6 +74,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -80,7 +83,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:559
+    source: apps/account-console/src/components/security-log.tsx:564
   intro:
     type: text
     component: Text
@@ -89,6 +92,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -97,7 +101,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:560
+    source: apps/account-console/src/components/security-log.tsx:565
   kindSelect:
     type: field
     component: Select
@@ -108,6 +112,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -116,7 +121,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:519
+    source: apps/account-console/src/components/security-log.tsx:524
   showButton:
     type: action
     component: Button
@@ -129,6 +134,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -137,7 +143,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:533
+    source: apps/account-console/src/components/security-log.tsx:538
   listHeading:
     type: text
     component: Heading
@@ -147,6 +153,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -165,6 +172,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -185,6 +193,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -202,6 +211,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -220,6 +230,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -243,6 +254,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -260,6 +272,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -277,6 +290,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -294,6 +308,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -315,6 +330,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -332,6 +348,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -349,6 +366,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -375,6 +393,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -396,6 +415,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -409,7 +429,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: SecurityLog.report.open }
     text: { key: SecurityLog.report.open }
     emits: OPEN_REPORT
@@ -417,6 +437,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -437,6 +458,7 @@ nodes:
       [
         security_log_section.shown,
         confirming,
+        reporting,
         reported,
         alreadyReported,
         entryGone,
@@ -445,7 +467,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:487
+    source: apps/account-console/src/components/security-log.tsx:492
   # The outcome of a report, above the list; it takes the focus.
   reportedStatus:
     type: status
@@ -486,20 +508,20 @@ nodes:
     component: Page
     role: alertdialog
     name: { labelledBy: dialogTitle }
-    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
     source: apps/account-console/src/components/security-log.tsx:341
   dialogTitle:
     type: text
     component: Heading
     role: heading
     text: { key: SecurityLog.report.title }
-    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
     source: apps/account-console/src/components/security-log.tsx:343
   dialogBody:
     type: text
     component: Text
     text: { key: SecurityLog.report.body }
-    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
     source: apps/account-console/src/components/security-log.tsx:357
   cancelButton:
     type: action
@@ -509,7 +531,8 @@ nodes:
     name: { key: SecurityLog.report.cancel }
     text: { key: SecurityLog.report.cancel }
     emits: CANCEL
-    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
+    disabledIn: [reporting]
     source: apps/account-console/src/components/security-log.tsx:348
   confirmButton:
     type: action
@@ -520,7 +543,8 @@ nodes:
     name: { key: SecurityLog.report.confirm }
     text: { key: SecurityLog.report.confirm }
     emits: CONFIRM
-    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
+    disabledIn: [reporting]
     source: apps/account-console/src/components/security-log.tsx:351
   dialogSignedOutAlert:
     type: alert
@@ -529,7 +553,7 @@ nodes:
     tone: warning
     text: { key: SecurityLog.signedOut }
     in: [reportSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:239
+    source: apps/account-console/src/components/account-action.tsx:347
   dialogRefusedAlert:
     type: alert
     component: Alert
@@ -537,7 +561,7 @@ nodes:
     tone: danger
     text: { key: SecurityLog.refused, params: { errorCode: errorCode } }
     in: [reportRefused]
-    source: apps/account-console/src/components/account-action.tsx:244
+    source: apps/account-console/src/components/account-action.tsx:352
   dialogUndecidedAlert:
     type: alert
     component: Alert
@@ -545,10 +569,11 @@ nodes:
     tone: warning
     text: { key: SecurityLog.undecided, params: { errorCode: errorCode } }
     in: [reportUndecided]
-    source: apps/account-console/src/components/account-action.tsx:242
+    source: apps/account-console/src/components/account-action.tsx:350
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
+  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [dialog, reportOpen] }
 
 rules:

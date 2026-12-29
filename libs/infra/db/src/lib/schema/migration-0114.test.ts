@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { SYSTEM_SCOPES } from '@qauth-labs/shared-validation';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
@@ -47,8 +48,8 @@ function statementsOf(tag: string): string[] {
 /** The `(scope, text)` pairs a statement seeds, in its order. */
 function seededPairs(statement: string): Array<[string, Record<string, string>]> {
   return [...statement.matchAll(/'([^']+)', '(\{[^']*\})'::jsonb/g)].map((match) => [
-    match[1],
-    JSON.parse(match[2]) as Record<string, string>,
+    defined(match[1]),
+    JSON.parse(defined(match[2])) as Record<string, string>,
   ]);
 }
 

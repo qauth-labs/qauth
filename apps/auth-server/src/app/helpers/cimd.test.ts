@@ -1,4 +1,5 @@
 import { InvalidClientError } from '@qauth-labs/shared-errors';
+import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 // The deployment's CIMD tuning keys only: the switch and the trust policy are
@@ -23,6 +24,7 @@ import { EgressError } from '@qauth-labs/fastify-plugin-egress';
 
 import { blockedEgress, failedEgress } from '../../testing/egress';
 import {
+  CimdAddressFailure,
   CimdClientIdMismatchError,
   cimdDocumentSchema,
   cimdTokenEndpointAuthMethod,
@@ -55,7 +57,7 @@ function validDoc(overrides: Record<string, unknown> = {}) {
 
 function fastifyStub() {
   const store = new Map<string, string>();
-  return {
+  const fake = {
     redis: {
       get: vi.fn(async (k: string) => store.get(k) ?? null),
       set: vi.fn(async (k: string, v: string) => {
@@ -66,7 +68,8 @@ function fastifyStub() {
     },
     store,
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-  } as any;
+  };
+  return fake as unknown as FastifyInstance & typeof fake;
 }
 
 /** Expire the fresh copies the stub holds, keeping the last valid ones. */
@@ -205,10 +208,10 @@ describe('fetchAndValidateCimdDocument', () => {
     // §6.1, #1178), written first, then cached with the clamped max-age
     // (600 < max 3600) under the namespace of draft -03's reading.
     const sets = (fastify.redis.set as Mock).mock.calls;
-    expect(sets[0][0]).toMatch(/^cimd:last:/);
-    expect(sets[0][3]).toBe(600 + 3600);
-    expect(sets[1][0]).toMatch(/^cimd:doc:03:[0-9a-f]{64}$/);
-    expect(sets[1][3]).toBe(600);
+    expect(sets[0]?.[0]).toMatch(/^cimd:last:/);
+    expect(sets[0]?.[3]).toBe(600 + 3600);
+    expect(sets[1]?.[0]).toMatch(/^cimd:doc:03:[0-9a-f]{64}$/);
+    expect(sets[1]?.[3]).toBe(600);
   });
 
   it('rejects when the document client_id does not equal the URL (impersonation)', async () => {
@@ -238,15 +241,29 @@ describe('fetchAndValidateCimdDocument', () => {
     );
   });
 
-  it('surfaces an SSRF-blocked target as invalid_client and never caches it', async () => {
+  it('surfaces an SSRF-blocked target as one that cannot be fetched now, and never caches it', async () => {
     const fastify = fastifyStub();
     egressGet.mockRejectedValue(blockedEgress('resolves to 169.254.169.254'));
 
     await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
-      InvalidClientError
+      CimdAddressFailure
     );
     expect(fastify.redis.set).not.toHaveBeenCalled();
   });
+
+  it.each(['https://127.0.0.1/client.json', 'https://[::1]/client.json'])(
+    'refuses %s for good: the caller wrote the address itself',
+    async (clientId) => {
+      egressGet.mockRejectedValue(blockedEgress('is a loopback address'));
+
+      const refusal = await fetchAndValidateCimdDocument(fastifyStub(), clientId, POLICY).catch(
+        (error: unknown) => error
+      );
+
+      expect(refusal).toBeInstanceOf(InvalidClientError);
+      expect(refusal).not.toBeInstanceOf(CimdAddressFailure);
+    }
+  );
 
   it('rejects a non-200 fetch', async () => {
     const fastify = fastifyStub();
@@ -863,12 +880,14 @@ describe('backchannel_logout_uri in a CIMD document (OpenID Connect Back-Channel
   /** A stub whose egress client refuses the hosts `refused` names. */
   function withEgress(refused: (url: string) => boolean = () => false) {
     const fastify = fastifyStub();
-    fastify.egress = {
-      validateDestination: vi.fn(async (url: string) => {
-        if (refused(url)) throw blockedEgress('resolves to a private address');
-        return { url, host: new URL(url).hostname, port: 443, addresses: ['203.0.113.10'] };
-      }),
-    };
+    Object.assign(fastify, {
+      egress: {
+        validateDestination: vi.fn(async (url: string) => {
+          if (refused(url)) throw blockedEgress('resolves to a private address');
+          return { url, host: new URL(url).hostname, port: 443, addresses: ['203.0.113.10'] };
+        }),
+      },
+    });
     return fastify;
   }
 
@@ -892,11 +911,13 @@ describe('backchannel_logout_uri in a CIMD document (OpenID Connect Back-Channel
 
   it('keeps a URI whose check failed rather than refused, such as a name that did not resolve now', async () => {
     const fastify = fastifyStub();
-    fastify.egress = {
-      validateDestination: vi.fn(async () => {
-        throw failedEgress('the name did not resolve');
-      }),
-    };
+    Object.assign(fastify, {
+      egress: {
+        validateDestination: vi.fn(async () => {
+          throw failedEgress('the name did not resolve');
+        }),
+      },
+    });
     egressGet.mockResolvedValue(ok(validDoc({ backchannel_logout_uri: URI })));
 
     const doc = await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY);
@@ -1185,7 +1206,6 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
       'a malformed document',
       () => Promise.resolve({ status: 200, body: '{"client_id":', headers: {} }),
     ],
-    ['a blocked address', () => Promise.reject(blockedEgress('resolves to 10.0.0.1'))],
     ['a document over the size cap', () => Promise.reject(blockedEgress('too large', 'size'))],
   ])('treats %s as terminal and forgets every copy', async (_label, fetch) => {
     const fastify = await cachedOnce();
@@ -1201,6 +1221,21 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
     await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
       CimdTransientFailure
     );
+  });
+
+  it('serves the last valid copy whether the host has a private address now or none', async () => {
+    for (const failure of [
+      blockedEgress('resolves to 10.0.0.1'),
+      failedEgress('the name did not resolve'),
+    ]) {
+      const fastify = await cachedOnce();
+      egressGet.mockRejectedValue(failure);
+
+      expect(await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).toMatchObject({
+        client_id: CLIENT_ID,
+      });
+      expect(fastify.redis.del).not.toHaveBeenCalled();
+    }
   });
 
   it('marks a client_id mismatch, the failure that revokes refresh tokens', async () => {

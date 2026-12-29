@@ -1,6 +1,8 @@
 import type { RealmPolicies } from '@qauth-labs/fastify-plugin-realm-policy';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import {
+  assertedProfileValue,
+  DISPLAY_NAME_FIELD,
   isProfileSource,
   isServerSetClaim,
   type ProfileAttributeRow,
@@ -10,11 +12,13 @@ import {
   profileSourceOf,
   type ProfileValue,
   profileValueOf,
+  profileValueProblem,
   type ProfileValueReason,
   validateProfileChange,
 } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 
+import { joinedNameOf } from './account-name';
 import { UnprocessableContentError, type UnprocessableField } from './api-request-errors';
 
 /**
@@ -33,7 +37,9 @@ import { UnprocessableContentError, type UnprocessableField } from './api-reques
  * edits. A write keeps one row of the three sources per field
  * (`user_attributes_set_profile_value`, migration 0123), and claim resolution
  * reads only verified rows: a value reaches a token only through an
- * attribute mapper the realm attaches (#703, `token-claims.ts`). Removing a field
+ * attribute mapper the realm attaches (#703, `token-claims.ts`), but for the
+ * person's display name, the field `name`, which is the `name` claim (#1094,
+ * `profile-claims.ts`). Removing a field
  * from the schema deletes nothing: its rows stay, unread, and a field added
  * again under the name reads them.
  *
@@ -99,6 +105,39 @@ export function accountProfileOf<F extends ProfileField>(
   rows: readonly ProfileAttributeRow[]
 ): AccountProfileField<F>[] {
   return fields.map((field) => ({ ...field, ...profileValueOf(field, rows) }));
+}
+
+/**
+ * The value of each of `fields` the person has, by name, as their own screens
+ * show it (the `profile` step, the account API's profile): the field's own
+ * value ({@link profileValueOf}). The display name is the one apps are told
+ * (#1094, `displayNameOf`): the word of the field's editor, and while there is
+ * none the first and last name an admin or an import gave the account, where
+ * the field takes it. So the person sees that name, may replace it, and is
+ * asked for one exactly when apps get none. A field with no value is absent.
+ */
+export async function personalValuesOf(
+  server: Pick<FastifyInstance, 'repositories'>,
+  account: { readonly realmId: string; readonly userId: string },
+  fields: readonly ProfileField[],
+  rows: readonly ProfileAttributeRow[],
+  tx?: Transaction
+): Promise<Readonly<Record<string, string>>> {
+  const values: [string, string][] = [];
+  for (const field of fields) {
+    const isName = field.name === DISPLAY_NAME_FIELD;
+    const value = isName ? assertedProfileValue(field, rows) : profileValueOf(field, rows).value;
+    if (typeof value === 'string') {
+      values.push([field.name, value]);
+    } else if (isName) {
+      const user = await server.repositories.users.findById(account.realmId, account.userId, tx);
+      const given = user === undefined ? undefined : joinedNameOf(user);
+      if (given !== undefined && profileValueProblem(field, given) === undefined) {
+        values.push([field.name, given]);
+      }
+    }
+  }
+  return Object.fromEntries(values);
 }
 
 /** A JSON Pointer segment (RFC 6901). */
@@ -171,8 +210,10 @@ export async function changeProfile(
 /**
  * Write profile values their caller checked ({@link changeProfile}, the
  * `profile` step), in its transaction: each under the editor's source,
- * unverified, `null` emptying the field. A value the field already holds is
- * not written again.
+ * unverified, `null` emptying the field. A value the field already holds as
+ * its editor's word is not written again; the same text the other editor wrote
+ * before the realm gave the field to this one is, since no token says it until
+ * then (`assertedProfileValue`).
  *
  * @returns the names of the fields whose value changed, or `null` when the
  *   realm holds no such person's account
@@ -196,7 +237,10 @@ export async function writeProfileValues(
   const changed: string[] = [];
   for (const [name, value] of Object.entries(values)) {
     const field = byName.get(name);
-    if (field === undefined || profileValueOf(field, rows).value === value) continue;
+    if (field === undefined) continue;
+    const held =
+      value === null ? profileValueOf(field, rows).value : assertedProfileValue(field, rows);
+    if (held === value) continue;
     const written = await server.repositories.userAttributes.setProfileValue(
       realmId,
       userId,

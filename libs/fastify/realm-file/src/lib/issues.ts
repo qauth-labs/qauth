@@ -113,13 +113,57 @@ function unknownMember(parent: readonly (string | number)[], key: string): strin
 const pathOf = (path: readonly PropertyKey[]): (string | number)[] =>
   path.map((token) => (typeof token === 'number' ? token : String(token)));
 
-/** Whether `path` is `below` or one of the members it is in, token by token. */
-const isAtOrAbove = (
-  path: readonly (string | number)[],
-  below: readonly (string | number)[]
-): boolean =>
-  path.length <= below.length &&
-  path.every((token, index) => String(token) === String(below[index]));
+/** The most issues an answer names, and the most characters they take together. */
+export const MAX_REALM_FILE_ISSUES = 100;
+const MAX_ISSUE_CHARACTERS = 256 * 1024;
+
+/** A problem as it is found: its pointer is made only for an issue the answer keeps. */
+export type FoundIssue = Pick<RealmFileIssue, 'path' | 'message'>;
+
+/**
+ * The first of `issues`, within both limits, and one more at the root that
+ * says how many are left out: whoever sends the file decides how many issues
+ * it has.
+ */
+export function boundedIssues(issues: Iterable<FoundIssue>): RealmFileIssue[] {
+  const kept: RealmFileIssue[] = [];
+  let characters = 0;
+  let more = 0;
+  for (const { path, message } of issues) {
+    if (more > 0 || kept.length === MAX_REALM_FILE_ISSUES) {
+      more += 1;
+      continue;
+    }
+    const pointer = jsonPointer(path);
+    characters += pointer.length + message.length;
+    if (characters <= MAX_ISSUE_CHARACTERS || kept.length === 0) {
+      kept.push({ path, pointer, message });
+    } else more += 1;
+  }
+  if (more > 0) {
+    kept.push({
+      path: [],
+      pointer: '',
+      message: `the file has ${more} more problems: correct these first`,
+    });
+  }
+  return kept;
+}
+
+/** The members on the way to a set of paths, token by token. */
+interface PathTree {
+  readonly below: Map<string, PathTree>;
+}
+
+/** Whether `path` is one of the paths of `tree` or a member one of them is in. */
+function isOn(tree: PathTree, path: readonly (string | number)[]): boolean {
+  let at: PathTree | undefined = tree;
+  for (const token of path) {
+    at = at.below.get(String(token));
+    if (at === undefined) return false;
+  }
+  return true;
+}
 
 /**
  * The issues of a realm file that `error` refused, in the order Zod found them.
@@ -130,26 +174,29 @@ const isAtOrAbove = (
  * within it included. An unknown member's issue stays, since it names the
  * member and never its value.
  */
-export function realmFileIssues(
+export function* realmFileIssues(
   error: z.ZodError,
   withheld: readonly (readonly (string | number)[])[] = []
-): RealmFileIssue[] {
-  const issues: RealmFileIssue[] = [];
+): Generator<FoundIssue> {
+  // One walk for each issue, however many paths are withheld.
+  const hidden: PathTree = { below: new Map() };
+  for (const path of withheld) {
+    let at = hidden;
+    for (const token of path) {
+      const key = String(token);
+      let next = at.below.get(key);
+      if (next === undefined) at.below.set(key, (next = { below: new Map() }));
+      at = next;
+    }
+  }
   for (const issue of error.issues) {
     const path = pathOf(issue.path);
     if (issue.code === 'unrecognized_keys') {
       for (const key of issue.keys) {
-        const memberPath = [...path, key];
-        issues.push({
-          path: memberPath,
-          pointer: jsonPointer(memberPath),
-          message: unknownMember(path, key),
-        });
+        yield { path: [...path, key], message: unknownMember(path, key) };
       }
-      continue;
+    } else if (withheld.length === 0 || !isOn(hidden, path)) {
+      yield { path, message: issue.message };
     }
-    if (withheld.some((value) => isAtOrAbove(path, value))) continue;
-    issues.push({ path, pointer: jsonPointer(path), message: issue.message });
   }
-  return issues;
 }

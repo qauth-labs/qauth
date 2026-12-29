@@ -167,6 +167,31 @@ const componentModel = z.looseObject({
     .nullish(),
 });
 
+/**
+ * `IdentityProviderRepresentation`. `hideOnLogin` came with Keycloak 26: 24
+ * and 25 write `hideOnLoginPage` in `config`.
+ */
+const identityProviderModel = z.looseObject({
+  alias: z.string(),
+  displayName: text(),
+  providerId: text(),
+  enabled: flag(),
+  trustEmail: flag(),
+  linkOnly: flag(),
+  hideOnLogin: flag(),
+  firstBrokerLoginFlowAlias: text(),
+  postBrokerLoginFlowAlias: text(),
+  config: textMap(),
+});
+
+/** `IdentityProviderMapperRepresentation`. */
+const identityProviderMapperModel = z.looseObject({
+  name: text(),
+  identityProviderAlias: text(),
+  identityProviderMapper: text(),
+  config: textMap(),
+});
+
 const scopeMappingModel = z.looseObject({ client: text(), clientScope: text(), roles: texts() });
 
 /** `RealmRepresentation`. */
@@ -186,6 +211,8 @@ export const realmModel = z.looseObject({
   passwordPolicy: text(),
   smtpServer: textMap(),
   browserFlow: text(),
+  /** The flow of a first sign-in with an identity provider that names none. */
+  firstBrokerLoginFlow: text(),
 
   clients: z.array(clientModel).nullish(),
 
@@ -211,12 +238,8 @@ export const realmModel = z.looseObject({
   scopeMappings: z.array(scopeMappingModel).nullish(),
   clientScopeMappings: z.record(z.string(), z.array(scopeMappingModel)).nullish(),
   clientScopes: z.array(clientScopeModel).nullish(),
-  identityProviders: z
-    .array(z.looseObject({ alias: z.string(), providerId: text(), config: textMap() }))
-    .nullish(),
-  identityProviderMappers: z
-    .array(z.looseObject({ name: text(), identityProviderAlias: text() }))
-    .nullish(),
+  identityProviders: z.array(identityProviderModel).nullish(),
+  identityProviderMappers: z.array(identityProviderMapperModel).nullish(),
   components: z.record(z.string(), z.array(componentModel)).nullish(),
   organizations: z.array(z.looseObject({ name: text(), alias: text() })).nullish(),
   authenticationFlows: z
@@ -253,4 +276,6 @@ export type KeycloakUser = z.output<typeof userModel>;
 export type KeycloakCredential = z.output<typeof credentialModel>;
 export type KeycloakClientScope = z.output<typeof clientScopeModel>;
 export type KeycloakProtocolMapper = z.output<typeof protocolMapperModel>;
+export type KeycloakIdentityProvider = z.output<typeof identityProviderModel>;
+export type KeycloakIdentityProviderMapper = z.output<typeof identityProviderMapperModel>;
 export type KeycloakRole = z.output<typeof roleModel>;

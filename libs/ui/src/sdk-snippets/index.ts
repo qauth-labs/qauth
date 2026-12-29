@@ -202,6 +202,7 @@ export function protectApiSnippet(values: SnippetValues = {}): SdkSnippet {
   const v = filled(values);
   const scopes =
     values.scopes !== undefined && values.scopes.length > 0 ? values.scopes : EXAMPLE_API_SCOPES;
+  const [required = 'notes:read'] = scopes;
   return {
     id: 'protect-api',
     packageName: '@qauth-labs/resource-guard',
@@ -215,7 +216,7 @@ await app.register(resourceGuardPlugin, {
   scopesSupported: ${scopeList(scopes)},
 });
 
-app.get('/notes', { preHandler: app.requireScopes(${literal(scopes[0])}) }, async (request) => {
+app.get('/notes', { preHandler: app.requireScopes(${literal(required)}) }, async (request) => {
   return { user: request.tokenClaims?.sub };
 });
 `,

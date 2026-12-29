@@ -52,7 +52,7 @@ export const mapperNameSchema = z
   .string()
   .min(1)
   .max(MAPPER_NAME_MAX_LENGTH)
-  .refine((name) => name.trim() === name && ![...name].some(isLineBreaking), {
+  .refine((name) => name.trim() === name && !Array.from(name).some(isLineBreaking), {
     message: 'is one line of text, with no white space around it',
   })
   .meta({

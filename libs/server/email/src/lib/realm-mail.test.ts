@@ -665,21 +665,18 @@ describe('createRealmMailService (#529)', () => {
         secrets: { 'mail.smtp.password': PASSWORD_B },
       },
     });
-    /** A connected TLS socket, as far as the recorder reads one. */
-    const socketWith = (name: string) => ({
-      pending: false,
-      getEphemeralKeyInfo: () => ({ type: 'ECDH', name, size: 253 }),
-    });
     const groups: Record<string, string> = {
       'smtp-a.example.com': 'X25519MLKEM768',
       'smtp-b.example.com': 'X25519',
     };
-    // Each mail's connection hands its socket to the provider's recorder.
+    // Each mail's connection hands its group to the provider's recorder.
     const createProvider = vi.fn(
-      (transport: MailTransport, recordKeyExchange?: (socket: unknown) => void): EmailProvider => ({
+      (
+        transport: MailTransport,
+        recordKeyExchange?: (group: string | undefined) => void
+      ): EmailProvider => ({
         async sendEmail() {
-          if (transport.provider === 'smtp')
-            recordKeyExchange?.(socketWith(groups[transport.host]));
+          if (transport.provider === 'smtp') recordKeyExchange?.(groups[transport.host]);
           return { success: true, messageId: 'sent' };
         },
       })

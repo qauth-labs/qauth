@@ -33,20 +33,20 @@ function withoutFences(text: string): string {
   return text
     .split('\n')
     .map((line) => {
-      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      const [, marker, info = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
       if (fence === null) {
         // A backtick fence's info string may not contain a backtick.
-        if (marker && !(marker[1][0] === '`' && marker[2].includes('`'))) {
-          fence = { char: marker[1][0], length: marker[1].length };
+        if (marker !== undefined && !(marker.startsWith('`') && info.includes('`'))) {
+          fence = { char: marker.charAt(0), length: marker.length };
           return '';
         }
         return line;
       }
       if (
-        marker &&
-        marker[1][0] === fence.char &&
-        marker[1].length >= fence.length &&
-        marker[2].trim() === ''
+        marker !== undefined &&
+        marker.startsWith(fence.char) &&
+        marker.length >= fence.length &&
+        info.trim() === ''
       ) {
         fence = null;
       }
@@ -59,12 +59,12 @@ function withoutFences(text: string): string {
 function linkTargets(text: string): string[] {
   const live = withoutFences(text);
   const urls = [
-    ...[...live.matchAll(/\]\(\s*<?([^)\s>]+)>?/g)].map((m) => m[1]),
-    ...[...live.matchAll(/^\s*\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)].map((m) => m[1]),
+    ...[...live.matchAll(/\]\(\s*<?([^)\s>]+)>?/g)].map((m) => m[1] ?? ''),
+    ...[...live.matchAll(/^\s*\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)].map((m) => m[1] ?? ''),
   ];
   return urls
     .filter((url) => !/^(?:[a-z][a-z0-9+.-]*:|#|\/)/i.test(url))
-    .map((url) => url.split('#')[0])
+    .map((url) => url.split('#')[0] ?? '')
     .filter((path) => path.length > 0);
 }
 

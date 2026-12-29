@@ -201,6 +201,20 @@ export interface FakeOperatorRealmOptions {
   readonly privateRealms?: boolean;
 }
 
+/** What a realm's own pages show of it ({@link FakeOperatorRealm.pageSettingsOf}). */
+export interface FakePageSettings {
+  readonly brand: unknown;
+  readonly localization: unknown;
+  readonly logos: readonly {
+    readonly scheme: 'light' | 'dark';
+    readonly width: number;
+    readonly height: number;
+    readonly sha256: string;
+    /** The PNG, in base64. */
+    readonly image: string;
+  }[];
+}
+
 export interface FakeOperatorRealm {
   /** The id of the realm the console signs in to. */
   readonly realmId: string;
@@ -212,6 +226,11 @@ export interface FakeOperatorRealm {
   handle(request: Request): Promise<Response>;
   /** The authorization endpoint's answer to `authorizationUrl`: the console's callback URL. */
   authorize(authorizationUrl: string): string;
+  /**
+   * The logout token the realm sends the console when the newest session signed in ends elsewhere
+   * (OpenID Connect Back-Channel Logout 1.0 §2.4), with `claims` in place of its own.
+   */
+  logoutToken(claims?: Readonly<Record<string, unknown>>): Promise<string>;
   /** Decide the approval `approvalId`, as an admin would on its approval page. */
   decide(approvalId: string, decision: 'approved' | 'denied'): void;
   /** The approvals filed so far, those filed before the run left out. */
@@ -240,6 +259,12 @@ export interface FakeOperatorRealm {
   readonly realmFileOf: (realmId: string) => Record<string, unknown> | undefined;
   /** The bodies of the realm-file imports that ran (#707), oldest first. */
   readonly appliedImports: () => readonly Record<string, unknown>[];
+  /**
+   * What the realm's own pages show of it (#1599): its `brand` and `localization` policies, and
+   * its logos with their bytes. An auth server reads the same for a step read; the end-to-end
+   * test of the brand hands it to the ceremony app's checks.
+   */
+  readonly pageSettingsOf: (realmId: string) => FakePageSettings;
   /** The realm's stored brand logo of `scheme` (#695), as the admin API shows it, or `null`. */
   readonly brandLogoOf: (
     realmId: string,
@@ -340,6 +365,8 @@ export async function createFakeOperatorRealm(
   let adminFailure: (AdminFailureOptions & { readonly detail: string }) | undefined;
   let signInAge = 0;
   let counter = 0;
+  /** The newest session an ID token named, by its `sid`. */
+  let newestSession = '';
   const administration = createFakeAdministration({
     operatorRealmId: OPERATOR_REALM_ID,
     tenantRealmId: TENANT_REALM_ID,
@@ -492,6 +519,7 @@ export async function createFakeOperatorRealm(
     const now = Math.floor(Date.now() / 1000);
     const authTime = now - signInAge;
     const session = `fake-session-${counter}`;
+    newestSession = session;
     const idToken = await new SignJWT({
       nonce: code.nonce,
       auth_time: authTime,
@@ -1161,6 +1189,21 @@ export async function createFakeOperatorRealm(
       handle(input instanceof Request ? input : new Request(String(input), init)),
     handle,
     authorize,
+    logoutToken: (claims = {}) => {
+      const now = Math.floor(Date.now() / 1000);
+      return new SignJWT({
+        iss: issuer,
+        aud: FAKE_CLIENT_ID,
+        iat: now,
+        exp: now + 120,
+        jti: crypto.randomUUID(),
+        sid: newestSession,
+        events: { 'http://schemas.openid.net/event/backchannel-logout': {} },
+        ...claims,
+      })
+        .setProtectedHeader({ alg: 'ES256', typ: 'logout+jwt', kid: 'fake-realm-key' })
+        .sign(privateKey);
+    },
     decide(approvalId, decision) {
       const approval = approvals.get(approvalId);
       if (approval === undefined) throw new Error(`no approval ${approvalId}`);
@@ -1188,6 +1231,16 @@ export async function createFakeOperatorRealm(
     realmFileOf: (id) => administration.realmFileOf(id),
     appliedImports: () => administration.appliedImports(),
     brandLogoOf: (id, scheme) => administration.brandLogoOf(id, scheme),
+    pageSettingsOf(id) {
+      const { brand, localization } = administration.policiesOf(id);
+      const logos = (['light', 'dark'] as const).flatMap((scheme) => {
+        const picture = administration.brandPictureOf(id, scheme);
+        if (picture === undefined) return [];
+        const { width, height, sha256, image } = picture;
+        return [{ scheme, width, height, sha256, image: image.toString('base64') }];
+      });
+      return { brand, localization, logos };
+    },
     issuedTokens: () => [...issued],
     signInAs(subject) {
       nextSubject = subject;

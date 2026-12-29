@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, {
   type FastifyInstance,
   type FastifyRequest,
@@ -13,6 +14,7 @@ import { exportJWK, importPKCS8, importSPKI, SignJWT } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   ADMIN_LISTENER_ENVIRONMENT,
   adminCallHeaders,
@@ -512,7 +514,7 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       'SELECT count(*) FROM users WHERE realm_id = $1',
       [realmId]
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   describe('two listeners', () => {
@@ -695,7 +697,7 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         expect(response.status).toBe(401);
         expect(await response.json()).toMatchObject({ code: 'unauthorized' });
       } finally {
-        await admin().server.close();
+        admin().server.close();
       }
       expect(runs).toEqual([]);
     });
@@ -797,7 +799,7 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const operator = await defaultRealm();
       const { userId } = await adminWith(realmId, 'viewer');
-      const unbound = await app().jwtUtils.signAccessToken(operator, {
+      const unbound = await signTestAccessToken(app(), operator, {
         sub: userId,
         clientId: 'admin-console',
         aud: ADMIN,
@@ -1008,7 +1010,7 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       expect(response.statusCode).toBe(200);
 
       expect(append).toHaveBeenCalledTimes(1);
-      expect(append.mock.calls[0][0]).toBe(handlerTransactions[0]);
+      expect(defined(append.mock.calls[0])[0]).toBe(handlerTransactions[0]);
       const rows = await auditRows(realmId);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({
@@ -1039,14 +1041,14 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         operation_class: 'write',
         outcome: 'succeeded',
       });
-      expect(JSON.stringify(rows[0].masked_diff)).not.toContain('never-stored');
-      expect(rows[0].masked_diff).toMatchObject({ before: null, after: { id } });
+      expect(JSON.stringify(defined(rows[0]).masked_diff)).not.toContain('never-stored');
+      expect(rows[0]?.masked_diff).toMatchObject({ before: null, after: { id } });
       // One transaction wrote both rows: they carry the same xmin.
       const { rows: account } = await app().dbPool.query<{ xmin: string }>(
         'SELECT xmin::text AS xmin FROM users WHERE id = $1',
         [id]
       );
-      expect(account[0].xmin).toBe(rows[0].xmin);
+      expect(account[0]?.xmin).toBe(defined(rows[0]).xmin);
     });
 
     it('rolls back with the change when it cannot be written, and the call fails', async () => {
@@ -1467,7 +1469,7 @@ describe('the request ceilings of the admin listener (#511, real containers)', (
       'SELECT count(*) FROM admin_audit_log WHERE realm_id = $1',
       [realmId]
     );
-    expect(Number(rows[0].count)).toBe(limit);
+    expect(Number(defined(rows[0]).count)).toBe(limit);
   });
 
   it('limits every call to the OpenAPI document per address, in a count of its own', async () => {
@@ -1575,7 +1577,7 @@ describe('the admin listener closes with the server (#511, real containers)', ()
                 (SELECT count(*) FROM admin_audit_log WHERE realm_id = $1)::text AS rows`,
         [realmId]
       );
-      return { accounts: Number(counts.accounts), rows: Number(counts.rows) };
+      return { accounts: Number(defined(counts).accounts), rows: Number(defined(counts).rows) };
     };
     const booted = await bootWithAdminListener();
     const { app, admin } = booted;

@@ -28,6 +28,7 @@ status: captured
 title: The developer portal's flow test console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: FlowTest.task }
 samples:
   realm: Acme

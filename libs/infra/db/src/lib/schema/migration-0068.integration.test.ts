@@ -22,6 +22,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -78,7 +79,7 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
     const { rows } = await db().query<{ id: string }>(
       `INSERT INTO realms (name) VALUES ('r') RETURNING id`
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   async function user(realmId: string): Promise<string> {
@@ -86,7 +87,7 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
       `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
       [realmId]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   /** Insert a credential; `id` given only where two share a `created_at`. */
@@ -112,7 +113,7 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
         createdAt,
       ]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   /**
@@ -129,19 +130,23 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
     const client = await db().connect();
     try {
       await client.query('BEGIN');
-      const userId = (
-        await client.query<{ id: string }>(
-          `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
-          [realmId]
-        )
-      ).rows[0].id;
-      const credentialId = (
-        await client.query<{ id: string }>(
-          `INSERT INTO user_credentials (user_id, realm_id, provider_type, external_sub)
+      const userId = defined(
+        (
+          await client.query<{ id: string }>(
+            `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+            [realmId]
+          )
+        ).rows[0]
+      ).id;
+      const credentialId = defined(
+        (
+          await client.query<{ id: string }>(
+            `INSERT INTO user_credentials (user_id, realm_id, provider_type, external_sub)
            VALUES ($1, $2, $3, $4) RETURNING id`,
-          [userId, realmId, providerType, externalSub]
-        )
-      ).rows[0].id;
+            [userId, realmId, providerType, externalSub]
+          )
+        ).rows[0]
+      ).id;
       await client.query('COMMIT');
       return { userId, credentialId };
     } catch (error) {
@@ -158,7 +163,7 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
       `INSERT INTO users (realm_id, created_at, updated_at) VALUES ($1, 1000, 1000) RETURNING id`,
       [realmId]
     );
-    return rows[0].id;
+    return defined(rows[0]).id;
   }
 
   /** Each user's primary credentials. */

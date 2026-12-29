@@ -61,7 +61,11 @@ export interface FirstPartySessionOptions {
 
 /** A first-party backend, over raw HTTP. */
 export class FirstPartyBackend {
-  constructor(private readonly options: FirstPartyBackendOptions) {}
+  private readonly options: FirstPartyBackendOptions;
+
+  constructor(options: FirstPartyBackendOptions) {
+    this.options = options;
+  }
 
   get clientId(): string {
     return this.options.clientId;
@@ -137,16 +141,19 @@ export class FirstPartyBackend {
 
 /** One end user's sign-in through the endpoint: one `auth_session` at a time. */
 export class FirstPartySession {
+  private readonly backend: FirstPartyBackend;
+  private readonly options: FirstPartySessionOptions;
+
   /** The PKCE pair round 0 commits to. */
   readonly pkce = pkcePair();
   private handle: string | undefined;
   private spent: string | undefined;
   private busy = false;
 
-  constructor(
-    private readonly backend: FirstPartyBackend,
-    private readonly options: FirstPartySessionOptions
-  ) {}
+  constructor(backend: FirstPartyBackend, options: FirstPartySessionOptions) {
+    this.backend = backend;
+    this.options = options;
+  }
 
   /** The `auth_session` the next round sends, if the last answer gave one. */
   get authSession(): string | undefined {

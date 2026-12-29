@@ -22,10 +22,10 @@ function normalizeProxyAddress(entry: string): string | undefined {
   } catch {
     return undefined;
   }
-  const mapped = IPV4_MAPPED_HEX.exec(canonical);
-  if (!mapped) return canonical;
-  const high = parseInt(mapped[1], 16);
-  const low = parseInt(mapped[2], 16);
+  const [, highHex, lowHex] = IPV4_MAPPED_HEX.exec(canonical) ?? [];
+  if (highHex === undefined || lowHex === undefined) return canonical;
+  const high = parseInt(highHex, 16);
+  const low = parseInt(lowHex, 16);
   return [high >> 8, high & 255, low >> 8, low & 255].join('.');
 }
 

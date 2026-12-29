@@ -1,6 +1,7 @@
 import { BadRequestError, NotFoundError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import {
   CLIENT_ACCESS_REVOKE_REASON,
@@ -250,8 +251,8 @@ describe('what the lists show', () => {
     const families = await pageClientRefreshFamilies(fastify, developer(), PAGE);
     const sessions = await pageClientSessions(fastify, developer(), PAGE);
 
-    expect(families.items[0].user).toEqual({ id: USER, displayName: null });
-    expect(sessions.items[0].user).toEqual({ id: USER, displayName: null });
+    expect(families.items[0]?.user).toEqual({ id: USER, displayName: null });
+    expect(sessions.items[0]?.user).toEqual({ id: USER, displayName: null });
     expect(repositories.oauthConsents.listUsersGranting).toHaveBeenCalledWith(
       REALM,
       CLIENT,
@@ -269,7 +270,7 @@ describe('what the lists show', () => {
 
     const page = await pageClientRefreshFamilies(fastify, admin(), PAGE);
 
-    expect(page.items[0].user).toEqual({ id: USER, displayName: 'Ada Lovelace' });
+    expect(page.items[0]?.user).toEqual({ id: USER, displayName: 'Ada Lovelace' });
     expect(repositories.oauthConsents.listUsersGranting).not.toHaveBeenCalled();
   });
 
@@ -281,12 +282,13 @@ describe('what the lists show', () => {
 
     const page = await pageClientRefreshFamilies(fastify, developer(), PAGE);
 
-    expect(page.items[0].user).toEqual({ id: USER, displayName: null });
+    expect(page.items[0]?.user).toEqual({ id: USER, displayName: null });
   });
 
   it('binds a list’s cursor to its list: a sessions cursor does not page the families', async () => {
     const { fastify, repositories } = harness();
     const [row] = await repositories.sessions.listForClient();
+    assert.isDefined(row);
     repositories.sessions.listForClient.mockResolvedValueOnce([
       row,
       { ...row, session: { ...row.session, id: FAMILY } },
@@ -438,7 +440,7 @@ describe('what a revocation does', () => {
       repositories.sessions.endClientSessions.mock.invocationCallOrder[1],
       repositories.refreshTokens.revokeAllForClient.mock.invocationCallOrder[0],
     ];
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect([...order].sort((a, b) => defined(a) - defined(b))).toEqual(order);
     expect(repositories.oauthClients.findByIdForAdminUpdate).toHaveBeenCalledWith(
       REALM,
       CLIENT,

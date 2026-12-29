@@ -13,7 +13,12 @@ import {
   importEncryptionPrivateJwk,
 } from './encryption-keys';
 import { CRYPTO_DECRYPTION_ERROR_MESSAGE, CryptoDecryptionError } from './errors';
-import { decryptJwe, encryptJwe, RESERVED_JWE_PROTECTED_HEADER_MEMBERS } from './jwe';
+import {
+  decryptJwe,
+  encryptJwe,
+  MAX_JWE_PROTECTED_HEADER_LENGTH,
+  RESERVED_JWE_PROTECTED_HEADER_MEMBERS,
+} from './jwe';
 
 /** The pins a `direct_post.jwt` recipient uses: both AES-GCM variants, ECDH-ES only. */
 const HAIP_PINS = {
@@ -284,8 +289,8 @@ describe('decryptJwe negative cases', () => {
   it('rejects a JWE whose ciphertext was tampered with', async () => {
     const pair = await generateEphemeralEncryptionKeyPair();
     const parts = (await encryptedFor(pair)).split('.');
-    const ciphertext = base64url.decode(parts[3]);
-    ciphertext[0] ^= 0xff;
+    const ciphertext = base64url.decode(parts[3] ?? '');
+    ciphertext[0] = (ciphertext[0] ?? 0) ^ 0xff;
     parts[3] = base64url.encode(ciphertext);
 
     await expect(decryptJwe(parts.join('.'), pair.privateKey, HAIP_PINS)).rejects.toBeInstanceOf(
@@ -296,8 +301,8 @@ describe('decryptJwe negative cases', () => {
   it('rejects a JWE whose authentication tag was tampered with', async () => {
     const pair = await generateEphemeralEncryptionKeyPair();
     const parts = (await encryptedFor(pair)).split('.');
-    const tag = base64url.decode(parts[4]);
-    tag[0] ^= 0xff;
+    const tag = base64url.decode(parts[4] ?? '');
+    tag[0] = (tag[0] ?? 0) ^ 0xff;
     parts[4] = base64url.encode(tag);
 
     await expect(decryptJwe(parts.join('.'), pair.privateKey, HAIP_PINS)).rejects.toBeInstanceOf(
@@ -308,8 +313,8 @@ describe('decryptJwe negative cases', () => {
   it('rejects a JWE whose IV was tampered with', async () => {
     const pair = await generateEphemeralEncryptionKeyPair();
     const parts = (await encryptedFor(pair)).split('.');
-    const iv = base64url.decode(parts[2]);
-    iv[0] ^= 0xff;
+    const iv = base64url.decode(parts[2] ?? '');
+    iv[0] = (iv[0] ?? 0) ^ 0xff;
     parts[2] = base64url.encode(iv);
 
     await expect(decryptJwe(parts.join('.'), pair.privateKey, HAIP_PINS)).rejects.toBeInstanceOf(
@@ -322,7 +327,7 @@ describe('decryptJwe negative cases', () => {
     const attacker = await generateEphemeralEncryptionKeyPair();
     const parts = (await encryptedFor(pair)).split('.');
 
-    const header = JSON.parse(new TextDecoder().decode(base64url.decode(parts[0]))) as Record<
+    const header = JSON.parse(new TextDecoder().decode(base64url.decode(parts[0] ?? ''))) as Record<
       string,
       unknown
     >;
@@ -383,8 +388,8 @@ describe('decryptJwe negative cases', () => {
     const jwe = await encryptedFor(pair);
 
     const tamperedParts = jwe.split('.');
-    const ciphertext = base64url.decode(tamperedParts[3]);
-    ciphertext[0] ^= 0xff;
+    const ciphertext = base64url.decode(tamperedParts[3] ?? '');
+    ciphertext[0] = (ciphertext[0] ?? 0) ^ 0xff;
     tamperedParts[3] = base64url.encode(ciphertext);
 
     const rewrittenAlgParts = jwe.split('.');
@@ -519,5 +524,78 @@ describe('decryptJwe refuses compressed JWEs', () => {
     await expect(
       encryptJwe(RESPONSE, pair.publicKey, { enc: 'A256GCM', header: { zip: 'DEF' } })
     ).rejects.toThrow(/'zip' is reserved/);
+  });
+});
+
+describe('the bounds on the protected header', () => {
+  /** A JWE of `pair` whose protected header is `header`, over the same ciphertext. */
+  async function withHeader(
+    pair: EphemeralEncryptionKeyPair,
+    change: (header: Record<string, unknown>) => string
+  ): Promise<string> {
+    const jwe = await encryptJwe(RESPONSE, pair.publicKey, { enc: 'A256GCM', kid: pair.kid });
+    const [, ...rest] = jwe.split('.');
+    const header = change({ ...decodeProtectedHeader(jwe) });
+    return [base64url.encode(new TextEncoder().encode(header)), ...rest].join('.');
+  }
+
+  async function detailOf(promise: Promise<unknown>): Promise<string | undefined> {
+    const error = await promise.catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(CryptoDecryptionError);
+    expect((error as Error).message).toBe(CRYPTO_DECRYPTION_ERROR_MESSAGE);
+    return (error as CryptoDecryptionError).detail;
+  }
+
+  it('refuses a nested epk member quickly', async () => {
+    const pair = await generateEphemeralEncryptionKeyPair({ extractable: true });
+    const nested = `${'['.repeat(600)}["\u20ac"${',{}'.repeat(40_000)}]${',0]'.repeat(600)}`;
+    const jwe = await withHeader(pair, (header) =>
+      JSON.stringify({ ...header, epk: { ...(header['epk'] as object), x: '@' } }).replace(
+        '"@"',
+        nested
+      )
+    );
+    const started = performance.now();
+    const detail = await detailOf(decryptJwe(jwe, pair.privateKey, HAIP_PINS));
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(detail).toMatch(/protected header is longer than/);
+  });
+
+  it('refuses a protected header over the bound, and one the JWE does not end', async () => {
+    const pair = await generateEphemeralEncryptionKeyPair({ extractable: true });
+    const long = await withHeader(pair, (header) =>
+      JSON.stringify({ ...header, pad: 'a'.repeat(MAX_JWE_PROTECTED_HEADER_LENGTH) })
+    );
+    expect(await detailOf(decryptJwe(long, pair.privateKey, HAIP_PINS))).toMatch(/longer than/);
+    expect(await detailOf(decryptJwe('a'.repeat(700_000), pair.privateKey, HAIP_PINS))).toMatch(
+      /longer than/
+    );
+  });
+
+  it.each([
+    ['no epk', () => undefined],
+    ['an epk that is an array', () => [[]]],
+    ['another kty', (epk: object) => ({ ...epk, kty: 'OKP' })],
+    ['another crv', (epk: object) => ({ ...epk, crv: 'P-384' })],
+    ['a nested x', (epk: object) => ({ ...epk, x: [[['a']]] })],
+    ['a short y', (epk: object) => ({ ...epk, y: 'AA' })],
+    ['an x outside base64url', (epk: object) => ({ ...epk, x: '+'.repeat(43) })],
+  ] as const)('refuses %s', async (_name, change) => {
+    const pair = await generateEphemeralEncryptionKeyPair({ extractable: true });
+    const jwe = await withHeader(pair, (header) =>
+      JSON.stringify({ ...header, epk: change(header['epk'] as object) })
+    );
+    expect(await detailOf(decryptJwe(jwe, pair.privateKey, HAIP_PINS))).toMatch(/'epk'/);
+  });
+
+  it('opens a JWE whose header also names the parties', async () => {
+    const pair = await generateEphemeralEncryptionKeyPair({ extractable: true });
+    const jwe = await new CompactEncrypt(new TextEncoder().encode(JSON.stringify(RESPONSE)))
+      .setProtectedHeader({ alg: 'ECDH-ES', enc: 'A256GCM', kid: pair.kid })
+      .setKeyManagementParameters({ apu: new Uint8Array(32), apv: new Uint8Array(32).fill(1) })
+      .encrypt(pair.publicKey);
+    await expect(decryptJwe(jwe, pair.privateKey, HAIP_PINS)).resolves.toMatchObject({
+      payload: RESPONSE,
+    });
   });
 });

@@ -70,6 +70,7 @@ export {
   AuthMethodConfigError,
   AuthMethodContractError,
   AuthMethodFaultError,
+  authMethodParameters,
   AuthMethodPluginError,
   authMethodRoutePrefix,
   completeUpstreamStep,
@@ -85,6 +86,7 @@ export {
   loadAuthMethodPlugins,
   MAX_AUTH_METHOD_SECRET_LENGTH,
   parseAuthMethodConfig,
+  presentedUpstreamBinding,
   skippedAuthMethodPluginMessage,
   startUpstreamStep,
   UPSTREAM_STEP_URN,
@@ -297,10 +299,12 @@ export {
 // The upstream sign-in writes the provenance of a preset-built method's rows,
 // which the rank reads (#671).
 export {
+  ADDRESS_PROVED_PROVENANCE,
   buildPasswordCredentialData,
   buildReplacedPasswordHash,
   createPasswordProvider,
   EMAIL_ATTR_KEY,
+  isAddressProvedProvenance,
   isUpstreamPresetProvenance,
   PASSWORD_PROVIDER_TYPE,
   passwordCredentialDataSchema,

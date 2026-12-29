@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import {
   componentValidator,
@@ -64,7 +64,9 @@ describe('the Interaction API OpenAPI document', () => {
     const badSchema = structuredClone(document) as {
       components: { schemas: Record<string, Record<string, unknown>> };
     };
-    badSchema.components.schemas['Csrf']['minLength'] = 'forty-three';
+    const csrf = badSchema.components.schemas['Csrf'];
+    assert.isDefined(csrf);
+    csrf['minLength'] = 'forty-three';
     expect(validate(badSchema)).toBe(false);
   });
 

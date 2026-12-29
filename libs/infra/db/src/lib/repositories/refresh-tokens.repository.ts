@@ -13,6 +13,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   notExists,
   or,
   type SQL,
@@ -30,10 +31,12 @@ import type {
   RefreshToken,
   RefreshTokensRepository,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { oauthClients } from '../schema/core';
 import { sessionRefreshFamilies, sessions } from '../schema/sessions';
 import { authorizationCodes, refreshTokens } from '../schema/tokens';
+import { allowLongStatement, withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 
 /**
  * Serialise refresh-token rotation against bulk revocation for one user.
@@ -167,7 +170,10 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       // before the insert.
       const run = async (invoker: DbClient): Promise<RefreshToken> => {
         await lockClientTokens(invoker, 'issue', data.oauthClientId);
-        const [token] = await invoker.insert(refreshTokens).values(data).returning();
+        const token = returnedRow(
+          await invoker.insert(refreshTokens).values(data).returning(),
+          'refreshTokens.create'
+        );
         // A family's first token, from a code (#1144): when the code's session
         // is a logout-only one (a registration's, a reset's or an app's sign-in
         // at the authorization challenge endpoint, #665), link the family to
@@ -277,6 +283,42 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         .from(sessionRefreshFamilies)
         .innerJoin(sessions, eq(sessions.id, sessionRefreshFamilies.sessionId))
         .where(and(eq(sessionRefreshFamilies.familyId, familyId), eq(sessions.realmId, realmId)))
+        .limit(1);
+      return row;
+    },
+
+    async findLogoutOnlySessionLeftBy(
+      realmId: string,
+      familyId: string,
+      tx?: DbClient
+    ): Promise<{ readonly id: string; readonly userId: string } | undefined> {
+      const invoker = tx ?? defaultDb;
+      const linked = alias(sessionRefreshFamilies, 'linked');
+      const [row] = await invoker
+        .select({ id: sessions.id, userId: sessions.userId })
+        .from(sessionRefreshFamilies)
+        .innerJoin(sessions, eq(sessions.id, sessionRefreshFamilies.sessionId))
+        .where(
+          and(
+            eq(sessionRefreshFamilies.familyId, familyId),
+            eq(sessions.realmId, realmId),
+            ne(sessions.kind, 'browser'),
+            isNull(sessions.revokedAt),
+            notExists(
+              invoker
+                .select({ one: sql`1` })
+                .from(linked)
+                .innerJoin(refreshTokens, eq(refreshTokens.familyId, linked.familyId))
+                .where(
+                  and(
+                    eq(linked.sessionId, sessions.id),
+                    eq(refreshTokens.revoked, false),
+                    gt(refreshTokens.expiresAt, Date.now())
+                  )
+                )
+            )
+          )
+        )
         .limit(1);
       return row;
     },
@@ -509,13 +551,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
             revokedAt: now,
             revokedReason: reason ?? null,
           })
-          .where(
-            and(
-              eq(refreshTokens.userId, userId),
-              eq(refreshTokens.revoked, false),
-              gt(refreshTokens.expiresAt, now)
-            )
-          );
+          // An expired token too: a refresh that read it just before it expired
+          // must still lose its compare-and-set.
+          .where(and(eq(refreshTokens.userId, userId), eq(refreshTokens.revoked, false)));
       };
 
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
@@ -602,7 +640,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
                   .where(
                     and(
                       eq(refreshTokens.userId, userId),
-                      inArray(refreshTokens.authTime, [...authTimes])
+                      // One array, not a parameter for each: the protocol
+                      // takes 65,535.
+                      sql`${refreshTokens.authTime} = any(${sql.param([...authTimes])}::bigint[])`
                     )
                   )
               )
@@ -652,6 +692,38 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
     },
 
     /**
+     * Revoke every unrevoked refresh token of a user whose sign-in went
+     * through one upstream provider: a family records its sign-in's provider
+     * and every rotation keeps it (#1176). Expired rows are revoked too, as
+     * `revokeAllForClient` does. Already-revoked rows keep their reason.
+     *
+     * @returns Count of rows revoked by this call
+     */
+    async revokeAllForUserAndUpstream(
+      userId: string,
+      upstream: string,
+      reason: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const run = async (invoker: DbClient): Promise<number> => {
+        await lockUserTokens(invoker, 'revoke', userId);
+        const revoked = await invoker
+          .update(refreshTokens)
+          .set({ revoked: true, revokedAt: Date.now(), revokedReason: reason })
+          .where(
+            and(
+              eq(refreshTokens.userId, userId),
+              eq(refreshTokens.upstream, upstream),
+              eq(refreshTokens.revoked, false)
+            )
+          )
+          .returning({ id: refreshTokens.id });
+        return revoked.length;
+      };
+      return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
+    },
+
+    /**
      * Revoke every refresh token of one client not already revoked, for every
      * user: each family the client holds ends (#631, removing a client's
      * first-party profile, ADR-017 Decision 2). Already-revoked rows keep their
@@ -677,6 +749,7 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       tx?: DbClient
     ): Promise<number> {
       const run = async (invoker: DbClient): Promise<number> => {
+        await allowLongStatement(invoker);
         await lockClientTokens(invoker, 'revoke', oauthClientId);
         const updated = await invoker
           .update(refreshTokens)
@@ -862,6 +935,7 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       tx?: DbClient
     ): Promise<RealmFamiliesRevocation> {
       const run = async (invoker: DbClient): Promise<RealmFamiliesRevocation> => {
+        await allowLongStatement(invoker);
         // The realm's token lock, exclusive: every issue and rotation of the
         // realm's clients holds it shared, so the UPDATE below takes its
         // snapshot only once each one in flight has committed, and no child a
@@ -907,32 +981,33 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       now: number,
       tx?: DbClient
     ): Promise<number> {
-      const invoker = tx ?? defaultDb;
       const touched = alias(refreshTokens, 'touched');
-      const [row] = await invoker
-        .select({ value: countDistinct(refreshTokens.familyId) })
-        .from(refreshTokens)
-        .innerJoin(oauthClients, eq(oauthClients.id, refreshTokens.oauthClientId))
-        .where(
-          and(
-            eq(oauthClients.realmId, realmId),
-            eq(refreshTokens.revoked, false),
-            gt(refreshTokens.expiresAt, now),
-            since === null
-              ? undefined
-              : exists(
-                  invoker
-                    .select({ one: sql`1` })
-                    .from(touched)
-                    .where(
-                      and(
-                        eq(touched.familyId, refreshTokens.familyId),
-                        or(gte(touched.createdAt, since), gte(touched.lastUsedAt, since))
+      const [row] = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .select({ value: countDistinct(refreshTokens.familyId) })
+          .from(refreshTokens)
+          .innerJoin(oauthClients, eq(oauthClients.id, refreshTokens.oauthClientId))
+          .where(
+            and(
+              eq(oauthClients.realmId, realmId),
+              eq(refreshTokens.revoked, false),
+              gt(refreshTokens.expiresAt, now),
+              since === null
+                ? undefined
+                : exists(
+                    invoker
+                      .select({ one: sql`1` })
+                      .from(touched)
+                      .where(
+                        and(
+                          eq(touched.familyId, refreshTokens.familyId),
+                          or(gte(touched.createdAt, since), gte(touched.lastUsedAt, since))
+                        )
                       )
-                    )
-                )
+                  )
+            )
           )
-        );
+      );
       return row?.value ?? 0;
     },
 
@@ -943,6 +1018,7 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       tx?: DbClient
     ): Promise<RealmFamiliesRevocation> {
       const revoke = async (invoker: DbClient): Promise<RealmFamiliesRevocation> => {
+        await allowLongStatement(invoker);
         // As `revokeFamiliesOfRealmActiveSince`: each issue and rotation in
         // flight commits first, and its token is revoked with its family.
         await lockRealmTokens(invoker, realmId);
@@ -1007,24 +1083,25 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
      * @returns Count of deleted tokens
      */
     async deleteExpired(tx?: DbClient): Promise<number> {
-      const invoker = tx ?? defaultDb;
       const now = Date.now();
       const live = alias(refreshTokens, 'live');
 
-      const deleted = await invoker
-        .delete(refreshTokens)
-        .where(
-          and(
-            lt(refreshTokens.expiresAt, now),
-            notExists(
-              invoker
-                .select({ one: sql`1` })
-                .from(live)
-                .where(and(eq(live.familyId, refreshTokens.familyId), gte(live.expiresAt, now)))
+      const deleted = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker
+          .delete(refreshTokens)
+          .where(
+            and(
+              lt(refreshTokens.expiresAt, now),
+              notExists(
+                invoker
+                  .select({ one: sql`1` })
+                  .from(live)
+                  .where(and(eq(live.familyId, refreshTokens.familyId), gte(live.expiresAt, now)))
+              )
             )
           )
-        )
-        .returning({ id: refreshTokens.id });
+          .returning({ id: refreshTokens.id })
+      );
 
       return deleted.length;
     },

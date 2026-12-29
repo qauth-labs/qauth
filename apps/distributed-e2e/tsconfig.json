@@ -4,9 +4,7 @@
     "outDir": "../../dist/out-tsc",
     "module": "esnext",
     "types": ["node"],
-    "noEmit": true,
-    "noPropertyAccessFromIndexSignature": true,
-    "noImplicitReturns": true
+    "noEmit": true
   },
   "include": ["src/**/*.ts"]
 }

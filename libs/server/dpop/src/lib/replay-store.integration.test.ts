@@ -3,6 +3,7 @@ import {
   type StartedRedis,
   startRedisContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -65,7 +66,7 @@ describe('the DPoP replay store on a real Redis', () => {
 
     const keys = await client.keys(`${DEFAULT_DPOP_REPLAY_KEY_PREFIX}*`);
     expect(keys).toHaveLength(1);
-    const ttl = await client.pttl(keys[0]);
+    const ttl = await client.pttl(defined(keys[0]));
     expect(ttl).toBeGreaterThan(170_000);
     expect(ttl).toBeLessThanOrEqual(181_000);
   });

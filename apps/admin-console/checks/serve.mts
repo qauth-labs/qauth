@@ -38,6 +38,11 @@
  *   admin approved or rejected a developer's resource server, which it mails
  *   the developer: the end-to-end test of an approval reads that the
  *   developer was told. It reads the fake realm and changes nothing.
+ * - What the sign-in pages show of a realm (#1599): `GET /__checks/page-settings?realm=<id>`
+ *   answers, as JSON, the brand, the logos and the texts the fake realm holds for it. The
+ *   end-to-end test of the brand saves them here and hands them to the ceremony app's checks
+ *   (`POST /__checks/page-settings` there), whose stub answers a step read with them, as the auth
+ *   server does. It reads the fake realm and changes nothing.
  * - `127.0.0.1:4452`, the fake operator realm (`src/testing/fake-operator-realm.ts`):
  *   its OpenID endpoints and its admin API, which check the console's client
  *   key and a DPoP proof on every call as QAuth does.
@@ -231,6 +236,9 @@ const FRESH_SIGN_IN_PATH = '/__checks/sign-in';
 /** The front's own path that answers the review mail the fake realm recorded (#705). */
 const REVIEW_NOTICES_PATH = '/__checks/review-notices';
 
+/** The front's own path that answers what a realm's sign-in pages show of it (#1599). */
+const PAGE_SETTINGS_PATH = '/__checks/page-settings';
+
 const front = createServer((request, response) => {
   const url = new URL(request.url ?? '/', FRONT);
   if (request.method === 'GET' && url.pathname === REVIEW_NOTICES_PATH) {
@@ -238,6 +246,13 @@ const front = createServer((request, response) => {
     response
       .writeHead(200, { 'content-type': 'application/json' })
       .end(JSON.stringify(realm.reviewNotices()));
+    return;
+  }
+  if (request.method === 'GET' && url.pathname === PAGE_SETTINGS_PATH) {
+    request.resume();
+    response
+      .writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify(realm.pageSettingsOf(url.searchParams.get('realm') ?? '')));
     return;
   }
   if (request.method === 'POST' && url.pathname === FRESH_SIGN_IN_PATH) {

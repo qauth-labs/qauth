@@ -3,6 +3,7 @@ import { Alert, Button, Heading, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
 
+import { stringsLanguage } from '../../brand';
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
 import {
@@ -39,15 +40,29 @@ export function signInVariant(interaction: Pick<Interaction, 'alternatives'>): S
 /**
  * The screen's heading and its lead: `heading` for a first sign-in, or the
  * re-authentication variant's own copy.
+ *
+ * On the page a sign-in starts on, `brand` gives the heading instead when the
+ * realm wrote one (`strings.title`, "the sign-in page heading" of the
+ * contract), in the language of the realm's strings. The variants keep their
+ * own: "Confirm it's you" and "Create your account" say what the page asks.
  */
 export function SignInHeading({
   variant,
   heading,
+  brand,
 }: {
   readonly variant: SignInVariant;
   readonly heading: string;
+  readonly brand?: ScreenProps['brand'];
 }) {
   const { t } = useTranslator();
+  if (variant === 'sign-in' && brand?.title !== undefined) {
+    return (
+      <Heading level={1} className="wrap-anywhere" {...stringsLanguage(brand)}>
+        {brand.title}
+      </Heading>
+    );
+  }
   return (
     <div className="flex flex-col gap-2">
       <Heading level={1}>

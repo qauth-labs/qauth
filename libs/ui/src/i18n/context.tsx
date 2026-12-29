@@ -1,15 +1,15 @@
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 
 import { SOURCE_LOCALE } from './catalog';
-import { type MessageOverrides, resolveMessages } from './resolve-messages';
-import { createTranslator, type Translator, translatorFor } from './translator';
+import type { MessageOverrides } from './resolve-messages';
+import { type Translator, translatorFor } from './translator';
 
 const I18nContext = createContext<Translator | undefined>(undefined);
 
 export interface I18nProviderProps {
   /** The page's locale, as {@link resolveLocale} chose it on the server. */
   locale: string;
-  /** The realm's own strings for this locale (brand settings), which win over the catalog. */
+  /** The realm's own text for messages in this locale, which wins over the catalog's. */
   overrides?: MessageOverrides | null;
   children: ReactNode;
 }
@@ -20,13 +20,7 @@ export interface I18nProviderProps {
  * with no script, as in the browser.
  */
 export function I18nProvider({ locale, overrides, children }: I18nProviderProps) {
-  const translator = useMemo(
-    () =>
-      overrides === null || overrides === undefined
-        ? translatorFor(locale)
-        : createTranslator(locale, resolveMessages(locale, overrides)),
-    [locale, overrides]
-  );
+  const translator = useMemo(() => translatorFor(locale, overrides), [locale, overrides]);
   return <I18nContext.Provider value={translator}>{children}</I18nContext.Provider>;
 }
 

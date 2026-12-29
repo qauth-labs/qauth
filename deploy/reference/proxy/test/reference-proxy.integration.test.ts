@@ -32,12 +32,9 @@ import { promisify } from 'node:util';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const run = promisify(execFile);
+import { NGINX_IMAGE, NODE_IMAGE } from './images';
 
-/** The nginx stable branch, tagged like the repository's other images. */
-const NGINX_IMAGE = 'nginx:1.30-alpine';
-/** The image the stubs run in: the Node major the repository builds with. */
-const NODE_IMAGE = 'node:26-alpine';
+const run = promisify(execFile);
 
 /** The realm hosts `site/realms.conf` names. */
 const REALM_HOSTS = ['auth.example.com', 'login.example.org'] as const;
@@ -326,7 +323,8 @@ function echoOf(response: ProxyResponse): Echo {
 function headerValues(response: ProxyResponse, name: string): string[] {
   const values: string[] = [];
   for (let i = 0; i < response.rawHeaders.length; i += 2) {
-    if (response.rawHeaders[i].toLowerCase() === name) values.push(response.rawHeaders[i + 1]);
+    const value = response.rawHeaders[i + 1];
+    if (value !== undefined && response.rawHeaders[i]?.toLowerCase() === name) values.push(value);
   }
   return values;
 }
@@ -428,7 +426,7 @@ beforeAll(async () => {
     );
     started.push(container);
     const published = await docker('port', container, '443/tcp');
-    return { container, port: Number(published.split('\n')[0].split(':').pop()) };
+    return { container, port: Number(published.split('\n')[0]?.split(':').pop()) };
   };
 
   // The second proxy's site: the shipped one, with a hosted bot challenge.
@@ -627,7 +625,7 @@ describe('the reference proxy (#482)', () => {
       if (!prerequisites) return;
       const [policy] = headerValues(await send('/ui/login'), 'content-security-policy');
       const directives = new Map(
-        policy.split(';').map((directive) => {
+        (policy ?? '').split(';').map((directive) => {
           const [name, ...sources] = directive.trim().split(/\s+/);
           return [name, sources] as const;
         })
@@ -957,6 +955,45 @@ describe('the reference proxy (#482)', () => {
     });
   });
 
+  describe('the logs', () => {
+    it('hold the path of a request, and never its query or its Referer', async () => {
+      if (!prerequisites || stack === undefined) return;
+      const query = 'pass=p4ss-in-the-url&login_hint=alice%40example.com';
+      const headers = { referer: `https://${REALM_HOST}/auth/pass?pass=p4ss-in-the-referer` };
+      const answered = await send(`/auth/pass?${query}`, { headers });
+      expect(echoOf(answered).url).toBe(`/auth/pass?${query}`);
+      // No answer from the upstream: nginx logs an error of its own as well.
+      const failed = await send(`/auth/pass?${query}`, {
+        headers: { ...headers, 'x-stub-hang-up': '1' },
+      });
+      expect(failed.status).toBe(502);
+
+      const { proxy } = stack.containers;
+      await until('the access log', async () => / 502 /.test(await logsOf(proxy)));
+      const logs = await logsOf(proxy);
+      expect(logs).toMatch(/"GET \/auth\/pass HTTP\/1\.1" 200 /);
+      expect(logs).toMatch(/"GET \/auth\/pass HTTP\/1\.1" 502 /);
+      expect(logs).not.toContain('p4ss-in');
+      expect(logs).not.toContain('alice');
+    });
+
+    it('censor the id of an interaction and the handle of a wallet request', async () => {
+      if (!prerequisites || stack === undefined) return;
+      await send('/oid4vp/request/wallet-handle-in-path');
+      await send('/interaction/v1-rc.0/interaction-id-in-path/answer');
+      await send('/ui/interaction/interaction-id-in-path');
+      await send('/interaction/v1-rc.0/openapi.json');
+
+      const { proxy } = stack.containers;
+      await until('the access log', async () => /openapi\.json/.test(await logsOf(proxy)));
+      const logs = await logsOf(proxy);
+      expect(logs).toContain('"GET /oid4vp/request/[Redacted] HTTP/1.1"');
+      expect(logs).toContain('"GET /interaction/v1-rc.0/[Redacted]/answer HTTP/1.1"');
+      expect(logs).toContain('"GET /ui/interaction/[Redacted] HTTP/1.1"');
+      expect(logs).not.toContain('-in-path');
+    });
+  });
+
   describe('forwarded headers', () => {
     it.each([
       ['the auth server', '/oauth/token', 'auth-server'],
@@ -1083,7 +1120,7 @@ describe('the reference proxy (#482)', () => {
       );
       started.push(container);
       const published = async (port: number) =>
-        `http://127.0.0.1:${(await docker('port', container, `${port}/tcp`)).split('\n')[0].split(':').pop()}`;
+        `http://127.0.0.1:${(await docker('port', container, `${port}/tcp`)).split('\n')[0]?.split(':').pop()}`;
       origin = await published(3000);
       stepReads = await published(3001);
       await until('the local realm origin', async () => (await fetch(`${origin}/health`)).ok);

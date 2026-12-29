@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { API, flattenDiagnosticMessage } from 'typescript/sync';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The Nx constraints of `.oxlintrc.json` for a KEK adapter (ADR-019
@@ -29,9 +30,9 @@ const SERVER_RULE = 'A project tagged with "scope:server" can only depend on lib
 const NO_DEPENDENTS_RULE = 'can not depend on libs tagged with "type:kek-adapter"';
 
 /**
- * What the test loads, through `require` because Oxlint and @nx/oxlint
- * publish their entry points under `exports` subpaths. Typed with only the
- * members used here.
+ * What the test loads, through `require` because Oxlint and Nx publish these
+ * entry points under `exports` subpaths, and the rule is a file of `tools/`.
+ * Typed with only the members used here.
  */
 const requireFromHere = createRequire(__filename);
 type TestFn = (text: string, fn: () => void) => void;
@@ -45,8 +46,8 @@ const { RuleTester } = requireFromHere('oxlint/plugins-dev') as {
     itOnly: TestFn;
   };
 };
-const nxBoundaries = (
-  requireFromHere('@nx/oxlint/boundaries-plugin') as {
+const qauthPlugin = (
+  requireFromHere(join(WORKSPACE_ROOT, 'tools/oxlint/qauth-plugin.mjs')) as {
     default: { rules: Record<string, unknown> };
   }
 ).default;
@@ -68,7 +69,7 @@ function nxCachesPresent(): boolean {
 }
 
 /**
- * The `@nx/enforce-module-boundaries` options of `.oxlintrc.json`, which has
+ * The `qauth/enforce-module-boundaries` options of `.oxlintrc.json`, which has
  * comments, read the way TypeScript reads a tsconfig.
  */
 function boundaryOptions(): unknown {
@@ -77,10 +78,13 @@ function boundaryOptions(): unknown {
   if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   const overrides = (config as { overrides: Array<{ files: string[]; rules?: object }> }).overrides;
   const [block] = overrides.filter(
-    (override) => override.rules && '@nx/enforce-module-boundaries' in override.rules
+    (override) => override.rules && 'qauth/enforce-module-boundaries' in override.rules
   );
+  assert.isDefined(block);
   expect(block.files).toContain('**/*.ts');
-  return (block.rules as Record<string, [string, unknown]>)['@nx/enforce-module-boundaries'][1];
+  return defined(
+    (block.rules as Record<string, [string, unknown]>)['qauth/enforce-module-boundaries']
+  )[1];
 }
 
 /** `text` as a regular expression that matches it literally. */
@@ -101,7 +105,7 @@ describe('the boundaries of a KEK adapter', () => {
     }
   }, 120_000);
 
-  // Oxlint's RuleTester runs Nx's rule through the same JS-plugin API as
+  // Oxlint's RuleTester runs the rule through the same JS-plugin API as
   // `nx lint`, with the options of `.oxlintrc.json`.
   RuleTester.describe = describe;
   RuleTester.it = (text, fn) => it(text, fn, 30_000);
@@ -121,8 +125,8 @@ describe('the boundaries of a KEK adapter', () => {
     "import { createKekProvider } from '@qauth-labs/keys-vault';\nexport { createKekProvider };\n";
 
   new RuleTester().run(
-    '@nx/enforce-module-boundaries',
-    nxBoundaries.rules['enforce-module-boundaries'],
+    'qauth/enforce-module-boundaries',
+    qauthPlugin.rules['enforce-module-boundaries'],
     {
       valid: [
         {
@@ -166,7 +170,7 @@ describe('the boundaries of a KEK adapter', () => {
             NO_DEPENDENTS_RULE
           )
         ),
-        // Nx reports the first constraint that fails: the app layer's own rule
+        // The rule reports the first constraint that fails: the app layer's own rule
         // for the auth server, and the cycle for the key library.
         refused(
           'refuses a dependency on the adapter in apps/auth-server/src/app/sample.ts',

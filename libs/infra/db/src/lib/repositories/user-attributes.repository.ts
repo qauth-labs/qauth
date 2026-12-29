@@ -6,7 +6,7 @@ import type {
   UserAttributeRow,
   UserAttributesRepository,
 } from '../../types';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
 import { users } from '../schema/core';
 import { userAttributes } from '../schema/identity';
 
@@ -159,6 +159,36 @@ export function createUserAttributesRepository(defaultDb: DbClient): UserAttribu
       const [row] = await invoker
         .update(userAttributes)
         .set({ verified, updatedAt: Date.now() })
+        .where(
+          and(
+            eq(userAttributes.userId, userId),
+            eq(userAttributes.source, source),
+            eq(userAttributes.attrKey, attrKey)
+          )
+        )
+        .returning();
+      return row;
+    },
+
+    /**
+     * Mark one row verified by a proof of its own, such as a code answered at
+     * the address: `proof` joins the row's `provenance` in the same statement.
+     * `undefined` when no such attribute exists.
+     */
+    async setProved(
+      userId: string,
+      source: string,
+      attrKey: string,
+      proof: Readonly<Record<string, unknown>>,
+      tx?: DbClient
+    ): Promise<UserAttributeRow | undefined> {
+      const [row] = await (tx ?? defaultDb)
+        .update(userAttributes)
+        .set({
+          verified: true,
+          provenance: sql`coalesce(${userAttributes.provenance}, '{}'::jsonb) || ${JSON.stringify(proof)}::jsonb`,
+          updatedAt: Date.now(),
+        })
         .where(
           and(
             eq(userAttributes.userId, userId),

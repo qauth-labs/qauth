@@ -91,8 +91,8 @@ test that cites a registered spec section counts as evidence for that row.
 
 You need Docker and a workspace install (`pnpm install`).
 
-1. **Configure the stack.** Copy `.env.docker.example` to `.env` and fill in `KEK` and
-   `DB_PASSWORD`, as the [Docker guide](https://docs.qauth.dev/operate/docker/) describes. Leave
+1. **Configure the stack.** Copy `.env.docker.example` to `.env` and fill in `KEK`,
+   `DB_PASSWORD` and `REDIS_PASSWORD`, as the [Docker guide](https://docs.qauth.dev/operate/docker/) describes. Leave
    the signing keys unset: the first boot generates the realm's key set, as CI's run does. Then
    raise the rate limits
    for the run, as CI does — every request of the suite comes from one address, and the defaults
@@ -136,7 +136,7 @@ You need Docker and a workspace install (`pnpm install`).
          SMTP_ALLOW_PLAINTEXT: 'true'
          SMTP_ALLOWED_HOSTS: mailpit
      mailpit:
-       image: axllent/mailpit:v1.27.11
+       image: axllent/mailpit:v1.27.11@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
        environment:
          MP_SMTP_AUTH_ACCEPT_ANY: '1'
          MP_SMTP_AUTH_ALLOW_INSECURE: '1'
@@ -156,19 +156,19 @@ You need Docker and a workspace install (`pnpm install`).
    starts the auth server alone.
 
 3. **Seed the realm and the clients.** The seed command provisions clients into an existing realm
-   and prints each generated secret once. It runs from this checkout, against the port the compose
+   and writes each generated secret once, to a new file it names. It runs from this checkout, against the port the compose
    Postgres publishes: the migration-runner image holds only the runner.
 
    ```bash
    docker compose exec postgres psql -U qauth -d qauth \
      -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING"
 
-   DATABASE_URL=postgresql://qauth:qauth_dev_password@localhost:5432/qauth \
+   DATABASE_URL="postgresql://qauth:<your DB_PASSWORD>@localhost:5432/qauth" \
      pnpm nx run infra-db:db:seed-oauth-clients -- \
      --manifest="$PWD/apps/wire-suite/seed/clients.json"
    ```
 
-   A second seed run skips the existing clients and prints no secret; add `--rotate` after the
+   A second seed run skips the existing clients and makes no secret; add `--rotate` after the
    manifest argument to issue a new one.
 
 4. **Run the suite.**
@@ -176,7 +176,7 @@ You need Docker and a workspace install (`pnpm install`).
    ```bash
    export QAUTH_BASE_URL=http://localhost:3000
    export QAUTH_WIRE_CLIENT_ID=wire-confidential
-   export QAUTH_WIRE_CLIENT_SECRET=<the secret the seed printed>
+   export QAUTH_WIRE_CLIENT_SECRET=<the secret in the file the seed named>
    export QAUTH_WIRE_ALLOW_WRITES=1
    export QAUTH_WIRE_MAIL_URL=http://localhost:8025
 

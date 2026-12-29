@@ -6,11 +6,13 @@ import {
   LoginError,
   type QAuthClient,
   type Session,
+  SessionError,
   type SessionManager,
   type SessionStore,
 } from '@qauth-labs/node';
 
 import { csrfValue } from './csrf';
+import { withVisitorAddress } from './forwarded-address';
 import type { LogFields, Logger } from './log';
 import type { ConsoleSettings } from './settings';
 
@@ -247,6 +249,9 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
   const { settings, log } = options;
   const secure = new URL(settings.publicOrigin).protocol === 'https:';
   const store = options.store ?? createMemorySessionStore();
+  const send = withVisitorAddress(
+    options.fetch ?? ((input, init) => globalThis.fetch(input, init))
+  );
 
   const client: QAuthClient = createClient({
     issuer: settings.issuer,
@@ -255,7 +260,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     scopes: CONSOLE_SCOPES,
     clientAuthentication: { method: 'private_key_jwt', privateKey: settings.clientKey },
     cookie: { secure },
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    fetch: send,
   });
 
   const sessions: SessionManager = createSessionManager({
@@ -263,7 +268,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     store,
     cookie: { secure },
     ttlSeconds: SESSION_TTL_SECONDS,
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    fetch: send,
     logger: { warn: (message, fields) => log('warn', message, plainFields(fields)) },
   });
 
@@ -336,7 +341,17 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         if (!ended.revoked)
           log('warn', 'a replaced session could not revoke its refresh token', {});
       }
-      const { session, cookie } = await sessions.create(result, request);
+      let created;
+      try {
+        created = await sessions.create(result, request);
+      } catch (error) {
+        if (!(error instanceof SessionError)) throw error;
+        // The realm ended the session while this sign-in was completing, or
+        // the store failed: the person starts again.
+        log('warn', 'a sign-in started no session', { code: error.code });
+        return seeOther(FAILED_SIGN_IN_PATH, [result.clearCookie]);
+      }
+      const { session, cookie } = created;
       // What the old session kept (an action waiting for this sign-in) is the new one's.
       if (previous !== undefined) hooks.replaced?.(previous.id, session.id);
       return seeOther(result.returnTo, [result.clearCookie, cookie]);

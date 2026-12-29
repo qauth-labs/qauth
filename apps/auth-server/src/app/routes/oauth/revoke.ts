@@ -1,17 +1,29 @@
-import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
-import type { FastifyInstance } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import {
+  JWTExpiredError,
+  JWTInvalidError,
+  JWTKeyUncheckedError,
+  TemporarilyUnavailableError,
+  TooManyRequestsError,
+} from '@qauth-labs/shared-errors';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
-import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
+import { endBrowserSession } from '../../helpers/browser-session';
 import { withoutClientAuthenticationReason } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { withFirstPartyBackendPeerCap } from '../../helpers/first-party-peer-rate-limit';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { tokenRealm } from '../../helpers/realm-url';
+import { countRefusedBody } from '../../helpers/refused-body';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { revokeJti } from '../../helpers/token-revocation';
+import {
+  authenticatedRequestMax,
+  createUnauthenticatedRequests,
+} from '../../helpers/unauthenticated-requests';
 import { emitUserEvent, type EventTransaction, failureData } from '../../helpers/user-events';
 import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
 
@@ -22,11 +34,14 @@ import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
  * - Accepts a `token` (access or refresh) in an
  *   `application/x-www-form-urlencoded` body, with an advisory
  *   `token_type_hint`.
- * - Requires confidential client authentication, by the token endpoint's
- *   path and rules (#626): `client_secret_basic`, `client_secret_post` or a
+ * - Authenticates the client by the token endpoint's path and rules (#626). A
+ *   public client (`token_endpoint_auth_method` `none`) names itself with
+ *   `client_id` alone, and revokes its own tokens so. Any other client proves
+ *   itself: `client_secret_basic`, `client_secret_post` or a
  *   `private_key_jwt` assertion (RFC 7523 §2.2) whose `aud` is the issuer
  *   alone and whose `jti` is burned, one mechanism per request, each only for
- *   a client registered for it. Introspection authenticates the same way.
+ *   a client registered for it. Introspection does the same, but takes no
+ *   public client.
  * - Only the client that owns a token may revoke it. A token belonging to a
  *   different client (or an unknown/invalid token) is a NO-OP — never an error,
  *   per RFC 7009 §2.2, so the endpoint cannot be used to probe token existence
@@ -41,6 +56,9 @@ import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
  *   whole token family is revoked (consistent with the rotation/replay model in
  *   the token endpoint) so no descendant can be exchanged. The revocation and
  *   its `token.revoked` event commit in one transaction (ADR-019 Decision 8).
+ *   A native app's sign-in (ADR-017) has a session only for logout, which no
+ *   cookie holds: it ends with the last refresh token linked to it, so the
+ *   other clients it signed in to are told by back-channel logout.
  * - Access token (stateless JWT): verified, and if it was issued to the
  *   authenticated client its `jti` is added to the Redis denylist with a TTL of
  *   its remaining lifetime. The `requireJwt` preHandler and the introspection
@@ -48,17 +66,30 @@ import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
  *   is recorded after it.
  */
 export default async function (fastify: FastifyInstance) {
+  // Consistent with introspection, whose cap it takes (#211 follow-up): it
+  // counts the requests that prove no client credential; the others count
+  // under the route's wide limit alone (`unauthenticated-requests.ts`).
+  const unauthenticated = createUnauthenticatedRequests(fastify, {
+    route: 'revoke',
+    max: () => env.INTROSPECT_RATE_LIMIT,
+    timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
+  });
+
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/revoke',
     {
+      bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       schema: {
         description:
-          'RFC 7009 token revocation. Send the token and confidential client credentials in an application/x-www-form-urlencoded body. Always returns 200 with an empty body on success.',
+          'RFC 7009 token revocation. Send the token and the client credentials, or the client_id alone for a public client, in an application/x-www-form-urlencoded body. A client revokes only its own tokens. Revoking the last refresh token of a native app sign-in also ends its logout-only session. Always returns 200 with an empty body on success.',
         tags: ['OAuth', 'Revocation'],
         'x-qauth-stability': 'stable',
         'x-qauth-errors': [400, 401, 503],
         body: revokeRequestSchema,
       },
+      // A body the schema refuses reaches the handler, which refuses it with the
+      // same error once it has counted who sent it.
+      attachValidation: true,
       config: {
         surface: 'api',
         // An OAuth protocol endpoint: errors answer the RFC 6749 §5.2 body
@@ -68,22 +99,45 @@ export default async function (fastify: FastifyInstance) {
         // under its own per-minute cap here (ADR-017 Decision 7, #646); every
         // other request keeps the route's cap.
         rateLimit: withFirstPartyBackendPeerCap({
-          // Consistent with introspection — both are confidential-client,
-          // token-bearing endpoints (#211 follow-up; reuses the introspect cap).
-          max: env.INTROSPECT_RATE_LIMIT,
+          // Runs before the client is authenticated, so it is the wide limit.
+          max: authenticatedRequestMax(env.INTROSPECT_RATE_LIMIT),
           timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
           keyGenerator: realmRateLimitKey,
         }),
       },
+      onRequest: (request, reply) => unauthenticated.admit(request, reply),
+      onError: (request, _reply, error) => unauthenticated.refused(request, error),
     },
     async (request, reply) => {
       const startTime = Date.now();
+      if (request.validationError !== undefined) {
+        try {
+          await countRefusedBody(
+            fastify,
+            request as FastifyRequest,
+            reply,
+            unauthenticated,
+            async (err) => {
+              await emitUserEvent(
+                request,
+                'urn:qauth:event:token.revocation_failed:v1-rc.0',
+                failureData(err, 'client_authentication_failed'),
+                { realmId: requestRealm(request).id, actor: 'client' }
+              );
+            }
+          );
+        } finally {
+          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+        }
+        throw request.validationError;
+      }
       const body = request.body as RevokeRequest;
       const { token, token_type_hint } = body;
 
       const realm = requestRealm(request);
 
-      // Confidential client authentication (RFC 7009 §2.1). A failure here is
+      // Client authentication (RFC 7009 §2.1), a public client by its
+      // `client_id`. A failure here is
       // the ONLY non-200 outcome (`invalid_client`, §2.2.1). A secret or an
       // assertion, as at the token endpoint (#626): a request that presents
       // both, or neither, is refused, and so is a mechanism the client is not
@@ -91,9 +145,15 @@ export default async function (fastify: FastifyInstance) {
       let client;
       try {
         client = await authenticateClientRequest(fastify, realm, request, body, {
-          allowPublic: false,
+          allowPublic: true,
+          // Other requests of the address may have been refused meanwhile.
+          beforeUnprovenClient: () => unauthenticated.count(request, reply),
+          beforeCredentialCheck: (found) =>
+            unauthenticated.beforeCredentialCheck(request, reply, found),
         });
+        await unauthenticated.authenticated(request, reply, client);
       } catch (err) {
+        if (err instanceof TooManyRequestsError) throw err;
         // The caller did not authenticate: its claimed `client_id` is not
         // recorded as the event's client.
         await emitUserEvent(
@@ -141,6 +201,9 @@ export default async function (fastify: FastifyInstance) {
       }
       // The refresh path recorded its event with the family's revocation.
       if (revoked?.recorded !== true) await record(revoked?.userId ?? null);
+      if (revoked?.familyId !== undefined) {
+        await endLogoutOnlySession(fastify, request, realm, client.clientId, revoked.familyId);
+      }
 
       await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
 
@@ -157,6 +220,8 @@ export default async function (fastify: FastifyInstance) {
 interface Revoked {
   readonly userId: string | null;
   readonly recorded: boolean;
+  /** The refresh family it was a token of. */
+  readonly familyId?: string;
 }
 
 /** Record the request's `token.revoked` event about `userId`, in `tx` when given. */
@@ -202,8 +267,49 @@ async function tryRevokeRefreshToken(
     await record(revokedFor, tx);
     return revokedFor;
   });
-  return { userId, recorded: true };
+  return { userId, recorded: true, familyId: stored.familyId };
 }
+
+/**
+ * End the logout-only session the revoked family leaves with no refresh token
+ * (#1144), as a sign-out by its user: its codes are spent, its clients are
+ * queued a back-channel logout, and `user.signed_out` is recorded. A browser's
+ * session stays. Asked for a family revoked already too, so a client's retry
+ * finishes what a failure here left.
+ */
+async function endLogoutOnlySession(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  realm: RealmRow,
+  clientId: string,
+  familyId: string
+): Promise<void> {
+  const session = await fastify.repositories.refreshTokens.findLogoutOnlySessionLeftBy(
+    realm.id,
+    familyId
+  );
+  if (session === undefined) return;
+  const { id: sid, userId } = session;
+  const outcome = await endBrowserSession(
+    fastify,
+    realm.id,
+    sid,
+    'sign_out',
+    { type: 'user', id: userId },
+    userId
+  );
+  // Another request ended it first, and recorded it.
+  if (outcome !== 'ended') return;
+  await emitUserEvent(
+    request,
+    'urn:qauth:event:user.signed_out:v1-rc.0',
+    { sid },
+    { realmId: realm.id, userId, clientId, actor: 'user' }
+  );
+}
+
+/** `Retry-After`, in seconds, while a node reads the denylist of signing keys again. */
+const KEY_UNCHECKED_RETRY_AFTER_SECONDS = 5;
 
 /**
  * Revoke an access token by denylisting its `jti` IFF it is a valid JWT issued
@@ -228,6 +334,13 @@ async function tryRevokeAccessToken(
     // failure (the key store or the ML-DSA-65 signature store unreachable) is
     // the server's: it propagates, as a 503 for the signature store, so a
     // token is never reported revoked when it was not checked (#491, #1187).
+    // So is a signing key this node cannot check against the denylist now: the
+    // token may be a live one.
+    if (error instanceof JWTKeyUncheckedError) {
+      throw new TemporarilyUnavailableError(KEY_UNCHECKED_RETRY_AFTER_SECONDS, {
+        reason: 'signing_key_unchecked',
+      });
+    }
     if (error instanceof JWTInvalidError || error instanceof JWTExpiredError) return null;
     throw error;
   }

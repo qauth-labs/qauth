@@ -1,4 +1,4 @@
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect as connectTcp, Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import { connect, type ConnectionOptions, type TLSSocket } from 'node:tls';
 
@@ -31,6 +31,8 @@ import {
   installInternalApi,
   INTERNAL_MAX_CONNECTIONS,
   INTERNAL_MAX_CONNECTIONS_PER_PEER,
+  INTERNAL_MAX_PENDING_HANDSHAKES,
+  INTERNAL_MAX_PENDING_HANDSHAKES_PER_ADDRESS,
   isLoopbackAddress,
   requestPeerRole,
 } from './listener';
@@ -494,6 +496,100 @@ describe('peer roles', () => {
     }
   });
 
+  it('serves a peer while other connections never begin their handshake, from its own address or another', async () => {
+    const flooded = createInternalServer({
+      loggerInstance: recordingLogger() as never,
+      peerRoles: PEER_ROLES,
+      tls: { files: tlsDirectory.files, material: readInternalTlsFiles(tlsDirectory.files) },
+    });
+    const silent: Socket[] = [];
+    try {
+      await flooded.listen({ host: '127.0.0.1', port: 0 });
+      const floodedPort = (flooded.server.address() as AddressInfo).port;
+      const open = (localAddress: string) =>
+        new Promise<void>((resolve) => {
+          const socket = connectTcp({ host: '127.0.0.1', port: floodedPort, localAddress });
+          silent.push(socket);
+          socket.once('connect', () => resolve());
+          socket.on('error', () => resolve());
+        });
+      const peer = () =>
+        tlsExchange(
+          { host: '127.0.0.1', port: floodedPort },
+          { ca: pki.caPem, cert: peers.web.cert, key: peers.web.key },
+          '/internal/unknown'
+        );
+      for (let batch = 0; batch < 11; batch += 1) {
+        await Promise.all(Array.from({ length: 100 }, () => open('127.0.0.2')));
+      }
+      expect((await peer()).received).toContain('HTTP/1.1 404');
+      const connections = () =>
+        new Promise<number>((resolve, reject) =>
+          flooded.server.getConnections((error, count) => (error ? reject(error) : resolve(count)))
+        );
+      await eventually(
+        async () => (await connections()) <= INTERNAL_MAX_PENDING_HANDSHAKES_PER_ADDRESS
+      );
+
+      // Over many addresses, and the peer's own, all of them together are held to their cap.
+      for (const last of [1, 3, 4, 5, 6]) {
+        await Promise.all(Array.from({ length: 120 }, () => open(`127.0.0.${last}`)));
+      }
+      await eventually(async () => (await connections()) <= INTERNAL_MAX_PENDING_HANDSHAKES);
+      expect((await peer()).received).toContain('HTTP/1.1 404');
+      expect(warnings.some((line) => line.includes('waiting for their TLS handshake'))).toBe(true);
+    } finally {
+      for (const socket of silent) socket.destroy();
+      await flooded.close();
+    }
+  }, 30_000);
+
+  it('holds to the cap the connections one port opens to two addresses of the listener', async () => {
+    const flooded = createInternalServer({
+      loggerInstance: recordingLogger() as never,
+      peerRoles: PEER_ROLES,
+      tls: { files: tlsDirectory.files, material: readInternalTlsFiles(tlsDirectory.files) },
+    });
+    const silent: Socket[] = [];
+    try {
+      await flooded.listen({ host: '0.0.0.0', port: 0 });
+      const { port: floodedPort } = flooded.server.address() as AddressInfo;
+      let opened = 0;
+      const open = (host: string, localPort?: number) =>
+        new Promise<Socket>((resolve) => {
+          const socket = connectTcp({
+            host,
+            port: floodedPort,
+            localAddress: '127.0.0.1',
+            ...(localPort === undefined ? {} : { localPort }),
+          });
+          silent.push(socket);
+          socket.once('connect', () => {
+            opened += 1;
+            resolve(socket);
+          });
+          socket.on('error', () => resolve(socket));
+        });
+      const pairs = INTERNAL_MAX_PENDING_HANDSHAKES_PER_ADDRESS - 28;
+      await Promise.all(
+        Array.from({ length: pairs }, async () => {
+          const first = await open('127.0.0.1');
+          await open('127.0.0.2', first.localPort);
+        })
+      );
+      expect(opened).toBe(2 * pairs);
+      // Long enough for the listener to have accepted, and closed, them all.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const count = await new Promise<number>((resolve, reject) =>
+        flooded.server.getConnections((error, open) => (error ? reject(error) : resolve(open)))
+      );
+      expect(count).toBeLessThanOrEqual(INTERNAL_MAX_PENDING_HANDSHAKES_PER_ADDRESS);
+    } finally {
+      for (const socket of silent) socket.destroy();
+      await flooded.close();
+    }
+  }, 30_000);
+
   it('registers the modules of the roles the process holds, and no other', () => {
     expect(internal.hasRoute({ method: 'GET', url: `${FIXTURE_PREFIX}/peer` })).toBe(true);
     expect(internal.hasRoute({ method: 'GET', url: '/internal/other/v1-rc.0/x' })).toBe(false);
@@ -768,6 +864,62 @@ describe('certificate reload', () => {
     tlsDirectory.writeOne('keyPath', next.key);
     const nextFingerprint = fingerprintOf(next.cert);
     await eventually(async () => (await served()) === nextFingerprint);
+  });
+
+  it('refuses a connection opened before a reload whose handshake ends after it', async () => {
+    const reloading = createInternalServer({
+      loggerInstance: recordingLogger() as never,
+      peerRoles: PEER_ROLES,
+      tls: {
+        files: tlsDirectory.files,
+        material: readInternalTlsFiles(tlsDirectory.files),
+        reloadIntervalMs: 50,
+      },
+    });
+    const formerCa = readInternalTlsFiles(tlsDirectory.files).ca.toString();
+    const peer = pki.issue({ uris: ['spiffe://qauth.test/web'] });
+    const socket = new Socket();
+    const samePort = new Socket();
+    try {
+      await reloading.listen({ host: '0.0.0.0', port: 0 });
+      const address = { host: '127.0.0.1', port: (reloading.server.address() as AddressInfo).port };
+      const accepted = new Promise((resolve) => reloading.server.once('connection', resolve));
+      socket.connect({ ...address, localAddress: '127.0.0.1' });
+      await accepted;
+
+      const next = otherPki.issue({ dnsNames: [SIGNER_DNS], uris: [SIGNER_URI] });
+      tlsDirectory.replace(next, otherPki.caPem);
+      await eventually(
+        async () =>
+          (await servedFingerprint(address, peer, [pki.caPem, otherPki.caPem])) ===
+          fingerprintOf(next.cert)
+      );
+
+      // A later connection from the same port, to another address of the
+      // listener, does not lend the first one its generation.
+      const acceptedToo = new Promise((resolve) => reloading.server.once('connection', resolve));
+      samePort.connect({
+        host: '127.0.0.2',
+        port: address.port,
+        localAddress: '127.0.0.1',
+        localPort: socket.localPort as number,
+      });
+      await acceptedToo;
+
+      const { received } = await tlsExchange(
+        address,
+        { socket, ca: pki.caPem, cert: peer.cert, key: peer.key },
+        '/internal/unknown'
+      );
+      expect(received).toContain('HTTP/1.1 403');
+      expect(received).toContain('connect again');
+    } finally {
+      socket.destroy();
+      samePort.destroy();
+      await reloading.close();
+      tlsDirectory.replace(signer, formerCa);
+      await eventually(async () => (await served()) === fingerprintOf(signer.cert));
+    }
   });
 
   it("trusts a new CA file once it is replaced, and the old CA's peers no longer, on a connection made before as on a new one", async () => {

@@ -10,7 +10,13 @@ import {
   WALLET_QR_CODE_LABEL,
 } from './qr-code-image';
 import { RECOVERY_CODES_FILE_PATTERN } from './recovery-codes-file';
-import { DISPLAY_SOURCES, DISPLAY_TEXT_PATTERN, type JsonSchema } from './schema-kit';
+import {
+  DISPLAY_SOURCES,
+  DISPLAY_TEXT_PATTERN,
+  type JsonSchema,
+  MESSAGE_TAGS,
+  MESSAGE_TEXT_PATTERN,
+} from './schema-kit';
 import { stepJsonSchema } from './step-schema';
 import { STEPS } from './steps';
 
@@ -236,6 +242,39 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       expect(schema['pattern'], at).toBe(DISPLAY_TEXT_PATTERN);
       expect(schema['minLength'], at).toBe(1);
     }
+  });
+
+  it('admits in a message’s text the tags of QAuth’s messages alone, bare (#1599)', () => {
+    const pattern = new RegExp(MESSAGE_TEXT_PATTERN, 'u');
+    for (const sample of [
+      'Sign in to {realm}',
+      'Sent to <account></account>',
+      '<terms>Terms</terms>',
+      '{count, plural, one {# day} other {# days}} left',
+      'x',
+      ...MESSAGE_TAGS.map((tag) => `<${tag}>x</${tag}>`),
+    ]) {
+      expect(pattern.test(sample), sample).toBe(true);
+    }
+    for (const sample of [
+      ...FORBIDDEN_SAMPLES,
+      '<account onclick=alert(1)>x</account>',
+      '<account/>',
+      '<ACCOUNT>x</ACCOUNT>',
+      '<a href="https://example.com">x</a>',
+      '1 < 2',
+      ' padded',
+      'padded ',
+      '',
+    ]) {
+      expect(pattern.test(sample), JSON.stringify(sample)).toBe(false);
+    }
+    const texts = responseStrings().filter(
+      ({ schema }) => schema['pattern'] === MESSAGE_TEXT_PATTERN
+    );
+    expect(texts.map(({ at }) => at)).toEqual([
+      'TextOverrides.additionalProperties.additionalProperties',
+    ]);
   });
 
   it('refuses a blank, padded or invisible display value', () => {

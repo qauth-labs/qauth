@@ -19,6 +19,7 @@ import {
   PqcHbsSigningBusyError,
   PqcSignatureUnavailableError,
 } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import {
@@ -230,7 +231,7 @@ describe('#275 — live hybrid issuance', () => {
     const token = await issueAccessToken(app, realm, PAYLOAD);
 
     const header = JSON.parse(
-      Buffer.from(token.split('.')[0], 'base64url').toString('utf-8')
+      Buffer.from(defined(token.split('.')[0]), 'base64url').toString('utf-8')
     ) as Record<string, unknown>;
     expect(header['alg']).toBe('EdDSA');
     // Both keys are the realm's own hybrid pair (#491).
@@ -280,7 +281,7 @@ describe('#275 — live hybrid issuance', () => {
     const { jti, exp } = app.jwtUtils.decodeTokenUnsafe(token);
 
     expect(redis.setex).toHaveBeenCalledTimes(1);
-    const [key, ttl, value] = redis.setex.mock.calls[0];
+    const [key, ttl, value] = defined(redis.setex.mock.calls[0]);
     const digest = jwsSigningInputDigest(token);
     expect(digest).toHaveLength(43);
     expect(key).toBe(`pqc-signature:${digest}`);
@@ -308,7 +309,7 @@ describe('#275 — live hybrid issuance', () => {
 
     expect(issued).toEqual({ token: expect.any(String), pqcSignature: expect.any(String) });
     const header = JSON.parse(
-      Buffer.from(issued.token.split('.')[0], 'base64url').toString('utf-8')
+      Buffer.from(defined(issued.token.split('.')[0]), 'base64url').toString('utf-8')
     ) as Record<string, unknown>;
     const keys = await signer.signer.getVerificationKeys('local', realm.id, 'token_signing');
     const rs256 = keys.find((key) => key.algorithm === 'RS256' && key.status === 'active');
@@ -347,7 +348,7 @@ describe('#275 — live hybrid issuance', () => {
     });
     expect(issued).toEqual({ token: expect.any(String) });
     const header = JSON.parse(
-      Buffer.from(issued.token.split('.')[0], 'base64url').toString('utf-8')
+      Buffer.from(defined(issued.token.split('.')[0]), 'base64url').toString('utf-8')
     ) as Record<string, unknown>;
     expect(header).toEqual({
       alg: 'RS256',
@@ -373,7 +374,7 @@ describe('#275 — live hybrid issuance', () => {
     const issued = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
     expect(issued).toEqual({ token: expect.any(String) });
     const header = JSON.parse(
-      Buffer.from(issued.token.split('.')[0], 'base64url').toString('utf-8')
+      Buffer.from(defined(issued.token.split('.')[0]), 'base64url').toString('utf-8')
     ) as Record<string, unknown>;
     expect(header).toEqual({
       alg: 'EdDSA',
@@ -422,7 +423,7 @@ describe('#1198 — a realm whose pair has an ML-DSA-87 partner', () => {
 
     // The signed header names the partner's parameter set and key.
     const header = JSON.parse(
-      Buffer.from(token.split('.')[0], 'base64url').toString('utf-8')
+      Buffer.from(defined(token.split('.')[0]), 'base64url').toString('utf-8')
     ) as Record<string, unknown>;
     expect(header['pqc_alg']).toBe(PQC_ALG_ML_DSA_87);
     expect(header['pqc_kid']).toBe(await activeKid(signer, realm, 'ML-DSA-87'));

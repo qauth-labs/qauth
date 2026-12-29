@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 import { headingAnchor, markdownHeadingAnchors } from './anchor';
 import { evidenceLink, renderExperimentalFeaturesPage } from './docs-page';
@@ -62,6 +62,7 @@ describe('the experimental features page', () => {
     const anchors = markdownHeadingAnchors(page);
     for (const item of EXPERIMENTAL_ITEMS) {
       const fragment = experimentalDocsUrl(item).split('#')[1];
+      assert.isDefined(fragment);
       expect(anchors.has(fragment), `${item.id} links #${fragment}`).toBe(true);
     }
     expect(anchors.has('oid4vp-10-base')).toBe(true);

@@ -26,6 +26,7 @@ status: captured
 title: The account console's account deletion page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: AccountDeletion.task }
 changes: { key: AccountDeletion.changes }
 samples:
@@ -52,6 +53,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -72,6 +74,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -90,6 +93,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -115,6 +119,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -129,7 +134,7 @@ nodes:
     tone: warning
     text: { key: AccountDeletion.signedOut }
     in: [deletionSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:239
+    source: apps/account-console/src/components/account-action.tsx:347
   refusedAlert:
     type: alert
     component: Alert
@@ -157,6 +162,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -172,6 +178,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -187,6 +194,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -202,6 +210,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -217,6 +226,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -232,6 +242,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -247,6 +258,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -262,6 +274,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -277,6 +290,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -293,6 +307,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -308,6 +323,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -323,6 +339,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -338,6 +355,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -353,6 +371,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -368,6 +387,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -385,6 +405,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -402,6 +423,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -418,7 +440,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: AccountDeletion.form.submit }
     text: { key: AccountDeletion.form.submit }
@@ -428,6 +450,7 @@ nodes:
         account_deletion_page.shown,
         wordRefused,
         confirming,
+        deleting,
         dialogClosed,
         deletionSignedOut,
         deletionRefused,
@@ -440,26 +463,26 @@ nodes:
     component: Page
     role: alertdialog
     name: { labelledBy: dialogTitle }
-    in: [confirming]
+    in: [confirming, deleting]
     source: apps/account-console/src/components/account-deletion.tsx:131
   dialogTitle:
     type: text
     component: Heading
     role: heading
     text: { key: AccountDeletion.dialog.title }
-    in: [confirming]
+    in: [confirming, deleting]
     source: apps/account-console/src/components/account-deletion.tsx:133
   dialogBody:
     type: text
     component: Text
     text: { key: AccountDeletion.dialog.body }
-    in: [confirming]
+    in: [confirming, deleting]
     source: apps/account-console/src/components/account-deletion.tsx:147
   dialogSignIn:
     type: text
     component: Text
     text: { key: AccountDeletion.dialog.signIn }
-    in: [confirming]
+    in: [confirming, deleting]
     source: apps/account-console/src/components/account-deletion.tsx:148
   cancelButton:
     type: action
@@ -469,7 +492,8 @@ nodes:
     name: { key: AccountDeletion.dialog.cancel }
     text: { key: AccountDeletion.dialog.cancel }
     emits: CANCEL
-    in: [confirming]
+    in: [confirming, deleting]
+    disabledIn: [deleting]
     source: apps/account-console/src/components/account-deletion.tsx:138
   confirmButton:
     type: action
@@ -480,11 +504,13 @@ nodes:
     name: { key: AccountDeletion.dialog.confirm }
     text: { key: AccountDeletion.dialog.confirm }
     emits: CONFIRM
-    in: [confirming]
+    in: [confirming, deleting]
+    disabledIn: [deleting]
     source: apps/account-console/src/components/account-deletion.tsx:141
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
+  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [dialog, deleteOpen] }
 
 rules:

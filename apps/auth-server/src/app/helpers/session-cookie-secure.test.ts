@@ -14,6 +14,8 @@ vi.mock('../../config/env', () => ({
   },
 }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { createFakeCookieSigner } from '../../testing/cookie-keys';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
@@ -27,7 +29,7 @@ async function captureCookie(fn: (reply: never) => void | Promise<void>): Promis
     },
   } as never;
   await fn(reply);
-  return headers['Set-Cookie'];
+  return defined(headers['Set-Cookie']);
 }
 
 afterEach(() => {

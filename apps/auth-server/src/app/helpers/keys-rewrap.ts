@@ -261,8 +261,9 @@ export async function recordHostKekRotation(
       });
       written += 1;
     }
-    if (page.length < AUDIT_REALM_PAGE) return written;
-    after = page[page.length - 1];
+    const last = page.at(-1);
+    if (last === undefined || page.length < AUDIT_REALM_PAGE) return written;
+    after = last;
   }
 }
 
@@ -351,7 +352,9 @@ function onThisHost(entry: KekRefCensus): string {
 export function formatKekRefCounts(entries: readonly KekRefCensus[]): string[] {
   if (entries.length === 0) return ['No key is stored.'];
   const header = ['kek_ref', 'keys', 'on this host'] as const;
-  const rows = entries.map((entry) => [entry.kekRef, String(entry.rows), onThisHost(entry)]);
+  const rows = entries.map(
+    (entry) => [entry.kekRef, String(entry.rows), onThisHost(entry)] as const
+  );
   const refWidth = Math.max(header[0].length, ...rows.map((row) => row[0].length));
   const countWidth = Math.max(header[1].length, ...rows.map((row) => row[1].length));
   return [header, ...rows].map(

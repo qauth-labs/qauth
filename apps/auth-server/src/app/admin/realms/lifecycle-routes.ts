@@ -15,13 +15,16 @@ import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { adminEnrolmentUrl } from '../../helpers/admin-administration';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { RealmLifecycleConflictError } from '../../helpers/realm-lifecycle-errors';
 import type { RealmRow } from '../../helpers/request-realm';
 import { createSandboxRealm, type SandboxRealmTransaction } from '../../helpers/sandbox-realm';
 import { requestClassification } from '../../plugins/admin-operations';
+import { EVERY_REALM, refuseGrantBeyondGranter } from '../administration/operations';
 import { TWO_ADMIN_WINDOW_MS } from '../approvals/two-admin';
 import { emitAdminChangeEvent } from '../change-event';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminCaller,
@@ -109,9 +112,9 @@ const REALM_LIST = 'admin.realms';
 /** The longest host name (RFC 1035 §2.3.4). */
 const MAX_HOST_LENGTH = 253;
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 const hostParams = z.object({
-  realmId: z.uuid(),
+  realmId: pathIdSchema,
   host: z.string().min(1).max(MAX_HOST_LENGTH).meta({
     description: 'The endpoint host, in any case; it is matched in its stored form.',
   }),
@@ -991,7 +994,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Split the operator realm from the default realm',
         description:
-          "The operator-realm split (ADR-019 Decision 1), under the operator realm's path (404 under another's), once: while the operator realm is the deployment's only realm, as it is in simple mode, where it is also the default realm. A new realm with this name and issuer becomes the operator realm, in one transaction: its issuer host is permanent and unique across every realm (409 when taken, 422 for a wildcard or a value that is no host), it gets its own keys, the deployment's policy seeds and the two-admin set of the realm it splits from, and the operator flag moves to it. The realm split from keeps its host, issuer, accounts, clients, keys and tokens; the grants on every realm its accounts held, which no longer grant anything, are revoked, and its admins administer it alone. Its service accounts are left as they are and are refused from then on, since a service account lives in the operator realm: the answer lists them. The new operator realm's first admin is enrolled, with the security-admin role on every realm: the answer carries its one-time enrolment URL, shown once and never stored. With a realm next to the operator realm it is 409. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+          "The operator-realm split (ADR-019 Decision 1), under the operator realm's path (404 under another's), once: while the operator realm is the deployment's only realm, as it is in simple mode, where it is also the default realm. A new realm with this name and issuer becomes the operator realm, in one transaction: its issuer host is permanent and unique across every realm (409 when taken, 422 for a wildcard or a value that is no host), it gets its own keys, the deployment's policy seeds and the two-admin set of the realm it splits from, and the operator flag moves to it. The realm split from keeps its host, issuer, accounts, clients, keys and tokens; the grants on every realm its accounts held, which no longer grant anything, are revoked, and its admins administer it alone. Its service accounts are left as they are and are refused from then on, since a service account lives in the operator realm: the answer lists them. The new operator realm's first admin is enrolled, with the security-admin role on every realm: the answer carries its one-time enrolment URL, shown once and never stored. With a realm next to the operator realm it is 409. A security operation: it needs realms.security and, as that admin gets them, every permission of security-admin on every realm (403), and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 422, 503],
         params: realmParams,
         body: operatorSplitBodySchema,
@@ -1015,6 +1018,24 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       if (!former.isOperator || realms.some((realm) => realm.id !== former.id)) {
         throw new RealmLifecycleConflictError('operator_realm_split');
       }
+      // The split makes an admin of the caller's: no one gives what they do
+      // not hold (ADR-019 Decision 7), as `admins.create` checks. Before
+      // anything is written.
+      await refuseGrantBeyondGranter(
+        request.server,
+        caller,
+        former,
+        {
+          realmId: former.id,
+          role: {
+            kind: 'built-in',
+            name: SPLIT_ENROLMENT_ROLE,
+            permissions: BUILT_IN_ROLES[SPLIT_ENROLMENT_ROLE].permissionIds,
+          },
+          targetRealmId: EVERY_REALM,
+        },
+        tx
+      );
       const formerBefore = recordedOf(await summaryOf(request, former, tx));
 
       let created;

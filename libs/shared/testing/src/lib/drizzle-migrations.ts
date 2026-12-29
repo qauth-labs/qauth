@@ -28,8 +28,7 @@ import { Pool } from 'pg';
  *
  * Resolved from `process.cwd()` because every integration entry point — the
  * `test-integration` targets and `pnpm test:integration` — runs vitest from the
- * workspace root, and the libraries' CommonJS typecheck rules out
- * `import.meta.url`.
+ * workspace root.
  */
 export const QAUTH_MIGRATIONS_FOLDER = path.resolve(process.cwd(), 'libs/infra/db/drizzle');
 

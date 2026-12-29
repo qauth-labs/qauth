@@ -3,7 +3,7 @@ title: Keys
 description: How QAuth keeps its keys in each realm's encrypted key store behind a KEK — what the store holds, how keys are imported, replaced and added with auth-server:keys:create, a provider-issued client-assertion key such as Sign in with Apple's, the rotation windows, and the JWKS rule for relying parties.
 sidebar:
   order: 2
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-25'
 ---
 
 Every realm keeps its keys in its own encrypted key store in Postgres, one set
@@ -438,8 +438,12 @@ pnpm nx run auth-server:keys:retire --kid=<kid> --yes
 pnpm nx run auth-server:keys:retire --kid=<kid> --realm=<name> --yes
 
 # In the auth-server image, from /app:
-tsx src/keys-retire.ts --kid <kid> --yes
+node keys-retire.js --kid <kid> --yes
 ```
+
+The admin API makes at most 12 emergency retirements an hour for a realm, and
+answers `429` past them with the approval unused. The host command has no such
+limit.
 
 The break-glass CLI's `retire-key` runs the same retirement, recorded and
 announced as a break-glass run first
@@ -449,7 +453,9 @@ In one transaction:
 
 - the key is marked `compromised` and leaves the JWKS. When it is one key of a
   hybrid pair, its partner goes with it;
-- its `kid` goes on the realm's denylist, which every token verification checks;
+- its `kid` goes on the realm's denylist, which every token verification checks
+  for the 30 days after; from then on the key's `compromised` mark alone refuses
+  it;
 - where it was the realm's active key of its algorithm, a new key of that
   algorithm signs at once, with no pre-publication (with its ML-DSA-65
   companion when hybrid signing is on). A `next` or a `retired` key needs no
@@ -508,8 +514,9 @@ How fast the key stops working:
   minutes later if it follows [the JWKS rule](#what-relying-parties-do-with-the-jwks),
   or at once if it acts on the `key.emergency_retired` security event.
 
-Only `token_signing` keys are retired this way; the command refuses a key of
-another purpose and changes nothing. For a leaked cookie secret, see
+Only keys that sign tokens are retired this way, those of `token_signing` and
+`ml_dsa_token_signing`; the command refuses a key of another purpose and
+changes nothing. For a leaked cookie secret, see
 [Replacing the cookie key](#replacing-the-cookie-key).
 
 It exits `0` once the key is retired and the sessions ended. It exits `3` when
@@ -565,13 +572,11 @@ What differs:
   signer holds no KEK to seal the new key under: it answers `503`, changes
   nothing, and the approval stays unused. Run the command on a signer host
   there.
-- **It also ends what a session opened meanwhile.** The command leaves two
-  things: a device approved before it and not yet collected still gets tokens,
-  for as long as its code lives (`DEVICE_CODE_LIFETIME`), and so does an app that got a
-  refresh token from a session in the moments before the command ended that
-  session. After the command, [sign the whole realm
-  out](/reference/admin-api/#realm-sessions) from the admin console or the admin
-  API, which ends both and needs no signer.
+- **It also ends what a session opened meanwhile.** The command leaves one
+  thing: an app that got a refresh token from a session in the moments before
+  the command ended that session keeps it. After the command, [sign the whole
+  realm out](/reference/admin-api/#realm-sessions) from the admin console or the
+  admin API, which ends it and needs no signer.
 - **A key retired already is refused** with `409`. To end the sessions of such
   a key again, run the command, or
   [sign the whole realm out](/reference/admin-api/#realm-sessions).
@@ -669,10 +674,10 @@ OpenID Foundation's certification refuses.
 pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256
 
 # In the auth-server image, from /app:
-tsx src/keys-create.ts --purpose token_signing --algorithm RS256
+node keys-create.js --purpose token_signing --algorithm RS256
 
 # With Docker Compose:
-docker compose exec auth-server tsx src/keys-create.ts --purpose token_signing --algorithm RS256
+docker compose exec auth-server node keys-create.js --purpose token_signing --algorithm RS256
 ```
 
 | Flag          | Default               | Meaning                                                                                                                                                                                                                                                                                                                                                                            |
@@ -757,6 +762,9 @@ pnpm nx run auth-server:keys:create --realm=<realm> --purpose=ml_dsa_token_signi
 - **Rotation.** The scheduled rotation rotates each key like the realm's other
   token keys: the next key is published before it signs, and a retired key
   stays published for its retention.
+- **Emergency retirement.** A key that may be compromised is retired at once,
+  as [any other token key](#emergency-retirement) is: a new key of the same set signs in its
+  place, and the realm's other keys stay as they are.
 - **No fallback.** Retire the last active key of a set, and every token for a
   client or a resource that asked for it is refused with `server_error`, the
   event reason `id_token_signing_key_missing` or
@@ -816,7 +824,7 @@ Decision 9).
    pnpm nx run auth-server:keys:rewrap --from=<the old kek_ref>
 
    # In the auth-server image, from /app:
-   tsx src/keys-rewrap.ts --from <the old kek_ref>
+   node keys-rewrap.js --from <the old kek_ref>
    ```
 
    It moves every key, of every realm and status, from `--from` to the KEK
@@ -1205,8 +1213,9 @@ shows the client's side.
   is made for it. The admin API refuses RS256 while the realm holds no active
   RS256 key (422, naming the key); create one first with
   `pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256`.
-  The seed (`db:seed-oauth-clients`) does not check the key. The admin API's
-  realm-file import does not take the `resources` section yet.
+  The seed (`db:seed-oauth-clients`) does not check the key, and neither does
+  the admin API's realm-file import, which takes the same entry in its
+  [`resources` section](/reference/realm-file/#resources).
 - Retire the realm's RS256 key, or let it go, and the token endpoint refuses
   every token for the resource with `server_error` (the event reason
   `access_token_signing_key_missing`): it never signs one with another key,

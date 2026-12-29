@@ -85,11 +85,18 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { importPublicSigningJwk, type JwsAlgorithm } from '@qauth-labs/core-crypto';
+import {
+  decodeCanonicalBase64url,
+  importPublicSigningJwk,
+  type JwsAlgorithm,
+} from '@qauth-labs/core-crypto';
 import { compactVerify, type JWK } from 'jose';
 
 import type { KeyStorageAssuranceEvidence } from '../attestation/key-storage-assurance';
-import { NO_KEY_STORAGE_ASSURANCE } from '../attestation/key-storage-assurance';
+import {
+  CONVEYED_KEY_STORAGE_CLAIM,
+  NO_KEY_STORAGE_ASSURANCE,
+} from '../attestation/key-storage-assurance';
 import {
   canonicalizeIssuerIdentifier,
   type IssuerKeyResolutionMethod,
@@ -206,6 +213,13 @@ const STRIPPED_CREDENTIAL_CLAIMS = Object.freeze(['_sd', '_sd_alg', 'cnf', 'iss'
  * does not "correct" the list against the draft and find behaviour changing:
  * this is one claim STRICTER than §3.2.2.2, never looser.
  *
+ * `key_storage` is QAuth's own second addition: an issuer lowers the grade of one
+ * credential's key with it, below the grade the operator recorded, so a holder
+ * must not be able to choose whether it is seen. SD-JWT VC does not register the
+ * claim. One the holder WITHHOLDS leaves only an unknown digest, which every
+ * credential with an undisclosed claim has, so that form cannot be refused here:
+ * the operator's record must not be above what such an issuer grants at least.
+ *
  * `sub` and `iat` are deliberately ABSENT: §3.2.2.2 explicitly permits both in
  * Disclosures, and refusing them would reject compliant credentials.
  *
@@ -219,13 +233,14 @@ export const NON_SELECTIVELY_DISCLOSABLE_CLAIMS: readonly string[] = Object.free
   'vct',
   'vct#integrity',
   'status',
+  CONVEYED_KEY_STORAGE_CLAIM,
 ]);
 
 /** One Disclosure, decoded and digested. */
 interface ParsedDisclosure {
   /** The Disclosure exactly as received; the digest covers THESE bytes. */
   readonly encoded: string;
-  /** `base64url(hash(ascii(encoded)))`. */
+  /** `base64url(hash(encoded))`; `encoded` is canonical base64url, so ASCII. */
   readonly digest: string;
   /** Claim name for an object-property Disclosure; absent for an array element. */
   readonly claimName?: string;
@@ -338,18 +353,17 @@ interface SplitPresentation {
 
 /** Split the compact serialization, requiring a Key Binding JWT. */
 function splitPresentation(presentation: string): SplitPresentation {
-  const segments = presentation.split('~');
+  const [issuerSignedJwt, ...rest] = presentation.split('~');
+  const keyBindingJwt = rest.at(-1);
 
-  if (segments.length < 2) {
+  if (issuerSignedJwt === undefined || keyBindingJwt === undefined) {
     throw rejectPresentation(
       'malformed-presentation',
       'not an SD-JWT compact serialization (no ~ separator)'
     );
   }
 
-  const issuerSignedJwt = segments[0];
-  const keyBindingJwt = segments[segments.length - 1];
-  const disclosures = segments.slice(1, -1);
+  const disclosures = rest.slice(0, -1);
 
   if (keyBindingJwt === '') {
     throw rejectPresentation(
@@ -437,13 +451,23 @@ function readCertificateChain(header: Record<string, unknown>): readonly string[
   return Object.freeze([...x5c]);
 }
 
-/** Digest one Disclosure exactly as received (SD-JWT §4.2.4). */
+/**
+ * Digest one Disclosure exactly as received (SD-JWT §4.2.4).
+ *
+ * As UTF-8, never as `ascii`: Node's `ascii` keeps only the low byte of a
+ * character, so two different texts could have one digest.
+ */
 function digestDisclosure(encoded: string, hashAlgorithm: string): string {
-  return createHash(hashAlgorithm).update(encoded, 'ascii').digest('base64url');
+  return createHash(hashAlgorithm).update(encoded, 'utf8').digest('base64url');
 }
 
 /**
  * Decode and digest every Disclosure.
+ *
+ * The issuer signs the digest of the TEXT, and the claim is read from the bytes
+ * the text decodes to, so the two must stand for each other: only canonical
+ * base64url is accepted. A lenient decoder skips characters outside the
+ * alphabet and would read a claim out of a text the issuer never encoded.
  *
  * Rejects a Disclosure that is not `[salt, name, value]` or `[salt, value]`, one
  * that discloses a claim named `_sd` or `...` (which would let a holder inject
@@ -459,7 +483,7 @@ function parseDisclosures(
     let decoded: unknown;
 
     try {
-      decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+      decoded = JSON.parse(decodeCanonicalBase64url(encoded, 'a Disclosure').toString('utf8'));
     } catch (error) {
       throw rejectPresentation(
         'malformed-presentation',
@@ -680,6 +704,17 @@ function resolveDisclosures(
   return disclosed;
 }
 
+/** Whether a signed claim value has a selectively disclosable part, at any depth. */
+function holdsDigest(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsDigest);
+  if (!isPlainObject(value)) return false;
+  return (
+    Object.hasOwn(value, '_sd') ||
+    Object.hasOwn(value, '...') ||
+    Object.values(value).some(holdsDigest)
+  );
+}
+
 /**
  * Refuse a credential that made a {@link NON_SELECTIVELY_DISCLOSABLE_CLAIMS}
  * claim selectively disclosable.
@@ -693,6 +728,10 @@ function resolveDisclosures(
  * and an application claim that happens to be named `exp` three levels down is
  * none of this rule's business.
  *
+ * A listed claim that is plain itself but holds digests inside is refused too: a
+ * part of it may be withheld, such as the weakest entry of a `key_storage` list
+ * or the key attestation in `cnf`, and what is left would read as the whole.
+ *
  * Runs on the verified payload, after the walk and before the returned claims
  * are assembled: nothing that reaches a caller has ever passed through here
  * unchecked.
@@ -703,7 +742,7 @@ function assertNoForbiddenSelectiveDisclosure(
 ): void {
   for (const claim of NON_SELECTIVELY_DISCLOSABLE_CLAIMS) {
     if (!Object.hasOwn(disclosedPayload, claim)) continue;
-    if (Object.hasOwn(signedPayload, claim)) continue;
+    if (Object.hasOwn(signedPayload, claim) && !holdsDigest(signedPayload[claim])) continue;
 
     throw rejectPresentation(
       'forbidden-selective-disclosure',
@@ -798,12 +837,13 @@ async function verifyKeyBinding(
   hashAlgorithm: string
 ): Promise<VerifiedKeyBinding> {
   const segments = split.keyBindingJwt.split('.');
+  const [headerSegment] = segments;
 
-  if (segments.length !== 3) {
+  if (headerSegment === undefined || segments.length !== 3) {
     throw rejectPresentation('holder-binding-invalid', 'the Key Binding JWT is not a compact JWS');
   }
 
-  const header = decodeJoseSegment(segments[0], 'the Key Binding JWT header');
+  const header = decodeJoseSegment(headerSegment, 'the Key Binding JWT header');
   const algorithm = readPermittedAlgorithm(
     header,
     context.signatureAlgorithms,
@@ -878,7 +918,7 @@ async function verifyKeyBinding(
 
   const sdHash = payload['sd_hash'];
   const expectedSdHash = createHash(hashAlgorithm)
-    .update(split.keyBindingInput, 'ascii')
+    .update(split.keyBindingInput, 'utf8')
     .digest('base64url');
 
   if (typeof sdHash !== 'string' || !constantTimeEquals(sdHash, expectedSdHash)) {
@@ -1145,15 +1185,16 @@ export async function validateSdJwtVcPresentation(
 
   const split = splitPresentation(presentation);
   const jwtSegments = split.issuerSignedJwt.split('.');
+  const [headerSegment, payloadSegment] = jwtSegments;
 
-  if (jwtSegments.length !== 3) {
+  if (headerSegment === undefined || payloadSegment === undefined || jwtSegments.length !== 3) {
     throw rejectPresentation(
       'malformed-presentation',
       'the Issuer-signed JWT is not a compact JWS'
     );
   }
 
-  const header = decodeJoseSegment(jwtSegments[0], 'the Issuer-signed JWT header');
+  const header = decodeJoseSegment(headerSegment, 'the Issuer-signed JWT header');
   const algorithm = readPermittedAlgorithm(header, context.signatureAlgorithms, 'the credential');
 
   if (header['typ'] !== SD_JWT_VC_TYP) {
@@ -1163,7 +1204,7 @@ export async function validateSdJwtVcPresentation(
     );
   }
 
-  const unverifiedPayload = decodeJoseSegment(jwtSegments[1], 'the Issuer-signed JWT payload');
+  const unverifiedPayload = decodeJoseSegment(payloadSegment, 'the Issuer-signed JWT payload');
   const claimedIssuer = unverifiedPayload['iss'];
 
   if (typeof claimedIssuer !== 'string' || claimedIssuer.length === 0) {
@@ -1254,14 +1295,18 @@ export async function validateSdJwtVcPresentation(
 
   const sdAlgClaim = verifiedPayload['_sd_alg'] ?? DEFAULT_SD_HASH_ALGORITHM;
 
-  if (typeof sdAlgClaim !== 'string' || !Object.hasOwn(SD_HASH_ALGORITHMS, sdAlgClaim)) {
+  const hashAlgorithm =
+    typeof sdAlgClaim === 'string' && Object.hasOwn(SD_HASH_ALGORITHMS, sdAlgClaim)
+      ? SD_HASH_ALGORITHMS[sdAlgClaim]
+      : undefined;
+
+  if (hashAlgorithm === undefined) {
     throw rejectPresentation(
       'malformed-presentation',
       `'_sd_alg' names an unsupported hash algorithm (supported: ${Object.keys(SD_HASH_ALGORITHMS).join(', ')})`
     );
   }
 
-  const hashAlgorithm = SD_HASH_ALGORITHMS[sdAlgClaim];
   const toleranceSeconds =
     context.clockToleranceSeconds ?? DEFAULT_PRESENTATION_CLOCK_TOLERANCE_SECONDS;
   // Read ONCE and shared by every temporal check below, including the

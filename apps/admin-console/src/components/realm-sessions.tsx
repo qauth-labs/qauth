@@ -217,7 +217,7 @@ function SessionItem({
           <Text as="span" size="sm">
             {t('admin.users.sessions.clients')}
           </Text>
-          <ul className="flex flex-col gap-2 pl-4">
+          <ul className="flex flex-col gap-2 ps-4">
             {session.clients.map((client) => (
               <li key={client.client_id}>
                 <ClientBlock client={client} />
@@ -276,7 +276,7 @@ function SessionEnding({ end }: { readonly end: SessionEnd }) {
           <Text as="span" size="sm">
             {t('admin.realm-sessions.delivery.heading')}
           </Text>
-          <ul className="flex flex-col gap-2 pl-4">
+          <ul className="flex flex-col gap-2 ps-4">
             {end.logoutDeliveries.map((delivery) => (
               <DeliveryItem
                 key={`${delivery.client.client_id} ${delivery.queuedAt}`}

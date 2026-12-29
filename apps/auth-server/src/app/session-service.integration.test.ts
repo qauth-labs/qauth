@@ -9,6 +9,7 @@ import {
   startPostgresContainer,
   startRedisContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -114,7 +115,7 @@ async function seedRealm(
       lifetimes.idleTimeout ?? null,
     ]
   );
-  return rows[0].id;
+  return defined(rows[0]).id;
 }
 
 async function seedUser(app: FastifyInstance, realmId: string): Promise<string> {
@@ -122,7 +123,7 @@ async function seedUser(app: FastifyInstance, realmId: string): Promise<string> 
     `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
     [realmId]
   );
-  return rows[0].id;
+  return defined(rows[0]).id;
 }
 
 /** Counts every change of `last_seen_at` in this suite's database. */
@@ -146,7 +147,7 @@ async function lastSeenWrites(app: FastifyInstance, sid: string): Promise<number
     `SELECT count(*)::int AS n FROM test_last_seen_writes WHERE session_id = $1`,
     [sid]
   );
-  return rows[0].n;
+  return defined(rows[0]).n;
 }
 
 describe('the session service on a real Postgres and Redis', () => {
@@ -341,7 +342,7 @@ describe('the session service on a real Postgres and Redis', () => {
       `SELECT expires_at FROM sessions WHERE id = $1`,
       [session.sid]
     );
-    const expiresAt = Number(rows[0].expires_at);
+    const expiresAt = Number(defined(rows[0]).expires_at);
     expect(expiresAt).toBeGreaterThanOrEqual(before + 3600 * 1000);
     expect(expiresAt).toBeLessThanOrEqual(Date.now() + 3600 * 1000);
     expect(session.idleExpiresAt).toBe(session.lastSeenAt + 600 * 1000);

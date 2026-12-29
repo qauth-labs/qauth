@@ -389,13 +389,18 @@ nothing is filed or run, and the detail points at the
 [runbook](/reference/security-operations/#when-no-admin-can-approve). An approval filed for one
 approval does not approve a call the realm has since made mandatory (403 `approval_required`); the
 client files again. The rules in full are on the
-[Security operations](/reference/security-operations/#two-admin-approval) page. Service accounts
+[Security operations](/reference/security-operations/#two-admin-approval) page. When the call
+runs, each admin other than the requester who approved it must still be able to: an approval of
+one who was disabled since, or lost the grant, runs nothing (403 `approval_required`), and the
+client files again. Service accounts
 (#522) have no passkey: a human admin will approve in their place. Until they ship, every admin
 API caller is a human account.
 
 **Who reads.** Filing (`approvals.create`) and withdrawing (`approvals.cancel`) take the
 classification of the operation the approval is for: the caller needs every permission it
-declares, and `qauth:admin:security`. Reading (`approvals.get`) needs `approvals.read`, and only
+declares, and `qauth:admin:security`. Filing for an operation that reads state also needs the
+read permission of its area, such as `realms.read`, since the approval shows the values it
+replaces; `users.delete`, which shows its account masked, does not. Reading (`approvals.get`) needs `approvals.read`, and only
 the requester, an account that gave one of its approvals and an account that may still give one
 read an approval. Anyone else gets 404 `not_found`, exactly as for an id that does not exist.
 Listing (`approvals.list`, #1321) needs `approvals.read` too and shows the approvals the caller
@@ -412,7 +417,11 @@ that is no longer open). An approver may decline it instead (`denied`). A consum
 cancelled or denied approval approves nothing. One that expires unused is shown `expired` from
 then on; the `approval-expiry` job, every minute on the `admin` role, stores `expired` on it and
 overwrites its nonce, which changes its version (so a withdrawal naming the old one answers 412).
-No job removes approvals.
+A closed approval is kept for 90 days after it expired, a constant, and then the `approval-purge`
+job, hourly on the `admin` role, deletes it; deleting the account that filed it, or its realm,
+deletes it sooner. From then on it is in no list, and its id answers 404 `not_found`. The audit
+rows below stay; what the approver was shown does not
+([Approval retention](/operate/observability/#approval-retention)).
 
 **What the approver is shown.** The operation, rendered from the request when the approval is
 filed, never from text the requester wrote: every security operation registers a renderer, which
@@ -423,7 +432,10 @@ replaces, from that state, never from the request. The engine refuses the case i
 operation that reads no state shows no `before`, and an approval whose renderer shows one is
 never filed. The approval stores what it rendered, and that is what every reader is
 shown, the approval page included; an operation whose renderer fails on a request files nothing. The
-requester's reason is shown apart, as quoted text. Every string is length-capped, and a control,
+requester's reason is shown apart, as quoted text. A change of the realm policies shows a list by the
+entries it gains and loses, and a value longer than one line over several; one that needs more than
+50 lines is refused (`422`) before it is filed, and by the preview: file it as smaller changes. A new
+service account's keys are shown by their RFC 7638 thumbprints. Every string is length-capped, and a control,
 bidirectional, format or other default-ignorable character in it is shown escaped (`\u{202E}`), as
 is a private-use or unassigned code point and every space but U+0020, a
 backslash doubled and a combining mark past the third on one character escaped, so the text can

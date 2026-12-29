@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import type { SignatureAlgorithm } from '@qauth-labs/core-crypto';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { compactVerify, decodeProtectedHeader, importJWK, type JWK } from 'jose';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import {
@@ -175,9 +176,13 @@ async function kidOf(token: string): Promise<string> {
 }
 
 /** Verify `token` with the keys `signer` accepts, as a verifier would; `false` when none is its key. */
-async function verifies(signer: Signer, token: string): Promise<boolean> {
+async function verifies(
+  signer: Signer,
+  token: string,
+  purpose: 'token_signing' | 'ml_dsa_token_signing' = 'token_signing'
+): Promise<boolean> {
   const { kid, alg } = decodeProtectedHeader(token);
-  const keys = await signer.getVerificationKeys('local', REALM, 'token_signing');
+  const keys = await signer.getVerificationKeys('local', REALM, purpose);
   const found = keys.find((key) => key.kid === kid);
   if (found === undefined) return false;
   await compactVerify(token, await importJWK(found.publicJwk as JWK, alg));
@@ -215,13 +220,14 @@ describe('the scheduled rotation, over a fake clock', () => {
     const report = await w.run();
     expect(report.failures).toEqual([]);
     const [created] = stepOf(report.steps, 'token_signing', 'next_created');
+    assert.isDefined(created);
     expect(created).toMatchObject({ realmId: REALM, activatesAt: T0 + 90 * DAY });
     // Every rotating purpose the realm holds a key of gets one.
     expect(report.steps.map((step) => step.purpose).sort()).toEqual(
       ['cookie_hmac', 'data_at_rest', 'event_signing', 'token_signing'].sort()
     );
 
-    const newKid = created.kind === 'next_created' ? created.keys[0].kid : '';
+    const newKid = created.kind === 'next_created' ? defined(created.keys[0]).kid : '';
     w.clock.now += REFRESH_MS;
     expect(await jwksKids(signer)).toContain(newKid);
     expect(await kidOf(await signer.signJws('local', accessToken(w.clock.now)))).toBe(oldKid);
@@ -230,7 +236,8 @@ describe('the scheduled rotation, over a fake clock', () => {
     expect(verification.map((key) => key.kid)).not.toContain(newKid);
     // The next SET key is in the SSF transmitter's JWKS, for receivers to fetch first.
     const [event] = stepOf(report.steps, 'event_signing', 'next_created');
-    const eventKid = event.kind === 'next_created' ? event.keys[0].kid : '';
+    assert.isDefined(event);
+    const eventKid = event.kind === 'next_created' ? defined(event.keys[0]).kid : '';
     const ssf = await signer.getJwks('local', REALM, 'event_signing');
     expect(ssf.keys.map((key) => key.kid)).toContain(eventKid);
   });
@@ -251,11 +258,11 @@ describe('the scheduled rotation, over a fake clock', () => {
     // Until the switch takes effect, the old key signs on.
     w.clock.now = step.switchAt - 1;
     expect(await kidOf(await signer.signJws('local', accessToken(w.clock.now)))).toBe(
-      step.retired[0].kid
+      defined(step.retired[0]).kid
     );
     w.clock.now = step.switchAt;
     const newToken = await signer.signJws('local', accessToken(w.clock.now));
-    expect(await kidOf(newToken)).toBe(step.activated[0].kid);
+    expect(await kidOf(newToken)).toBe(defined(step.activated[0]).kid);
     expect(await verifies(signer, newToken)).toBe(true);
     expect(await verifies(signer, oldToken)).toBe(true);
   });
@@ -268,14 +275,15 @@ describe('the scheduled rotation, over a fake clock', () => {
     const oldToken = await signer.signJws('local', accessToken(w.clock.now));
     w.clock.now = T0 + 90 * DAY;
     const step = rotatedStep((await w.run()).steps, 'token_signing');
-    const oldKid = step.retired[0].kid;
+    assert.isNotNull(step.retainedUntil);
+    const oldKid = defined(step.retired[0]).kid;
 
-    w.clock.now = step.retainedUntil! - 1;
+    w.clock.now = step.retainedUntil - 1;
     expect(await jwksKids(signer)).toContain(oldKid);
     expect(await verifies(signer, oldToken)).toBe(true);
 
-    w.clock.now = step.retainedUntil!;
-    expect(step.retainedUntil! - T0).toBeLessThanOrEqual(104 * DAY + KEY_ACTIVATION_DELAY_MS);
+    w.clock.now = step.retainedUntil;
+    expect(step.retainedUntil - T0).toBeLessThanOrEqual(104 * DAY + KEY_ACTIVATION_DELAY_MS);
     expect(await jwksKids(signer)).not.toContain(oldKid);
     expect(await verifies(signer, oldToken)).toBe(false);
     // Repeating the run changes nothing.
@@ -318,6 +326,7 @@ describe('the scheduled rotation, over a fake clock', () => {
 
     w.clock.now = T0 + 83 * DAY;
     const [created] = stepOf((await w.run()).steps, 'token_signing', 'next_created');
+    assert.isDefined(created);
     expect(created.kind === 'next_created' && created.keys.map((key) => key.algorithm)).toEqual([
       'EdDSA',
       'ML-DSA-65',
@@ -326,6 +335,7 @@ describe('the scheduled rotation, over a fake clock', () => {
     w.clock.now = T0 + 90 * DAY;
     const callsBefore = w.keys.calls.length;
     const step = rotatedStep((await w.run()).steps, 'token_signing');
+    assert.isNotNull(step.retainedUntil);
     expect(step.activated.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
     expect(step.retired.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
     // All four moves ran in the one transaction of the token_signing step.
@@ -337,8 +347,8 @@ describe('the scheduled rotation, over a fake clock', () => {
       T0 + 83 * DAY + REFRESH_MS,
       step.switchAt - 1,
       step.switchAt,
-      step.retainedUntil! - 1,
-      step.retainedUntil!,
+      step.retainedUntil - 1,
+      step.retainedUntil,
     ]) {
       w.clock.now = at;
       for (const pair of await pairsShown())
@@ -357,7 +367,7 @@ describe('the scheduled rotation, over a fake clock', () => {
     expect(await kidOf(before.token)).toBe(
       step.retired.find((key) => key.algorithm === 'EdDSA')?.kid
     );
-    expect(await kidOf(after.token)).toBe(step.activated[0].kid);
+    expect(await kidOf(after.token)).toBe(defined(step.activated[0]).kid);
   });
 
   it('keeps a realm’s ML-DSA-87 partner through the scheduled rotation (#1198)', async () => {
@@ -366,6 +376,7 @@ describe('the scheduled rotation, over a fake clock', () => {
 
     w.clock.now = T0 + 83 * DAY;
     const [created] = stepOf((await w.run()).steps, 'token_signing', 'next_created');
+    assert.isDefined(created);
     expect(created.kind === 'next_created' && created.keys.map((key) => key.algorithm)).toEqual([
       'EdDSA',
       'ML-DSA-87',
@@ -381,9 +392,9 @@ describe('the scheduled rotation, over a fake clock', () => {
     const signed = await signer.signHybrid('local', { realmId, typ, claims });
     expect(signed.pqcAlg).toBe('ML-DSA-87');
     expect(decodeProtectedHeader(signed.token)).toMatchObject({
-      kid: step.activated[0].kid,
+      kid: defined(step.activated[0]).kid,
       pqc_alg: 'ML-DSA-87',
-      pqc_kid: step.activated[1].kid,
+      pqc_kid: defined(step.activated[1]).kid,
     });
   });
 
@@ -393,6 +404,7 @@ describe('the scheduled rotation, over a fake clock', () => {
 
     w.clock.now = T0 + 83 * DAY;
     const [created] = stepOf((await w.run()).steps, 'token_signing', 'next_created');
+    assert.isDefined(created);
     expect(created.kind === 'next_created' && created.keys.map((key) => key.algorithm)).toEqual([
       'EdDSA',
       'ML-DSA-65',
@@ -416,10 +428,41 @@ describe('the scheduled rotation, over a fake clock', () => {
     const { realmId, typ, claims } = accessToken(w.clock.now);
     const signed = await signer.signHybrid('local', { realmId, typ, claims });
     expect(decodeProtectedHeader(signed.token)).toMatchObject({
-      kid: step.activated[0].kid,
-      pqc_kid: step.activated[1].kid,
-      pqc_hbs_kid: step.activated[2].kid,
+      kid: defined(step.activated[0]).kid,
+      pqc_kid: defined(step.activated[1]).kid,
+      pqc_hbs_kid: defined(step.activated[2]).kid,
     });
+  });
+
+  it('drops the SLH-DSA key only through a next set made by hand under a mode that names none', async () => {
+    const w = await world({ hybrid: true, hashBased: true });
+
+    // `keys:create --status next` under a mode without the suffix.
+    w.clock.now = T0 + 10 * DAY;
+    const created = await w.factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+      status: 'next',
+    });
+    expect(created.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
+
+    w.clock.now = T0 + 90 * DAY;
+    const step = rotatedStep((await w.run()).steps, 'token_signing');
+    expect(step.activated.map((key) => key.kid)).toEqual(created.map((key) => key.kid));
+    expect(step.retired.map((key) => key.algorithm).sort()).toEqual([
+      'EdDSA',
+      'ML-DSA-65',
+      'SLH-DSA-SHA2-128f',
+    ]);
+
+    // The next scheduled set has none either.
+    w.clock.now = step.switchAt + 83 * DAY;
+    const [next] = stepOf((await w.run()).steps, 'token_signing', 'next_created');
+    assert.isDefined(next);
+    expect(next.kind === 'next_created' && next.keys.map((key) => key.algorithm)).toEqual([
+      'EdDSA',
+      'ML-DSA-65',
+    ]);
   });
 
   it('switches a realm to ML-DSA-87 only through a new pair, and retires the ML-DSA-65 partner with its lead (#1198)', async () => {
@@ -465,18 +508,19 @@ describe('the scheduled rotation, over a fake clock', () => {
     const after = await signer.signHybrid('local', request());
     expect(decodeProtectedHeader(before.token)).toMatchObject({
       pqc_alg: 'ML-DSA-65',
-      pqc_kid: oldPair[1].kid,
+      pqc_kid: defined(oldPair[1]).kid,
     });
     expect(before.pqcAlg).toBe('ML-DSA-65');
     expect(decodeProtectedHeader(after.token)).toMatchObject({
       pqc_alg: 'ML-DSA-87',
-      pqc_kid: created[1].kid,
+      pqc_kid: defined(created[1]).kid,
     });
     expect(after.pqcAlg).toBe('ML-DSA-87');
 
     // The next scheduled pair keeps the new choice.
     w.clock.now = step.switchAt + 83 * DAY;
     const [next] = stepOf((await w.run()).steps, 'token_signing', 'next_created');
+    assert.isDefined(next);
     expect(next.kind === 'next_created' && next.keys.map((key) => key.algorithm)).toEqual([
       'EdDSA',
       'ML-DSA-87',
@@ -498,7 +542,7 @@ describe('the scheduled rotation, over a fake clock', () => {
 
     w.clock.now = T0 + 107 * DAY;
     const step = rotatedStep((await w.run()).steps, 'token_signing');
-    expect(step.retired[0].kid).toBe(oldKid);
+    expect(step.retired[0]?.kid).toBe(oldKid);
   });
 
   it('rotates once when two nodes run the job at the same time', async () => {
@@ -557,22 +601,23 @@ describe('the scheduled rotation, over a fake clock', () => {
     w.clock.now = T0 + 90 * DAY;
     const step = rotatedStep((await w.run()).steps, 'cookie_hmac');
     expect(step.retainedUntil).toBe(step.switchAt + 14 * DAY);
+    assert.isNotNull(step.retainedUntil);
 
     // Before the switch: the old key signs, the new one already verifies.
     w.clock.now = step.switchAt - 1;
     const during = await signer.getCookieSecrets('local', REALM);
     expect(during.current.kid).toBe(first.current.kid);
-    expect(during.previous?.kid).toBe(step.activated[0].kid);
+    expect(during.previous?.kid).toBe(defined(step.activated[0]).kid);
 
     w.clock.now = step.switchAt;
     const after = await signer.getCookieSecrets('local', REALM);
-    expect(after.current.kid).toBe(step.activated[0].kid);
+    expect(after.current.kid).toBe(defined(step.activated[0]).kid);
     expect(after.previous?.kid).toBe(first.current.kid);
     expect(after.previous?.secret.equals(first.current.secret)).toBe(true);
 
-    w.clock.now = step.retainedUntil! - 1;
+    w.clock.now = step.retainedUntil - 1;
     expect((await signer.getCookieSecrets('local', REALM)).previous?.kid).toBe(first.current.kid);
-    w.clock.now = step.retainedUntil!;
+    w.clock.now = step.retainedUntil;
     expect((await signer.getCookieSecrets('local', REALM)).previous).toBeNull();
     // A cookie that names the old key finds it no more, even on a forced read.
     expect(
@@ -613,8 +658,8 @@ describe('the scheduled rotation, over a fake clock', () => {
       context: 'test:1',
     });
     // The second part of a ciphertext names the key that sealed it.
-    expect(sealed.split('.')[1]).toBe(step.retired[0].kid);
-    expect(resealed.split('.')[1]).toBe(step.activated[0].kid);
+    expect(sealed.split('.')[1]).toBe(defined(step.retired[0]).kid);
+    expect(resealed.split('.')[1]).toBe(defined(step.activated[0]).kid);
     expect(
       (
         await signer.decrypt('local', { realmId: REALM, ciphertext: sealed, context: 'test:1' })
@@ -637,12 +682,13 @@ describe('the scheduled rotation, over a fake clock', () => {
     w.clock.now = T0 + 90 * DAY;
     const step = rotatedStep((await w.run()).steps, 'data_at_rest');
     expect(step.retainedUntil).toBe(step.switchAt + DAY);
+    assert.isNotNull(step.retainedUntil);
 
-    w.clock.now = step.retainedUntil! - 1;
+    w.clock.now = step.retainedUntil - 1;
     expect((await signer.decrypt('local', { realmId: REALM, ciphertext: sealed })).toString()).toBe(
       'short-lived'
     );
-    w.clock.now = step.retainedUntil!;
+    w.clock.now = step.retainedUntil;
     await expect(signer.decrypt('local', { realmId: REALM, ciphertext: sealed })).rejects.toThrow();
   });
 
@@ -689,7 +735,7 @@ describe('the scheduled rotation, over a fake clock', () => {
       'event_signing',
       'token_signing',
     ]);
-    expect(report.failures[0].error).toBeInstanceOf(TypeError);
+    expect(report.failures[0]?.error).toBeInstanceOf(TypeError);
   });
 
   it('stops between purposes when the run is aborted', async () => {
@@ -1163,7 +1209,7 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
         activatesAt: T0 + 17 * DAY,
       },
     ]);
-    const newKid = record.next[0].keys[0].kid;
+    const newKid = defined(defined(record.next[0]).keys[0]).kid;
     expect(stored(w, 'token_signing')).toEqual([
       { kid: oldKid, algorithm: 'EdDSA', status: 'active' },
       { kid: newKid, algorithm: 'EdDSA', status: 'next' },
@@ -1206,6 +1252,7 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
     w.clock.now = T0 + 83 * DAY;
     const job = await w.run();
     const [created] = stepOf(job.steps, 'event_signing', 'next_created');
+    assert.isDefined(created);
     const waiting = await rotateNow(w, 'event_signing');
     expect(waiting.next).toEqual([
       {
@@ -1232,6 +1279,7 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
       purpose: 'token_signing',
       status: 'next',
     });
+    assert.isDefined(made);
     expect(made.activateAt).toBeNull();
     // No approval cut the period short, so its window alone does not switch it (#542).
     w.clock.now = T0 + 17 * DAY;
@@ -1265,13 +1313,13 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
       },
     });
     expect(record.next).toHaveLength(1);
-    expect(record.next[0].keys.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
+    expect(record.next[0]?.keys.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
     expect(steps).toEqual([
       {
         kind: 'next_created',
         realmId: REALM,
         purpose: 'token_signing',
-        keys: record.next[0].keys,
+        keys: defined(record.next[0]).keys,
         activatesAt: T0 + 8 * DAY,
       },
     ]);
@@ -1279,12 +1327,14 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
       (row) => row.key.purpose === 'token_signing' && row.key.status === 'next'
     );
     expect(next).toHaveLength(2);
-    expect(next[0].key.pairId).not.toBeNull();
-    expect(next[0].key.pairId).toBe(next[1].key.pairId);
+    expect(defined(next[0]).key.pairId).not.toBeNull();
+    expect(next[0]?.key.pairId).toBe(defined(next[1]).key.pairId);
 
     w.clock.now = T0 + 8 * DAY;
     const step = rotatedStep((await w.run()).steps, 'token_signing');
-    expect(step.activated.map((key) => key.kid)).toEqual(record.next[0].keys.map((key) => key.kid));
+    expect(step.activated.map((key) => key.kid)).toEqual(
+      defined(record.next[0]).keys.map((key) => key.kid)
+    );
     expect(step.retired.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
   });
 
@@ -1294,7 +1344,7 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
 
     const record = await rotateNow(w, 'token_signing');
 
-    expect(record.next[0].keys.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-87']);
+    expect(record.next[0]?.keys.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-87']);
   });
 
   it('calls the audit hook once per operation, with the actor and the approval id, in its transaction', async () => {
@@ -1314,7 +1364,7 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
       },
     });
     expect(audits).toHaveLength(1);
-    const [{ entry, tx }] = audits;
+    const { entry, tx } = defined(audits[0]);
     expect(entry).toBe(record);
     expect(entry).toMatchObject({
       operation: 'keys.rotate',
@@ -1334,7 +1384,7 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
     );
     await rotateNow(w, 'cookie_hmac', { onAudit: again });
     expect(again).toHaveBeenCalledTimes(1);
-    expect(again.mock.calls[0][0]).toMatchObject({ next: [{ created: false }] });
+    expect(again.mock.calls[0]?.[0]).toMatchObject({ next: [{ created: false }] });
   });
 
   it('runs inside the caller’s transaction when it is given one, and in its own otherwise (#1510)', async () => {
@@ -1570,6 +1620,7 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
 
     // The new key signs at once, with no pre-publication.
     const [replacement] = record.replacements;
+    assert.isDefined(replacement);
     expect(tokenKeys(w, 'active')).toMatchObject([
       { kid: replacement.kid, activateAt: T0 + 10 * DAY, publishAt: T0 + 10 * DAY },
     ]);
@@ -1596,7 +1647,7 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     const denylist = createKidDenylist({
       load: async () => ({
         entries: w.keys.denied.map((entry) => {
-          const [realmId, kid] = entry.split(' ');
+          const [realmId = '', kid = ''] = entry.split(' ');
           return { realmId, kid };
         }),
         complete: true,
@@ -1623,13 +1674,13 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     expect(await verifies(signer, oldToken)).toBe(false);
     expect(await jwksKids(signer)).not.toContain(oldKid);
     expect(await kidOf(await signer.signJws('local', accessToken(w.clock.now)))).toBe(
-      record.replacements[0].kid
+      defined(record.replacements[0]).kid
     );
     const readerKids = (await reader.getJwks('local', REALM)).keys.map((key) => key.kid);
     expect(readerKids).not.toContain(oldKid);
-    expect(readerKids).toContain(record.replacements[0].kid);
+    expect(readerKids).toContain(defined(record.replacements[0]).kid);
     const verification = await reader.getVerificationKeys('local', REALM, 'token_signing');
-    expect(verification.map((key) => key.kid)).toEqual([record.replacements[0].kid]);
+    expect(verification.map((key) => key.kid)).toEqual([defined(record.replacements[0]).kid]);
     // A node without the denylist holds the key until its next refresh.
     expect(await verifies(stale, oldToken)).toBe(true);
     w.clock.now += REFRESH_MS;
@@ -1647,7 +1698,7 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
       const denylist = createKidDenylist({
         load: async () => ({
           entries: w.keys.denied.map((entry) => {
-            const [realmId, kid] = entry.split(' ');
+            const [realmId = '', kid = ''] = entry.split(' ');
             return { realmId, kid };
           }),
           complete: true,
@@ -1695,9 +1746,9 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
 
       const token = await signing;
       const header = decodeProtectedHeader(token);
-      expect(header.kid).toBe(record.replacements[0].kid);
+      expect(header.kid).toBe(defined(record.replacements[0]).kid);
       if (hybrid) {
-        expect(header['pqc_kid']).toBe(record.replacements[1].kid);
+        expect(header['pqc_kid']).toBe(defined(record.replacements[1]).kid);
         expect(record.retired.map((key) => key.kid)).not.toContain(header['pqc_kid']);
       }
       expect(await verifies(signer, token)).toBe(true);
@@ -1756,8 +1807,8 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     expect(active.map((key) => key.kid).sort()).toEqual(
       record.replacements.map((key) => key.kid).sort()
     );
-    expect(active[0].pairId).not.toBeNull();
-    expect(active[0].pairId).toBe(active[1].pairId);
+    expect(defined(active[0]).pairId).not.toBeNull();
+    expect(active[0]?.pairId).toBe(defined(active[1]).pairId);
     const signer = w.signer(0);
     expect(await jwksKids(signer)).not.toContain(lead);
     expect(await jwksKids(signer)).not.toContain(companion);
@@ -1796,6 +1847,7 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
       purpose: 'token_signing',
       status: 'next',
     });
+    assert.isDefined(next);
 
     const record = await retireNow(w, next.kid);
     expect(record).toMatchObject({
@@ -1814,6 +1866,7 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     w.clock.now = T0 + 90 * DAY;
     const step = rotatedStep((await w.run()).steps, 'token_signing');
     const [old] = step.retired;
+    assert.isDefined(old);
     w.clock.now = step.switchAt + DAY;
     const current = activeKid(w);
 
@@ -1838,13 +1891,13 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     const signer = w.signer(0);
     // Until the switch takes effect, the retired key signs.
     expect(await kidOf(await signer.signJws('local', accessToken(w.clock.now)))).toBe(
-      step.retired[0].kid
+      defined(step.retired[0]).kid
     );
 
-    const record = await retireNow(w, step.retired[0].kid);
+    const record = await retireNow(w, defined(step.retired[0]).kid);
     expect(record.replacements).toEqual([]);
     expect(await kidOf(await signer.signJws('local', accessToken(w.clock.now)))).toBe(
-      step.activated[0].kid
+      defined(step.activated[0]).kid
     );
   });
 
@@ -1856,7 +1909,7 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     const step = rotatedStep((await w.run()).steps, 'token_signing');
     expect(step.switchAt).toBeGreaterThan(w.clock.now);
 
-    const record = await retireNow(w, step.activated[0].kid);
+    const record = await retireNow(w, defined(step.activated[0]).kid);
     // A signer with no outgoing key, or a clock ahead, signs with it already.
     expect(record.signedSince).toBe(step.switchAt - w.rotation.settings.activationDelayMs);
     expect(record.signedSince).toBeLessThanOrEqual(record.retiredAt);
@@ -1919,6 +1972,7 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     w.clock.now = T0 + 83 * DAY;
     await w.run();
     const [waiting] = tokenKeys(w, 'next');
+    assert.isDefined(waiting);
     const record = await retireNow(w, activeKid(w));
     expect(tokenKeys(w, 'next').map((key) => key.kid)).toEqual([waiting.kid]);
     // The replacement starts a period of its own; the waiting key switches in after it.
@@ -1926,7 +1980,7 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     const report = await w.run();
     expect(report.failures).toEqual([]);
     expect(stepOf(report.steps, 'token_signing', 'rotated')).toEqual([]);
-    expect(activeKid(w)).toBe(record.replacements[0].kid);
+    expect(activeKid(w)).toBe(defined(record.replacements[0]).kid);
   });
 
   it('runs inside the caller’s transaction when it is given one (#1510)', async () => {
@@ -1949,8 +2003,8 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
       },
     });
     expect(hooked).toHaveLength(1);
-    expect(hooked[0].record).toBe(record);
-    expect(approval.uses).toEqual([{ digest: record.operationDigest, tx: hooked[0].tx }]);
+    expect(hooked[0]?.record).toBe(record);
+    expect(approval.uses).toEqual([{ digest: record.operationDigest, tx: defined(hooked[0]).tx }]);
     expect(record.approvalId).toBe(approval.id);
 
     const other = await world();
@@ -1982,11 +2036,55 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     expect(snapshot(w)).toEqual(before);
   });
 
+  it('retires a key of plain ML-DSA tokens at once, and replaces it with one of its purpose and parameter set', async () => {
+    const w = await world({ hybrid: true });
+    for (const algorithm of ['ML-DSA-87', 'ML-DSA-65'] as const) {
+      await w.factory.createKey({ realmId: REALM, purpose: 'ml_dsa_token_signing', algorithm });
+    }
+    const plain = (status: string) =>
+      w.keys.rows
+        .filter((row) => row.key.purpose === 'ml_dsa_token_signing' && row.key.status === status)
+        .map((row) => row.key);
+    const others = () =>
+      snapshot(w).rows.filter((row) => !plain('active').some((key) => key.kid === row.kid));
+    const [retiring] = plain('active').filter((key) => key.algorithm === 'ML-DSA-65');
+    const [kept] = plain('active').filter((key) => key.algorithm === 'ML-DSA-87');
+    assert.isDefined(retiring);
+    assert.isDefined(kept);
+    const tokenKeysBefore = others();
+    const signer = w.signer(0);
+    const token = await signer.signJws('local', {
+      ...accessToken(w.clock.now),
+      algorithm: 'ML-DSA-65',
+    });
+    expect(await kidOf(token)).toBe(retiring.kid);
+    expect(await verifies(signer, token, 'ml_dsa_token_signing')).toBe(true);
+
+    const record = await retireNow(w, retiring.kid);
+    expect(record).toMatchObject({
+      purpose: 'ml_dsa_token_signing',
+      kid: retiring.kid,
+      retired: [{ kid: retiring.kid, algorithm: 'ML-DSA-65', previousStatus: 'active' }],
+      replacements: [{ algorithm: 'ML-DSA-65' }],
+    });
+    expect(record.replacements).toHaveLength(1);
+    expect(plain('compromised').map((key) => key.kid)).toEqual([retiring.kid]);
+    expect(plain('active').map((key) => key.kid)).toEqual(
+      expect.arrayContaining([kept.kid, record.replacements[0]?.kid])
+    );
+    expect(w.keys.denied).toEqual([`${REALM} ${retiring.kid}`]);
+    expect(await jwksKids(signer)).not.toContain(retiring.kid);
+    expect(await verifies(signer, token, 'ml_dsa_token_signing')).toBe(false);
+    // The keys of the realm's other tokens stay as they were.
+    expect(others().filter((row) => row.kid !== retiring.kid)).toEqual(tokenKeysBefore);
+  });
+
   it('refuses a key of another purpose, with the approval unused', async () => {
     const w = await world();
     const [eventKey] = w.keys.rows.filter(
       (row) => row.key.purpose === 'event_signing' && row.key.status === 'active'
     );
+    assert.isDefined(eventKey);
     const before = snapshot(w);
     const approval = approvalOf({ realmId: REALM, kid: eventKey.key.kid });
     await expect(retireNow(w, eventKey.key.kid, { approval })).rejects.toMatchObject({

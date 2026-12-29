@@ -11,6 +11,7 @@ import {
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
   createLocalJWKSet,
@@ -21,6 +22,7 @@ import {
 } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   createDatabaseUsers,
   databaseUrlAs,
@@ -308,7 +310,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
         [E2E_REALM_NAME]
       );
       for (const app of processes) app.realmHostCache.clear();
-      return { app: processes[0], realmId: rows[0].id };
+      return { app: defined(processes[0]), realmId: defined(rows[0]).id };
     }
 
     /**
@@ -431,7 +433,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
       realmId: string,
       userId: string
     ): Promise<string> {
-      return app.jwtUtils.signAccessToken(
+      return signTestAccessToken(
+        app,
         { id: realmId },
         {
           sub: userId,
@@ -592,7 +595,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
            VALUES ($1, $2, $3, '["pwd"]', $4) RETURNING id::text AS id`,
           [realmId, user.userId, Date.now(), Date.now() + 3_600_000]
         );
-        sids.push(rows[0].id);
+        sids.push(defined(rows[0]).id);
       }
       const token = await app.repositories.refreshTokens.create({
         userId: user.userId,
@@ -737,7 +740,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
          WHERE destination_kind = 'ssf' AND destination_id = $1`,
         [otherStream]
       );
-      expect(rows.rows[0].count).toBe(0);
+      expect(rows.rows[0]?.count).toBe(0);
       expect(otherReceiver.requests).toHaveLength(0);
     });
 
@@ -786,7 +789,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
          WHERE destination_kind = 'ssf' AND destination_id = $1`,
         [otherStream]
       );
-      expect(rows.rows[0].count).toBe(0);
+      expect(rows.rows[0]?.count).toBe(0);
       expect(otherReceiver.requests).toHaveLength(0);
     });
 
@@ -964,6 +967,124 @@ describe.each<Deployment>(['one process', 'split roles'])(
       await sweep();
       expect(await subjectsOf(streamId)).toEqual([]);
     });
+
+    it.each(['enabled', 'paused'] as const)(
+      'sends nothing about a user after the sweep saw their withdrawn consent: stream %s',
+      async (status) => {
+        const { app, realmId } = await boot();
+        const who = await newReceiver(app, realmId);
+        const streamId = await createStream(app, who);
+        const user = await newUser(app, realmId, who.id);
+        const added = await addSubject(app, who, streamId, userSubject(user.userId));
+        expect(added.statusCode, added.body).toBe(200);
+        await fanOutStarted(realmId);
+        const setStatus = async (next: 'enabled' | 'paused') => {
+          const set = await call(app, who, '/ssf/status', { stream_id: streamId, status: next });
+          expect(set.statusCode, set.body).toBe(200);
+        };
+        const fannedOut = async (eventId: string) => {
+          await vi.waitFor(
+            async () => {
+              const { rows } = await ownerPool().query<{ passed: boolean }>(
+                `SELECT (e.xid, e.seq) <= (p.xid, p.seq) AS passed
+                   FROM events e JOIN event_delivery_positions p
+                     ON p.realm_id = e.realm_id AND p.destination_kind = 'ssf'
+                  WHERE e.id = $1`,
+                [eventId]
+              );
+              expect(rows[0]?.passed).toBe(true);
+            },
+            { timeout: 20_000, interval: 100 }
+          );
+        };
+        if (status === 'paused') await setStatus('paused');
+
+        // The user withdraws the consent; its SET is delivered, or held.
+        const withdrawn = await app.inject({
+          method: 'DELETE',
+          url: `/account/v1-rc.1/consents/${user.consent?.id}`,
+          headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
+        });
+        expect(withdrawn.statusCode, withdrawn.body).toBeLessThan(300);
+        const withdrawal = (await eventIdOf(
+          'urn:qauth:event:consent.revoked:v1-rc.0',
+          user.userId
+        )) as string;
+        await fannedOut(withdrawal);
+        if (status === 'enabled') {
+          await vi.waitFor(
+            async () =>
+              expect(await deliveryOf(streamId, withdrawal)).toMatchObject({ status: 'delivered' }),
+            { timeout: 20_000, interval: 100 }
+          );
+        }
+        expect(
+          await app.repositories.ssfStreams.isRelatedUser(realmId, who.id, user.userId, Date.now())
+        ).toBe(false);
+        // The hourly job runs.
+        await app.repositories.ssfStreams.sweepUserSubjects(Date.now());
+        const subjectsAfterSweep = (await subjectsOf(streamId)).length;
+
+        // Later, the user signs out of a session they had at QAuth.
+        const session = await app.sessionService.create({
+          realmId,
+          userId: user.userId,
+          authTime: Date.now(),
+          amr: ['pwd'],
+          ipAddress: null,
+          userAgent: null,
+        });
+        const ended = await app.inject({
+          method: 'POST',
+          url: '/account/v1-rc.1/sessions/end-all',
+          headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
+          payload: {},
+        });
+        expect(ended.statusCode, ended.body).toBeLessThan(300);
+        expect(await app.sessionService.get({ realmId, sid: session.sid })).toBeNull();
+        const { rows: later } = await ownerPool().query<{ id: string; type: string }>(
+          `SELECT id::text AS id, type FROM events
+            WHERE subject_id = $1 AND seq > (SELECT seq FROM events WHERE id = $2) ORDER BY seq`,
+          [user.userId, withdrawal]
+        );
+        expect(later.length).toBeGreaterThan(0);
+        for (const event of later) await fannedOut(event.id);
+        const queuedLater: string[] = [];
+        for (const event of later) {
+          if ((await deliveryOf(streamId, event.id)) !== undefined) queuedLater.push(event.type);
+        }
+
+        // The receiver enables the stream; the held rows' next look is brought
+        // forward rather than waited for.
+        if (status === 'paused') {
+          await setStatus('enabled');
+          await ownerPool().query(
+            `UPDATE event_deliveries SET next_attempt_at = 0
+              WHERE destination_id = $1 AND status = 'pending'`,
+            [streamId]
+          );
+        }
+        await vi.waitFor(
+          async () => {
+            const { rows } = await ownerPool().query(
+              `SELECT 1 FROM event_deliveries WHERE destination_id = $1 AND status = 'pending'`,
+              [streamId]
+            );
+            expect(rows).toEqual([]);
+          },
+          { timeout: 20_000, interval: 100 }
+        );
+        const received = (await deliveredSets(app, receiver, who.clientId)).map((set) =>
+          Object.keys(set.claims['events'] as object).join()
+        );
+        expect({ subjectsAfterSweep, queuedLater, received: received.sort() }).toEqual({
+          subjectsAfterSweep: status === 'enabled' ? 0 : expect.any(Number),
+          queuedLater: [],
+          received: [TOKEN_CLAIMS_CHANGE],
+        });
+      },
+      90_000
+    );
 
     // Decided 2026-10-31: a resource server relates to the users who hold a
     // live token for it, beside the users of its own client.

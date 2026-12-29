@@ -35,7 +35,7 @@ describe('eventDeliveryGrantStatements', () => {
         'backchannel_logout_session_required',
         'id_token_signed_response_alg',
       ],
-      ssf_stream_subjects: ['stream_id', 'event_subject_type', 'event_subject_id'],
+      ssf_stream_subjects: ['stream_id', 'event_subject_type', 'event_subject_id', 'ended_at'],
       webhook_subscriptions: ['id', 'realm_id', 'url', 'event_types', 'categories', 'enabled'],
     });
     // Never a subscription's secret reference: the signer alone resolves it.
@@ -57,7 +57,7 @@ describe('eventDeliveryGrantStatements', () => {
       'GRANT SELECT ON TABLE "ssf_streams" TO "qauth_delivery"',
       'GRANT SELECT ("id", "ssf_transmitter_enabled", "issuer", "name") ON TABLE "realms" TO "qauth_delivery"',
       'GRANT SELECT ("id", "enabled", "suspended", "scopes", "realm_id", "client_id", "backchannel_logout_uri", "backchannel_logout_uri_source", "backchannel_logout_session_required", "id_token_signed_response_alg") ON TABLE "oauth_clients" TO "qauth_delivery"',
-      'GRANT SELECT ("stream_id", "event_subject_type", "event_subject_id") ON TABLE "ssf_stream_subjects" TO "qauth_delivery"',
+      'GRANT SELECT ("stream_id", "event_subject_type", "event_subject_id", "ended_at") ON TABLE "ssf_stream_subjects" TO "qauth_delivery"',
       'GRANT SELECT ("id", "realm_id", "url", "event_types", "categories", "enabled") ON TABLE "webhook_subscriptions" TO "qauth_delivery"',
       'GRANT EXECUTE ON FUNCTION "events_admin_chain_head"(uuid), "events_own_row"(uuid), "webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer), "events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea) TO "qauth_delivery"',
     ]);

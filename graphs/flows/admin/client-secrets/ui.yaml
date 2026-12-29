@@ -21,6 +21,7 @@ status: captured
 title: The secrets of a client's Credentials tab in the admin console
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ClientSecrets.task }
 changes: { key: ClientSecrets.changes }
 samples:
@@ -195,6 +196,7 @@ nodes:
     type: action
     component: Button
     role: button
+    intent: destructive
     name: { key: ClientSecrets.retireLabel, params: { label: row.label } }
     text: { key: ClientSecrets.retire }
     emits: RETIRE
@@ -337,8 +339,12 @@ nodes:
 
 edges:
   - { labelledBy: [revealDialog, revealTitle] }
+  - { returnsFocus: [revealDialog, doneNotice] }
 
 rules:
+  - id: the-secret-leaves-with-the-page
+    rule: >-
+      The secret leaves the page as the browser leaves it: a page that Back restores says the value is gone.
   - id: a-secret-is-shown-once
     rule: >-
       A new secret's value is shown once, in a dialog Escape and the backdrop do not close, and is dropped when it

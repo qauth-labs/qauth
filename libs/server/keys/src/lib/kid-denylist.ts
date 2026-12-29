@@ -21,8 +21,10 @@
  * replaces it, keeping only the `kid`s the node learned after that read
  * began, which the read may have missed: so a `kid` that only the cache
  * named, and the table never held, is dropped by the next database read
- * that began after the node learned it. The table never removes a `kid` (a
- * realm's deletion takes its rows, and its keys, with it).
+ * that began after the node learned it. The database names a `kid`
+ * for 30 days after its retirement, far longer than any node keeps a key or
+ * any access token lives; after that the key is refused as what the store
+ * says it is, compromised.
  *
  * The key readers (the in-process signer, the published-key reader) watch the
  * copy's {@link KidDenylistView.revision}: when it changes, they drop the key

@@ -22,6 +22,7 @@ status: captured
 title: The admin console's service accounts page
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: ServiceAccounts.task }
 changes: { key: ServiceAccounts.changes }
 samples:
@@ -700,7 +701,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name:
       { key: ServiceAccounts.toggleLabel, params: { state: row.state, serviceAccount: row.name } }
     text: { key: ServiceAccounts.toggleOpen, params: { state: row.state } }
@@ -741,7 +742,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name: { key: ServiceAccounts.deleteLabel, params: { serviceAccount: row.name } }
     text: { key: ServiceAccounts.deleteOpen }
     emits: DELETE
@@ -974,7 +975,7 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     name:
       {
         key: ServiceAccounts.removeIssuerLabel,

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 /** Every module an entry reaches through its static imports: its files and its packages. */
 function moduleGraph(entry: string): { files: string[]; packages: Set<string> } {
@@ -17,12 +17,13 @@ function moduleGraph(entry: string): { files: string[]; packages: Set<string> } 
       /(?:^|\n)\s*(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]/g
     )) {
       const specifier = match[1] ?? match[2];
+      assert.isDefined(specifier);
       if (specifier.startsWith('.')) pending.push(resolveFile(dirname(file), specifier));
       else
         packages.add(
           specifier.startsWith('@')
             ? specifier.split('/').slice(0, 2).join('/')
-            : specifier.split('/')[0]
+            : (specifier.split('/')[0] ?? specifier)
         );
     }
   }

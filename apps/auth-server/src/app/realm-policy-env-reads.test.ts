@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 import { CONFIG_KEY_REGISTRY } from '@qauth-labs/server-config';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import * as ts from 'typescript/ast';
 import { API } from 'typescript/sync';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -113,14 +114,12 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
       ['REQUIRE_VERIFIED_ACCOUNT', 'accounts.requireVerifiedAccount'],
       ['REQUIRE_EMAIL_VERIFIED', 'accounts.requireVerifiedAccount'],
       ['PASSWORD_MIN_SCORE', 'password.minScore'],
-      ['FAILED_LOGIN_TRACKING_ENABLED', 'bruteForce.enabled'],
       ['FAILED_LOGIN_MAX_ATTEMPTS', 'bruteForce.maxAttempts'],
-      ['FAILED_LOGIN_WINDOW', 'bruteForce.windowSeconds'],
       ['FAILED_LOGIN_LOCKOUT_DURATION', 'bruteForce.lockoutSeconds'],
       ['EMAIL_VERIFICATION_TOKEN_EXPIRY', 'mail.verificationTokenExpirySeconds'],
       ['EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND', 'mail.invalidateExistingTokensOnResend'],
     ]) {
-      expect(keys.get(key), key).toBe(path);
+      expect(keys.get(defined(key)), key).toBe(path);
     }
   });
 
@@ -131,7 +130,7 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
       ['CIMD_TRUST_POLICY', 'registration.cimd.trustPolicy'],
       ['CIMD_TRUSTED_DOMAINS', 'registration.cimd.trustedDomains'],
     ]) {
-      expect(keys.get(key), key).toBe(path);
+      expect(keys.get(defined(key)), key).toBe(path);
     }
     for (const key of [
       'CIMD_CACHE_DEFAULT_TTL',
@@ -144,19 +143,19 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
   });
 
   it('finds a read in each form it looks for, and nothing in a comment, a message or a write', () => {
-    const watched = new Set(['PASSWORD_MIN_SCORE', 'FAILED_LOGIN_WINDOW']);
+    const watched = new Set(['PASSWORD_MIN_SCORE', 'FAILED_LOGIN_MAX_ATTEMPTS']);
 
     expect(
       readsIn(
         [
           'const a = env.PASSWORD_MIN_SCORE;',
-          "const b = env['FAILED_LOGIN_WINDOW'];",
+          "const b = env['FAILED_LOGIN_MAX_ATTEMPTS'];",
           'const { PASSWORD_MIN_SCORE } = env;',
-          'const { FAILED_LOGIN_WINDOW: window } = process.env;',
+          'const { FAILED_LOGIN_MAX_ATTEMPTS: attempts } = process.env;',
           'const c = process.env.PASSWORD_MIN_SCORE;',
-          'const d = env?.FAILED_LOGIN_WINDOW;',
+          'const d = env?.FAILED_LOGIN_MAX_ATTEMPTS;',
           'const e = env[`PASSWORD_MIN_SCORE`];',
-          'function f({ FAILED_LOGIN_WINDOW }: Env) {}',
+          'function f({ FAILED_LOGIN_MAX_ATTEMPTS }: Env) {}',
         ].join('\n'),
         watched
       ).map((read) => read.line)

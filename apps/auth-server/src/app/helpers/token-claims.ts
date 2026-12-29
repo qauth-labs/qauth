@@ -6,11 +6,11 @@ import {
   readsAccess,
   type StoredTokenMapper,
 } from '@qauth-labs/shared-claim-mappers';
-import { IMPORTED_PROFILE_SOURCE, profileSourceOf } from '@qauth-labs/shared-user-profile';
+import { assertedProfileValue } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 
-import { fittingAudiences } from './mapped-audiences';
-import { isInForce, type RegisteredResources, registeredResourcesOf } from './protected-resources';
+import { audienceResourcesOf, fittingAudiences } from './mapped-audiences';
+import type { RegisteredResources } from './protected-resources';
 import { profileFieldsOf } from './user-profile';
 
 /**
@@ -84,8 +84,6 @@ export interface MappedClaimsRequest {
   readonly client: { readonly id: string; readonly clientId: string };
   /** The scopes granted to the token. */
   readonly scopes: Iterable<string>;
-  /** The realm's registered resources, when the caller has read them already. */
-  readonly registered?: RegisteredResources;
 }
 
 /**
@@ -106,7 +104,6 @@ export async function resolveMappedClaims(
     realmId,
     userId,
     mappers: rows.map((row) => ({ id: row.id, definition: row.definition })),
-    ...(request.registered === undefined ? {} : { registered: request.registered }),
   });
   logFaults(server, realmId, client.clientId, output.skipped);
 
@@ -180,8 +177,6 @@ export interface MapperApplicationRequest {
   readonly userId: string;
   /** The mappers, in the order they apply. */
   readonly mappers: readonly StoredTokenMapper[];
-  /** The realm's registered resources, when the caller has read them already. */
-  readonly registered?: RegisteredResources;
   /** The transaction every read takes: an admin handler's (#704). */
   readonly tx?: ClaimTransaction;
 }
@@ -189,7 +184,7 @@ export interface MapperApplicationRequest {
 /** What {@link applyMappersFor} gives: the mappers' output, and the resources in force. */
 export interface MapperApplication {
   readonly output: MapperOutput;
-  /** The realm's registered resources in force, which an audience mapper may add. */
+  /** The registered resources in force that the audience mappers name. */
   readonly resources: RegisteredResources;
 }
 
@@ -213,9 +208,7 @@ export async function applyMappersFor(
   request: MapperApplicationRequest
 ): Promise<MapperApplication> {
   const { realmId, userId, mappers, tx } = request;
-  const resources = (
-    request.registered ?? (await registeredResourcesOf(server, realmId, tx))
-  ).filter(isInForce);
+  const resources = await audienceResourcesOf(server, realmId, mappers, tx);
   const readsAttributes = mappers.some(
     (mapper) =>
       typeof mapper.definition === 'object' &&
@@ -233,19 +226,9 @@ export async function applyMappersFor(
   const subject: MapperSubject = {
     attribute: (name) => {
       const field = fields.find((candidate) => candidate.name === name);
-      if (field === undefined) return undefined;
-      // Only the row of the field's editor now. A value the person wrote
-      // before an admin took the field over is not the admin's, and a token
-      // never says it is: the profile screens still show it until an admin
-      // writes one (`profileValueOf`), the mapper does not. A value an
-      // operator imported (#1343) is the provider's the realm moved from,
-      // whose tokens said it: it counts until the field is edited here, which
-      // deletes its row.
-      const rowOf = (source: string) =>
-        attributeRows.find(
-          (candidate) => candidate.key === field.name && candidate.source === source
-        );
-      return (rowOf(profileSourceOf(field.editor)) ?? rowOf(IMPORTED_PROFILE_SOURCE))?.value;
+      // Only the word of the field's editor now, or an import's nobody has
+      // edited since (`assertedProfileValue`), as the `name` claim reads it.
+      return field === undefined ? undefined : assertedProfileValue(field, attributeRows);
     },
     realmRoles: () =>
       access.roles.filter((role) => role.clientId === null).map((role) => role.name),

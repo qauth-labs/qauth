@@ -35,6 +35,11 @@ scope:
     - 'a session created more than five seconds after the call: the sign-out does not cover it'
     - 'a device approved in a session the sign-out ended, which collects no tokens (flows/core/device-grant)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/retire
+    - POST /admin/v1-rc.0/realms/{realmId}/sessions/revoke-all
+
 context:
   left:
     values: [some, none]

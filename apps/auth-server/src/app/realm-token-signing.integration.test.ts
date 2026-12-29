@@ -1,4 +1,5 @@
 import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -138,7 +139,7 @@ describe('tokens are signed and verified per realm (#491)', () => {
       [id, algorithm]
     );
     if (rows.length !== 1) throw new Error(`no single ${algorithm} key in the ES384 set`);
-    return rows[0].kid;
+    return defined(rows[0]).kid;
   }
 
   /** The default realm and `beta` on HOST_B, each with its keys and a machine client. */
@@ -343,7 +344,7 @@ describe('tokens are signed and verified per realm (#491)', () => {
       enabled: true,
     });
     const before = await accessToken(first, HOST_A);
-    await booted.splice(0)[0].close();
+    await defined(booted.splice(0)[0]).close();
 
     // The next boot sets no key variable at all.
     const environment = noKeyVariables();

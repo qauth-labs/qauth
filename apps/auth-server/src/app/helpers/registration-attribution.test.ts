@@ -80,7 +80,7 @@ describe('resolveRegistrationDeveloperId', () => {
     await resolveRegistrationDeveloperId(fastify, request);
 
     expect(fastify.requireJwt).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(fastify.requireJwt).mock.calls[0][0]).toBe(request);
+    expect(vi.mocked(fastify.requireJwt).mock.calls[0]?.[0]).toBe(request);
   });
 
   it('REJECTS a token that does not verify — never falls back to anonymous', async () => {

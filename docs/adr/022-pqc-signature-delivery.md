@@ -4,7 +4,7 @@
 **Date:** 2026-12-05
 **Authors:** QAuth Team
 
-> **Amendment (2026-12-05, #1247, #1248, #1249): a hybrid token carries a second post-quantum signature by default, a hash-based one (SLH-DSA-SHA2-128f).** The maintainer decided on 2026-12-05 that a token the server signs hybrid also gets an SLH-DSA signature by default ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)), and that a verifier requires both post-quantum signatures. With the ES384 and ML-DSA-87 amendment of [ADR-005](./005-pqc-hybrid-signing.md) of the same day (#1245, #1198), a new token carries three signatures: `ES384`, or `RS256` for the RS256 sets, in the compact JWS, and two detached signatures over the same JWS Signing Input, ML-DSA-87 and SLH-DSA-SHA2-128f. The hash-based signature goes on by default with #1195, in the same key migration. `SIGNING_ALGORITHM_MODE` set to `ecdsa-p384+ml-dsa-87` or `ecdsa-p384+ml-dsa-65` opts out for a realm that has no SLH-DSA key yet: the sets made for it have none, and their tokens carry the ML-DSA signature alone. A realm whose set already has an SLH-DSA key keeps one through every rotation, whatever the mode. `ed25519+ml-dsa-65`, the hybrid value from before 0.2.11, is read as the default mode and does not opt out.
+> **Amendment (2026-12-05, #1247, #1248, #1249): a hybrid token carries a second post-quantum signature by default, a hash-based one (SLH-DSA-SHA2-128f).** The maintainer decided on 2026-12-05 that a token the server signs hybrid also gets an SLH-DSA signature by default ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)), and that a verifier requires both post-quantum signatures. With the ES384 and ML-DSA-87 amendment of [ADR-005](./005-pqc-hybrid-signing.md) of the same day (#1245, #1198), a new token carries three signatures: `ES384`, or `RS256` for the RS256 sets, in the compact JWS, and two detached signatures over the same JWS Signing Input, ML-DSA-87 and SLH-DSA-SHA2-128f. The hash-based signature goes on by default with #1195, in the same key migration. `SIGNING_ALGORITHM_MODE` set to `ecdsa-p384+ml-dsa-87` or `ecdsa-p384+ml-dsa-65` opts out for a realm that has no SLH-DSA key yet: the sets made for it have none, and their tokens carry the ML-DSA signature alone. A realm whose set already has an SLH-DSA key keeps one through every rotation, whatever the mode. **[2026-12-28: every rotation whose next set the server makes. A next set an operator makes with `keys:create` under such a mode has none, and the realm then stays without; see the [runbook](https://docs.qauth.dev/operate/pqc-runbook/#leaving-the-hash-based-signature).]** `ed25519+ml-dsa-65`, the hybrid value from before 0.2.11, is read as the default mode and does not opt out.
 >
 > **Why.**
 >
@@ -27,7 +27,7 @@
 > - **Category 1.** SLH-DSA's security reduces to properties of its hash function, which the lattice result does not touch. The JOSE and COSE draft for SLH-DSA (below) registers category 1 sets only. The category 3 and 5 fast sets make signatures of 35664 and 49856 bytes (FIPS 205, Table 2).
 > - **Pure SLH-DSA.** The server signs with `slh_sign` and verifiers check with `slh_verify` (FIPS 205 §10.2.1 and §10.3), with the empty context string, never with HashSLH-DSA. The JOSE and COSE draft sets the same rule for its algorithms. The signature is the raw 17088 bytes, base64url-encoded: 22784 characters.
 >
-> **The algorithm's JOSE name.** [draft-ietf-cose-sphincs-plus](https://datatracker.ietf.org/doc/draft-ietf-cose-sphincs-plus/) `-11` (19 November 2026), "SLH-DSA for JOSE and COSE", registers `SLH-DSA-SHA2-128s` and `SLH-DSA-SHAKE-128s`, for `AKP` keys of RFC 9964. It registers no fast set: "Future documents may register additional SLH-DSA parameter sets, including higher security categories or the "fast" variants". QAuth uses `SLH-DSA-SHA2-128f`, FIPS 205's name for the set in that draft's spelling. Node.js 26 exports such a key as a JWK with that `alg`. The value stays unregistered until IANA registers it, like the carrier's header names (the #740 amendment of ADR-005). The document that defines the hash-based signature on the wire lists it among the registrations it would request.
+> **The algorithm's JOSE name.** [draft-ietf-cose-sphincs-plus](https://datatracker.ietf.org/doc/draft-ietf-cose-sphincs-plus/) `-11` (19 November 2026), "SLH-DSA for JOSE and COSE", registers `SLH-DSA-SHA2-128s` and `SLH-DSA-SHAKE-128s`, for `AKP` keys of RFC 9964. It registers no fast set: "Future documents may register additional SLH-DSA parameter sets, including higher security categories or the "fast" variants". QAuth uses `SLH-DSA-SHA2-128f`, FIPS 205's name for the set in that draft's spelling. Node.js 26 exports such a key as a JWK with that `alg`. The value stays unregistered until IANA registers it, like the carrier's header names (the #740 amendment of ADR-005). The document that defines the hash-based signature on the wire lists it among the registrations it would request. **[2026-12-28: revision `-13` (20 December 2026) registers the same two sets and says the same of the fast ones.]**
 >
 > **The header.** Two new non-critical protected-header members name the hash-based signature, beside `pqc_ver`, `pqc_alg` and `pqc_kid`:
 >
@@ -85,7 +85,7 @@
 > - **The JWKS** publishes the key as `kty: AKP`, `alg: SLH-DSA-SHA2-128f`, with `pub` the 32-byte public key (`PK.seed` followed by `PK.root`), 43 characters. That is about 150 bytes per key.
 > - **The private key** is kept like the ML-DSA key: wrapped under the key-encryption key ([ADR-019](./019-deployment-topology-and-trust-boundaries.md)).
 > - **The migration happens once per realm**, in #1195's key boot step, together with the move to P-384 and ML-DSA-87. The new set is P-384, ML-DSA-87 and SLH-DSA-SHA2-128f. No realm migrates twice.
-> - **The setting.** `SIGNING_ALGORITHM_MODE` gains `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` and `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`. From the release that lands #1195, the default is `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`. A mode without the suffix is an operator's explicit choice to sign without the hash-based signature, and the boot logs a warning that points here. No mode names an SLH-DSA key without an ML-DSA key, and none pairs one with an Ed25519 key.
+> - **The setting.** `SIGNING_ALGORITHM_MODE` gains `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` and `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`. From the release that lands #1195, the default is `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`. A mode without the suffix is an operator's explicit choice to sign without the hash-based signature, and the boot logs a warning that points here. **[2026-12-28: that choice holds for the sets of a realm that has no SLH-DSA key. A realm that has one keeps it through the rotations the server makes, as the head of this amendment says.]** No mode names an SLH-DSA key without an ML-DSA key, and none pairs one with an Ed25519 key.
 >
 > **Backends.**
 >
@@ -249,8 +249,10 @@ of the carrier do not change ([draft](#5-the-internet-draft), Verification).
   and the SSF configuration carry `pqc_signature_endpoint`, the endpoint's URL. A verifier takes it
   from there; `@qauth-labs/resource-guard` falls back to `<issuer>/pqc/signature` when the metadata
   lacks it.
-- **Limits.** The per-address rate limit of the server's other public endpoints applies. A miss and
-  a hit cost one store read each.
+- **Limits.** The endpoint has a rate limit of its own, 600 requests a minute per realm and client
+  address (amended 2026-12-26: this said the limit of the server's other public endpoints). The
+  discovery documents and the key sets have one each too, 300 a minute, so none of them spends
+  another's. A miss and a hit cost one store read each.
 - **Size.** About 4.5 KB per answer for ML-DSA-65, nearly all of it the signature. Computed, not
   measured: the size bench (#1194) measures it once the endpoint is built.
 
@@ -338,7 +340,7 @@ channel.
 
 - **Every classical key gets its own ML-DSA-65 partner.** A realm's RS256 `token_signing` key, which
   signs the realm's ID tokens when the realm has one (#309) and the access tokens of #1177, is paired
-  like its EdDSA key: an RS256 + ML-DSA-65 pair. So are the `event_signing` keys, EdDSA or RS256. A pair
+  like its EdDSA key: an RS256 + ML-DSA-65 pair **[since #1195, ML-DSA-87 by default, with an SLH-DSA-SHA2-128f key beside it: the 2026-12-05 amendment above]**. So are the `event_signing` keys, EdDSA or RS256. A pair
   is generated together, published ahead together and rotated together (ADR-005, the #1191
   amendment). An ML-DSA key is never shared between two classical keys and never paired with a
   classical key that already exists. The carrier allows any classical algorithm: what it fixes is

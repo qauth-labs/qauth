@@ -18,6 +18,8 @@ import { ownerCredentialStore, removeAccountCredential } from './credential-remo
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
+import { endAfterLinkedAccountRemoval, endLinkedCodesAndFamilies } from './linked-account-endings';
+import { endSignInsInProgress } from './password-change-cutoff';
 import type { RealmRow } from './request-realm';
 import { tellAccount } from './security-notice';
 import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
@@ -91,6 +93,8 @@ export interface UpstreamIdentity {
   readonly trust?: string | undefined;
   /** What the person knows it by ({@link upstreamAccountLabel}), when the provider said. */
   readonly label?: string;
+  /** Whether the label is an email address the provider verified ({@link labelsVerifiedAddress}). */
+  readonly labelVerified?: boolean;
 }
 
 /** The attributes a label is taken from, the first that has one: what tells two accounts at a provider apart. */
@@ -120,6 +124,54 @@ export function upstreamAccountLabel(
     }
   }
   return {};
+}
+
+/**
+ * Whether the label {@link upstreamAccountLabel} takes from `attributes` is an
+ * email address the provider verified. A user name or a name never is,
+ * whatever it looks like: the person chose it.
+ */
+export function labelsVerifiedAddress(
+  attributes: readonly {
+    readonly attrKey: string;
+    readonly attrValue: string;
+    readonly verified: boolean;
+  }[]
+): boolean {
+  const email = attributes.find((attribute) => attribute.attrKey === 'email');
+  return (
+    email?.verified === true && upstreamAccountLabel(attributes).label === email.attrValue.trim()
+  );
+}
+
+/** What stands in a shortened label for what it leaves out, whatever its length. */
+const LEFT_OUT = '…';
+
+/**
+ * The domain of an email address, from its `@`: dotted labels of letters,
+ * digits and hyphens. Nothing else after an `@` is shown, no sentence and no
+ * link.
+ */
+const ADDRESS_DOMAIN = /^[^@\s]+(@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
+
+/**
+ * A label ({@link upstreamAccountLabel}) as the link's page and its notice
+ * show it: an email address the provider verified (`verified`) keeps its
+ * domain (`a…@gmail.com`), anything else its first character alone. The person sees which account at the provider it is,
+ * and nobody else learns the address. Nothing for no label, or for one whose
+ * short form cannot be shown as text.
+ */
+export function shortenedAccount(
+  label: string | undefined,
+  verified: boolean
+): { readonly account?: string } {
+  if (label === undefined) return {};
+  const first = Array.from(label)[0] ?? '';
+  const domain = verified ? (ADDRESS_DOMAIN.exec(label)?.[1] ?? '') : '';
+  const account = `${first}${LEFT_OUT}${domain}`;
+  return account.length <= UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH && DISPLAY_TEXT.test(account)
+    ? { account }
+    : {};
 }
 
 /** Why a link was refused, as `user.upstream_link_failed` records it. */
@@ -252,6 +304,7 @@ export async function linkUpstreamIdentity(
     await tellAccount(fastify, input.mailer, realm, userId, {
       template: 'upstream_linked',
       providerName: input.providerName,
+      ...shortenedAccount(identity.label, identity.labelVerified === true),
     });
   }
   return result;
@@ -315,6 +368,7 @@ export async function finishHeldUpstreamLink(
       iss: link.iss,
       trust: link.trust,
       ...(link.label === undefined ? {} : { label: link.label }),
+      ...(link.labelVerified === true ? { labelVerified: true } : {}),
     },
     providerName: link.name,
     clientId: input.clientId,
@@ -350,6 +404,8 @@ export interface UnlinkUpstreamInput {
   readonly userId: string;
   /** The linked account's id: the credential's. */
   readonly credentialId: string;
+  /** The browser session the removal was made in, which stays signed in. */
+  readonly exceptSid?: string;
   readonly mailer: EngineMailer;
 }
 
@@ -434,11 +490,12 @@ export async function signsInNow(
  * refused an act-chain token. Under the user's row lock: an identity of
  * another account, or a credential that is no upstream identity, is
  * `not_found`; one that is the account's last way to sign in is
- * `last_credential`. The delete and its event commit together, then the
- * owner is told.
+ * `last_credential`. The delete and its event commit together. What the
+ * sign-ins through the identity opened ends with it
+ * (`linked-account-endings.ts`), then the owner is told.
  */
 export async function unlinkUpstreamIdentity(
-  fastify: UpstreamLinkServer,
+  fastify: FastifyInstance,
   request: FastifyRequest,
   input: UnlinkUpstreamInput
 ): Promise<UnlinkUpstreamResult> {
@@ -447,8 +504,8 @@ export async function unlinkUpstreamIdentity(
   // The removal of `credential-removal`, the admin API's too (#1323), with
   // the owner's refusal of the last way in: an upstream identity is no
   // second factor.
-  const outcome = await fastify.db.transaction((tx) =>
-    removeAccountCredential(
+  const outcome = await fastify.db.transaction(async (tx) => {
+    const removal = await removeAccountCredential(
       fastify,
       request,
       tx,
@@ -456,13 +513,26 @@ export async function unlinkUpstreamIdentity(
       ownerCredentialStore(fastify, account, tx),
       { type: 'upstream', id: credentialId },
       { lastWayIn: true, secondFactorRequired: false, event: { actor: 'user' } }
-    )
-  );
+    );
+    if (removal.kind === 'removed') {
+      const upstream = removal.credential.providerType;
+      await endLinkedCodesAndFamilies(fastify, { ...account, upstream }, tx);
+      // Last, under the account's lock: a sign-in that waits for it to bind a
+      // factor finds the cutoff.
+      await endSignInsInProgress(fastify, account.realmId, account.userId);
+    }
+    return removal;
+  });
   if (outcome.kind === 'second_factor_required') {
     throw new Error('the removal of an upstream identity refused it as a second factor');
   }
   if (outcome.kind !== 'removed') return outcome;
   const providerType = outcome.credential.providerType;
+  await endAfterLinkedAccountRemoval(
+    fastify,
+    { ...account, upstream: providerType },
+    input.exceptSid
+  );
   const provider = await upstreamProviderCatalog(fastify).describe(realm.id, providerType);
   await tellAccount(fastify, input.mailer, realm, userId, {
     template: 'upstream_unlinked',

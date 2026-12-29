@@ -27,8 +27,9 @@ import {
   startPostgresContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { signerPlugin } from './fastify-plugin-signer';
 import { createRepositoryKeyStore } from './repository-key-stores';
@@ -38,7 +39,7 @@ const CLAIMS = { sub: 'user-1', aud: 'client-1', iat: 1_800_000_000, exp: 1_800_
 
 /** The protected header of a compact JWS, unverified. */
 function protectedHeader(token: string): { kid?: string; alg?: string } {
-  return JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8'));
+  return JSON.parse(Buffer.from(defined(token.split('.')[0]), 'base64url').toString('utf8'));
 }
 
 describe('signer wiring integration (real Postgres)', () => {
@@ -128,7 +129,7 @@ describe('signer wiring integration (real Postgres)', () => {
     for (const [realmId, issuer] of [
       [realmA, 'https://a.example.test'],
       [realmB, 'https://b.example.test'],
-    ]) {
+    ] as const) {
       const token = await server.signer.signJws('local', {
         realmId,
         purpose: 'token_signing',
@@ -203,8 +204,11 @@ describe('signer wiring integration (real Postgres)', () => {
       const keys = keyFactory();
       const scope = { realmId, purpose: 'webhook_signing', scopeId: 'sub-1' } as const;
       const [active] = await keys.createKey(scope);
+      assert.isDefined(active);
       const [next] = await keys.createKey({ ...scope, status: 'next' });
+      assert.isDefined(next);
       const [kept] = await keys.createKey({ ...scope, scopeId: 'sub-2' });
+      assert.isDefined(kept);
       const server = await app(0);
       const request = { realmId, subscriptionId: 'sub-1', id: 'evt_1', timestamp: 1, body: '{}' };
       expect((await server.signer.signWebhook('delivery', request)).split(' ')).toHaveLength(2);
@@ -239,6 +243,7 @@ describe('signer wiring integration (real Postgres)', () => {
       const keys = keyFactory();
       const scope = { realmId, purpose: 'upstream_client_assertion', scopeId: 'idp-1' } as const;
       const [active] = await keys.createKey(scope);
+      assert.isDefined(active);
       const server = await app(0);
       expect(
         (await server.signer.getUpstreamJwks('admin', realmId, 'idp-1')).keys.map((key) => key.kid)

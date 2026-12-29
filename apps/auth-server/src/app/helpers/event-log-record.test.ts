@@ -97,7 +97,6 @@ describe('eventLogRecord', () => {
 
   it('carries no request id for an event that names no request', () => {
     const { request: _request, ...withoutRequest } = SIGNED_IN;
-    void _request;
     const record = eventLogRecord(withoutRequest, ROOT_CONTEXT);
     expect(record.attributes).not.toHaveProperty(EVENT_LOG_ATTRIBUTES.requestId);
   });

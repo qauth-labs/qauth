@@ -213,6 +213,6 @@ export async function writeSdkPresetPackage(): Promise<WrittenSdkPresetPackage> 
 /** The bare specifiers `source` imports, in its order. */
 export function importedPackages(source: string): string[] {
   return [...source.matchAll(/^import\s[^'"]*from\s+['"]([^'"]+)['"];?$/gm)].map(
-    (match) => match[1]
+    (match) => match[1] ?? ''
   );
 }

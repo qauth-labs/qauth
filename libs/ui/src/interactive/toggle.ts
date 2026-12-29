@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 /** The props every on/off control shares (`Checkbox`, `Switch`). */
 export interface ToggleProps {

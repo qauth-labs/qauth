@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import type { ProtectedResourceSettings } from '../lib/repositories/protected-resources.repository';
@@ -56,7 +57,7 @@ describe('resourceChanges', () => {
       ...before,
       scopes: [
         { scope: 'files:read', text: { tr: 'Oku', en: 'Read' }, sensitive: false },
-        before.scopes[1],
+        defined(before.scopes[1]),
       ],
       clientIds: ['a', 'b'],
     };

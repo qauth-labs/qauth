@@ -24,7 +24,7 @@
         "{workspaceRoot}/deploy/reference/proxy/qauth/**/*",
         "{workspaceRoot}/deploy/reference/proxy/site/**/*",
         "{workspaceRoot}/apps/auth-server/Dockerfile",
-        "{workspaceRoot}/apps/auth-server/docker-entrypoint.sh",
+        "{workspaceRoot}/apps/auth-server/esbuild.config.cjs",
         "{workspaceRoot}/apps/auth-server/src/seed-oauth-clients.ts",
         "{workspaceRoot}/apps/auth-server/src/service-accounts.ts",
         "{workspaceRoot}/apps/auth-server/src/app/helpers/seed-oauth-clients-command.ts",

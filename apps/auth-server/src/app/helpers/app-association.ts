@@ -59,7 +59,7 @@ export function buildAssetLinks(apps: AndroidAppFingerprints): AssetLinksStateme
       target: {
         namespace: 'android_app',
         package_name: packageName,
-        sha256_cert_fingerprints: [...apps[packageName]],
+        sha256_cert_fingerprints: [...(apps[packageName] ?? [])],
       },
     }));
 }

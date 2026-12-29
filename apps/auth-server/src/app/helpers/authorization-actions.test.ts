@@ -70,7 +70,7 @@ describe('qauth_action (#1108)', () => {
     const LINK = { qauth_action: 'link_wallet' } as const;
     expect(asksForSetUp(LINK)).toBe(true);
     expect(asksForWalletLink(LINK)).toBe(true);
-    expect(actionRoundOf(LINK)).toEqual({ freshSignIn: true });
+    expect(actionRoundOf(LINK)).toEqual({ freshSignIn: true, strongestFactor: true });
     for (const other of [SET_UP, {}, undefined]) expect(asksForWalletLink(other)).toBe(false);
     // Refused as a passkey set-up is, and named by its own value.
     expect(actionRefusal(LINK, OTHER_CLIENT, true)).toMatchObject({ error: 'unauthorized_client' });

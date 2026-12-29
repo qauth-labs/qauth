@@ -1,6 +1,7 @@
 import { WebAuthnRejection } from '@qauth-labs/fastify-plugin-federation';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -212,7 +213,9 @@ describe('startAdminEnrolment (#621)', () => {
     expect(input.request).toMatchObject({ enrolmentId: ENROLMENT_ID, userId: USER_ID });
     expect(input.request['ceremony']).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(
-      (registration as { transactionId: string }).transactionId.endsWith(input.request['ceremony'])
+      (registration as { transactionId: string }).transactionId.endsWith(
+        defined(input.request['ceremony'])
+      )
     ).toBe(true);
     expect(input.expiresAt).toBe(3_601_000);
     expect(input.step.name).toBe(ADMIN_ENROLMENT_STEP);

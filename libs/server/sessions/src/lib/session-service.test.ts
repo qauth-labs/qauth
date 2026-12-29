@@ -180,6 +180,24 @@ describe('create', () => {
     expect(store.row(plain.sid)?.upstream).toBeNull();
   });
 
+  it.each([
+    ['says so', { upstream: 'oidc_corp', amr: [], silentSignIn: true }, true],
+    ['says not', { upstream: 'oidc_corp', amr: [], silentSignIn: false }, undefined],
+    ['does not say, with a provider and no method', { upstream: 'oidc_corp', amr: [] }, true],
+    [
+      'does not say, with a provider and a method',
+      { upstream: 'oidc_corp', amr: ['otp'] },
+      undefined,
+    ],
+    ['names no provider', { amr: [] }, undefined],
+  ])('hands out whether the sign-in was silent: a row that %s', async (_name, input, silent) => {
+    const service = serviceWith();
+    const session = await service.create(signIn(input));
+    expect(session.silentSignIn).toBe(silent);
+    const read = await service.get({ realmId: REALM_A, sid: session.sid });
+    expect(read?.silentSignIn).toBe(silent);
+  });
+
   it('ends a session of a realm with no lifetimes SESSION_COOKIE_TTL after creation, with no idle limit', async () => {
     const createdAt = clock.now();
     const session = await serviceWith().create(signIn());

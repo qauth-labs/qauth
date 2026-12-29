@@ -169,7 +169,7 @@ const CLIENT = { ...REALM, clientId: '00000000-0000-4000-8000-000000000002' };
 const REALM_POLICIES = (() => {
   const document = defaultsFromEnv({}) as unknown as Record<string, Record<string, unknown>>;
   document['password'] = { ...document['password'], minLength: 15, minScore: 3 };
-  document['bruteForce'] = { ...document['bruteForce'], enabled: true, lockoutSeconds: 900 };
+  document['bruteForce'] = { maxAttempts: 3, lockoutSeconds: 3_600 };
   document['tokens'] = {
     ...document['tokens'],
     accessTokenLifespanSeconds: 900,
@@ -180,7 +180,7 @@ const REALM_POLICIES = (() => {
     ...document['registration'],
     dynamicRegistrationAllowedScopes: ['openid'],
     cimd: {
-      ...(document['registration']['cimd'] as Record<string, unknown>),
+      ...(document['registration']?.['cimd'] as Record<string, unknown>),
       trustPolicy: 'allowlist',
       trustedDomains: ['clients.example'],
     },
@@ -189,7 +189,7 @@ const REALM_POLICIES = (() => {
     ...document['registration'],
     dynamicRegistrationEnabled: false,
     cimd: {
-      ...(document['registration']['cimd'] as Record<string, unknown>),
+      ...(document['registration']?.['cimd'] as Record<string, unknown>),
       deniedDomains: ['bad.example'],
     },
   };
@@ -546,10 +546,12 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
         'credential-path',
       ]),
       policyCase('lowers the password score', { password: { minScore: 1 } }, ['credential-path']),
-      policyCase('switches brute-force protection off', { bruteForce: { enabled: false } }, [
-        'credential-path',
-      ]),
-      policyCase('shortens the lockout', { bruteForce: { lockoutSeconds: 60 } }, [
+      policyCase(
+        'allows more wrong passwords before the wait',
+        { bruteForce: { maxAttempts: 5 } },
+        ['credential-path']
+      ),
+      policyCase('shortens the longest wait', { bruteForce: { lockoutSeconds: 900 } }, [
         'credential-path',
       ]),
       policyCase('lets anyone sign up', { accounts: { allowSignUp: true } }, ['credential-path']),

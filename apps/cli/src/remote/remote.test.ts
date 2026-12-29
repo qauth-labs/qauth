@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { CliError } from '../errors';
 import {
@@ -127,6 +127,7 @@ describe('the service account key file', () => {
     const key = await readServiceAccountKey(path, () => undefined);
     expect(key.alg).toBe('PS256');
     const [header, payload, signature] = clientAssertion(key, CLIENT_ID, ISSUER, NOW).split('.');
+    assert.isDefined(signature);
     expect(
       verify(
         'sha256',
@@ -196,6 +197,10 @@ describe('the admin token', () => {
     await client.json({ method: 'GET', path: realmPath }, 'reading');
 
     const [discovery, token, first, second] = server.received;
+    assert.isDefined(discovery);
+    assert.isDefined(token);
+    assert.isDefined(first);
+    assert.isDefined(second);
     expect(discovery.url).toBe(`${ISSUER}/.well-known/openid-configuration`);
     expect(token.url).toBe(`${ISSUER}/oauth/token`);
     const form = new URLSearchParams(token.body);
@@ -211,7 +216,7 @@ describe('the admin token', () => {
     // The token request's proof and each call's are made with one key.
     const proofOf = (request: (typeof server.received)[number]) => {
       const proof = request.headers['dpop'] ?? '';
-      const jwk = JSON.parse(Buffer.from(proof.split('.')[0], 'base64url').toString()).jwk;
+      const jwk = JSON.parse(Buffer.from(proof.split('.')[0] ?? '', 'base64url').toString()).jwk;
       return { jwk, ...verifiedJws(proof, jwk, { dsaEncoding: 'ieee-p1363' }) };
     };
     const tokenProof = proofOf(token);
@@ -243,7 +248,7 @@ describe('the admin token', () => {
     const runtime = { ...io.runtime, now: () => NOW + clockStep };
     const client = new AdminClient(runtime, remoteOptionsOf({}, runtime.env), 'qauth:admin:read');
     await client.json({ method: 'GET', path: realmPath }, 'reading');
-    const form = Object.fromEntries(new URLSearchParams(server.received[1].body));
+    const form = Object.fromEntries(new URLSearchParams(server.received[1]?.body));
     expect(form).toEqual({
       grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
       subject_token: 'eyJ.workload.token',
@@ -251,7 +256,9 @@ describe('the admin token', () => {
       resource: ADMIN_AUDIENCE,
       scope: 'qauth:admin:read',
     });
-    expect(server.received[1].headers).not.toHaveProperty('authorization');
+    const [, retry] = server.received;
+    assert.isDefined(retry);
+    expect(retry.headers).not.toHaveProperty('authorization');
 
     clockStep = 301_000;
     await expect(client.json({ method: 'GET', path: realmPath }, 'reading')).rejects.toThrow(
@@ -302,7 +309,7 @@ describe('the admin token', () => {
     await client.json({ method: 'GET', path: realmPath }, 'reading');
     const retried = server.received.at(-1);
     const payload = JSON.parse(
-      Buffer.from((retried?.headers['dpop'] ?? '').split('.')[1], 'base64url').toString()
+      Buffer.from((retried?.headers['dpop'] ?? '').split('.')[1] ?? '', 'base64url').toString()
     );
     expect(payload.nonce).toBe('n-1');
   });
@@ -329,14 +336,17 @@ describe('the admin token', () => {
     const tokenRequests = server.received.filter(
       (request) => request.url === `${ISSUER}/oauth/token`
     );
+    const [first, second] = tokenRequests;
+    assert.isDefined(first);
+    assert.isDefined(second);
     expect(tokenRequests).toHaveLength(2);
     const jtiOf = (request: (typeof tokenRequests)[number]) =>
       verifiedJws(new URLSearchParams(request.body).get('client_assertion') ?? '', file.publicJwk, {
         dsaEncoding: 'ieee-p1363',
       }).payload['jti'];
-    expect(jtiOf(tokenRequests[1])).not.toBe(jtiOf(tokenRequests[0]));
+    expect(jtiOf(second)).not.toBe(jtiOf(first));
     const retriedProof = JSON.parse(
-      Buffer.from((tokenRequests[1].headers['dpop'] ?? '').split('.')[1], 'base64url').toString()
+      Buffer.from((second.headers['dpop'] ?? '').split('.')[1] ?? '', 'base64url').toString()
     );
     expect(retriedProof.nonce).toBe('n-token');
   });

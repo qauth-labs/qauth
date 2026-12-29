@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import {
   type ApiKeyRow,
+  LISTED_API_KEYS_MAX,
   mintDeveloperApiKey,
   revokeDeveloperApiKey,
 } from '../../helpers/developer-api-keys';
@@ -143,7 +144,11 @@ export async function registerApiKeyRoutes(fastify: FastifyInstance): Promise<vo
 
       const client = await resolveOwnedClient(fastify, request, developerId, clientId);
 
-      const rows = await fastify.repositories.apiKeys.listByClient(client.realmId, client.id);
+      const rows = await fastify.repositories.apiKeys.listByClient(
+        client.realmId,
+        client.id,
+        LISTED_API_KEYS_MAX
+      );
       return reply.send({ apiKeys: rows.map(toApiKeyResponse) });
     }
   );

@@ -1,7 +1,7 @@
 import { type RealmFileClient, realmFileClientSchema, roleKeyOf } from '@qauth-labs/realm-file';
 import { ADMIN_API_AUDIENCE, type SecurityEffect } from '@qauth-labs/shared-validation';
 
-import { holdsAdminScope } from '../clients/fields';
+import { ADMIN_CLIENT_PERMISSION, holdsAdminScope } from '../clients/fields';
 import {
   authenticatesWithSecret,
   changedEnvironmentBoundUris,
@@ -310,7 +310,7 @@ function withheldClients(
     const segments = promotionPathSegments(path);
     if (segments === undefined || segments[0] !== 'clients' || segments.length < 2) continue;
     const [, key, member, value, ...rest] = segments;
-    if (rest.length > 0) continue;
+    if (key === undefined || rest.length > 0) continue;
     const realm = held.get(key) as Record<string, unknown> | undefined;
     if (member === undefined) {
       if (realm === undefined) entries.delete(key);
@@ -355,10 +355,15 @@ export const CLIENTS_SECTION = defineSection({
   export: (state) => state.clients.map((entry) => structuredClone(entry)),
   // As the client operations need them: `clients.security` for a security
   // change, `clients.write` for any other (`classificationOfClientField`);
+  // the authority over admins too for a change of a client that obtains admin
+  // tokens (`classificationOfClientChange`);
   // and `roles.security` to give or take a role a client holds as itself.
   permissionsFor: (change) => {
     if (change.path === SERVICE_ACCOUNT_ROLES) return ['roles.security'];
     if (change.class !== 'security') return ['clients.write'];
+    if (change.op === 'update' && change.effects.includes('administration')) {
+      return ['clients.security', ADMIN_CLIENT_PERMISSION];
+    }
     return change.op === 'create' && serviceAccountRolesOf(change.after as StoredClient).length > 0
       ? ['clients.security', 'roles.security']
       : ['clients.security'];

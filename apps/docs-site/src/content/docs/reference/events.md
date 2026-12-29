@@ -218,8 +218,8 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.sign_in_step_passed:v1-rc.0`](#usersign_in_step_passed-v1-rc0)                               | user     | info     | v0.2.0  |
 | [`urn:qauth:event:user.password_breach_check_failed:v1-rc.0`](#userpassword_breach_check_failed-v1-rc0)             | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.signed_out:v1-rc.0`](#usersigned_out-v1-rc0)                                                 | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.new_device_seen:v1-rc.0`](#usernew_device_seen-v1-rc0)                                       | user     | info     | v0.3.2  |
-| [`urn:qauth:event:user.sign_in_reported:v1-rc.0`](#usersign_in_reported-v1-rc0)                                     | user     | warning  | v0.3.2  |
+| [`urn:qauth:event:user.new_device_seen:v1-rc.0`](#usernew_device_seen-v1-rc0)                                       | user     | info     | v0.4.0  |
+| [`urn:qauth:event:user.sign_in_reported:v1-rc.0`](#usersign_in_reported-v1-rc0)                                     | user     | warning  | v0.4.0  |
 | [`urn:qauth:event:user.client_session_ended:v1-rc.0`](#userclient_session_ended-v1-rc0)                             | user     | info     | v0.2.0  |
 | [`urn:qauth:event:user.sign_out_failed:v1-rc.0`](#usersign_out_failed-v1-rc0)                                       | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.registered:v1-rc.0`](#userregistered-v1-rc0)                                                 | user     | info     | v0.2.0  |
@@ -227,8 +227,8 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.password_reset:v1-rc.0`](#userpassword_reset-v1-rc0)                                         | user     | info     | v0.2.0  |
 | [`urn:qauth:event:user.recovery_code_used:v1-rc.0`](#userrecovery_code_used-v1-rc0)                                 | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.recovery_codes_failed:v1-rc.0`](#userrecovery_codes_failed-v1-rc0)                           | user     | critical | v0.2.0  |
-| [`urn:qauth:event:user.credential_disabled:v1-rc.0`](#usercredential_disabled-v1-rc0)                               | user     | critical | v0.3.2  |
-| [`urn:qauth:event:user.send_ceiling_reached:v1-rc.0`](#usersend_ceiling_reached-v1-rc0)                             | user     | warning  | v0.3.2  |
+| [`urn:qauth:event:user.credential_disabled:v1-rc.0`](#usercredential_disabled-v1-rc0)                               | user     | critical | v0.4.0  |
+| [`urn:qauth:event:user.send_ceiling_reached:v1-rc.0`](#usersend_ceiling_reached-v1-rc0)                             | user     | warning  | v0.4.0  |
 | [`urn:qauth:event:user.disabled:v1-rc.0`](#userdisabled-v1-rc0)                                                     | admin    | warning  | v0.2.0  |
 | [`urn:qauth:event:user.enabled:v1-rc.0`](#userenabled-v1-rc0)                                                       | admin    | info     | v0.2.0  |
 | [`urn:qauth:event:user.session_revoked:v1-rc.0`](#usersession_revoked-v1-rc0)                                       | admin    | info     | v0.2.4  |
@@ -239,20 +239,20 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.credential_added:v1-rc.0`](#usercredential_added-v1-rc0)                                     | user     | info     | v0.2.0  |
 | [`urn:qauth:event:user.credential_removed:v1-rc.0`](#usercredential_removed-v1-rc0)                                 | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.passkey_renamed:v1-rc.0`](#userpasskey_renamed-v1-rc0)                                       | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.profile_changed:v1-rc.0`](#userprofile_changed-v1-rc0)                                       | user     | info     | v0.3.2  |
+| [`urn:qauth:event:user.profile_changed:v1-rc.0`](#userprofile_changed-v1-rc0)                                       | user     | info     | v0.4.0  |
 | [`urn:qauth:event:user.recovery_codes_regenerated:v1-rc.0`](#userrecovery_codes_regenerated-v1-rc0)                 | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.recovery_codes_removed:v1-rc.0`](#userrecovery_codes_removed-v1-rc0)                         | user     | warning  | v0.2.12 |
-| [`urn:qauth:event:user.identifier_changed:v1-rc.0`](#useridentifier_changed-v1-rc0)                                 | user     | warning  | v0.2.12 |
-| [`urn:qauth:event:user.setup_link_issued:v1-rc.0`](#usersetup_link_issued-v1-rc0)                                   | user     | warning  | v0.2.12 |
-| [`urn:qauth:event:user.account_set_up:v1-rc.0`](#useraccount_set_up-v1-rc0)                                         | user     | info     | v0.2.12 |
-| [`urn:qauth:event:user.wallet_unlinked:v1-rc.0`](#userwallet_unlinked-v1-rc0)                                       | user     | warning  | v0.2.12 |
+| [`urn:qauth:event:user.recovery_codes_removed:v1-rc.0`](#userrecovery_codes_removed-v1-rc0)                         | user     | warning  | v0.3.0  |
+| [`urn:qauth:event:user.identifier_changed:v1-rc.0`](#useridentifier_changed-v1-rc0)                                 | user     | warning  | v0.3.0  |
+| [`urn:qauth:event:user.setup_link_issued:v1-rc.0`](#usersetup_link_issued-v1-rc0)                                   | user     | warning  | v0.3.0  |
+| [`urn:qauth:event:user.account_set_up:v1-rc.0`](#useraccount_set_up-v1-rc0)                                         | user     | info     | v0.3.0  |
+| [`urn:qauth:event:user.wallet_unlinked:v1-rc.0`](#userwallet_unlinked-v1-rc0)                                       | user     | warning  | v0.3.0  |
 | [`urn:qauth:event:user.id_jag_subject_linked:v1-rc.0`](#userid_jag_subject_linked-v1-rc0)                           | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:user.id_jag_subject_unlinked:v1-rc.0`](#userid_jag_subject_unlinked-v1-rc0)                       | user     | warning  | v0.3.1  |
-| [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)                       | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)                       | user     | warning  | v0.2.1  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
-| [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.3.2  |
-| [`urn:qauth:event:user.password_rehashed:v1-rc.0`](#userpassword_rehashed-v1-rc0)                                   | user     | info     | v0.3.2  |
-| [`urn:qauth:event:user.imported_password_retired:v1-rc.0`](#userimported_password_retired-v1-rc0)                   | admin    | info     | v0.3.2  |
+| [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.4.0  |
+| [`urn:qauth:event:user.password_rehashed:v1-rc.0`](#userpassword_rehashed-v1-rc0)                                   | user     | info     | v0.4.0  |
+| [`urn:qauth:event:user.imported_password_retired:v1-rc.0`](#userimported_password_retired-v1-rc0)                   | admin    | info     | v0.4.0  |
 | [`urn:qauth:event:user.deleted:v1-rc.0`](#userdeleted-v1-rc0)                                                       | admin    | warning  | v0.2.8  |
 | [`urn:qauth:event:user.unclaimed_ended:v1-rc.0`](#userunclaimed_ended-v1-rc0)                                       | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:authorization.completed:v1-rc.0`](#authorizationcompleted-v1-rc0)                                 | user     | info     | v0.2.0  |
@@ -272,11 +272,11 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:token.introspection_failed:v1-rc.0`](#tokenintrospection_failed-v1-rc0)                           | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:userinfo.served:v1-rc.0`](#userinfoserved-v1-rc0)                                                 | user     | info     | v0.2.0  |
 | [`urn:qauth:event:userinfo.request_failed:v1-rc.0`](#userinforequest_failed-v1-rc0)                                 | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0`](#authorize_challengerequest_rejected-v1-rc0)       | user     | warning  | v0.3.2  |
-| [`urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0`](#authorize_challengeclient_rejected-v1-rc0)         | user     | warning  | v0.3.2  |
-| [`urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0`](#authorize_challengeredirected_to_web-v1-rc0)     | user     | info     | v0.3.2  |
-| [`urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0`](#authorize_challengesession_rejected-v1-rc0)       | user     | warning  | v0.3.2  |
-| [`urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0`](#authorize_challengeend_user_ip_changed-v1-rc0) | user     | info     | v0.3.2  |
+| [`urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0`](#authorize_challengerequest_rejected-v1-rc0)       | user     | warning  | v0.4.0  |
+| [`urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0`](#authorize_challengeclient_rejected-v1-rc0)         | user     | warning  | v0.4.0  |
+| [`urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0`](#authorize_challengeredirected_to_web-v1-rc0)     | user     | info     | v0.4.0  |
+| [`urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0`](#authorize_challengesession_rejected-v1-rc0)       | user     | warning  | v0.4.0  |
+| [`urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0`](#authorize_challengeend_user_ip_changed-v1-rc0) | user     | info     | v0.4.0  |
 | [`urn:qauth:event:client.created:v1-rc.0`](#clientcreated-v1-rc0)                                                   | user     | info     | v0.2.0  |
 | [`urn:qauth:event:client.updated:v1-rc.0`](#clientupdated-v1-rc0)                                                   | user     | info     | v0.2.0  |
 | [`urn:qauth:event:client.deleted:v1-rc.0`](#clientdeleted-v1-rc0)                                                   | user     | info     | v0.2.0  |
@@ -307,7 +307,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:admin.change_applied:v1-rc.0`](#adminchange_applied-v1-rc0)                                       | admin    | info     | v0.2.0  |
 | [`urn:qauth:event:admin.break_glass_used:v1-rc.0`](#adminbreak_glass_used-v1-rc0)                                   | admin    | critical | v0.2.8  |
 | [`urn:qauth:event:admin.enrolment_completed:v1-rc.0`](#adminenrolment_completed-v1-rc0)                             | admin    | info     | v0.2.10 |
-| [`urn:qauth:event:admin.access_imported:v1-rc.0`](#adminaccess_imported-v1-rc0)                                     | admin    | info     | v0.3.2  |
+| [`urn:qauth:event:admin.access_imported:v1-rc.0`](#adminaccess_imported-v1-rc0)                                     | admin    | info     | v0.4.0  |
 | [`urn:qauth:event:webhook.test:v1-rc.0`](#webhooktest-v1-rc0)                                                       | user     | info     | v0.2.10 |
 | [`urn:qauth:event:webhook.subscription_disabled:v1-rc.0`](#webhooksubscription_disabled-v1-rc0)                     | admin    | warning  | v0.2.11 |
 
@@ -391,7 +391,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Signed in from a new device.** A person signed in, in a browser that had not signed in to their account before, or not since QAuth last forgot it: QAuth recognises a browser by the signed device cookie it sets at each browser sign-in, and keeps, per account, a record of each browser that signed in to it. The request names the browser’s user agent and address. Recorded after the `user.signed_in` of the same sign-in, with the same `sid`.
 
 - Identifier: `urn:qauth:event:user.new_device_seen:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.3.2
+- Category: `user` · Severity: `info` · Since: v0.4.0
 - Subject: `user`, when known
 - Schema: [user.new_device_seen.v1-rc.0.json](/schemas/events/user.new_device_seen.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -406,7 +406,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Sign-in reported as not the person’s.** A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.
 
 - Identifier: `urn:qauth:event:user.sign_in_reported:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.3.2
+- Category: `user` · Severity: `warning` · Since: v0.4.0
 - Subject: `user`, when known
 - Schema: [user.sign_in_reported.v1-rc.0.json](/schemas/events/user.sign_in_reported.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -514,7 +514,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Password or authenticator app disabled.** Wrong attempts reached the failure ladder’s hard ceiling, 100 in a row for the account, and QAuth disabled the credential they were made at: the password, whose owner sets a new one with a password reset, or the authenticator app (TOTP), whose owner signs in with a recovery code or another second factor and binds a new one. No session or token ends. The person is told by email, with a link that starts a reset for a password; an account with no contact address has this record alone. The event names no actor: who made the attempts is not known. Recorded when the credential is disabled, never for a further attempt at a disabled one.
 
 - Identifier: `urn:qauth:event:user.credential_disabled:v1-rc.0`
-- Category: `user` · Severity: `critical` · Since: v0.3.2
+- Category: `user` · Severity: `critical` · Since: v0.4.0
 - Subject: `user`, when known
 - Schema: [user.credential_disabled.v1-rc.0.json](/schemas/events/user.credential_disabled.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -529,7 +529,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Too many codes requested for the address.** Codes were requested for an account’s address more often than the per-address send ceiling allows: by the person, or by someone else who types their address. Further codes are held back for a while; no credential changed and nobody signed in. The person is told by email, with a link that starts a password reset past the ceiling, and the operator is alerted. Recorded at most once a day per address, and only for an address that belongs to an enabled account. The event names no actor and no address: who asked for the codes is not known.
 
 - Identifier: `urn:qauth:event:user.send_ceiling_reached:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.3.2
+- Category: `user` · Severity: `warning` · Since: v0.4.0
 - Subject: `user`, when known
 - Schema: [user.send_ceiling_reached.v1-rc.0.json](/schemas/events/user.send_ceiling_reached.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -592,7 +592,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.upstream_unlinked v1-rc.0
 
-**Upstream account unlinked.** A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API, with an approval; the actor is then the admin. That is one account’s (`users.linkedAccounts.delete`), or every account’s at a provider: when the provider is deleted (`upstreamProviders.delete`, or an import that prunes it), or when a change of what it trusts unlinks its accounts (`upstreamProviders.update` with `unlinkCredentials`). Each account records its own event then, and no email is sent.
+**Upstream account unlinked.** A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider, and what sign-ins through it opened ended, but for the session the removal was made in; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API, with an approval; the actor is then the admin. That is one account’s (`users.linkedAccounts.delete`), or every account’s at a provider: when the provider is deleted (`upstreamProviders.delete`, or an import that prunes it), or when a change of what it trusts unlinks its accounts (`upstreamProviders.update` with `unlinkCredentials`). Each account records its own event then, and no email is sent.
 
 - Identifier: `urn:qauth:event:user.upstream_unlinked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -622,7 +622,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.password_changed v1-rc.0
 
-**Password changed.** A person changed their account's password, and the new one met the realm's password policy. They changed it through the account API, with the current one and after a fresh sign-in with the account's strongest factor: every other browser session and every refresh token of the account ended, and the session the change was made in stays. Or a sign-in asked for a new one before it completed, because the password is on the breach list or a required action asks for it: that ends no session and no refresh token. The person is told by email.
+**Password changed.** A person changed their account's password, and the new one met the realm's password policy. They changed it through the account API, with the current one and after a fresh sign-in with the account's strongest factor: every other browser session and every refresh token of the account ended, and the session the change was made in stays. Or a sign-in asked for a new one before it completed, because the password is on the breach list or a required action asks for it: every browser session and every refresh token of the account ended, and that sign-in went on. The person is told by email.
 
 - Identifier: `urn:qauth:event:user.password_changed:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -680,10 +680,10 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.profile_changed v1-rc.0
 
-**Profile details changed.** A person, or an app or agent acting for them, changed values of their own profile through the account API (`account.profile.update`): fields of the realm’s user profile schema that the person edits. The event names the fields and holds no value. No sign-in address, contact address or verified attribute changes this way.
+**Profile details changed.** A person, or an app or agent acting for them, changed values of their own profile: fields of the realm’s user profile schema that the person edits, through the account API (`account.profile.update`) or on the page of a sign-up or a sign-in that asks for them. The event names the fields and holds no value; `name` among them means that the person’s `name` claim changed, which the next userinfo response carries. No sign-in address, contact address or verified attribute changes this way.
 
 - Identifier: `urn:qauth:event:user.profile_changed:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.3.2
+- Category: `user` · Severity: `info` · Since: v0.4.0
 - Subject: `user`, when known
 - Schema: [user.profile_changed.v1-rc.0.json](/schemas/events/user.profile_changed.v1-rc.0.json)
 
@@ -708,7 +708,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Recovery codes removed by an admin.** An admin removed an account’s recovery codes through the admin API (`users.recoveryCodes.delete`), with an approval: none of them signs in or recovers the account any longer. The person is told by email at the account’s contact address; an account with none has this record alone. The actor is the admin.
 
 - Identifier: `urn:qauth:event:user.recovery_codes_removed:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.2.12
+- Category: `user` · Severity: `warning` · Since: v0.3.0
 - Subject: `user`, when known
 - Schema: [user.recovery_codes_removed.v1-rc.0.json](/schemas/events/user.recovery_codes_removed.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -720,7 +720,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Email address changed.** An account’s email address changed: by an admin through the admin API (`users.identifiers.update`), with an approval, or by the person through the account API (`account.addressChange.confirm`), after a fresh sign-in and with the code mailed to the new address (#690). For an account with a password, it is the address its password signs in with: `credentialId` names that credential. An admin’s new address counts as unconfirmed until its mailbox proves it; the person’s is proved by the code, and their other sessions and refresh tokens end. For an account with no password, it is the contact address, with no `credentialId`: an admin’s change mails a new set-up link to the new address and stops the earlier one, and the person’s adds or replaces the account’s verified contact address. The old address is told by email. Neither address is in the event. The actor is the admin or the person.
 
 - Identifier: `urn:qauth:event:user.identifier_changed:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.2.12
+- Category: `user` · Severity: `warning` · Since: v0.3.0
 - Subject: `user`, when known
 - Schema: [user.identifier_changed.v1-rc.0.json](/schemas/events/user.identifier_changed.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -734,7 +734,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Set-up or reset link issued.** An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`), mailed to a new contact address (`users.identifiers.update` on an account with no password) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.
 
 - Identifier: `urn:qauth:event:user.setup_link_issued:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.2.12
+- Category: `user` · Severity: `warning` · Since: v0.3.0
 - Subject: `user`, when known
 - Schema: [user.setup_link_issued.v1-rc.0.json](/schemas/events/user.setup_link_issued.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -749,7 +749,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Account set up.** A person set up an account an admin created with no credential, through its one-time set-up link (`users.create`, `users.links.send`, `users.links.copy`): they chose its password or registered its passkey, and the link was spent. A link that went to the account’s contact address by mail proved the address; a copied one proved none. The person was not signed in: they sign in with what they set up. The link, its token and the address are in no event.
 
 - Identifier: `urn:qauth:event:user.account_set_up:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.2.12
+- Category: `user` · Severity: `info` · Since: v0.3.0
 - Subject: `user`, when known
 - Schema: [user.account_set_up.v1-rc.0.json](/schemas/events/user.account_set_up.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -762,10 +762,10 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.wallet_unlinked v1-rc.0
 
-**Wallet unlinked.** A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin. The person is told by email either way.
+**Wallet unlinked.** A wallet binding was removed from an account, which no longer signs in with that wallet. A person removes one through the account API (`account.wallets.delete`), after a fresh sign-in; the actor is then the user, and every other session and every refresh token of the account ended. An admin removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin. The person is told by email either way.
 
 - Identifier: `urn:qauth:event:user.wallet_unlinked:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.2.12
+- Category: `user` · Severity: `warning` · Since: v0.3.0
 - Subject: `user`, when known
 - Schema: [user.wallet_unlinked.v1-rc.0.json](/schemas/events/user.wallet_unlinked.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -809,7 +809,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Agent ownership refused.** QAuth refused to make an account the owner of an agent, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.
 
 - Identifier: `urn:qauth:event:user.agent_ownership_refused:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.2.0
+- Category: `user` · Severity: `warning` · Since: v0.2.1
 - Subject: `user`, when known
 - Schema: [user.agent_ownership_refused.v1-rc.0.json](/schemas/events/user.agent_ownership_refused.v1-rc.0.json)
 
@@ -838,7 +838,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Account imported.** An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the ways to sign in the person already has: the hash of a password, an Argon2id or a PBKDF2 one, the identities at the realm’s upstream providers, or both, and an authenticator app (TOTP) when the record has one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address, the hash, an upstream identity nor the TOTP secret. The roles and groups of a batch’s accounts are counted in an `admin.access_imported` event. A record the command refused or skipped records no event, and neither does a dry run.
 
 - Identifier: `urn:qauth:event:user.imported:v1-rc.0`
-- Category: `admin` · Severity: `info` · Since: v0.3.2
+- Category: `admin` · Severity: `info` · Since: v0.4.0
 - Subject: `user`, when known
 - Schema: [user.imported.v1-rc.0.json](/schemas/events/user.imported.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -853,7 +853,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Password hash replaced.** A sign-in replaced the stored hash of the account’s password with an Argon2id hash at the server’s own cost, because the one it had just verified was weaker: a PBKDF2 hash an operator imported (`db:import-users`), or an Argon2id hash whose memory, time or parallelism is below the server’s. The password is the same, and no session or token ends. The event holds neither hash.
 
 - Identifier: `urn:qauth:event:user.password_rehashed:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.3.2
+- Category: `user` · Severity: `info` · Since: v0.4.0
 - Subject: `user`, when known
 - Schema: [user.password_rehashed.v1-rc.0.json](/schemas/events/user.password_rehashed.v1-rc.0.json)
 
@@ -866,7 +866,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Imported password retired.** An operator retired the password an account was imported with, with `db:import-users --retire-imported-hashes` on a host that holds the database credentials: the account still held the PBKDF2 hash of its source, which no sign-in had replaced, and now holds a hash no password matches. The person sets a new password with a password reset. No session or token ends. The actor is `operator_cli`, with the operating-system user when the host names one.
 
 - Identifier: `urn:qauth:event:user.imported_password_retired:v1-rc.0`
-- Category: `admin` · Severity: `info` · Since: v0.3.2
+- Category: `admin` · Severity: `info` · Since: v0.4.0
 - Subject: `user`, when known
 - Schema: [user.imported_password_retired.v1-rc.0.json](/schemas/events/user.imported_password_retired.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
@@ -1163,7 +1163,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Authorization challenge request refused.** The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its DPoP proof was missing, not valid or of another key than its `auth_session` is bound to (`invalid_dpop_proof`) or carried no current nonce (`use_dpop_nonce`), its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).
 
 - Identifier: `urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.3.2
+- Category: `user` · Severity: `warning` · Since: v0.4.0
 - Subject: none: the event never carries one
 - Schema: [authorize_challenge.request_rejected.v1-rc.0.json](/schemas/events/authorize_challenge.request_rejected.v1-rc.0.json)
 
@@ -1179,7 +1179,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Authorization challenge client refused.** The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, the flow it asked for is not among its `flows` (ADR-017 Decision 2), or a registration or a reset the realm or the client no longer allows (Decision 8). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.
 
 - Identifier: `urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.3.2
+- Category: `user` · Severity: `warning` · Since: v0.4.0
 - Subject: none: the event never carries one
 - Schema: [authorize_challenge.client_rejected.v1-rc.0.json](/schemas/events/authorize_challenge.client_rejected.v1-rc.0.json)
 
@@ -1197,7 +1197,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Authorization challenge sent to the browser.** The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`, FiPA's own continuation: the request listed no step it can render, asked for a consent screen or for a scope the administrative consent does not cover, asked for a registration or a reset under `max_age` or `prompt=login`, or the sign-in needs a step the client did not list or the endpoint cannot serve. A throttle is never answered so. A transaction the round took ends.
 
 - Identifier: `urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.3.2
+- Category: `user` · Severity: `info` · Since: v0.4.0
 - Subject: none: the event never carries one
 - Schema: [authorize_challenge.redirected_to_web.v1-rc.0.json](/schemas/events/authorize_challenge.redirected_to_web.v1-rc.0.json)
 
@@ -1213,7 +1213,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Authorization challenge session refused.** The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, the sign-in ended the transaction, or its binding to a DPoP key does not fit the round. The handle itself is never recorded.
 
 - Identifier: `urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.3.2
+- Category: `user` · Severity: `warning` · Since: v0.4.0
 - Subject: none: the event never carries one
 - Schema: [authorize_challenge.session_rejected.v1-rc.0.json](/schemas/events/authorize_challenge.session_rejected.v1-rc.0.json)
 
@@ -1229,7 +1229,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Authorization challenge address changed.** A round of an `auth_session` transaction at the authorization challenge endpoint (experimental) came for another end-user address than the round before, as the client asserted it (ADR-017 Decision 6): a risk signal, which never ends the transaction. The envelope's `request.ip` is the new address.
 
 - Identifier: `urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.3.2
+- Category: `user` · Severity: `info` · Since: v0.4.0
 - Subject: none: the event never carries one
 - Schema: [authorize_challenge.end_user_ip_changed.v1-rc.0.json](/schemas/events/authorize_challenge.end_user_ip_changed.v1-rc.0.json)
 
@@ -1546,19 +1546,19 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### request.account_operation_refused v1-rc.0
 
-**Account API call refused.** An account API call was refused before its operation ran: the token was an act-chain token the operation does not take, the sign-in behind it was too old or lacked the account’s strongest bound factor (ADR-017 Decision 8), or what the guard decides on could not be read.
+**Account API call refused.** An account API call was refused before its operation ran: the token was an act-chain token the operation does not take, the sign-in behind it was too old, had ended or lacked the account’s strongest bound factor (ADR-017 Decision 8), or what the guard decides on could not be read.
 
 - Identifier: `urn:qauth:event:request.account_operation_refused:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
 - Subject: `user`, when known
 - Schema: [request.account_operation_refused.v1-rc.0.json](/schemas/events/request.account_operation_refused.v1-rc.0.json)
 
-| Member           | Type                                                                                                              | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `operation`      | string                                                                                                            | yes      | The refused operation: its `operationId` in the account API contract, such as `account.password.change`.                                                                                                                                                                                                                                                                                                                           |
-| `reason`         | one of `delegated_token`, `authentication_too_old`, `strongest_factor_missing`, `lookup_failed`, or a later value | yes      | `delegated_token`: an act-chain token at an operation that takes none. `authentication_too_old`: the sign-in is more than five minutes old, or the token gives no time for it or one more than a minute ahead of the server’s clock. `strongest_factor_missing`: the sign-in lacks the account’s strongest bound factor. `lookup_failed`: the bound factors or the session could not be read. The set may grow in a minor release. |
-| `requiredFactor` | one of `pop`, `otp`, `pwd`, or a later value                                                                      | no       | With `strongest_factor_missing` only: the RFC 8176 `amr` value the sign-in needed, the account’s strongest bound factor. The set may grow in a minor release.                                                                                                                                                                                                                                                                      |
-| `maxAge`         | integer                                                                                                           | no       | With `authentication_too_old` and `strongest_factor_missing` only: the `max_age` of the step-up challenge the call was answered with, in seconds.                                                                                                                                                                                                                                                                                  |
+| Member           | Type                                                                                                                               | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operation`      | string                                                                                                                             | yes      | The refused operation: its `operationId` in the account API contract, such as `account.password.change`.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `reason`         | one of `delegated_token`, `authentication_too_old`, `session_ended`, `strongest_factor_missing`, `lookup_failed`, or a later value | yes      | `delegated_token`: an act-chain token at an operation that takes none. `authentication_too_old`: the sign-in is more than five minutes old, or the token gives no time for it or one more than a minute ahead of the server’s clock. `session_ended`: the session the token names has ended or is older than the account’s last password reset, or the token names none. `strongest_factor_missing`: the sign-in lacks the account’s strongest bound factor. `lookup_failed`: the bound factors or the session could not be read. The set may grow in a minor release. |
+| `requiredFactor` | one of `pop`, `otp`, `pwd`, or a later value                                                                                       | no       | With `strongest_factor_missing` only: the RFC 8176 `amr` value the sign-in needed, the account’s strongest bound factor. The set may grow in a minor release.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `maxAge`         | integer                                                                                                                            | no       | With `authentication_too_old`, `session_ended` and `strongest_factor_missing` only: the `max_age` of the step-up challenge the call was answered with, in seconds.                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### ssf.stream.verification_requested v1-rc.0
 
@@ -1688,7 +1688,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Roles and groups imported.** An operator gave accounts their roles and groups as they imported them with the `db:import-users` command, on a host that holds the database credentials. Giving a role or a group is a security operation; the command records one event for each batch of at most 100 accounts that gives any, with the counts, in the transaction that creates the accounts. Each of those accounts has its own `user.imported` event beside it. The actor is `operator_cli`, with the operating-system user when the host names one. A default group an account joins as every new account does is counted only when its record names the group. A dry run records no event.
 
 - Identifier: `urn:qauth:event:admin.access_imported:v1-rc.0`
-- Category: `admin` · Severity: `info` · Since: v0.3.2
+- Category: `admin` · Severity: `info` · Since: v0.4.0
 - Subject: none: the event never carries one
 - Schema: [admin.access_imported.v1-rc.0.json](/schemas/events/admin.access_imported.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))

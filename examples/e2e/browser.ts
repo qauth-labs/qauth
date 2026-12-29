@@ -214,7 +214,13 @@ export function refreshTarget(html: string): string | undefined {
 }
 
 /** A ceremony page the user answers. */
-export type CeremonyPage = 'identifier' | 'password' | 'email_code' | 'new_password' | 'consent';
+export type CeremonyPage =
+  | 'identifier'
+  | 'password'
+  | 'email_code'
+  | 'new_password'
+  | 'profile'
+  | 'consent';
 
 /** The person before the browser. */
 export interface User {
@@ -234,7 +240,8 @@ export interface PageAnswer {
 
 /**
  * How `user` answers a ceremony page: the address, the password, "Allow", or
- * the mailed code and a new password of a sign-up, in the form whose hidden
+ * the mailed code and a new password of a sign-up and the optional name a new
+ * realm asks for, which stays empty, in the form whose hidden
  * `type` names that step. A page's other forms ("Not you?", "Resend code") name
  * a step too, without its field. Undefined for a page that asks for something
  * else, or that signs up a user without `mailedCode`.
@@ -284,6 +291,12 @@ export async function answerPage(html: string, user: User): Promise<PageAnswer |
         action: newPassword.action,
         body: formBody(newPassword, { new_password: user.password }),
       };
+    }
+    const profile = formOf('profile', (form) =>
+      form.inputs.some(({ name }) => name.startsWith('values.'))
+    );
+    if (profile !== undefined) {
+      return { page: 'profile', action: profile.action, body: formBody(profile) };
     }
   }
   const consent = formOf('consent', (form) =>

@@ -11,6 +11,11 @@ import {
   createApprovalExpiryJob,
 } from './approval-expiry';
 import {
+  APPROVAL_PURGE_JOB_NAME,
+  APPROVAL_PURGE_ROLE,
+  createApprovalPurgeJob,
+} from './approval-purge';
+import {
   createEventRetentionJob,
   EVENT_RETENTION_JOB_NAME,
   EVENT_RETENTION_ROLE,
@@ -65,6 +70,7 @@ import {
 
 export * from './advisory-lock';
 export * from './approval-expiry';
+export * from './approval-purge';
 export * from './event-retention';
 export * from './interaction-expiry';
 export * from './job-runner';
@@ -162,6 +168,13 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     role: APPROVAL_EXPIRY_ROLE,
     repositories: ['adminApprovals'],
     create: (fastify) => createApprovalExpiryJob(fastify.repositories),
+  },
+  {
+    // The approvals closed long ago (#903): deleted 90 days after their expiry.
+    name: APPROVAL_PURGE_JOB_NAME,
+    role: APPROVAL_PURGE_ROLE,
+    repositories: ['adminApprovals'],
+    create: (fastify) => createApprovalPurgeJob(fastify.repositories),
   },
   {
     // The realm-wide sign-outs whose process stopped (#1510): taken over from

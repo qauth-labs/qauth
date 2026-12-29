@@ -41,7 +41,7 @@ function withField<K extends keyof SealedKeyMaterial>(
 
 function flipped(bytes: Buffer, index: number): Buffer {
   const copy = Buffer.from(bytes);
-  copy[index] ^= 0x01;
+  copy[index] = (copy[index] ?? 0) ^ 0x01;
   return copy;
 }
 

@@ -42,9 +42,9 @@ describe('validatePresentations — dispatch', () => {
     );
 
     expect(validated).toHaveLength(1);
-    expect(validated[0].queryId).toBe('pid');
-    expect(validated[0].credentialType).toBe(TEST_VCT);
-    expect(validated[0].claims).toMatchObject({ given_name: 'Alice' });
+    expect(validated[0]?.queryId).toBe('pid');
+    expect(validated[0]?.credentialType).toBe(TEST_VCT);
+    expect(validated[0]?.claims).toMatchObject({ given_name: 'Alice' });
   });
 
   it('validates several Presentations for one query when the query allows it', async () => {
@@ -202,7 +202,7 @@ describe('validatePresentations — the request → response round trip', () => 
       fixtureValidationContext(issued, request.nonce)
     );
 
-    expect(validated[0].claims).toMatchObject({ given_name: 'Alice' });
+    expect(validated[0]?.claims).toMatchObject({ given_name: 'Alice' });
   });
 
   it("refuses a Presentation minted for a DIFFERENT request's nonce", async () => {

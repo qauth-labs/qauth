@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import type { VaultHttpRequest, VaultHttpResponse, VaultTransport } from '../lib/https-transport';
 
 /**
@@ -152,11 +154,13 @@ const TAG_BYTES = 16;
 
 /** Thrown inside the double to answer with a status. */
 class Refusal extends Error {
-  constructor(
-    readonly status: number,
-    readonly errors: readonly string[]
-  ) {
+  readonly status: number;
+  readonly errors: readonly string[];
+
+  constructor(status: number, errors: readonly string[]) {
     super(errors.join('; '));
+    this.status = status;
+    this.errors = errors;
   }
 }
 
@@ -273,10 +277,10 @@ export function createVaultDouble(
     if (version < key.minDecryptionVersion) {
       throw new Refusal(400, ['ciphertext or signature version is disallowed by policy (too old)']);
     }
-    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(match[2]) || match[2].length % 4 !== 0) {
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(defined(match[2])) || defined(match[2]).length % 4 !== 0) {
       throw new Refusal(400, ['invalid ciphertext: could not decode base64']);
     }
-    const bytes = Buffer.from(match[2], 'base64');
+    const bytes = Buffer.from(defined(match[2]), 'base64');
     if (bytes.length < IV_BYTES + TAG_BYTES) throw new Refusal(400, ['invalid ciphertext length']);
     const decipher = createDecipheriv(
       'aes-256-gcm',
@@ -378,7 +382,7 @@ export function createVaultDouble(
     const transit = /^(.+)\/(encrypt|decrypt|keys)\/([^/]+)$/.exec(path);
     if (transit !== null) {
       const [, mount, operation, name] = transit;
-      let key = keyOf(mount, name);
+      let key = keyOf(defined(mount), defined(name));
       if (operation === 'keys' && method === 'GET') {
         demand(entry, path, 'read');
         if (key === undefined) throw new Refusal(404, []);
@@ -406,7 +410,7 @@ export function createVaultDouble(
         if (key === undefined) {
           // Vault creates a missing key on encrypt when the policy grants `create`.
           demand(entry, path, 'create');
-          key = addKey(mount, name, context !== undefined, 'aes256-gcm96');
+          key = addKey(defined(mount), defined(name), context !== undefined, 'aes256-gcm96');
         } else {
           demand(entry, path, 'update');
         }

@@ -51,7 +51,7 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 
 import type { AdminApiOptions } from '../app/admin/listener';
 import type { AppOptions } from '../app/app';
-import { REDIS_KEYS, WALLET_LOGIN_FLOW_TTL_MS } from '../app/constants';
+import { DEFAULT_BODY_LIMIT_BYTES, REDIS_KEYS, WALLET_LOGIN_FLOW_TTL_MS } from '../app/constants';
 import type { EventLogQueueLimits } from '../app/helpers/event-log-queue';
 import { encodeQrCode, renderQrCodeSvg } from '../app/helpers/qr-code';
 import {
@@ -61,6 +61,7 @@ import {
 } from '../app/helpers/request-bounds';
 import type { SandboxRealmTransaction } from '../app/helpers/sandbox-realm';
 import type { InternalRouteModule } from '../app/internal/route-manifest';
+import { signTestAccessToken } from './access-tokens';
 import { parseOid4vpResponseAck } from './mock-wallet';
 
 /**
@@ -291,7 +292,16 @@ export async function prepublishRealmKeys(
  * server is not looking at.
  */
 export async function resetE2eState(app: FastifyInstance): Promise<void> {
-  await app.dbPool.query(truncateDomainTablesStatement());
+  // A task of the test before that still writes after its answer may meet the
+  // TRUNCATE in a deadlock, which Postgres ends by refusing one of the two.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await app.dbPool.query(truncateDomainTablesStatement());
+      break;
+    } catch (error) {
+      if ((error as { code?: string }).code !== '40P01' || attempt === 5) throw error;
+    }
+  }
   // FLUSHDB, not FLUSHALL: the Redis server is shared with the files that run
   // at the same time, each in logical databases of its own.
   await app.redis.flushdb();
@@ -299,6 +309,30 @@ export async function resetE2eState(app: FastifyInstance): Promise<void> {
   // request is routed by host (#486): put back what the boot step made, and
   // forget the hosts the resolver cached.
   await defaultRealmReboots.get(app)?.();
+  app.realmHostCache.clear();
+}
+
+/**
+ * Give a realm a user profile schema with no field, by default the default
+ * realm. A new realm's schema asks a person for their display name (#1094),
+ * a page of its own once their account is made: a suite about another part of
+ * a sign-up starts without it, as a realm from before that default is.
+ * `display-name.integration.test.ts` is about the page and the default.
+ */
+export async function withoutProfileFields(
+  app: FastifyInstance,
+  realmName: string = E2E_REALM_NAME
+): Promise<void> {
+  const realm = await app.repositories.realms.findByName(realmName);
+  const current = realm === undefined ? undefined : await app.policyStore.get(realm.id);
+  if (realm === undefined || current === undefined) {
+    throw new Error(`withoutProfileFields: no realm ${realmName}`);
+  }
+  await app.policyStore.update(
+    realm.id,
+    { userProfile: { fields: [] } },
+    { expectedVersion: current.version }
+  );
   app.realmHostCache.clear();
 }
 
@@ -621,6 +655,8 @@ export async function bootAuthServer(
         ? { level: options.logLevel ?? 'warn', stream: options.logStream }
         : process.env['E2E_DEBUG_LOG'] === '1',
     routerOptions: { ignoreTrailingSlash: true },
+    // As in `main.ts`: the largest body a route takes unless it names its own bound.
+    bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
     // As in `main.ts`: `request.host` reads `X-Forwarded-Host` only from a
     // TRUST_PROXY hop, and `request.ip` reads `X-Forwarded-For` likewise.
     trustProxy: env.TRUST_PROXY,
@@ -1090,7 +1126,7 @@ export async function readInteractionStep(
 export async function answerInteractionStep(
   app: FastifyInstance,
   { jar, interactionId }: InteractionInBrowser,
-  answer: Readonly<Record<string, string | boolean>>,
+  answer: Readonly<Record<string, string | boolean | Readonly<Record<string, string>>>>,
   send: SendAsBrowser = browserOf(app)
 ): Promise<LightMyRequestResponse> {
   const { csrf } = await readInteractionStep(app, interactionId, send);
@@ -1291,13 +1327,15 @@ export interface WalletProgress {
   /**
    * `pending`: the wallet has not answered, or has not brought the browser
    * back. `complete`: the browser is signed in, and the sign-in went on.
-   * `gone`: the interaction is over. Any other word is the `wallet_result`
-   * step's own outcome, which stays until it is answered.
+   * `gone`: the interaction is over. `further_step`: the sign-in owes a step
+   * of the sign-in engine's, named in `step`. Any other word is the
+   * `wallet_result` step's own outcome, which stays until it is answered.
    */
   readonly status:
     | 'pending'
     | 'complete'
     | 'gone'
+    | 'further_step'
     | 'linked'
     | 'rebound'
     | 'conflict'
@@ -1306,6 +1344,8 @@ export interface WalletProgress {
     | 'unavailable';
   /** Where a completed sign-in led: the client, or the page of its next interaction (the consent). */
   readonly location?: string;
+  /** The step a `further_step` sign-in stands at. */
+  readonly step?: string;
 }
 
 /**
@@ -1358,7 +1398,7 @@ async function resultOf(
   params: InteractionStepView['params']
 ): Promise<WalletProgress> {
   if (step === WALLET_PRESENTATION_STEP) return { status: 'pending' };
-  if (step !== WALLET_RESULT_STEP) throw new Error(`the interaction left the wallet for ${step}`);
+  if (step !== WALLET_RESULT_STEP) return { status: 'further_step', step };
   const outcome = String(params[WALLET_RESULT_STEP]?.['outcome']);
   if (outcome !== 'signed_in') return { status: outcome as WalletProgress['status'] };
   const answered = await answerInteractionStep(app, browser, { type: WALLET_RESULT_STEP });
@@ -1376,6 +1416,27 @@ async function harnessRealmId(app: FastifyInstance, host: string | undefined): P
       : (await app.repositories.realms.findByHost(host))?.realm;
   if (!realm) throw new Error(`no realm at ${host ?? E2E_REALM_NAME}`);
   return realm.id;
+}
+
+/**
+ * A live browser session of `userId`, as a sign-in at `authTime` (epoch ms)
+ * leaves it: what the account API's operations that need a fresh sign-in
+ * look up by the token's `sid`. No browser holds it.
+ */
+export async function signedInSession(
+  app: FastifyInstance,
+  realmId: string,
+  userId: string,
+  { authTime = Date.now(), amr = ['pwd'] }: { authTime?: number; amr?: readonly string[] } = {}
+): Promise<string> {
+  const session = await app.repositories.sessions.create({
+    realmId,
+    userId,
+    authTime,
+    amr: [...amr],
+    expiresAt: Date.now() + 3_600_000,
+  });
+  return session.id;
 }
 
 /**
@@ -1445,7 +1506,8 @@ export async function developerPortalToken(
   userId: string,
   options: { readonly host?: string } = {}
 ): Promise<string> {
-  return app.jwtUtils.signAccessToken(
+  return signTestAccessToken(
+    app,
     { id: await harnessRealmId(app, options.host) },
     {
       sub: userId,
@@ -1619,7 +1681,8 @@ const WALLET_LINKED_TITLE = 'Wallet credential linked';
  * account is registered with a password, signed in, and the wallet is linked
  * from that session (#238) — on the same device, the only way a link is made
  * since ADR-013's 2026-11-07 amendment: the wallet follows the `redirect_uri`
- * back into the signed-in browser, and the link completes on that return leg.
+ * back into the signed-in browser, and the person confirms the link on the page
+ * that return leg shows ({@link followAndLink}).
  *
  * `answer` IS the wallet: it receives the invocation URI and returns the form
  * body to post to `/oid4vp/response`. Each suite passes its own, so the link
@@ -1654,8 +1717,8 @@ export async function linkWalletToNewAccount(
     throw new Error('the Response Endpoint handed a same-device link no redirect_uri');
   }
 
-  // The wallet brings the SAME browser back, which completes the link.
-  const completed = await followRedirect(app, jar, redirectUri);
+  // The wallet brings the SAME browser back, where the person confirms the link.
+  const completed = await followAndLink(app, jar, redirectUri);
   // The heading is what says "linked": this leg's refusal page answers 200 too.
   if (completed.statusCode !== 200 || !completed.body.includes(WALLET_LINKED_TITLE)) {
     throw new Error(`the wallet link did not complete (${completed.statusCode})`);
@@ -1696,6 +1759,50 @@ export async function followRedirect(
   });
   jar.absorb(response.headers['set-cookie']);
   return { statusCode: response.statusCode, body: response.body, headers: response.headers };
+}
+
+/** The heading of the page a link's return leg shows (`WALLET_LINK_CONFIRM_TITLE`). */
+export const WALLET_LINK_CONFIRM_TITLE = 'Link this wallet credential?';
+
+/**
+ * Answer the page a link's return leg showed, as the browser holding `jar`
+ * posts its form (ADR-013 as amended 2026-12-26).
+ *
+ * @throws Error when `page` is not that page.
+ */
+export async function answerLinkConfirmation(
+  app: FastifyInstance,
+  jar: CookieJar,
+  page: FollowedRedirect,
+  decision: 'link' | 'cancel',
+  headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' }
+): Promise<FollowedRedirect> {
+  const action = /<form method="post" action="([^"]+)"/.exec(page.body)?.[1];
+  const token = /name="token" value="([^"]+)"/.exec(page.body)?.[1];
+  if (action === undefined || token === undefined) {
+    throw new Error(`the return leg asked nothing about the link (${page.statusCode})`);
+  }
+  const response = await app.inject({
+    method: 'POST',
+    url: action,
+    headers: {
+      ...headers,
+      'content-type': 'application/x-www-form-urlencoded',
+      ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }),
+    },
+    payload: new URLSearchParams({ token, decision }).toString(),
+  });
+  jar.absorb(response.headers['set-cookie']);
+  return { statusCode: response.statusCode, body: response.body, headers: response.headers };
+}
+
+/** {@link followRedirect} for a link, and the person's yes on the page it shows. */
+export async function followAndLink(
+  app: FastifyInstance,
+  jar: CookieJar,
+  redirectUri: string
+): Promise<FollowedRedirect> {
+  return answerLinkConfirmation(app, jar, await followRedirect(app, jar, redirectUri), 'link');
 }
 
 /**

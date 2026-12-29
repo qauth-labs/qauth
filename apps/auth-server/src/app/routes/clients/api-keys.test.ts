@@ -34,6 +34,8 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { testRealm } from '../../../testing/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
 import { registerApiKeyRoutes } from './api-keys';
@@ -52,6 +54,11 @@ interface RegisteredRoute {
   handler: RouteHandler;
   options: RouteOptions;
 }
+/** The route registrar the module is handed: each call gives it back. */
+type Chain = Record<
+  'get' | 'post' | 'patch' | 'delete',
+  (url: string, options: RouteOptions, handler: RouteHandler) => Chain
+>;
 interface TestContext {
   routes: Map<string, RegisteredRoute>;
 }
@@ -66,7 +73,7 @@ function createReply() {
   const state: { statusCode?: number; body?: unknown; headers: Record<string, string> } = {
     headers: {},
   };
-  const reply: any = {
+  const reply: FastifyReply = {
     code(n: number) {
       state.statusCode = n;
       return reply;
@@ -79,8 +86,8 @@ function createReply() {
       state.body = body;
       return body;
     },
-  };
-  return { reply: reply as FastifyReply, state };
+  } as unknown as FastifyReply;
+  return { reply, state };
 }
 
 /**
@@ -92,11 +99,13 @@ function makeFastify(
   opts: { clientEnvironment?: string; realmLaxity?: string; clientOwner?: string } = {}
 ) {
   const ctx: TestContext = { routes: new Map() };
-  const register = (method: string) => (url: string, o: RouteOptions, handler: RouteHandler) => {
-    ctx.routes.set(`${method} ${url}`, { handler, options: o });
-    return chain;
-  };
-  const chain: any = {
+  const register =
+    (method: string) =>
+    (url: string, o: RouteOptions, handler: RouteHandler): Chain => {
+      ctx.routes.set(`${method} ${url}`, { handler, options: o });
+      return chain;
+    };
+  const chain: Chain = {
     get: register('GET'),
     post: register('POST'),
     patch: register('PATCH'),
@@ -113,7 +122,7 @@ function makeFastify(
   };
   const realmRow = { id: 'realm-1', maxEnvironmentLaxity: opts.realmLaxity ?? 'development' };
 
-  const fastify: any = {
+  const fastify = {
     // The module's own hooks: the deprecation headers since #524.
     addHook: vi.fn(),
     withTypeProvider: () => chain,
@@ -134,13 +143,14 @@ function makeFastify(
           ...data,
         })),
         listByClient: vi.fn(async () => []),
+        countActiveByClient: vi.fn(async () => 0),
         findById: vi.fn(),
         revoke: vi.fn(),
       },
     },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
-  return { fastify: fastify as FastifyInstance, ctx, clientRow };
+  return { fastify: fastify as unknown as FastifyInstance, ctx, clientRow };
 }
 
 function route(ctx: TestContext, key: string): RegisteredRoute {
@@ -192,13 +202,15 @@ describe('POST create — development client (allowed)', () => {
     expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith('realm-1', CLIENT_ID);
 
     // Plaintext key returned exactly once, in the expected format.
-    expect(body.key).toMatch(/^qauth_[0-9a-f]{16}_[0-9a-f]{64}$/);
+    expect(body['key']).toMatch(/^qauth_[0-9a-f]{16}_[0-9a-f]{64}$/);
 
     // The persisted row stored a HASH, not the plaintext, and no keyHash leaked
     // into the response.
-    const createArg = (fastify.repositories.apiKeys.create as unknown as Mock).mock.calls[0][0];
-    expect(createArg.keyHash).toBe(`argon2id$${body.key}`);
-    expect(createArg.keyHash).not.toBe(body.key);
+    const createArg = defined(
+      (fastify.repositories.apiKeys.create as unknown as Mock).mock.calls[0]
+    )[0];
+    expect(createArg.keyHash).toBe(`argon2id$${String(body['key'])}`);
+    expect(createArg.keyHash).not.toBe(body['key']);
     expect(createArg.clientId).toBe(CLIENT_ID);
     expect(createArg.developerId).toBe(DEV_A);
     expect(body).not.toHaveProperty('keyHash');
@@ -338,7 +350,11 @@ describe('GET list — masked', () => {
     expect(body.apiKeys[0]).not.toHaveProperty('keyHash');
     // The client in the request's realm, then its keys in the client's realm (#489).
     expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith('realm-1', CLIENT_ID);
-    expect(fastify.repositories.apiKeys.listByClient).toHaveBeenCalledWith('realm-1', CLIENT_ID);
+    expect(fastify.repositories.apiKeys.listByClient).toHaveBeenCalledWith(
+      'realm-1',
+      CLIENT_ID,
+      500
+    );
   });
 });
 
@@ -373,7 +389,7 @@ describe('DELETE revoke', () => {
     // The key is read and revoked in the owned client's realm (#489).
     expect(fastify.repositories.apiKeys.findById).toHaveBeenCalledWith('realm-1', 'key-1');
     expect(fastify.repositories.apiKeys.revoke).toHaveBeenCalledWith('realm-1', 'key-1');
-    expect((state.body as Record<string, unknown>).revokedAt).toBe(1900);
+    expect((state.body as Record<string, unknown>)['revokedAt']).toBe(1900);
     expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
       request,
       'urn:qauth:event:api_key.revoked:v1-rc.0',
@@ -405,7 +421,7 @@ describe('DELETE revoke', () => {
       reply
     );
 
-    expect((state.body as Record<string, unknown>).revokedAt).toBe(1900);
+    expect((state.body as Record<string, unknown>)['revokedAt']).toBe(1900);
     expect(fastify.log.warn).toHaveBeenCalledWith(
       expect.objectContaining({ apiKeyId: 'key-1' }),
       'Failed to record the api_key.revoked event'

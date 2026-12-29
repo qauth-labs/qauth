@@ -36,7 +36,9 @@ GET /oauth/authorize?response_type=code&client_id=account-console
 - The token's only audience is the account API. Keep it on the server side, as every BFF keeps its
   tokens; no cookie authenticates a call.
 - It carries how the person signed in: `auth_time` (when) and `amr` (with what: `pwd`, `pop` for a
-  passkey, `otp` for an authenticator app, `mfa` for two kinds). A token from the code exchange
+  passkey, `otp` for an authenticator app, `mfa` for two kinds). A sign-in through an upstream
+  provider that did not show when the person signed in there has no `auth_time`, and does not count
+  as a fresh one, unless the person also proved a factor to QAuth in it. A token from the code exchange
   also names the browser session it came from, in `sid`. A token from a refresh does not: its
   family records no session.
 
@@ -46,7 +48,9 @@ An operation whose `x-qauth-fresh-authentication` is not `none` changes a creden
 identifier, the contact address or a linked account, or deletes the account. It needs a sign-in at
 most 300 seconds old whose `amr` holds the account's strongest bound factor: `pop` when the
 account has a passkey, else `otp` when it has an authenticator app, else `pwd`. A disabled factor
-still counts.
+still counts. The session the token names in `sid` must be live, and newer than the account's last
+password reset. So call such an operation with the token of the sign-in's code exchange: a
+refreshed token names no session and gets the challenge.
 
 When the token does not meet that, the call is refused before anything changes, with the step-up
 challenge of [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470.html) §3:
@@ -61,8 +65,8 @@ Content-Type: application/problem+json
 
 - `max_age="300"`: the sign-in is too old, or the token says nothing of when it happened, or it
   dates the sign-in more than a minute ahead of the server's clock.
-- `max_age="0"`: the sign-in is recent but lacks the strongest factor or, where the account is
-  deleted, the browser session behind the token has ended. The person signs in again now.
+- `max_age="0"`: the sign-in is recent but lacks the strongest factor, or the session behind the
+  token has ended, or the token names none. The person signs in again now.
 - A DPoP-bound token gets the same challenge under the `DPoP` scheme, with the proof algorithms in
   `algs`.
 
@@ -92,15 +96,14 @@ token (the strongest factor). Read `GET /account/v1-rc.1/sign-in-methods` first:
 the account has a password at all (one without answers 404) and the realm's length rule
 (`password.minLength`, `password.maxLength`), which you can show before anything is sent. A
 refused new password is 422 `weak_password`, whose `reasons` list why (`too_short`, `too_long`,
-`blocklisted`, `too_weak`, `breached`); a wrong current password is 400
+`blocklisted`, also for the current password, `too_weak`, `breached`); a wrong current password is 400
 `invalid_current_password`, and counts on the account's failure ladder.
 
 A change ends every refresh-token family of the person, yours too, and every browser session but
 the one your token names in `sid`. Your next refresh is refused, so renew the sign-in once the
 change is done: an authorization request in the same browser, without `max_age`, is answered by
 the session the change kept, with no page. The account console does so, and says the password
-changed once it is back (#685). With a refreshed token, which names no session, the change keeps
-none, and the person signs in again.
+changed once it is back (#685).
 
 ## Adding a passkey
 
@@ -205,7 +208,9 @@ lost one):
 issued, never the codes; it takes an act-chain token. `POST /account/v1-rc.1/recovery-codes/regenerate`
 answers a new set of ten once and stops every code of the old one. It needs a fresh sign-in with the
 strongest factor itself (a recovery code does not do), and answers `409` `conflict` for an account
-with no second factor or passkey.
+with no second factor or passkey, and for a sign-in with the password alone while a second factor
+added since is new. The person signs in with the new passkey first, or removes the new authenticator
+app and adds it again, which issues a new set.
 
 ## Sessions
 
@@ -228,9 +233,9 @@ operations needs a fresh sign-in, and each takes an act-chain token.
   refresh-token family names no session: get a new token with an authorization request in the
   browser whose session you kept.
 
-Access tokens already issued stay valid until they expire, on every path above. One operation
-reads more than the token: deleting the account (`account.deletion.create`) needs the session in
-the token's `sid` to be live still, and answers the step-up challenge when it has ended.
+Access tokens already issued stay valid until they expire, on every path above. An operation that
+asks for a [fresh authentication](#fresh-authentication) reads more than the token: it needs the
+session in the token's `sid` to be live still, and answers the step-up challenge when it has ended.
 
 ## Security log
 
@@ -247,8 +252,8 @@ not used before has a `new_device` entry beside its `signed_in`.
 `POST /account/v1-rc.1/security-log/{entryId}/report` is "this wasn't me" on an entry marked
 `reportable`: the session it started ends with its refresh-token families, the account's next
 sign-in on the sign-in engine's pages asks for a new password, and the report is recorded. The
-sign-in your own token came from is never reportable: by its `sid`, or by its `auth_time` once the
-token is refreshed. It needs no fresh sign-in, and refuses an act-chain token. Access tokens
+sign-in your own token came from is never reportable: by its `sid`, or by its `auth_time`, when it
+carries one, once the token is refreshed. It needs no fresh sign-in, and refuses an act-chain token. Access tokens
 already issued from the reported session stay valid until they expire.
 
 ## An admin acting for the person

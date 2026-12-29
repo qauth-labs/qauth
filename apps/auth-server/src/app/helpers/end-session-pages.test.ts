@@ -1,3 +1,4 @@
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { endSessionPage } from './end-session-pages';
@@ -13,7 +14,7 @@ const NONCE = 'n0nce';
 
 /** Every `href` of a page, in order: what it links or loads. */
 function hrefsOf(page: string): string[] {
-  return [...page.matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
+  return [...page.matchAll(/href="([^"]*)"/g)].map(([, href]) => defined(href));
 }
 
 describe('the refusal page (#675)', () => {
@@ -36,6 +37,18 @@ describe('the status pages (#675)', () => {
     expect(endSessionPage({ kind: 'signed_out' }, NONCE)).toContain('You are signed out');
     expect(endSessionPage({ kind: 'signed_in' }, NONCE)).toContain('You are still signed in');
   });
+
+  it('says only this account is signed out while others stay, and links to sign out of them', () => {
+    const leaving = { kind: 'leaving', host: 'app.example', href: undefined } as const;
+    for (const page of [
+      endSessionPage({ kind: 'signed_out_one' }, NONCE),
+      endSessionPage({ ...leaving, othersLeft: true }, NONCE),
+    ]) {
+      expect(page).toContain('This account is signed out');
+      expect(page).not.toContain('You are signed out');
+      expect(hrefsOf(page)).toContain('/oauth/end-session');
+    }
+  });
 });
 
 describe('the signed-out page of a client the operator did not set up (#675)', () => {
@@ -43,6 +56,7 @@ describe('the signed-out page of a client the operator did not set up (#675)', (
     const page = endSessionPage(
       {
         kind: 'leaving',
+        othersLeft: false,
         host: 'app.example<b>',
         href: 'https://app.example/out?state="x"&a=1',
       },
@@ -58,7 +72,7 @@ describe('the signed-out page of a client the operator did not set up (#675)', (
 
   it('shows no link for a return URI that is not http(s)', () => {
     const page = endSessionPage(
-      { kind: 'leaving', host: 'com.example.app', href: undefined },
+      { kind: 'leaving', othersLeft: false, host: 'com.example.app', href: undefined },
       NONCE
     );
     expect(page).toContain('com.example.app');

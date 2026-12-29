@@ -46,7 +46,8 @@ export function clientsDirection(
 /**
  * Which way a change of the status moves (#605): to `approved` puts the
  * resource server in force, a loosening; from it takes it out, a tightening;
- * between two states not in force changes nothing a token carries.
+ * to `disabled` stops every token for its URL, a tightening, and from it to
+ * another state not in force may let them be issued again, a loosening.
  */
 export function statusDirection(
   before: AdminResourceServer['status'],
@@ -54,5 +55,6 @@ export function statusDirection(
 ): ChangeDirection {
   if (before === after) return 'neutral';
   if (after === 'approved') return 'loosening';
-  return before === 'approved' ? 'tightening' : 'neutral';
+  if (before === 'approved' || after === 'disabled') return 'tightening';
+  return before === 'disabled' ? 'loosening' : 'neutral';
 }

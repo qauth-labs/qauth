@@ -1,7 +1,9 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import { dpopProof, type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
 import {
   clientAssertionFields,
@@ -175,7 +177,7 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
 
   /** An admin token of the default realm, signed with its keys, for `userId`. */
   async function adminToken(userId: string, scope = ALL_ADMIN_SCOPES): Promise<string> {
-    return app().jwtUtils.signAccessToken(await defaultTokenRealm(), {
+    return signTestAccessToken(app(), await defaultTokenRealm(), {
       sub: userId,
       clientId: 'admin-console',
       aud: ADMIN,
@@ -409,15 +411,15 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
          VALUES ($1, 'policy-editor', '["realms.policies.write", "realms.read"]') RETURNING id`,
         [a]
       );
-      await grant(admin, a, { roleId: role.id });
+      await grant(admin, a, { roleId: defined(role).id });
       const token = await adminToken(admin);
 
       expect((await probe(a, token)).json()).toMatchObject({
         permissions: ['realms.policies.write', 'realms.read'],
       });
-      await setRole('disabled_at = updated_at', [role.id]);
+      await setRole('disabled_at = updated_at', [defined(role).id]);
       expect((await probe(a, token)).statusCode).toBe(404);
-      await setRole(`disabled_at = NULL, permission_ids = '["realms.read"]'`, [role.id]);
+      await setRole(`disabled_at = NULL, permission_ids = '["realms.read"]'`, [defined(role).id]);
       expect((await probe(a, token)).json()).toMatchObject({ permissions: ['realms.read'] });
     });
 
@@ -465,7 +467,8 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       await provisionRealmKeys(app(), 'alpha');
       const realmA = await app().repositories.realms.findById(a);
       if (!realmA?.issuer) throw new Error('realm alpha missing');
-      const ofAToken = await app().jwtUtils.signAccessToken(
+      const ofAToken = await signTestAccessToken(
+        app(),
         { id: realmA.id },
         { sub: ofA, clientId: 'admin-console', aud: ADMIN, scope: ALL_ADMIN_SCOPES }
       );
@@ -478,7 +481,7 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       });
       await expect(keys.verifyOwnAccessToken(realmA, await adminToken(admin))).rejects.toThrow();
 
-      const delegated = await app().jwtUtils.signAccessToken(await defaultTokenRealm(), {
+      const delegated = await signTestAccessToken(app(), await defaultTokenRealm(), {
         sub: admin,
         clientId: 'agent',
         aud: ADMIN,

@@ -178,7 +178,7 @@ export function createDpopService(
     algorithms: verifier.algorithms,
     async verifyRequest(request, check = {}) {
       return verifier.verify({
-        proof: request.headers.dpop,
+        proof: request.headers['dpop'],
         method: request.method,
         url: requestUrlUnder(baseUrlOf(request), request.url),
         ...(check.accessToken === undefined ? {} : { accessToken: check.accessToken }),

@@ -54,6 +54,7 @@ const CLIENT_ROW = '0199a000-0000-7000-8000-0000000000c1';
 const T0 = Date.parse('2026-12-17T09:00:00Z');
 
 const APPROVAL: DeviceAuthorizationApproval = {
+  grantId: '0199a000-0000-7000-8000-0000000000d1',
   userId: '0199a000-0000-7000-8000-0000000000a1',
   authTime: T0 - 60_000,
   amr: ['pwd'],

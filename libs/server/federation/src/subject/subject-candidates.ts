@@ -136,10 +136,11 @@ export function selectSoleAccount(
     bindingsByUser.set(userId, bindings);
   }
 
-  if (bindingsByUser.size === 0) return { kind: 'none' };
+  const [sole] = bindingsByUser;
+  if (sole === undefined) return { kind: 'none' };
   if (bindingsByUser.size > 1) return { kind: 'ambiguous' };
 
-  const [[userId, bindings]] = [...bindingsByUser.entries()];
+  const [userId, bindings] = sole;
 
   return { kind: 'sole', userId, bindings: Object.freeze(bindings) };
 }

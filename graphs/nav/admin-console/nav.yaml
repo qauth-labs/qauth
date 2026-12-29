@@ -210,7 +210,7 @@ pages:
     title: Nav.group
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:63
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:70
   # The realm's sessions, live and ended, and the sign-out of the whole realm (#1510).
   realmSessions:
     route: /sessions
@@ -410,7 +410,7 @@ pages:
     title: Nav.admins
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/admins.tsx:44
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:45
   adminRoles:
     route: /admin-roles
     title: Nav.adminRoles
@@ -576,7 +576,7 @@ pages:
     title: Nav.signInRoute
     kind: redirect
     frame: bare
-    source: apps/admin-console/src/server/console-auth.ts:200
+    source: apps/admin-console/src/server/console-auth.ts:212
   realmSignIn:
     route: "the realm's /oauth/authorize and its sign-in page"
     title: Nav.realmSignIn
@@ -587,7 +587,7 @@ pages:
     title: Nav.signOutRoute
     kind: redirect
     frame: bare
-    source: apps/admin-console/src/server/console-auth.ts:234
+    source: apps/admin-console/src/server/console-auth.ts:245
   realmEndSession:
     route: "the realm's end-session endpoint"
     title: Nav.realmEndSession
@@ -1212,7 +1212,7 @@ entries:
     to: groups
     how: link
     label: Nav.backToGroups
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:88
   # The realm sessions page (#1510): a session's person opens their account on its Sessions tab, and a sign-out that a
   # key's retirement started links the key.
   - from: realmSessions
@@ -1421,7 +1421,7 @@ entries:
     how: link
     label: Nav.openDeveloper
     data: true
-    source: apps/admin-console/src/components/resource-servers.tsx:504
+    source: apps/admin-console/src/components/resource-servers.tsx:518
   # The identity provider list (#714): a new provider, and each provider's page, from its name and beside its plugin.
   - from: identityProviders
     to: identityProviderNew
@@ -1508,7 +1508,7 @@ entries:
     to: eventsReference
     how: link
     label: Nav.eventsReference
-    source: apps/admin-console/src/components/events.tsx:176
+    source: apps/admin-console/src/components/events.tsx:175
   # A member of a group: its account's page, on the Groups tab.
   - from: group
     to: userGroups
@@ -1645,13 +1645,13 @@ entries:
     how: link
     label: Nav.setSecret
     data: true
-    source: apps/admin-console/src/components/realm-file.tsx:504
+    source: apps/admin-console/src/components/realm-file.tsx:508
   - from: realmFileImport
     to: identityProvider
     how: link
     label: Nav.setSecret
     data: true
-    source: apps/admin-console/src/components/realm-file.tsx:504
+    source: apps/admin-console/src/components/realm-file.tsx:508
   # Approve, on a request the admin may approve: its approval page, in a new tab.
   - from: approvals
     to: approvalPage
@@ -1673,11 +1673,11 @@ entries:
   - from: signOut
     to: realmEndSession
     how: auto
-    source: apps/admin-console/src/server/console-auth.ts:240
+    source: apps/admin-console/src/server/console-auth.ts:261
   - from: signOut # a realm with no end-session endpoint
     to: signedOut
     how: auto
-    source: apps/admin-console/src/server/console-auth.ts:240
+    source: apps/admin-console/src/server/console-auth.ts:261
   - { from: realmEndSession, to: signedOut, how: auto } # its post_logout_redirect_uri
   - from: signedOut
     to: signIn
@@ -1687,11 +1687,11 @@ entries:
   - from: signIn
     to: realmSignIn
     how: auto
-    source: apps/admin-console/src/server/console-auth.ts:205
+    source: apps/admin-console/src/server/console-auth.ts:217
   - from: realmSignIn # back to returnTo, / by default
     to: start
     how: auto
-    source: apps/admin-console/src/server/console-auth.ts:231
+    source: apps/admin-console/src/server/console-auth.ts:243
 
 goals:
   - id: admin-reaches-the-approvals

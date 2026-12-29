@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import {
   createSampleAuthMethod,
@@ -393,6 +393,7 @@ describe('completeUpstreamStep', () => {
     });
     const completion = await completeUpstreamStep(dated, await signedIn(method));
     const [attribute] = (completion as { attributes: readonly { expiresAt?: Date }[] }).attributes;
+    assert.isDefined(attribute);
     expect(attribute.expiresAt).not.toBe(expiresAt);
     expiresAt.setUTCFullYear(2100);
     expect(attribute.expiresAt?.toISOString()).toBe('2030-01-01T00:00:00.000Z');

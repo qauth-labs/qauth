@@ -1,5 +1,6 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { getEventType } from '@qauth-labs/shared-events';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
@@ -423,7 +424,7 @@ describe('the classification of a client update (#632)', () => {
     expect(classify(console, { name: 'Console' })).toEqual({
       class: 'security',
       effects: ['administration'],
-      permissions: ['clients.read', 'clients.security'],
+      permissions: ['clients.read', 'clients.security', 'admins.security'],
     });
     // A narrowing too: without the scope no token could add it back.
     expect(classify(console, { scopes: ['openid', 'qauth:admin:read'] })).toMatchObject({
@@ -488,6 +489,27 @@ describe('the classification of a client update (#632)', () => {
     expect(classify(machine, { scopes: [] }).class).toBe('write');
   });
 
+  it('makes a scope added to a first-party client a security change, and one removed a write', () => {
+    for (const trusted of [
+      { firstPartyProfile: 'web_redirect', firstPartyPolicy: null },
+      { firstPartyProfile: 'native_backend', firstPartyPolicy: { flows: ['login'] } },
+    ]) {
+      const own = client({
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwksUri: 'https://r.example/jwks',
+        firstPartyReason: 'The operator ships the app.',
+        scopes: ['openid', 'reports:read'],
+        dpopBoundAccessTokens: true,
+        ...trusted,
+      });
+      expect(classify(own, { scopes: ['openid', 'reports:read', 'reports:write'] })).toMatchObject({
+        class: 'security',
+        effects: ['token-content'],
+      });
+      expect(classify(own, { scopes: ['openid'] }).class).toBe('write');
+    }
+  });
+
   it('leaves a member the patch does not name as stored, and classifies one its rules change', () => {
     const native = client({
       tokenEndpointAuthMethod: 'private_key_jwt',
@@ -523,6 +545,7 @@ describe('the classification of a client update (#632)', () => {
       expect(result.failedClosed, JSON.stringify(body)).toBe('unknown-field');
       expect(result.class).toBe('security');
       expect([...result.permissions].sort()).toEqual([
+        'admins.security',
         'clients.read',
         'clients.security',
         'clients.write',
@@ -836,6 +859,21 @@ describe('the checks of a client’s settings (#632)', () => {
     ).toEqual([]);
   });
 
+  it('refuses the email code after the password, which is not available, and takes it switched off', () => {
+    const native = client({
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwksUri: 'https://r.example/jwks',
+      redirectUris: ['https://r.example/cb'],
+      firstPartyProfile: 'native_backend',
+      firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      firstPartyReason: 'The operator ships the app.',
+    });
+    const set = (emailCodeAfterPassword: boolean) =>
+      problems(native, { firstPartyPolicy: { emailCodeAfterPassword } });
+    expect(set(true)).toMatchObject([{ pointer: '/firstPartyPolicy/emailCodeAfterPassword' }]);
+    expect(set(false)).toEqual([]);
+  });
+
   it('needs keys for private_key_jwt, one key set at most, and an https jwksUri', () => {
     expect(problems(client(), { tokenEndpointAuthMethod: 'private_key_jwt' })).toMatchObject([
       { pointer: '/tokenEndpointAuthMethod', message: 'private_key_jwt requires jwks or jwksUri' },
@@ -1040,7 +1078,7 @@ describe('the client operations in the registry (#632)', () => {
         'clients.update',
         'security',
         ['token-content', 'posture-loosening', 'credential-path', 'administration'],
-        ['clients.write', 'clients.security', 'clients.read'],
+        ['clients.write', 'clients.security', 'clients.read', 'admins.security'],
       ],
       ['clients.preview', 'read', [], ['clients.read']],
       ['clients.delete', 'security', ['token-content'], ['clients.security']],
@@ -1066,7 +1104,7 @@ describe('the client operations in the registry (#632)', () => {
       ['clients.write', 'write'],
       ['clients.security', 'security'],
     ]) {
-      expect(OPERATION_REGISTRY.permissions.get(permission)?.class).toBe(cls);
+      expect(OPERATION_REGISTRY.permissions.get(defined(permission))?.class).toBe(cls);
     }
   });
 
@@ -1359,13 +1397,13 @@ describe('the client routes in the admin OpenAPI document (#632)', () => {
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/{sessionId}',
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/revoke-all',
       ]);
-      const one = document.paths['/admin/v1-rc.0/realms/{realmId}/clients/{clientId}'];
+      const one = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/clients/{clientId}']);
       expect(one['patch']).toMatchObject({
         operationId: 'clients.update',
         'x-qauth-class': 'security',
       });
-      expect(JSON.stringify(one['patch']['requestBody'])).toContain('AdminClientPatch');
-      expect(JSON.stringify(one['get']['responses'])).toContain('AdminClient');
+      expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain('AdminClientPatch');
+      expect(JSON.stringify(defined(one['get'])['responses'])).toContain('AdminClient');
       expect(JSON.stringify(document)).not.toMatch(/secretHash|secret_hash/i);
       // A client's sessions and families (#625): never a token or its hash.
       expect(JSON.stringify(document)).not.toMatch(/tokenHash|token_hash|refreshToken"/i);

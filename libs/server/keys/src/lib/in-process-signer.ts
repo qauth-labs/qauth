@@ -266,14 +266,26 @@ export interface InProcessSignerOptions {
  */
 export interface HashBasedSigner {
   /**
-   * Sign `message` with `key` for `realmId`, whose queue the signature waits
-   * in.
+   * Sign `message` with `key` for `realmId`. The signature waits in the queue
+   * that `caller`, the service role that asked for the token, has for the
+   * realm.
    *
    * @returns the signature's bytes
    * @throws whatever refuses the signature, such as a full queue; the token
    *   is then not issued
    */
-  sign(realmId: string, key: SlhDsaKey, message: Uint8Array): Promise<Uint8Array>;
+  sign(
+    realmId: string,
+    key: SlhDsaKey,
+    message: Uint8Array,
+    caller?: SignerCaller
+  ): Promise<Uint8Array>;
+  /**
+   * Throw what {@link sign} would, when it would refuse a signature now for
+   * want of room: asked before the token's other signatures are made, so a
+   * refused call costs none of them. Absent: never refused ahead.
+   */
+  assertRoom?(realmId: string, caller: SignerCaller): void;
 }
 
 /**
@@ -1210,6 +1222,9 @@ export function createInProcessSignerWithKeyLists(
           throw new KeyDecryptionError({ detail: `not an ${String(pqcHbsAlg)} key` });
         }
 
+        // Before the two signatures made on this thread.
+        if (slhDsa !== undefined) hashBasedSigner.assertRoom?.(realmId, caller);
+
         // The signed pqc_alg names the parameter set of the key that signs
         // the second half; a verifier refuses any other (#1198). A set with
         // a hash-based key signs a v1-rc.1 token that names it in
@@ -1236,7 +1251,7 @@ export function createInProcessSignerWithKeyLists(
         const hbsSigning =
           slhDsa === undefined || slhDsa.kind !== 'slh-dsa'
             ? undefined
-            : hashBasedSigner.sign(realmId, slhDsa.key, signingInput);
+            : hashBasedSigner.sign(realmId, slhDsa.key, signingInput, caller);
         // Awaited below on every path; this only keeps an early throw from
         // leaving its rejection unhandled.
         hbsSigning?.catch(() => undefined);
@@ -1309,7 +1324,8 @@ export function createInProcessSignerWithKeyLists(
       const usable = (status: SignerKeyRecord['status']) =>
         records.filter((key) => key.status === status && key.algorithm === 'HS256');
       const active = usable('active');
-      if (active.length !== 1) {
+      const [current] = active;
+      if (current === undefined || active.length !== 1) {
         throw new SignerKeyNotFoundError(realmId, 'webhook_signing', { algorithm: 'HS256' });
       }
       // During a rotation the next secret signs too, so a receiver that has
@@ -1317,7 +1333,7 @@ export function createInProcessSignerWithKeyLists(
       // headers"). The key list is oldest first, so the order is stable.
       const content = bufferSource(webhookSignedContent(id, timestamp, body));
       const signatures: string[] = [];
-      for (const record of [active[0], ...usable('next')]) {
+      for (const record of [current, ...usable('next')]) {
         const key = await webhookKey(realmId, subscriptionId, record);
         signatures.push(formatWebhookSignature(await crypto.subtle.sign('HMAC', key, content)));
       }
@@ -1676,7 +1692,7 @@ function resolveWebhookBody(body: unknown): Uint8Array {
  * {@link MAX_REQUEST_OBJECT_CERTIFICATE_LENGTH} characters. A frozen copy, so
  * what is checked is what is signed.
  */
-function resolveCertificateChain(chain: unknown): readonly string[] {
+function resolveCertificateChain(chain: unknown): readonly [string, ...string[]] {
   const refusal = () =>
     new SignerRequestRefusedError(
       'INVALID_CERTIFICATE_CHAIN',
@@ -1701,7 +1717,7 @@ function resolveCertificateChain(chain: unknown): readonly string[] {
       throw refusal();
     }
   }
-  return Object.freeze(copy as string[]);
+  return Object.freeze(copy as [string, ...string[]]);
 }
 
 /** The public key identity a base64 DER certificate holds, or a refusal. */
@@ -1838,8 +1854,8 @@ export function signingKeyOf(
   at: number
 ): SignerKeyRecord | undefined {
   const active = records.filter((key) => key.status === 'active' && key.algorithm === algorithm);
-  if (active.length !== 1) return undefined;
   const [key] = active;
+  if (key === undefined || active.length !== 1) return undefined;
   if (key.activateAt === null || key.activateAt <= at) return key;
   const outgoing = records.filter(
     (record) =>
@@ -1887,8 +1903,8 @@ function signingLeadOf(
   const active = records.filter(
     (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
   );
-  if (active.length !== 1) return undefined;
   const [key] = active;
+  if (key === undefined || active.length !== 1) return undefined;
   if (key.activateAt === null || key.activateAt <= at) return key;
   const outgoing = records.filter(
     (record) =>

@@ -167,7 +167,7 @@ function ClientDetailsPage() {
                 <Field label="Description">{load.client.description ?? '—'}</Field>
                 <Field label="Redirect URIs">
                   {load.client.redirectUris.length > 0 ? (
-                    <ul className="list-disc space-y-0.5 pl-5">
+                    <ul className="list-disc space-y-0.5 ps-5">
                       {load.client.redirectUris.map((u) => (
                         <li key={u} className="font-mono text-xs break-all">
                           {u}

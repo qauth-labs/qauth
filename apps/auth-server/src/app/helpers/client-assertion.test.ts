@@ -22,6 +22,8 @@ vi.mock('../../config/env', () => ({ env: ENV }));
 
 vi.mock('./egress-get', () => ({ egressGet }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import { blockedEgress, failedEgress } from '../../testing/egress';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
@@ -110,7 +112,10 @@ function fastifyStub(client: ClientRow | null) {
         upsertCimdClient: vi.fn(),
       },
       refreshTokens: { revokeAllForClient: vi.fn(async () => 0) },
-      protectedResources: { listByRealm: vi.fn(async () => []) },
+      protectedResources: {
+        findByResource: vi.fn(async () => undefined),
+        listForRequest: vi.fn(async () => []),
+      },
     },
     passwordHasher: { verifyPassword: vi.fn(async () => true) },
     policyStore: testPolicyStore({}, { registration: { cimd: CIMD } }),
@@ -285,6 +290,22 @@ describe('authenticateClientAssertion — accepted', () => {
       'https://client.example.com/jwks.json',
       expect.objectContaining({ source: 'client' })
     );
+  });
+
+  it.each([
+    ['suspended', { suspended: true }],
+    ['switched off', { enabled: false }],
+  ])('refuses a client %s while its jwks_uri was fetched', async (_what, change) => {
+    const row = clientRow({ jwks: null, jwksUri: 'https://client.example.com/jwks.json' });
+    const stub = fastifyStub(row);
+    egressGet.mockImplementation(async () => {
+      stub.repositories.oauthClients.findByClientId.mockResolvedValue({ ...row, ...change });
+      return { status: 200, body: JSON.stringify({ keys: [es256Jwk] }), headers: {} };
+    });
+
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(await makeAssertion()))
+    ).rejects.toBeInstanceOf(InvalidClientError);
   });
 });
 
@@ -564,7 +585,7 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await authenticateClientAssertion(asFastify(stub), REALM, creds(assertion));
 
-    const [, , , ttlSeconds] = stub.redis.set.mock.calls[0];
+    const [, , , ttlSeconds] = defined(stub.redis.set.mock.calls[0]);
     const acceptableFor =
       skew + CLIENT_ASSERTION_MAX_LIFETIME_SECONDS + CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS;
     // 1 s of slack for a second boundary between `now` here and in the verifier.

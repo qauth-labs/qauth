@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { FieldError, Text as AriaText } from 'react-aria-components';
 
 export interface FieldMessagesProps {

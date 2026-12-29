@@ -1,10 +1,27 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   extractConstraintName,
   isUniqueConstraintError,
   NotFoundError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { and, asc, count, desc, eq, gt, lt, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 
 import type {
   AdminUpdateOAuthClient,
@@ -19,13 +36,85 @@ import type {
   UnshowableRedirectUriScanOptions,
   UpdateOAuthClient,
 } from '../../types/repository';
-import { DbClient } from '../db';
+import type { DbClient } from '../db';
+import { oauthConsents } from '../schema/consents';
 import { oauthClients, realms } from '../schema/core';
+import { oauthClientRoles, roles } from '../schema/roles';
+import { serviceAccounts } from '../schema/service-accounts';
+import { sessionClients } from '../schema/sessions';
+import { tokenMappers } from '../schema/token-mappers';
+import { authorizationCodes, refreshTokens } from '../schema/tokens';
+import { withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
 import { scanUnshowableRedirectUris } from './unshowable-redirect-uris';
 
 /** The client row `id` names in `realmId`: a client of another realm matches nothing (#489). */
 function clientOfRealm(realmId: string, id: string) {
   return and(eq(oauthClients.realmId, realmId), eq(oauthClients.id, id));
+}
+
+/** The authentication methods that check a client secret. */
+const SECRET_METHODS = ['client_secret_basic', 'client_secret_post'] as const;
+
+/** Random bytes in the PHC string format's base64, which has no padding. */
+function randomBase64(bytes: number): string {
+  return randomBytes(bytes).toString('base64').replace(/=+$/, '');
+}
+
+/**
+ * `columns` with what a change of the authentication method does to the
+ * client's secrets. A change onto a secret method, or off one, puts a hash no
+ * secret matches in `client_secret_hash`, and migration 0102's trigger then
+ * drops every row of `oauth_client_secrets`: a secret from before the change
+ * never works again, whichever way the client moves next. The owner makes a new
+ * one on the client's secrets route. A change between the two secret methods
+ * keeps the secrets, and so does a write that names a hash of its own.
+ */
+function withRetiredSecrets<
+  T extends { tokenEndpointAuthMethod?: string | undefined; clientSecretHash?: string | undefined },
+>(columns: T): Omit<T, 'clientSecretHash'> & { clientSecretHash?: string | SQL } {
+  const { tokenEndpointAuthMethod: method, clientSecretHash } = columns;
+  if (method === undefined || clientSecretHash !== undefined) return columns;
+  const hadSecret = inArray(oauthClients.tokenEndpointAuthMethod, [...SECRET_METHODS]);
+  const takesSecret = SECRET_METHODS.some((secretMethod) => secretMethod === method);
+  const kept = takesSecret ? hadSecret : sql`NOT (${hadSecret})`;
+  const unmatchable = `$argon2id$v=19$m=65536,t=3,p=4$${randomBase64(16)}$${randomBase64(32)}`;
+  return {
+    ...columns,
+    clientSecretHash: sql`CASE WHEN ${kept} THEN ${oauthClients.clientSecretHash} ELSE ${unmatchable} END`,
+  };
+}
+
+/** How many unused CIMD clients one transaction of the purge deletes at most. */
+const UNUSED_CIMD_BATCH = 500;
+
+/**
+ * A CIMD client nothing rests on: it never obtained a token, no operator or
+ * admin set anything on it, and no row of a person or of the realm names it.
+ * Resolving its document again makes the same client anew.
+ */
+function unusedCimdClient(unusedBefore: number): SQL | undefined {
+  const none = (table: PgTable, column: AnyPgColumn): SQL =>
+    sql`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${column} = ${oauthClients.id})`;
+  return and(
+    lt(oauthClients.unusedSince, unusedBefore),
+    sql`${oauthClients.metadata}->>'registrationType' = 'cimd'`,
+    eq(oauthClients.enabled, true),
+    eq(oauthClients.suspended, false),
+    isNull(oauthClients.notValidBefore),
+    sql`${oauthClients.scopes} = '[]'::jsonb`,
+    isNull(oauthClients.clientCredentialsScopes),
+    isNull(oauthClients.audience),
+    isNull(oauthClients.signInPolicy),
+    none(authorizationCodes, authorizationCodes.oauthClientId),
+    none(refreshTokens, refreshTokens.oauthClientId),
+    none(oauthConsents, oauthConsents.oauthClientId),
+    none(sessionClients, sessionClients.oauthClientId),
+    none(serviceAccounts, serviceAccounts.clientId),
+    none(oauthClientRoles, oauthClientRoles.oauthClientId),
+    none(roles, roles.oauthClientId),
+    none(tokenMappers, tokenMappers.oauthClientId)
+  );
 }
 
 /** The clients of `realmId` a developer owns. */
@@ -227,7 +316,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
     async create(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
       try {
-        const [client] = await invoker
+        const rows = await invoker
           .insert(oauthClients)
           // Never first party (ADR-017 Decision 2, #631): dynamic registration,
           // the developer API and the server's own system client create rows
@@ -236,7 +325,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
           // caller passed.
           .values({ ...data, ...NOT_FIRST_PARTY })
           .returning();
-        return client;
+        return returnedRow(rows, 'oauthClients.create');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint =
@@ -466,8 +555,8 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
     async createByAdmin(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
       try {
-        const [client] = await invoker.insert(oauthClients).values(data).returning();
-        return client;
+        const rows = await invoker.insert(oauthClients).values(data).returning();
+        return returnedRow(rows, 'oauthClients.createByAdmin');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint =
@@ -494,7 +583,11 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       const invoker = tx ?? defaultDb;
       const [client] = await invoker
         .update(oauthClients)
-        .set({ ...adminColumnsOf(data), updatedAt: Date.now() })
+        .set({
+          ...withRetiredSecrets(adminColumnsOf(data)),
+          unusedSince: null,
+          updatedAt: Date.now(),
+        })
         .where(clientOfRealm(realmId, id))
         .returning();
       if (!client) {
@@ -519,7 +612,11 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       const invoker = tx ?? defaultDb;
       const [client] = await invoker
         .update(oauthClients)
-        .set({ ...importColumnsOf(data), updatedAt: Date.now() })
+        .set({
+          ...withRetiredSecrets(importColumnsOf(data)),
+          unusedSince: null,
+          updatedAt: Date.now(),
+        })
         .where(clientOfRealm(realmId, id))
         .returning();
       if (!client) {
@@ -595,7 +692,8 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
             sql`${oauthClients.developerId} IS DISTINCT FROM ${developerId}`,
             or(
               eq(oauthClients.clientId, value),
-              sql`${oauthClients.audience} @> ${JSON.stringify([value])}::jsonb`
+              sql`${oauthClients.audience} @> ${JSON.stringify([value])}::jsonb`,
+              sql`${oauthClients.idJagTargets} @> ${JSON.stringify([value])}::jsonb`
             )
           )
         )
@@ -646,7 +744,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      */
     async upsertCimdClient(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
-      const [client] = await invoker
+      const rows = await invoker
         .insert(oauthClients)
         // A CIMD client is never operator-provisioned (ANT-2026-O8U3P920),
         // whatever the caller passed.
@@ -663,6 +761,9 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
           provisionedByOperator: false,
           ...NOT_FIRST_PARTY,
           clientCredentialsScopes: null,
+          // A new row is unused until its first token. Never named on conflict:
+          // resolving a document again neither starts nor ends that.
+          unusedSince: Date.now(),
           ...cimdBackchannelLogout(data),
         })
         .onConflictDoUpdate({
@@ -711,7 +812,7 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
           },
         })
         .returning();
-      return client;
+      return returnedRow(rows, 'oauthClients.upsertCimdClient');
     },
 
     /**
@@ -733,7 +834,8 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
     ): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
       const updateData = {
-        ...withoutFirstPartyColumns(data),
+        ...withRetiredSecrets(withoutFirstPartyColumns(data)),
+        unusedSince: null,
         updatedAt: data.updatedAt ?? Date.now(),
       };
 
@@ -768,12 +870,67 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      * @returns True if deleted, false if the realm has no such OAuth client
      */
     async delete(realmId: string, id: string, tx?: DbClient): Promise<boolean> {
-      const invoker = tx ?? defaultDb;
-      const [client] = await invoker
-        .delete(oauthClients)
-        .where(clientOfRealm(realmId, id))
-        .returning();
+      // The delete cascades to every token, code and consent of the client.
+      const [client] = await withLongStatement(defaultDb, tx, (invoker) =>
+        invoker.delete(oauthClients).where(clientOfRealm(realmId, id)).returning()
+      );
       return !!client;
+    },
+
+    /**
+     * Record that a CIMD client obtained a token, so the purge of unused
+     * clients leaves it alone. `updated_at` is not touched: use is no setting.
+     *
+     * @param id - The client's row id
+     * @param tx - Optional transaction client
+     */
+    async markCimdClientUsed(id: string, tx?: DbClient): Promise<void> {
+      const invoker = tx ?? defaultDb;
+      await invoker
+        .update(oauthClients)
+        .set({ unusedSince: null })
+        .where(and(eq(oauthClients.id, id), isNotNull(oauthClients.unusedSince)));
+    },
+
+    /**
+     * Delete the CIMD clients of every realm that were stored before
+     * `unusedBefore` and never used ({@link unusedCimdClient}), a batch per
+     * transaction. The rows are locked first and looked at again by the
+     * delete: what named a client while the lock was awaited keeps it. A row
+     * another transaction holds is left for the next run.
+     *
+     * @param unusedBefore - Epoch ms
+     * @returns How many clients were deleted
+     */
+    async deleteUnusedCimdClients(unusedBefore: number): Promise<number> {
+      let deleted = 0;
+      for (;;) {
+        const batch = await defaultDb.transaction(async (tx) => {
+          const locked = await tx
+            .select({ id: oauthClients.id })
+            .from(oauthClients)
+            .where(unusedCimdClient(unusedBefore))
+            .orderBy(asc(oauthClients.unusedSince))
+            .limit(UNUSED_CIMD_BATCH)
+            .for('update', { skipLocked: true });
+          if (locked.length === 0) return 0;
+          const gone = await tx
+            .delete(oauthClients)
+            .where(
+              and(
+                inArray(
+                  oauthClients.id,
+                  locked.map(({ id }) => id)
+                ),
+                unusedCimdClient(unusedBefore)
+              )
+            )
+            .returning({ id: oauthClients.id });
+          return gone.length;
+        });
+        deleted += batch;
+        if (batch < UNUSED_CIMD_BATCH) return deleted;
+      }
     },
 
     /**

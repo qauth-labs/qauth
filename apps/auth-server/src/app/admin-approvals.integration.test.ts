@@ -1,4 +1,5 @@
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -369,7 +370,7 @@ describe('approvals for security operations (#512, real containers)', () => {
       'SELECT admin_approvals::text AS row FROM admin_approvals WHERE id = $1',
       [approvalId]
     );
-    return rows[0].row;
+    return defined(rows[0]).row;
   }
 
   /** The `op_hash` of the fixture rotation of `realmId` by `requester`, with `nonce`. */
@@ -399,7 +400,7 @@ describe('approvals for security operations (#512, real containers)', () => {
       'SELECT count(*) FROM users WHERE realm_id = $1',
       [realmId]
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 
   // Acceptance criterion: with the test factor, a human requester can run a
@@ -874,7 +875,7 @@ describe('approvals for security operations (#512, real containers)', () => {
       'SELECT not_valid_before FROM users WHERE id = $1',
       [requester.userId]
     );
-    const disabledAt = Number(rows[0].not_valid_before);
+    const disabledAt = Number(defined(rows[0]).not_valid_before);
     const engine = await import('./admin/approvals/engine');
     const decision = (sessionIssuedAtMs: number) => ({
       realmId,
@@ -1056,9 +1057,9 @@ describe('approvals for security operations (#512, real containers)', () => {
         { approverId: requester.userId, credentialId: test.credentialOf(requester.approver) },
       ],
     });
-    expect(all[1].request_digest?.equals(usedHash ?? Buffer.alloc(0))).toBe(true);
-    expect(all[2].approvals).toHaveLength(1);
-    expect(all[2].request_digest?.equals(usedHash ?? Buffer.alloc(0))).toBe(true);
+    expect(all[1]?.request_digest?.equals(usedHash ?? Buffer.alloc(0))).toBe(true);
+    expect(all[2]?.approvals).toHaveLength(1);
+    expect(all[2]?.request_digest?.equals(usedHash ?? Buffer.alloc(0))).toBe(true);
     // Filing is classified as the operation it is for.
     expect(all[0]).toMatchObject({ operation_class: 'security', effects: ['key-custody'] });
   });
@@ -1102,7 +1103,7 @@ describe('approvals for security operations (#512, real containers)', () => {
       `SELECT count(*) FROM pg_stat_activity
         WHERE datname = current_database() AND wait_event_type = 'Lock'`
     );
-    return Number(rows[0].count);
+    return Number(defined(rows[0]).count);
   }
 });
 

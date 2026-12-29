@@ -9,6 +9,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The realm's brand and its own texts on the sign-in pages, and the texts in
+  the account console** ([#1599], ADR-019 Decision 5, ADR-020 forks C and F).
+  What an admin saves on the Brand and Localization screens shows from the next
+  page on. Every step read of the Interaction API carries the realm's logo,
+  colours, font, links, strings and dark mode in `brand`; a member the realm did
+  not set is left out. The logo is served from the realm's own origin at
+  `/interaction/v1-rc.0/brand/logo/{sha256}`, so a changed one has a new address
+  and no cache keeps the old. The realm's sign-in heading
+  (`brand.strings.title`) replaces "Sign in" on the first page. The new step read
+  member `textOverrides` and the new account API operation
+  `GET /account/v1-rc.1/text-overrides` carry the realm's texts by locale and
+  message key; a page shows QAuth's own message for one it cannot format. The
+  consent, sign-out, approval and device confirmation steps carry no text
+  override, and their pages ignore one. The `localization.overrides` policy also
+  refuses a text for the device confirmation page or for the lines of the
+  account console's connected apps that say who runs an app and whether that was
+  verified, and a text no page would be sent: one with a space before or after
+  it, an invisible character, or a tag QAuth's messages do not have. The error
+  pages with no interaction and the account console's
+  signed-out page keep QAuth's texts, and the reference pages do not apply a
+  background colour or a font other than the system one yet. **Upgrading:** a
+  realm that already saved a brand or an override shows it as soon as the server,
+  the ceremony app and the account console are upgraded.
+- **Time limits on the database's work** ([#1548]). Postgres now ends a
+  statement of the auth server after 30 seconds, a wait for a lock after 10 and
+  a transaction left idle after 60, so a stuck query no longer holds a pool
+  connection for good: `DB_STATEMENT_TIMEOUT`, `DB_LOCK_TIMEOUT` and
+  `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`, in milliseconds, `0` for none. Work
+  on a whole table, realm or client, such as the purge of expired rows, a
+  realm's deletion or sign-out and a client's suspension, gets an hour, and so
+  does the end of a person's sessions. A
+  connection lost inside a transaction is now logged; before, it ended the
+  process. The migration runner has longer limits of its own: an hour for a
+  statement, two minutes for a lock and ten for an idle transaction
+  (`DB_MIGRATION_STATEMENT_TIMEOUT`, `DB_MIGRATION_LOCK_TIMEOUT`,
+  `DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT`). `DB_APPLICATION_NAME`
+  names the server's connections in `pg_stat_activity`, `qauth-auth-server`
+  unless set. **Upgrading:** a connection pooler such as PgBouncer may refuse
+  the new settings, and limits set on the database or its user no longer apply
+  to the server; see
+  [Database time limits](https://docs.qauth.dev/operate/database-limits/).
+- **A display name a person gives, as the `name` claim** ([#1094], ADR-020 §2 E).
+  The claim came from the first and last name alone, which only an admin or an
+  import writes, so an account made with an address and a password had none. A new
+  realm's user profile schema now starts with the field `name`: optional, the
+  person's to edit, at most 100 characters, one line of plain text, stored in NFC.
+  Sign-up asks for it and takes it empty, a realm that sets it `required` asks an
+  account with no name once at its next sign-in, and the account console's profile
+  changes it. The ID token and userinfo release it under `profile` from their next
+  issue on, before the first and last name, which stay the claim until the person
+  gives a name. `user.profile_changed` is recorded at the hosted pages too, so the
+  realm's webhooks hear of every change a person makes. The realm policy schema steps to
+  `1-rc.6`: **a realm that exists keeps the profile schema it has**, with no field
+  where it had none, and a realm file that leaves `policies.userProfile` out takes
+  the new default. A profile field already named `name` becomes the claim. See the
+  upgrade guide.
+- **Experimental: `@qauth-labs/node/first-party`, sign-in on a native app's own
+  screens** ([#717], ADR-017 Decision 13, ADR-018 §4). `createFirstPartyClient`
+  runs a sign-in at the authorization challenge endpoint from the app's backend:
+  a password sign-in, a registration, a password reset, the steps in between, a
+  leg in the system browser, refresh and sign-out. It refuses to start on a
+  server that does not advertise the endpoint, takes the user's address from the
+  backend's own connection, allows one round at a time per app session, compares
+  `iss` before it redeems a code, and never retries. With it come a JSON Schema
+  of every step view, an English message for every step and error, a JSON Schema
+  of the wire, three vector files under `test-vectors/first-party/` and a guide
+  for backends in other languages. It is outside the stability promise until FiPA
+  is an RFC, and the rest of the package never imports it. See
+  [First-party sign-in](https://docs.qauth.dev/sdks/first-party/).
 - **Every image a deployment runs, and the `qauth` command, with each release**
   ([#1513], ADR-018 §2, ADR-019 Decision 5). A release publishes the images
   `ceremony-app`, `account-console`, `admin-console` and `developer-portal`
@@ -329,6 +398,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   job that requires an action of every member of a group now also reads the
   accounts that join while it runs with an id that comes before the ones it
   has read.
+- **Identity providers in `qauth migrate keycloak`** ([#1339], ADR-020 §3). The
+  converter fills the realm file's `identityProviders`: each provider of the type
+  `oidc` or `keycloak-oidc`, with its issuer, client id, scopes, name, place and
+  verified switch, and the mappers that copy a claim to an attribute, with the
+  profile fields they write. The client secret stays in the export, and the report
+  gives the redirect URI to register at each provider. A provider that Keycloak may
+  keep people out of by a rule QAuth does not have, such as `linkOnly`,
+  `filteredByClaim` or a first sign-in flow of your own, is written turned off. One
+  without an issuer, with several or at a private address stays out with the reason.
+  Google, Microsoft, Apple and GitHub are left to their plugins, and SAML and other
+  types are reported. So are the mappers that give a role, a group or a fixed value,
+  which no mapper of a provider writes. The links of people whose id at the provider
+  a mapper replaced (`BROKER_ID`) no longer carry over, since it is not their `sub`.
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of
@@ -944,7 +1026,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `realms.brand.logos.*`: the server refuses anything but a PNG of at
   most 256 KiB and 2048 by 2048 pixels and stores it re-encoded, without
   metadata, in `realm_brand_logos` (migration 0112). The sign-in pages
-  and the realm mail do not read the brand yet.
+  and the account console show them since [#1599].
 - **The sign-in policy, environment and self-registration screens of the
   admin console** ([#696], ADR-020). Sign-in methods sets the methods a
   realm allows, passkey-first, the MFA policy (off, optional, required for
@@ -965,12 +1047,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `access_denied` and leaves `registration_endpoint` out of discovery) and
   `registration.cimd.deniedDomains` (a denied host is refused whatever the
   trust policy says, written with a trailing dot or without). The admin
-  API's realm gains `passkeyRelyingParty` and `botChallenge`, read-only. **Upgrading:** the brute-force floor
-  allows at most 100 attempts and a window and a lockout of at least 60
-  seconds. The realm policy schema steps to `1-rc.4`, and the first boot
-  moves a stored value past the floor to it; `FAILED_LOGIN_MAX_ATTEMPTS`
-  above 100, or `FAILED_LOGIN_WINDOW` or `FAILED_LOGIN_LOCKOUT_DURATION`
-  under 60, no longer boots. While nodes of the previous release still run,
+  API's realm gains `passkeyRelyingParty` and `botChallenge`, read-only. **Upgrading:** the bounds of the
+  brute-force thresholds are those of [#1603], under **Changed**. While nodes of the previous release still run,
   they ignore the `signIn` group, `registration.dynamicRegistrationEnabled` and
   `registration.cimd.deniedDomains`: finish the roll before relying on them.
 - **The user profile schema, with its admin console screen** ([#697],
@@ -1135,9 +1213,271 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `?form=advanced` keeps the full form. The wizard is
   `@qauth-labs/ui/client-wizard`, and the admin console's client screens
   show the same one ([#701]).
+- **Required actions, for one account or every member of a group** ([#700],
+  ADR-020 §3 and Appendix, ADR-017 Decision 8). An admin requires of an
+  account what it must do at its next sign-in: a new password
+  (`update_password`), an authenticator app (`setup_mfa`) or a passkey
+  (`setup_passkey`), and clears one an admin asked for
+  (`users.requiredActions.*`, writes); `groups.requiredActionJobs.create`
+  asks it of every member of a group as a job whose progress and result
+  `groups.requiredActionJobs.get` reads, idempotent when run again. Who
+  asked and when are stored with each action (migration 0106 adds the
+  requester columns and the `required_action_jobs` table). The sign-in
+  engine asks for `setup_mfa` and `setup_passkey` after every factor and
+  the forced update, before the optional passkey offer: the TOTP set-up,
+  never a code, and a passkey registration with no skip; an action the
+  account has met is cleared. An admin's account and a service account's
+  are refused and skipped by a job; `complete_profile` is refused until a
+  realm has a profile schema ([#697]), and `setup_passkey` while passkey
+  sign-in is off. The console's account page has a
+  Required actions tab and a group's page a bulk dialog with the job's
+  progress; the pages are registered in the UI checks, and graphs draw the
+  sign-in's stretch and the screens.
 
 ### Changed
 
+- **A public client revokes its own tokens.** `/oauth/revoke` takes a client
+  registered with `token_endpoint_auth_method` `none` by its `client_id` alone,
+  and `revocation_endpoint_auth_methods_supported` lists `none`. Other clients
+  authenticate as before, and introspection takes no public client.
+- **Signing out of a native app by `/oauth/revoke` ends its session too.** When
+  the last live refresh token of the sign-in is revoked, its logout-only session
+  ends as a sign-out: it leaves the account's list of sessions, and the other
+  clients on it get a back-channel logout. A browser's session stays.
+- **The consent screen for native apps.** A public client that signs in with a
+  loopback or private-use redirect URI shows the consent screen at every
+  authorization request, also when a stored consent covers it, and
+  `prompt=none` answers `consent_required` (draft-ietf-oauth-v2-1-17 §7.3.1).
+  Claimed `https` redirect URIs and clients that authenticate are as before.
+- **New CIMD clients are bounded, and unused ones are deleted.** Under
+  `accept-any-https` one registrable domain adds at most 50 new CIMD clients to a
+  realm in an hour; the next answers `503`. The hourly purge deletes a CIMD
+  client that obtained no token within a day and that nothing refers to.
+  Migration 0139 adds `oauth_clients.unused_since`.
+- **Fetches of the hosts clients name have their own share of the egress
+  processes**: at most 4 of the 8, and 32 of the 64 places in the queue. The
+  other calls keep the rest.
+- **At most 15 codes of address changes are compared for an account in 24
+  hours**, over all its changes. Past that, `account.addressChange.create` and
+  `account.addressChange.confirm` answer `429` `too_many_requests`.
+- **Ending all of a person's sessions takes time in proportion to their
+  number.**
+- **The first grant of an account needs authority over accounts.** Making an
+  admin of an account that is none takes `users.security` and `users.delete` in
+  the realm, beside what the grant already needs. `security-admin`
+  holds both. **Upgrading:** give both to a role of your own whose holders make
+  admins.
+- **A realm holds at most 50 webhook subscriptions**, disabled ones among them;
+  one more answers `422`. A realm that holds more keeps them.
+- **The remote signer shares its connections between the realms.** At most 8 of
+  a realm's calls are in flight and 128 wait, for a second at most; one more
+  answers `503`. A realm's slow calls open a circuit of its own.
+- **Uploaded pictures are decoded on a thread of their own**, one at a time, with
+  the realms in turn. An upload that finds its realm's few places taken answers
+  `503` with `Retry-After`.
+- **A realm's policies are at most 524,288 characters long together, as JSON.**
+  An update past that answers `422`, unless it makes longer ones shorter. A
+  process checks a stored document once, until it changes.
+- **BREAKING: `docker-compose.yml` asks for `DB_PASSWORD` and `REDIS_PASSWORD`,
+  and publishes PostgreSQL and Redis on `127.0.0.1` alone.** `docker compose`
+  stops while one of the two is unset. `REDIS_PASSWORD` is now Redis's password
+  too, and `REDIS_DB` takes effect. **Upgrading:** set both in `.env` first.
+  PostgreSQL keeps the password its volume was made with, so change it there as
+  well: see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#compose-asks-for-the-stores-passwords).
+- **The operator-realm split needs `security-admin` on every realm.**
+  `realms.operator.split` is refused (`403`) for a caller who does not hold every
+  permission of the role it gives the new operator realm's first admin, as
+  `admins.create` is. **Upgrading:** nothing for a split that follows the guide.
+- **An approval shows a policy change and a service account's keys in full.** A
+  policy list is shown by the entries it gains and loses, and a long value over
+  several lines. A security change of the policies that needs more than 50 lines
+  is refused (`422`) before it is filed, and by the preview: file it as smaller
+  changes. A new service account's keys are shown by their RFC 7638 thumbprints,
+  and its `jwksUri` may take 1,000 characters.
+- **BREAKING: an account API operation that needs a fresh sign-in needs its
+  session too.** The session the token names in `sid` must be live and newer
+  than the account's last password reset, for every operation whose
+  `x-qauth-fresh-authentication` is not `none`; before, only the account's
+  deletion asked. Otherwise the call gets the step-up challenge with
+  `max_age="0"`. **Upgrading:** a refreshed token names no session, so make such
+  a call with the token of the sign-in's code exchange.
+  `request.account_operation_refused` gains the reason `session_ended`.
+- **A wallet link asks the person to confirm the credential** (experimental;
+  ADR-013, amended 2026-12-26). When the wallet brings the browser back, the auth
+  server shows the credential's issuer, type and disclosed claims and the account
+  it would be added to. "Link this credential" links it and "Don't link it" drops
+  it, at the new `POST /interaction/v1-rc.0/wallet/link/confirm`. A script that
+  finishes a link by following the wallet's `redirect_uri` now also has to post
+  that page's form. Wallet sign-in is unchanged.
+- **An authorization error after the sign-in is shown on the issuer, for a client
+  no operator provisioned** (RFC 9700 §4.11.2). `/oauth/authorize` already shows
+  such a client's errors on its own page, with a link to the redirect URI. An
+  error the request ends in once the person signed in now gets the same page, at
+  `/interaction/v1-rc.0/authorization-error/{errorId}`. A cancel and the answer
+  to a consent still go straight to the redirect URI, and so does every error of
+  a client an operator provisioned.
+- **An upstream provider's verified switch decides at every read** (ADR-020
+  §3). `marksVerified` decided only how an email address the provider verified
+  was stored. It now also decides whether QAuth asserts it: while the switch is
+  off, the `email` and `email_verified` claims and the account's profile take the
+  account's next verified source, or leave the address out. An address the person
+  proved by an emailed code stays asserted, and deleting a provider whose switch
+  is off ends what rested on the provider alone. **Upgrading:** where
+  the roles have database users of their own, apply the grants before the new
+  version starts; the migration runner does it when it knows the users. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-providers-verified-switch-decides-at-every-read).
+- **Who changes the clients the realm's admins and service accounts use**
+  (ADR-019 Decision 7). **Breaking.** `clients.update`, and a realm-file import
+  that changes a client, need `admins.security` beside `clients.security` for a
+  client that holds a `qauth:admin:*` scope, or gets one, and are refused (`403`)
+  when another admin of the realm holds a permission the caller does not.
+  `clients.update` and `clients.preview` answer `409` for a service account's
+  client. **Upgrading:** a custom role whose holders change such a client needs
+  `admins.security` too. To change the keys of a service account whose keys are
+  inline, create a new one with the new keys, or give it a `jwksUri` when you
+  create it.
+- **Who trusts a workload issuer for a service account** ([#526], ADR-019
+  Decision 7). **Breaking.** `realms.policies.update` and a realm-file import
+  that add or change an entry of `admin.workloadIssuers` are refused (`403`)
+  when the service account it names holds a permission the caller does not, or
+  holds no grant yet and the caller does not hold `security-admin` on every
+  realm. **Upgrading:** create a service account, with its grants, before the
+  entry that names it,
+  and read the entries the operator realm already has: they stay as they are.
+- **The domain graph's tables and request schemas are generated from the code**
+  ([#563], ADR-021 §2). `graphs/domain/entities.generated.yaml` holds every
+  Drizzle table and `schemas.generated.yaml` every exported Zod schema of the
+  auth server's `app/schemas/` and of `@qauth-labs/shared-validation`, written
+  by delurio 0.29.0, which `@delurio/cli` moves to. CI runs `graphs:domain-drift`, which prints the
+  difference and fails when a table or a schema changed and the files did not.
+  `graphs:check` holds the screens to five more rules with that release, so the
+  account console's graphs draw the confirmation dialog as it stays open while
+  its change runs.
+- **The domain graph says which columns are secret, who the callers are and which
+  scopes they hold** ([#564], ADR-021 §2, ADR-019 Decision 7). Every column that
+  holds a secret, or a hash or a ciphertext of one, is `sensitivity: credential`,
+  and `graphs/domain/actors.yaml` names `admin`, `account` and `developer` with
+  their scopes. `graphs:check` fails when a policy's read list, an example, a
+  screen or a response gives a secret, when a column whose name reads like a
+  secret's says nothing of it, when an overlay names a field no column generates,
+  and when a policy needs a scope its actor does not hold.
+- **The protocol flows' graphs are bound to a running QAuth, for delurio's replay
+  over HTTP** ([#565], ADR-021 §3). `nx run graphs:replay` has delurio send each
+  walk of a flow's binding as requests, and fails on a state whose answer is not
+  the graph's. It refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`.
+  `graphs/bindings/server.binding.yaml` holds what every flow shares: the server,
+  a client for each way of authenticating, the account and its sign-in.
+- **CI checks the flow graphs, replays the ones that are bound and says which
+  states nothing reaches** ([#568], ADR-021 §3 and §4). `nx affected -t verify`
+  runs `graphs:check`, `graphs:kit-check` and `graphs:domain-drift` as one
+  target, `graphs:verify`, and shows each finding on the line it names; a push
+  to `main` also lists them in code scanning. The `wire-suite` job has delurio
+  replay every protocol flow with a binding, `ui-checks-replay` every UI flow
+  with one, each with the job's short-lived token, so the repository stores no
+  key. `graphs-coverage` fails on every state and transition no replay reached,
+  with no list of exceptions, and its summary has one row per flow and the
+  difference of each changed graph. It is red until every flow has a binding,
+  and `ci-ok` does not count it yet. A pull request that changes neither a
+  graph nor the server replays nothing. delurio replays no pull request from a
+  fork; the push to `main` replays then. What no replay can bring about, such as
+  a store or a signer that fails, a lost race or a background delivery, is walked
+  by tests on the real code, which the `flow-tests` job runs and whose reports
+  `graphs-coverage` counts too. The upgrade test's target `verify` is
+  now `verify-upgrade`. The shared browser binding named its data file by a path
+  delurio does not read it from, and the token flow's `scopesWithheld` scenario
+  asked for a scope the client's sign-in could not withhold; both are fixed. The
+  bindings sign in and spend a rate limit with a command of their own
+  (`scripts/graph-bindings/`), since a replay through delur.io cannot hand a
+  command a value it kept from an answer. Both replays wait up to ten minutes
+  for a place at delur.io.
+- **The graphs mark every action that opens a destructive question** ([#561],
+  ADR-020 §5, ADR-021 §2). The buttons that open the question or the review of
+  such an action are `intent: destructive` in 36 graphs, so `graphs:check` fails
+  one that runs before it was confirmed. A test fails on an action drawn as
+  dangerous that carries no mark, and `graphs/README.md` says what no rule holds.
+- **The realm's brute-force settings rule the sign-in failure ladder** ([#1603],
+  ADR-017 Decision 7, ADR-020 §3). **Breaking.** They ruled the lockout of the
+  removed password routes alone. `bruteForce.maxAttempts` is now the number of
+  wrong passwords in a row from which each further attempt at an address waits,
+  1 to 5, and `bruteForce.lockoutSeconds` the longest that wait gets, 15 minutes
+  to a day; it still starts at 1 second and doubles. The numbers every sign-in
+  had, 5 and 15 minutes, are the defaults and the floor: a realm can be
+  stricter, and nothing turns the ladder off or moves the disable at 100. They
+  hold for every password a person types, on the hosted pages, at the
+  first-party login endpoint and in the account API, whether or not an account
+  has the address; wrong mailed, authenticator app and recovery codes keep the
+  ladder they had. `bruteForce.enabled` and `bruteForce.windowSeconds` mean
+  nothing on the ladder and are removed, from the admin API, the realm file and
+  the console's **Brute force** page too. `qauth migrate keycloak` carries
+  `failureFactor` and `maxFailureWaitSeconds` over within the new range and says
+  what became of the rest. The realm policy schema steps to `1-rc.7`.
+  **Upgrading:** a realm that saved values keeps them, those the environment
+  seeded included, and they start to work; one looser than the floor reads as
+  the floor. Unset
+  `FAILED_LOGIN_TRACKING_ENABLED` and `FAILED_LOGIN_WINDOW`, and set
+  `FAILED_LOGIN_MAX_ATTEMPTS` to at most 5 and `FAILED_LOGIN_LOCKOUT_DURATION`
+  to at least 900, or the server does not start. Take the two removed settings
+  out of realm files and scripts. Stop the previous release's nodes first. See
+  the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realms-brute-force-settings-rule-the-failure-ladder).
+- **The auth-server image runs a bundle** ([#1549]). **Breaking** for a
+  deployment that runs operator commands in the image or adds a KEK adapter to
+  it. The image held the TypeScript sources of the server and its libraries and
+  compiled them with `tsx` at every start. It now holds Node and the server's
+  build output: no `tsx`, no TypeScript, no development tool, and the image
+  build fails when one reaches it. The server starts several times faster and
+  its files take about a quarter of the space. **Upgrading:** in the image, run
+  `node <command>.js` where you ran `tsx src/<command>.ts`, such as
+  `node keys-create.js`, and install a KEK adapter from its build output, not
+  from source. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-a-bundle).
+- **The images are built on Debian 13, not Alpine** ([#1550]). The auth server
+  runs on `node:26-trixie-slim`. The migration runner, the ceremony app, the
+  consoles and the developer portal run on distroless Node, with no shell and no
+  package manager. Native addons are built and tested mostly for glibc, which
+  every image now has. The user stays uid 1001; its group is 1001 (`nodejs`),
+  and was 65533. The native ML-DSA binding of the auth server's image is
+  `linux-x64-gnu` or `linux-arm64-gnu`, and the `crypto-native` workflow builds
+  and attests those two through the image, and none for musl any more.
+  **Upgrading:** a healthcheck or script of your own that calls `wget` in any of
+  the images, or a shell in one of the five, calls `node` instead, and an image
+  of your own on `auth-server` uses `apt-get` and builds its native addons
+  again. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
+- **One check says whether a pull request may merge** ([#1543]). CI's new `ci-ok`
+  job passes when every CI job did, and every other workflow that ran on the pull
+  request's head commit; the ruleset of `main` requires it. The new
+  `other-workflows` job waits for those workflows, and `scripts/ci-gate` holds
+  the rules. Two integration tests that failed at random no longer do.
+- **Closed approvals are deleted after 90 days** ([#903], ADR-019 Decision 7). An
+  approval for a security operation that was used, denied, withdrawn or left to
+  expire stayed in the database for good. The new `approval-purge` job, hourly on
+  the `admin` role, deletes it 90 days after it expired, a constant; it leaves the
+  approvals list then, and its id answers `404`. An open approval is never deleted.
+  The admin audit log keeps what was filed, decided and run, but not what the
+  approver was shown, nor what a request that never ran asked for in its body.
+  Migration 0128 adds the index the job reads, and one for the approvals a realm's
+  accounts filed, which deleting that realm read the whole table to find.
+  **Upgrading:** the first run deletes every closed approval already past the 90
+  days, so copy the table first if you must keep them. With database users granted
+  by hand, the `admin` role needs `DELETE` on `admin_approvals`
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#closed-approvals-are-deleted-after-90-days-migration-0128)).
+- **A malformed authorization request goes back to the client** ([#1402],
+  ADR-019 Decision 7, OAuth 2.1 §4.1.2.1). `/oauth/authorize` checks the client,
+  then its redirect URI, then the rest of the request. Once the first two check
+  out, a parameter that is missing, repeated, malformed or over its bound, such
+  as no `code_challenge`, a `code_challenge_method` other than `S256` or an
+  unknown `response_type`, sends the browser to the client with
+  `error=invalid_request`, a description that names the parameter, `state` and
+  `iss`; it left the person on a `400` in JSON. For a client the operator did
+  not provision, the error is shown on the "Sign-in not completed" page, as its
+  other errors are. In every realm, with an error page or without. A request
+  whose `client_id` or `redirect_uri` is missing, unknown or not registered is
+  answered as before and never redirected, and so is one over the rate limit,
+  which is counted before any client is looked up. The error is recorded as
+  `authorization.failed` with the reason `request_malformed`
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#a-malformed-authorization-request-goes-back-to-the-client)).
 - **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
   `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
   before 1.0.0 removing an operation raises the release candidate: the
@@ -1186,20 +1526,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GET /interaction/v1-rc.0/account/status`, or on the realm's ceremony error
   page with the new code `account_finished`. An identity no account holds
   always asks first whether it starts a new account or joins an existing one.
+
 - **TypeScript 7 is the only TypeScript in the workspace** ([#1557]). Every
   type check runs the `tsc` of `typescript` 7.1, in place of `tsgo` from the
   last build of `@typescript/native-preview`, and TypeScript 6 is gone from the
   lockfile. The docs site checks its `.astro` files with the same `tsc`, through
-  Astro's content mapper, in place of `astro check`; the tests that read source
-  code use TypeScript 7.1's own API; and `@swc-node/register`, which loads
-  TypeScript 6 only, is removed. The published SDKs and the native crypto addon
-  are the same bytes as before.
+  Astro's content mapper, in place of `astro check`; the tests and scripts that
+  read source code use TypeScript 7.1's own API; Nx is 24.2.1, the first line
+  that runs on it; and `@swc-node/register`, which cannot load on TypeScript 7,
+  is removed. The published SDKs and the native crypto addon are the same bytes
+  as before.
 
   **Action for contributors**: run `pnpm install`, and set your editor to the
   workspace's TypeScript.
 
+- **ESLint is gone** ([#1560]). The two rules that still needed it have
+  replacements in the repository. `pnpm dependency-checks`
+  (`scripts/dependency-checks`) checks that every package.json declares what its
+  project's shipped source imports, with ranges from the catalog or the
+  workspace, and CI's lint job runs it; it replaces the `dependency-checks`
+  target. The module boundaries are now
+  `qauth/enforce-module-boundaries`, a rule of the local Oxlint plugin that
+  makes the checks Nx's rule made, with the same messages, inside `lint` as
+  before.
+
+  **Action for contributors**: run `pnpm install`, and use
+  `pnpm nx affected -t lint` and `pnpm dependency-checks` where you ran
+  `pnpm nx affected -t lint dependency-checks`.
+
+- **`graphs:check` runs delurio 0.28.0** (ADR-021). `@delurio/cli` moves from
+  0.24.0 to 0.28.0, and no graph changes for it. The binding schema takes more
+  of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
+  findings are gone from the two baselines, and each now fails if it returns.
+
+- **Newer signature libraries.** `@noble/post-quantum`, which
+  `@qauth-labs/resource-guard` verifies ML-DSA with, moves from 0.7.1 to 0.8.0:
+  its release notes name a much faster ML-DSA and fixes of minor issues. The
+  native ML-DSA binding is built from `aws-lc-rs` 1.20.0 (1.18.2 before), with
+  the same formally verified `mldsa-native` sources, and `jose` is at least
+  6.3.1. Stored keys, key ids and tokens do not change.
+
 ### Removed
 
+- **CI no longer builds the native ML-DSA binding for macOS and Windows.** The
+  `crypto-native` workflow builds and attests `linux-x64-gnu` and
+  `linux-arm64-gnu`, the platforms the auth-server image runs on; a release has
+  no attested `darwin-arm64` or `win32-x64-msvc` binding any more. The build
+  script still builds for the host it runs on.
 - **The developer portal's consents page, and the developer API's consents**
   ([#1512], ADR-020 §3). A person's connected apps are in the account console,
   for every user, since [#691]. The portal's `/consents` and its link in the
@@ -1230,9 +1603,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The developer portal's `/register` leads to the realm's hosted sign-up, and
   its sign-in page links to it only while the realm offers one; its `/verify`
   page is gone. The migration runner gives the portal's client the `register`
-  flow. The realm policies `bruteForce.*`,
-  `mail.verificationTokenExpirySeconds` and
-  `mail.invalidateExistingTokensOnResend` have no effect any more.
+  flow. The realm policies `mail.verificationTokenExpirySeconds` and
+  `mail.invalidateExistingTokensOnResend` have no effect any more, and the
+  `bruteForce` ones rule the failure ladder ([#1603]).
   **Upgrading:** a verification link mailed before the upgrade answers `404`;
   its owner signs in with their password and gets a code by mail. Run the
   migration runner with its `SYSTEM_CLIENT_*` variables, or the portal's
@@ -1312,6 +1685,178 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Sign-ins and client secrets wait in queues of their own for a password
+  check.** The two, and the server's other password hashing, are served in
+  turn, so a rush of one delays the others by one turn at most.
+  `PASSWORD_SIGN_IN_QUEUE_LIMIT` (64) bounds the sign-ins that wait: past it a
+  sign-in is answered that the service is busy, and can be tried again.
+- **A password a sign-in asks for ends what the old one opened.** When a sign-in
+  sets a new password, because the old one is on the breach list or a required
+  action asks for it, the account's other sessions, its refresh tokens, its
+  unredeemed codes, its other sign-ins in progress and an unused reset link end,
+  as after a change in the account console. The sign-in itself goes on.
+- **Unlinking an account ends the sign-ins through it.** After a person unlinks
+  an upstream account, the sessions, codes and refresh tokens of sign-ins
+  through that provider end; after a wallet, every other session, code and
+  refresh token of the account does, as none names the wallet. Both end the
+  sign-ins in progress. The session the request came from stays.
+- **An account keeps its claim when an admin changes its proved address.** Until
+  the new address is proved, no registration or password reset at it ends or
+  resets the account. The person signs in with their password, or opens a reset
+  link an admin copied. Migration 0138 marks the accounts changed earlier
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#an-account-keeps-its-claim-when-an-admin-changes-its-address)).
+- **Changing an admin's credentials ends everything that signed in with them.**
+  When `admins.credentials.update` removes a credential, it now also revokes the
+  account's refresh tokens, spends its unredeemed codes and stops its sign-ins in
+  progress, as a removal on a user's account does. A removal and a new enrolment
+  link both delete the account's recovery codes and end an enrolment link nobody
+  used. The approval shows it. The admin role needs two new grants
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-admin-role-needs-two-new-grants-for-admin-credentials)).
+- **A realm's MFA policy holds after a registration and a password reset.** Where
+  the realm's `signIn.mfa` asks a second factor of the account, neither ends in an
+  authorization code: the person signs in with the new password and proves or sets
+  up the factor, as a client that requires MFA of its own already asked. At the
+  authorization challenge endpoint the answer is `redirect_to_web`.
+- **A resource server a developer registers changes nothing for its URL until an
+  admin approves it** ([#605], ADR-020 §3). A token request that names it is
+  answered as if no one had registered it; it was refused. One an admin disabled,
+  or approved before, is still refused with `invalid_target`. The realm's issuer
+  and its endpoints cannot be registered, nor a URL a client names as an ID-JAG
+  target, and a realm holds at most 1,000 pending ones. Each request reads only
+  the registered resources it names or whose scopes it asks for. **Upgrading:**
+  disable a pending or rejected one whose URL should get no token. See the
+  upgrade guide.
+- **A deleted client's access tokens end with it.** Introspection answers them
+  inactive, and the userinfo and token endpoints and QAuth's own APIs refuse
+  them, as they refuse a suspended client's.
+- **The emergency retirement takes `ml_dsa_token_signing` keys** too, in the
+  admin API, the admin console and `auth-server:keys:retire`. A new key of the
+  same parameter set signs in its place, and `key.emergency_retired` names the
+  key's purpose.
+- **A realm file import is bounded.** One import through the admin API takes at
+  most 5,000 entries and makes at most 5,000 changes, and a refused file is
+  answered with its first 100 problems. A file that nests deeper than 32 levels
+  is refused. **Upgrading:** split a larger import into several files.
+- **The admin API checks more of a request as it runs.** A change of a client that
+  holds a `qauth:admin:*` scope, or gets one, needs a second admin where the realm
+  makes any operation a two-admin one, and `clients.preview` says so. An approval
+  counts only while the passkey it was given with is registered. A token that
+  expires or is revoked, or whose signing key is retired in an emergency, while the
+  body of its request arrives is refused. The
+  deletion of a service account waits for a change of the realm's policies in
+  progress, so an `admin.workloadIssuers` entry saved at the same moment is seen.
+- **The public endpoints bound and count a request before they read it.** A body
+  is at most 128 KiB unless its route says otherwise, and 64 KiB at the token,
+  introspection, revocation, device authorization and userinfo endpoints; it was
+  1 MiB. `INTROSPECT_RATE_LIMIT` now counts every introspection request an
+  address has refused, a malformed one included, and past it the address is
+  answered `429` before its body is read. A client that keeps calling past its
+  budget is refused there too, once its address has as many `429` answers as
+  `INTROSPECT_CLIENT_RATE_LIMIT`. The Interaction API counts every post of an
+  address before it reads it, and at most 10 new passwords a minute per address are checked.
+  The authorization challenge endpoint counts the requests it refuses for their
+  headers. A `client_secret` is at most 1024 characters, a `code` 512 and an
+  introspected or revoked `token` 32768. A form has at most 1000 fields.
+- **Clients that registered themselves share one introspection count per
+  address.** Those that authenticate with a secret make at most
+  `INTROSPECT_RATE_LIMIT` introspection calls per window from one address, all
+  of them together. **Upgrading:** give a resource server that registered itself
+  a budget of its own (`introspectionRateLimit` in the admin API), or have it
+  authenticate with `private_key_jwt`; either takes it out of that count.
+- **A new password's strength is read from its first 50 characters**, not 100,
+  and a set of recovery codes shown again in one sign-in counts on the sign-in's
+  round limits.
+- **fastify raised to 5.12.10.**
+- **A sign-in with a wallet follows the realm's MFA policy** (ADR-017 Decision
+  4). Where the realm asks for a second factor, the person proves a passkey or an
+  authenticator app's code after the credential, or sets one up. **Upgrading:** a
+  realm whose `signIn.mfa` is `off` sees no change. See the upgrade guide.
+- **A request that needs a new sign-in asks an upstream provider for one**, with
+  `prompt=login` and `max_age=0`, and takes the provider's answer alone only when
+  its `auth_time` shows it. A plugin's `start()` gets `freshSignIn`, and its
+  identity may carry `authenticatedAt`. **Upgrading:** check that your providers
+  send `auth_time`. See the upgrade guide.
+- **Tokens carry `auth_time` only when QAuth knows when the person signed in.**
+  After a sign-in with only an upstream provider whose answer did not show it, the
+  ID token and the access token leave it out, and so do refreshed ones, in
+  families from before the upgrade too (migration 0142). **Upgrading:** an app
+  that requires a recent sign-in asks such a person for one. See the upgrade
+  guide.
+- **The page that links an upstream account shows the domain of an address only
+  when the provider verified it** (`a…@example.com`); any other account shows as
+  its first character (`a…`), in the notice mail too.
+- **Callbacks of an upstream provider that belong to no sign-in of the browser
+  are counted apart** from those of the sign-ins it started, each against
+  `LOGIN_RATE_LIMIT`. A `form_post` answer has the general request limit, one
+  count for each sign-in, under a ceiling of ten times that limit for an address.
+- **An SSF stream hears nothing new about a user once the hourly sweep has seen
+  the relation end**, also while it is paused or its deliveries are failing.
+  Events already queued are still sent, the one that tells of the end among
+  them. **Upgrading:** where the roles have database users of their own, apply
+  the grants before the new version starts; the migration runner does it when it
+  knows the users. See the upgrade guide.
+- **An SSF stream update checks the type and the size of every member.** `iss`,
+  `aud`, `events_supported`, `events_delivered`, `min_verification_interval` and
+  `inactivity_timeout` must have the types SSF 1.0 gives them; another type is
+  now a `validation_error` instead of a `bad_request`. A receiver that sends
+  back what it read sees no change.
+- **A passkey registration carries no attestation certificate.** QAuth asks for
+  `attestation: "none"`, for which a browser removes one, and now refuses a
+  statement other than `none` or `packed` without a certificate. Passkeys already
+  registered keep working.
+- **An encrypted wallet response is read within bounds.** The protected header
+  may take 4096 characters, and its `epk` must be a P-256 public key. A response
+  that is not so is refused like any other that does not decrypt. A wallet that
+  follows HAIP 1.0 sees no change.
+- **A remembered consent keeps at most 100 resources**, and about 64 KiB of
+  them. An approval is always remembered; past the bound others of the same
+  person and client are forgotten, and the person is asked again when the client
+  next names one. **Upgrading:** the migration locks `oauth_consents` until
+  it is done, so sign-ins that read a consent wait, and it empties the remembered resources of a
+  consent that holds more than 1 MiB of them.
+- **The delivery role finds a back-channel logout client by the event that
+  names it.** It no longer lists every client with a `backchannel_logout_uri` in
+  each cycle, so its work follows the sessions that end. What a client receives
+  is unchanged. **Upgrading:** the migration builds an index on `oauth_clients`;
+  registering or changing a client waits until it is done.
+- **What ends a person's access ends it everywhere.** A sign-out everywhere, a
+  new password, a person's own change of sign-in address, a withdrawn consent
+  and the end of a session also end a device approval the device has not
+  collected. A password change or reset, or a credential's removal, ends a
+  sign-in or a token request under way at that moment. A password change or reset ends the account's unused reset
+  link, and a disablement ends any unused link of the account. See the upgrade
+  guide for migrations 0132 and 0133.
+- **A code and a device approval are held to the client's scopes as they are
+  now.** A scope taken off the client since the person's consent is refused with
+  `invalid_scope`, as at a refresh.
+- **A wallet's Disclosures must be canonical base64url.** A presentation with a
+  Disclosure in any other spelling, padded or with a character outside the
+  alphabet, is refused before its claims are read. SD-JWT encodes them so
+  already, and a wallet that follows it sees no change.
+- **The operator commands receive their arguments as typed.** The Nx targets
+  `db:*`, `events:verify-chain`, `keys:*`, `service-accounts` and
+  `migration-runner:migrate` start their script directly, with the arguments of
+  the command line unchanged. The commands and their options stay the same.
+- **testcontainers and postcss-selector-parser raised, and the glob and
+  minimatch acceptances gone**. testcontainers 12.2.3 replaces archiver with
+  tar-fs, which takes glob 10 and the older minimatch copies out of the tree.
+  The four advisories accepted for them, GHSA-3g3m-2fjr-6pw4,
+  GHSA-c6wh-w8c3-cv3g, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, leave
+  `pnpm-workspace.yaml`, as do the cross-spawn and brace-expansion 2.x floors,
+  which nothing asks for any more. It reaches only the integration-test
+  harness; undici 8 moves to 8.14.1 with it, the version it asks for.
+  postcss-selector-parser moves to 7.2.1, past the 7.1.8 fix for
+  GHSA-67xj-gfww-g738 (CVE-2026-144684), a denial of service on crafted
+  selectors. It reaches only the docs site's build, through the code
+  highlighter, on the site's own CSS. Neither package is in a published
+  image.
+- **Every container image is pinned by digest** ([#1547]). The Dockerfiles, the
+  Compose files and the workflows named their images by tag alone, so the same
+  checkout could build on, or run, other content the next day. Each now carries
+  `tag@sha256:…`, and Dependabot proposes the newer digest of the same tag once
+  it is 7 days old. **Upgrading:** `docker compose pull` brings no newer PostgreSQL, Redis or
+  nginx build any more; a newer checkout does, or an override file that names one
+  ([Docker guide](https://docs.qauth.dev/operate/docker/#overview)).
 - **The consent screen shows a CIMD client's whole `client_id` URL when its host
   is not on the realm's allowlist** ([#917], ADR-019 Decision 6). With the
   default `accept-any-https` trust policy, anyone who can publish a file on a
@@ -1441,6 +1986,215 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **"Not you?", "Use another account" and "Use another address" offer the
+  passkey again.** They started the sign-in over at the address, also in a realm
+  whose sign-ins start with the passkey.
+- **The device confirmation page holds "Continue" for a second**, from when the
+  details of the request are on the page, and again each time the page loses the
+  focus, as the consent page holds "Allow". "Deny" always works.
+- **The notice of a disabled password is sent again.** When the mail that tells
+  the owner that too many attempts disabled their password could not go out, the
+  next failed attempt sends it. The attempts disable only the password they were
+  made against, so one that replaced it meanwhile stays usable. Migration 0141
+  adds `user_credentials.disabled_notice_at`.
+- **Sessions, factors and recovery codes, small corrections.** A sign-in begun
+  less than a second after a password change, a reset or another change that ends
+  the sign-ins in progress starts over. Such a change is refused while Redis is
+  unavailable. A sign-in that makes the owner choose a new password goes on
+  when the realm also asks for profile details. Ending a client's part of a session also
+  spends a code of the client that nobody redeemed yet.
+- **Known IP addresses, one rule for every address.** An IP address somebody
+  signed in from in the last 30 days is now known in the realm, not to one
+  account. It skips the wait after wrong passwords and wrong reset codes for
+  every address alike, up to 20 times a day over all of them; for a password,
+  still within 20 failures of one run. Somebody who can sign in to the realm can
+  use up those 20 for another account, whose password then waits as from a new
+  address; a passkey or a password reset goes past it. When an address has had all the mailed codes it may get,
+  a request from such an IP is answered as any other and never with `429`; the
+  mail goes only to an account that itself signed in from there, and any other
+  enabled account at its ceiling gets the notice with a link instead, at most
+  once a day. Known IPs count from the first
+  sign-in after the upgrade.
+- **Clients, tokens and registration, small corrections.** A client moved onto a
+  secret method, or off one, keeps none of its secrets. Its owner cannot add
+  `client_credentials` to a client that holds a scope or an audience an
+  administrator gave it, and an update through `/api/clients/{id}` is checked
+  against the client as it is when it is written. A client holds at most 100
+  static API keys that work, and `GET /api/clients/{id}/api-keys` answers at most 500. A replayed code or refresh token also ends the access tokens an agent
+  exchanged for the grant's. A CIMD agent exchanges another client's token only
+  when that client's configured audience lists it. A CIMD client whose host does
+  not resolve or has no public address is `503` `temporarily_unavailable`, and
+  one suspended while its document is fetched is refused at once. A CIMD
+  `client_id` with a raw `\`, `^`, `|`, `` ` ``, `{` or `}` in its query is
+  refused: its developer writes the character percent-encoded. A client's
+  registration computes a hash only for a secret, and too many at once answer
+  `503`. `/oauth/revoke` answers `503`, not `200`, when it cannot check a token's
+  signing key. A body over the size limit does not count against
+  `TOKEN_RATE_LIMIT` or `INTROSPECT_RATE_LIMIT` at `/oauth/token` and
+  `/oauth/revoke`, nor a fault of the server at `/oauth/introspect`.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#clients-secrets-the-client-credentials-grant-and-api-keys).
+- **Sign-in requests, upstream providers and wallets, small corrections.** The
+  page that links an upstream account, and the notice email after it, name the
+  account at the provider in a short form (`a…@gmail.com`); a `qauth_link`
+  request shows that page too. A request a client may not make is refused before `/oauth/authorize` reads the
+  browser's accounts, and one whose consent screen cannot be shown ends on a
+  QAuth page. A person who signs in to another account than the one the request's
+  `id_token_hint` names gets `login_required`, not a code. Opened device links
+  have hard stops of their own, apart from those of typed codes. The choice
+  between a new account and an existing one after an upstream sign-in follows the
+  provider's trust as it is when the person answers. `emailCodeAfterPassword` is
+  refused as `true` until the check exists, and a client that stores `true` is not
+  first-party. A wallet is linked only by a sign-in with the account's strongest
+  factor. A credential that discloses `key_storage` selectively is
+  refused, a status list without `exp` is taken for at most
+  `OID4VP_STATUS_LIST_MAX_AGE` seconds (new, two days), one list that fails no
+  longer stops the others of its host, and a certificate chain with an unknown
+  critical extension or a path longer than its issuer allows is refused.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#sign-in-requests-first-party-apps-and-wallets).
+- **The admin API, small corrections.** `plugins.update` and `plugins.enable` need
+  `If-Match`, and their approver sees the whole change. The approver of a new
+  sign-in address sees it unmasked. A scope added to a first-party client is a
+  security change. Filing an approval that shows stored values needs the
+  permission to read them. The caller's grants are read again once its request
+  has arrived, and an approval counts only while the admin who gave it may still
+  give it. An id in an admin path is read in lower case. An import creates no
+  client named like a protected resource, a QAuth name or an account, keeps a
+  suspended client suspended (`suspended` in the realm file), and takes at most
+  20,000 items in the lists of its entries; a client named like a registered
+  resource gets no token for it unless its `audience` lists it. A plugin's kept
+  secrets are held to each URL member by its exact path. A service account that
+  `admin.workloadIssuers` still names is not deleted (`409`), and the preview of a
+  realm's policies refuses what the save refuses.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-api-approvals-plugins-imports-and-service-accounts).
+- **Keys, limits, logs and mail, small corrections.** A connection to the internal
+  listener belongs to the TLS files it was opened under, and at most 256
+  connections, 128 from one address, wait for their handshake at once. Each
+  service role has a queue of its own for a realm's SLH-DSA signatures. The admin
+  API makes at most 12 emergency key retirements an hour for a realm (`429`), and
+  nodes read the key denylist of the last 30 days. `HEAD` counts with `GET` in
+  every route's rate limit, and `/oauth/authorize`, `/oauth/userinfo` and
+  `/oauth/end-session` have one limit for all their methods. The ceremony app
+  counts the sign-in pages other sites open apart from the person's own. The log
+  censors `attributeValue` and the handle of a wallet request object. The `mock`
+  mail provider shows a mail in the log only with `NODE_ENV=development`, and a
+  production server names each realm that uses it at boot. Resend sends each mail,
+  also one with the text of an earlier one.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#keys-limits-logs-and-mail).
+- **The consoles, the developer portal and the consent page, small corrections.**
+  The portal answers every page with a Content Security Policy that names its own
+  scripts by a nonce. Both consoles send `Cross-Origin-Opener-Policy:
+  same-origin`. A change in the account console that waited for a new sign-in is
+  named on the page and made once the person confirms it. The admin console takes
+  the realm's logout notice at `/auth/backchannel-logout`, and a signed-in page
+  that another site opens leads on through a link. It marks a client whose name
+  nobody verified, and shows each member of a group by an identifier or its id. A
+  secret or a link shown once leaves the page with the browser. The texts that say
+  what a confirmation in the account console does cannot be replaced through
+  `localization.overrides`; the realm policy document is `1-rc.8`. "Allow" on the
+  consent page waits until the page has been in front of the person for a second.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consoles-the-portal-and-the-consent-page).
+- **The Node SDK, the seed, the reference deployments and the CLI, small
+  corrections.** `@qauth-labs/node` starts no session for a sign-in whose `sid`
+  ended while it was completing, binds a pending login to its issuer and client,
+  and reports a failed store as `store_unavailable` without the store's own error.
+  Its Redis store prunes a long index in parts, and the first-party memory store
+  counts sign-ins in progress apart from records with tokens. Through Nx,
+  `db:seed-oauth-clients` writes new secrets to a file its owner alone can read
+  (`--secrets-file`). The reference proxy logs no query string and no `Referer`, and
+  the distributed deployment publishes its port on IPv4 alone. The `qauth` CLI
+  treats a CI job as no terminal, and `qauth migrate` asks a person whose only second
+  factor was recovery codes for a new one.
+  **Upgrading:** see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-node-sdk-the-seed-the-reference-proxy-and-the-cli).
+- **The account API and the sign-in pages, small corrections.** The current
+  password is refused as the new one, with the reason `blocklisted`. New
+  recovery codes answer `409` `conflict` to a sign-in with the password alone
+  while a second factor is new. Every start of an address change counts on the
+  account's ten an hour, and the owner of a taken address is told once a day.
+  The account API counts `RATE_LIMIT_MAX` for each client a sign-in uses. An
+  action an admin asked for that the person then reports is listed as reported.
+  A sign-out that leaves other accounts signed in says so. After a password
+  reset, an account that owes `setup_mfa` or `setup_passkey` signs in and sets
+  it up before an app gets a code. A page of the account security log reads only
+  the events it lists. **Upgrading:** migration 0140 adds an index on `events`;
+  see the [upgrade guide](https://docs.qauth.dev/operate/upgrades/#an-index-for-the-account-security-log).
+- **An upstream OIDC preset plugin's `upstreamConfig` and `identityClaims` may
+  read `this`** ([#1555]). They were called apart from their preset, so one that
+  read a member of the preset failed, for every config or at every sign-in.
+- **A registered ML-DSA backend whose `verify` rejects refuses the token**
+  ([#1555]), as one that throws does. No backend QAuth ships returns a promise.
+- **The admin API looks up the hosts a request names before it opens a
+  transaction**, so a slow name server holds no database connection.
+- **`@qauth-labs/admin` cleans a server's error text in time that grows with its
+  length and no faster.**
+- **Rate limits for backends that serve many people from one address.** The
+  account API counts `RATE_LIMIT_MAX` for each sign-in, not for each address. At
+  `/oauth/token` and `/oauth/revoke`, a client that proves its credential has 600
+  requests a window for each address, or the route's limit where that is higher;
+  `TOKEN_RATE_LIMIT` and `INTROSPECT_RATE_LIMIT` count the other requests:
+  refused ones, public clients and clients that registered themselves. The
+  developer portal and both consoles report the visitor's address with every
+  request to the realm, and a browser may finish 20 sign-ins a minute, as it may
+  start. **Upgrading:** name the consoles' addresses in `TRUST_PROXY` beside the
+  portal's. `docker-compose.yml` gives them fixed ones (`<prefix>.50` and `.60`)
+  and names them by default. With its `proxy` service, set
+  `QAUTH_PROXY_REALM_HOST` to the realm's host.
+
+- **The public documents and the post-quantum signatures have rate limits of
+  their own.** The discovery documents, the JWKS and the shared-signals key set
+  answer 300 requests a minute each, and `GET /pqc/signature` 600, for each realm
+  and client address. They no longer count under `RATE_LIMIT_MAX`.
+
+- **SMTP mail is sent from a process of its own.** The name lookup and the SMTP
+  session of each mail run in a short-lived Node process with an empty
+  environment, `smtp-session.js` in the image. A mail that is not sent within 60
+  seconds, its wait included, fails and its process is killed. At most 12 run at
+  once and 4 to one relay's domain; further mails wait, up to 100 to one domain
+  and 400 in all. **Upgrading:** each process takes about 60 MB while it sends.
+
+- **`@qauth-labs/resource-guard` takes one spelling of a token.** A JWT whose
+  parts are not canonical base64url, as RFC 7515 writes them, is refused with
+  `401`. In `introspection` mode the answer for a token the guard verified
+  itself is kept under its header and payload, so it is asked about once
+  however its signature is written.
+
+- **Event deliveries share their slots by owner too.** The back-channel logout
+  notices of clients that set their own `backchannel_logout_uri` take turns by
+  the person whose session ended: one person's notices hold no more slots at a
+  time than one destination may, and all of them together at most half of a
+  node's. Destinations an admin set, webhooks and SSF streams keep the rest.
+
+- **Docker Compose turns on the admin API, passkeys and both consoles**
+  ([#1601], ADR-019 Decision 7). `docker-compose.yml` passed the auth server a
+  fixed list of settings, and many were missing from it, so `ADMIN_API_ENABLED`,
+  `WEBAUTHN_ENABLED`, `FIRST_PARTY_LOGIN_ENABLED`, the `SMTP_*` settings and
+  others did nothing in `.env`. Every setting an operator makes now arrives, and
+  a test fails when a new one does not. `docker-compose.consoles.yml` puts the
+  consoles where they reach the admin API, which stays off every published
+  port, `scripts/console-clients.mjs` makes their keys and clients, and
+  [Consoles](https://docs.qauth.dev/operate/consoles/) goes from an empty
+  checkout to an admin signed in with a passkey. **Upgrading:** a setting that
+  has been in your `.env` without effect takes effect now; see the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#compose-passes-every-setting-on).
+- **The admin console's sign-in and sign-out reach the realm in every browser**
+  ([#1601]). Chromium and WebKit apply `form-action` to the redirect after a
+  form, so with the realm on another origin the "Sign in" button did nothing;
+  the policy now names the realm's origin. The sign-out was refused with `403`,
+  because its form carries `Origin: null`: `Sec-Fetch-Site` now decides whether
+  a post comes from the console's own pages, as in the account console.
+- **A page in a right-to-left language mirrors** ([#1559], ADR-020 fork F). The
+  components of `libs/ui` and the pages of the admin console put margins,
+  borders and text on the left or the right by name, so a language added as
+  [the guide](https://docs.qauth.dev/extend/add-a-language/) says, such as
+  Arabic, kept lists, tables and the switch on the wrong side. They now name the
+  start and the end, and a lint rule and a browser check keep it so. The
+  developer portal does the same, for when it is translated. Pages in English
+  look the same.
 - **An account that signs in only through an upstream provider can meet a
   required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
   realm's or the client's, required a second factor of such an account, its
@@ -1462,6 +2216,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by hand runs
   `GRANT SELECT ON TABLE "realm_secrets" TO <web_role>;` before the new
   version starts.
+- **The consent after a sign-in that a recovery code completed says the code
+  was used** ([#650]). The step read's `notice` `recovery_code_used` reached
+  only the step after the code; a code that completed the sign-in left it to
+  the mail, and an account with no email address heard nothing. It now goes
+  to the request's next interaction, such as the consent after the sign-in:
+  that interaction's first step read carries it once, and the ceremony app
+  shows it above the consent. "Print the codes" prints the codes black on
+  white in a dark theme too, and the hosted UI guide now says that a reload
+  of the codes page is `200` without the codes, while a later personal read
+  or download is `410` `already_shown`.
+- **The Docker setup test no longer deletes an install's database.**
+  `scripts/test-docker.sh`, which the Docker guide recommends, ran
+  `docker-compose down -v` on the project of the checkout, without a question.
+  It now runs as a Compose project of its own, `qauth-docker-test`, and stops
+  without changing anything where QAuth containers exist or an earlier test left
+  data (`--reset` deletes that data). It needs `docker compose`, not
+  `docker-compose`. **Do not run the script of an earlier release beside an
+  install.**
+- **The background jobs hold one database connection for their locks, not one
+  each.** Eleven jobs run on a node with every role and keep their locks for up
+  to 10 minutes past the hour, so with the `DB_POOL_MAX` of 10 that
+  `docker-compose.yml` sets, they could hold the whole pool, and requests failed
+  until a lock was released. If the shared connection drops, every running job
+  stops and runs again at its next interval.
+- **The name of a copy button follows its text.** For two seconds after a copy,
+  the button in the consoles and the developer portal shows "Copied" while
+  assistive technology still read "Copy", so voice control did not find it
+  (WCAG 2.5.3). `@qauth-labs/ui` no longer has the message
+  `ui.copy-field.copy-label`.
+
+- **What a mode without the hash-based signature does, corrected.** A
+  `SIGNING_ALGORITHM_MODE` without `+slh-dsa-sha2-128f` stops new SLH-DSA keys
+  only for a realm whose key set has none; a realm that has one keeps it through
+  every rotation the server makes. The boot warning, the post-quantum runbook and
+  ADR-022 said or implied otherwise. The runbook now says how to take a realm
+  off it: [Leaving the hash-based signature](https://docs.qauth.dev/operate/pqc-runbook/#leaving-the-hash-based-signature).
 
 ## [0.3.1] - 2026-12-17
 
@@ -1519,27 +2309,6 @@ migrations 0102 to 0105. Read the
   Postgres.
 
 ### Added
-
-- **Required actions, for one account or every member of a group** ([#700],
-  ADR-020 §3 and Appendix, ADR-017 Decision 8). An admin requires of an
-  account what it must do at its next sign-in: a new password
-  (`update_password`), an authenticator app (`setup_mfa`) or a passkey
-  (`setup_passkey`), and clears one an admin asked for
-  (`users.requiredActions.*`, writes); `groups.requiredActionJobs.create`
-  asks it of every member of a group as a job whose progress and result
-  `groups.requiredActionJobs.get` reads, idempotent when run again. Who
-  asked and when are stored with each action (migration 0106 adds the
-  requester columns and the `required_action_jobs` table). The sign-in
-  engine asks for `setup_mfa` and `setup_passkey` after every factor and
-  the forced update, before the optional passkey offer: the TOTP set-up,
-  never a code, and a passkey registration with no skip; an action the
-  account has met is cleared. An admin's account and a service account's
-  are refused and skipped by a job; `complete_profile` is refused until a
-  realm has a profile schema ([#697]), and `setup_passkey` while passkey
-  sign-in is off. The console's account page has a
-  Required actions tab and a group's page a bulk dialog with the job's
-  progress; the pages are registered in the UI checks, and graphs draw the
-  sign-in's stretch and the screens.
 
 - **An account's sessions, consents, linked accounts and data export in
   the admin API and console** ([#699], ADR-020 §3 and Appendix). The admin
@@ -2032,17 +2801,6 @@ migrations 0102 to 0105. Read the
   operator retiring a compromised key had to know to write `--kid=-abc`. Both
   forms now name the kid.
 
-- **The consent after a sign-in that a recovery code completed says the code
-  was used** ([#650]). The step read's `notice` `recovery_code_used` reached
-  only the step after the code; a code that completed the sign-in left it to
-  the mail, and an account with no email address heard nothing. It now goes
-  to the request's next interaction, such as the consent after the sign-in:
-  that interaction's first step read carries it once, and the ceremony app
-  shows it above the consent. "Print the codes" prints the codes black on
-  white in a dark theme too, and the hosted UI guide now says that a reload
-  of the codes page is `200` without the codes, while a later personal read
-  or download is `410` `already_shown`.
-
 ## [0.3.0] - 2026-12-16
 
 The admin API now manages a realm's accounts, how they sign in, and its roles
@@ -2461,10 +3219,6 @@ to 0101. Read the
 
 ### Changed
 
-- **`graphs:check` runs delurio 0.28.0** (ADR-021). `@delurio/cli` moves from
-  0.24.0 to 0.28.0, and no graph changes for it. The binding schema takes more
-  of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
-  findings are gone from the two baselines, and each now fails if it returns.
 - **`graphs:check` enforces all five structural rules** ([#560], ADR-021).
   `@delurio/cli` moves from 0.11.0 to 0.24.0, which also fails, under
   `--strict`, a transition no situation takes (`transition-never-taken`), a
@@ -9721,6 +10475,9 @@ It adds migrations 0068 and 0069.
 [#556]: https://github.com/qauth-labs/qauth/issues/556
 [#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
+[#561]: https://github.com/qauth-labs/qauth/issues/561
+[#563]: https://github.com/qauth-labs/qauth/issues/563
+[#564]: https://github.com/qauth-labs/qauth/issues/564
 [#565]: https://github.com/qauth-labs/qauth/issues/565
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#568]: https://github.com/qauth-labs/qauth/issues/568
@@ -9835,7 +10592,14 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1543]: https://github.com/qauth-labs/qauth/issues/1543
+[#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1549]: https://github.com/qauth-labs/qauth/issues/1549
+[#1550]: https://github.com/qauth-labs/qauth/issues/1550
+[#1555]: https://github.com/qauth-labs/qauth/issues/1555
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
+[#1559]: https://github.com/qauth-labs/qauth/issues/1559
+[#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -9852,6 +10616,7 @@ It adds migrations 0068 and 0069.
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#715]: https://github.com/qauth-labs/qauth/issues/715
 [#716]: https://github.com/qauth-labs/qauth/issues/716
+[#717]: https://github.com/qauth-labs/qauth/issues/717
 [#723]: https://github.com/qauth-labs/qauth/issues/723
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741
@@ -9871,6 +10636,7 @@ It adds migrations 0068 and 0069.
 [#896]: https://github.com/qauth-labs/qauth/issues/896
 [#901]: https://github.com/qauth-labs/qauth/issues/901
 [#902]: https://github.com/qauth-labs/qauth/issues/902
+[#903]: https://github.com/qauth-labs/qauth/issues/903
 [#908]: https://github.com/qauth-labs/qauth/issues/908
 [#913]: https://github.com/qauth-labs/qauth/issues/913
 [#914]: https://github.com/qauth-labs/qauth/issues/914
@@ -9917,6 +10683,7 @@ It adds migrations 0068 and 0069.
 [#1088]: https://github.com/qauth-labs/qauth/issues/1088
 [#1090]: https://github.com/qauth-labs/qauth/issues/1090
 [#1093]: https://github.com/qauth-labs/qauth/issues/1093
+[#1094]: https://github.com/qauth-labs/qauth/issues/1094
 [#1106]: https://github.com/qauth-labs/qauth/issues/1106
 [#1107]: https://github.com/qauth-labs/qauth/issues/1107
 [#1108]: https://github.com/qauth-labs/qauth/issues/1108
@@ -9973,6 +10740,7 @@ It adds migrations 0068 and 0069.
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
 [#1337]: https://github.com/qauth-labs/qauth/issues/1337
+[#1339]: https://github.com/qauth-labs/qauth/issues/1339
 [#1340]: https://github.com/qauth-labs/qauth/issues/1340
 [#1341]: https://github.com/qauth-labs/qauth/issues/1341
 [#1342]: https://github.com/qauth-labs/qauth/issues/1342
@@ -9980,6 +10748,7 @@ It adds migrations 0068 and 0069.
 [#1345]: https://github.com/qauth-labs/qauth/issues/1345
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
+[#1402]: https://github.com/qauth-labs/qauth/issues/1402
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated
@@ -10670,6 +11439,10 @@ token carries; see Changed.
 [#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
+[#1548]: https://github.com/qauth-labs/qauth/issues/1548
+[#1599]: https://github.com/qauth-labs/qauth/issues/1599
+[#1601]: https://github.com/qauth-labs/qauth/issues/1601
+[#1603]: https://github.com/qauth-labs/qauth/issues/1603
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

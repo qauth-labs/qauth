@@ -14,11 +14,14 @@ import {
   LoginError,
   type QAuthClient,
   type Session,
+  SessionError,
   type SessionManager,
   type SessionStore,
 } from '@qauth-labs/node';
 
+import { arrivalCookie } from './arrival';
 import { csrfValue } from './csrf';
+import { withVisitorAddress } from './forwarded-address';
 import type { LogFields, Logger } from './log';
 import type { ConsoleSettings } from './settings';
 
@@ -52,6 +55,11 @@ export const LOGIN_PATH = '/auth/login';
 
 /** Where the sign-out form posts. */
 export const LOGOUT_PATH = '/auth/logout';
+/**
+ * Where the realm posts a logout token when a session it signed in ends elsewhere: the client's
+ * `backchannel_logout_uri` (OpenID Connect Back-Channel Logout 1.0 §2.5).
+ */
+export const BACKCHANNEL_LOGOUT_PATH = '/auth/backchannel-logout';
 
 /** The page a failed sign-in and a sign-out lead to. */
 export const SIGNED_OUT_PATH = '/signed-out';
@@ -96,6 +104,11 @@ export interface ConsoleAuth {
   callback(request: Request): Promise<Response>;
   /** `POST /auth/logout`: the refresh token revoked, the session dropped, the browser sent to the realm's end-session endpoint. */
   logout(signedIn: SignedInAdmin): Promise<Response>;
+  /**
+   * `POST /auth/backchannel-logout`: the session the realm's logout token names, dropped. The
+   * token is the only credential: its signature, issuer, audience and age are checked first.
+   */
+  backchannelLogout(request: Request): Promise<Response>;
   /** The signed-in admin the request's session cookie names, or `undefined`. */
   signedIn(request: Request): Promise<SignedInAdmin | undefined>;
 }
@@ -152,6 +165,9 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
   const { settings, log } = options;
   const secure = new URL(settings.publicOrigin).protocol === 'https:';
   const store = options.store ?? createMemorySessionStore();
+  const send = withVisitorAddress(
+    options.fetch ?? ((input, init) => globalThis.fetch(input, init))
+  );
 
   const client: QAuthClient = createClient({
     issuer: settings.issuer,
@@ -161,7 +177,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     clientAuthentication: { method: 'private_key_jwt', privateKey: settings.clientKey },
     dpop: true,
     cookie: { secure },
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    fetch: send,
   });
 
   const sessions: SessionManager = createSessionManager({
@@ -169,7 +185,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     store,
     cookie: { secure },
     ttlSeconds: SESSION_TTL_SECONDS,
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    fetch: send,
     logger: { warn: (message, fields) => log('warn', message, plainFields(fields)) },
   });
 
@@ -227,8 +243,17 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         log('warn', 'a sign-in was refused', { code: error.code, status: error.status });
         return seeOther(FAILED_SIGN_IN_PATH, [client.login.clearCookie()]);
       }
-      const { cookie } = await sessions.create(result, request);
-      return seeOther(result.returnTo, [result.clearCookie, cookie]);
+      let created;
+      try {
+        created = await sessions.create(result, request);
+      } catch (error) {
+        if (!(error instanceof SessionError)) throw error;
+        // The realm ended the session while this sign-in was completing, or
+        // the store failed: the person starts again.
+        log('warn', 'a sign-in started no session', { code: error.code });
+        return seeOther(FAILED_SIGN_IN_PATH, [result.clearCookie]);
+      }
+      return seeOther(result.returnTo, [result.clearCookie, created.cookie, arrivalCookie(secure)]);
     },
 
     async logout(signedIn) {
@@ -239,6 +264,8 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       if (!result.revoked) log('warn', 'a sign-out could not revoke its refresh token', {});
       return seeOther(result.url ?? SIGNED_OUT_PATH, [result.clearCookie]);
     },
+
+    backchannelLogout: (request) => sessions.backchannelLogout(request),
 
     async signedIn(request) {
       const session = await sessions.get(request);

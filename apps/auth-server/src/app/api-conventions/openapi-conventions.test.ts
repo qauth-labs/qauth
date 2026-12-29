@@ -215,12 +215,12 @@ function rulesOf(doc: Doc): ConventionRule[] {
   return [...new Set(check(doc).violations.map((violation) => violation.rule))];
 }
 
-const LIST = (doc: Doc) => doc.paths['/admin/v1-rc.0/realms'].get;
-const GET = (doc: Doc) => doc.paths['/admin/v1-rc.0/realms/{realmId}'].get;
-const PATCH = (doc: Doc) => doc.paths['/admin/v1-rc.0/realms/{realmId}/policies'].patch;
-const CLIENTS = (doc: Doc) => doc.paths['/developer/v1-rc.1/clients'].get;
+const LIST = (doc: Doc) => doc['paths']['/admin/v1-rc.0/realms'].get;
+const GET = (doc: Doc) => doc['paths']['/admin/v1-rc.0/realms/{realmId}'].get;
+const PATCH = (doc: Doc) => doc['paths']['/admin/v1-rc.0/realms/{realmId}/policies'].patch;
+const CLIENTS = (doc: Doc) => doc['paths']['/developer/v1-rc.1/clients'].get;
 const jsonSchema = (operation: Doc, status = '200') =>
-  operation.responses[status].content['application/json'].schema;
+  operation['responses'][status].content['application/json'].schema;
 
 describe('the API conventions check — fixture document (#506)', () => {
   it('passes the fixture as the shared helpers and openapiOptions generate it', () => {
@@ -233,14 +233,14 @@ describe('the API conventions check — fixture document (#506)', () => {
     expect(GET(fixture).responses['404'].content).toEqual({
       'application/problem+json': { schema: { $ref: PROBLEM_SCHEMA_REF } },
     });
-    expect(fixture.components.schemas.Problem.properties.trace_id).toEqual({ type: 'string' });
-    expect(fixture.components.schemas.Problem.properties.code['x-extensible-enum']).toContain(
+    expect(fixture['components'].schemas.Problem.properties.trace_id).toEqual({ type: 'string' });
+    expect(fixture['components'].schemas.Problem.properties.code['x-extensible-enum']).toContain(
       'validation_error'
     );
     // `openapiOptions` publishes only referenced components: no `ProblemInput`.
-    expect(Object.keys(fixture.components.schemas)).toEqual(['Problem']);
+    expect(Object.keys(fixture['components'].schemas)).toEqual(['Problem']);
 
-    const limit = LIST(fixture).parameters.find((p: Doc) => p.name === 'limit');
+    const limit = LIST(fixture).parameters.find((p: Doc) => p['name'] === 'limit');
     expect(limit.schema).toMatchObject({ type: 'integer', minimum: 1, maximum: 200, default: 50 });
     expect(Object.keys(PATCH(fixture).requestBody.content)).toEqual([
       'application/merge-patch+json',
@@ -252,7 +252,7 @@ describe('the API conventions check — fixture document (#506)', () => {
 
   it('ignores operations outside the API families', () => {
     const doc = mutated((d) => {
-      d.paths['/api/clients'] = { get: { responses: { 200: { description: 'x' } } } };
+      d['paths']['/api/clients'] = { get: { responses: { 200: { description: 'x' } } } };
     });
     expect(check(doc).violations).toEqual([]);
   });
@@ -413,7 +413,7 @@ describe('the API conventions check — fixture document (#506)', () => {
         ['GET /admin/v1-rc.0/realms/{realmId}', 'registry'],
         ['GET /admin/v1-rc.0/realms/{realmId}', 'registry'],
       ]);
-      expect(violations[0].message).toBe(
+      expect(violations[0]?.message).toBe(
         'x-qauth-class is read, but the registry gives realms.get the class write'
       );
     });
@@ -528,7 +528,7 @@ describe('the API conventions check — fixture document (#506)', () => {
       });
       const { violations } = check(doc);
       expect(violations.map((v) => v.rule)).toEqual(['naming']);
-      expect(violations[0].message).toContain('"display_name"');
+      expect(violations[0]?.message).toContain('"display_name"');
     });
 
     it('MUTATION: a snake_case member nested in a list item and in a request body', () => {
@@ -584,16 +584,16 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('MUTATION: the reference resolves to nothing', () => {
-      expect(rulesOf(mutated((d) => delete d.components.schemas.Problem))).toEqual(['problem']);
+      expect(rulesOf(mutated((d) => delete d['components'].schemas.Problem))).toEqual(['problem']);
     });
   });
 
   describe('the other rules', () => {
     it('MUTATION: a family path without its major version', () => {
       const doc = mutated((d) => {
-        d.paths['/admin/realms'] = d.paths['/admin/v1-rc.0/realms'];
-        delete d.paths['/admin/v1-rc.0/realms'];
-        d.paths['/admin/realms'].get.operationId = 'realms.list';
+        d['paths']['/admin/realms'] = d['paths']['/admin/v1-rc.0/realms'];
+        delete d['paths']['/admin/v1-rc.0/realms'];
+        d['paths']['/admin/realms'].get.operationId = 'realms.list';
       });
       expect(rulesOf(doc)).toEqual(['path-version']);
     });
@@ -638,13 +638,13 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('MUTATION: a limit above 200, a missing cursor, an offset parameter', () => {
-      const limitOf = (d: Doc) => LIST(d).parameters.find((p: Doc) => p.name === 'limit');
+      const limitOf = (d: Doc) => LIST(d).parameters.find((p: Doc) => p['name'] === 'limit');
       expect(rulesOf(mutated((d) => (limitOf(d).schema.maximum = 1000)))).toEqual(['paging']);
       expect(rulesOf(mutated((d) => (limitOf(d).schema.default = 20)))).toEqual(['paging']);
       expect(
         rulesOf(
           mutated((d) => {
-            LIST(d).parameters = LIST(d).parameters.filter((p: Doc) => p.name !== 'cursor');
+            LIST(d).parameters = LIST(d).parameters.filter((p: Doc) => p['name'] !== 'cursor');
           })
         )
       ).toEqual(['paging']);
@@ -670,7 +670,7 @@ describe('the API conventions check — fixture document (#506)', () => {
       expect(
         rulesOf(
           mutated((d) => {
-            PATCH(d).parameters = PATCH(d).parameters.filter((p: Doc) => p.in !== 'header');
+            PATCH(d).parameters = PATCH(d).parameters.filter((p: Doc) => p['in'] !== 'header');
           })
         )
       ).toEqual(['if-match']);

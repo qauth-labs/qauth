@@ -5,6 +5,28 @@
   "projectType": "library",
   "tags": ["scope:server", "type:kek-adapter"],
   "targets": {
+    "bundle": {
+      "executor": "@nx/esbuild:esbuild",
+      "outputs": ["{options.outputPath}"],
+      "inputs": ["...", "{workspaceRoot}/libs/keys/esbuild.config.cjs"],
+      "options": {
+        "platform": "node",
+        "outputPath": "dist/libs/keys/vault",
+        "outputFileName": "index.js",
+        "format": ["cjs"],
+        "bundle": true,
+        "thirdParty": true,
+        "declaration": false,
+        "skipTypeCheck": true,
+        "main": "libs/keys/vault/src/index.ts",
+        "tsConfig": "libs/keys/vault/tsconfig.lib.json",
+        "assets": [],
+        "esbuildConfig": "libs/keys/esbuild.config.cjs"
+      },
+      "metadata": {
+        "description": "Compile the adapter into the package folder an operator installs beside the auth server's bundle, dist/libs/keys/vault (#1549, the README's \"Installing\"). Node strips no types under node_modules, so the sources cannot run there. The type check is `typecheck`'s."
+      }
+    },
     "test": {
       "inputs": [
         "default",
@@ -14,7 +36,7 @@
           "fields": ["compilerOptions"]
         },
         {
-          "externalDependencies": ["vitest", "oxlint", "@nx/oxlint", "nx", "typescript"]
+          "externalDependencies": ["vitest", "oxlint", "@nx/js", "nx", "typescript"]
         },
         {
           "env": "CI"
@@ -23,10 +45,11 @@
           "dependentTasksOutputFiles": "**/*.js",
           "transitive": true
         },
-        "{workspaceRoot}/.oxlintrc.json"
+        "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/tools/oxlint/*.mjs"
       ],
       "metadata": {
-        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `boundaries.test.ts` runs Nx's module-boundaries rule through Oxlint with the options of `.oxlintrc.json`, so a change to `.oxlintrc.json`, to Oxlint, @nx/oxlint, Nx or TypeScript must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared."
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `boundaries.test.ts` runs the module-boundaries rule of `tools/oxlint` through Oxlint with the options of `.oxlintrc.json`, so a change to either, to Oxlint, @nx/js, Nx or TypeScript must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared."
       }
     },
     "test-integration": {

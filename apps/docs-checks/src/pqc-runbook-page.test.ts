@@ -179,7 +179,7 @@ const page = readFileSync(join(REPO_ROOT, PAGE_PATH), 'utf8');
 /** The page's prose, fenced blocks left out and lines joined, as it renders. */
 const prose = page.replace(/^```[\s\S]*?^```/gm, ' ').replace(/\s+/g, ' ');
 /** The page's inline code spans. */
-const inlineCode = [...prose.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+const inlineCode = [...prose.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
 
 function source(path: string): string {
   return readFileSync(join(REPO_ROOT, path), 'utf8');

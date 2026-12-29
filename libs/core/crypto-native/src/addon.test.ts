@@ -83,12 +83,15 @@ describe('loadNativeAddon', () => {
   let loads: string[];
   let warnings: string[];
 
-  /** A loader that finds the binding in the temp directory, and nothing else. */
-  function loader(load: (path: string) => NativeMlDsaAddon = () => FAKE_ADDON): AddonLoader {
+  /** A loader that finds the binding in the temp directory, as `from`, and nothing else. */
+  function loader(
+    load: (path: string) => NativeMlDsaAddon = () => FAKE_ADDON,
+    from = '..'
+  ): AddonLoader {
     return {
       resolve: (specifier) => {
         // As Node's resolver: a specifier names a file only when the file is there.
-        if (specifier === `../${NAME}` && existsSync(path)) return path;
+        if (specifier === `${from}/${NAME}` && existsSync(path)) return path;
         throw Object.assign(new Error(`Cannot find module '${specifier}'`), {
           code: 'MODULE_NOT_FOUND',
         });
@@ -117,6 +120,18 @@ describe('loadNativeAddon', () => {
     const outcome = loadNativeAddon(names, 'enforce', loader());
     expect(outcome).toEqual({ status: { state: 'absent', expected: names }, addon: null });
     expect(loads).toEqual([]);
+  });
+
+  it.each([
+    ['beside the module, as in the auth server’s bundle', '.'],
+    ['one level up, as from source', '..'],
+    ['two levels up, as in a compiled layout', '../..'],
+  ])('finds a binding %s', (_layout, from) => {
+    writeFileSync(path, BYTES);
+    writeFileSync(`${path}.sha256`, `${sha256(BYTES)}  ${NAME}\n`);
+    const outcome = loadNativeAddon([NAME], 'enforce', loader(undefined, from));
+    expect(outcome.status).toMatchObject({ state: 'loaded', integrity: 'verified' });
+    expect(loads).toEqual([path]);
   });
 
   it('loads a binding whose sidecar matches, and reports its digest', () => {

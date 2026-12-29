@@ -10,6 +10,7 @@ import {
   OperationDefinitionError,
 } from '../../helpers/admin-operations';
 import { PERMISSION_REGISTRY } from '../../helpers/admin-permissions';
+import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
 import { approvalOperationDefinitions, isApprovalEngineOperation } from './operations';
 
 /**
@@ -112,6 +113,43 @@ describe('the approval operations (#512)', () => {
         query: {},
         body: { operation: 'realms.policies.update' },
       }).permissions
+    ).toEqual(['realms.read', 'realms.policies.security']);
+  });
+
+  it("file an approval that shows stored values only with the read permission of the operation's area", () => {
+    const create = OPERATION_REGISTRY.get('approvals.create');
+    const cancel = OPERATION_REGISTRY.get('approvals.cancel');
+    if (create === undefined || cancel === undefined) throw new Error('no approval operations');
+    const request = { method: 'POST', params: {}, query: {} };
+    for (const operation of OPERATION_REGISTRY.all) {
+      if (operation.class !== 'security' || operation.loadState === undefined) continue;
+      if (isApprovalEngineOperation(operation) || operation.masksState === true) continue;
+      const { permissions, failedClosed } = classifyRequest(OPERATION_REGISTRY, create, {
+        ...request,
+        body: { operation: operation.id },
+      });
+      expect(failedClosed, operation.id).toBeNull();
+      expect(
+        permissions.some((id) => PERMISSION_REGISTRY.get(id)?.class === 'read'),
+        operation.id
+      ).toBe(true);
+    }
+    // A deletion shows its account masked: the role that only deletes files it.
+    expect(
+      classifyRequest(OPERATION_REGISTRY, create, {
+        ...request,
+        body: { operation: 'users.delete' },
+      }).permissions
+    ).toEqual([...BUILT_IN_ROLES['account-closer'].permissionIds]);
+    // Withdrawing shows nothing, so it needs no more than before.
+    expect(
+      classifyRequest(
+        OPERATION_REGISTRY,
+        cancel,
+        { ...request, body: undefined },
+        { operationId: 'realms.policies.update', version: 'pending.0' },
+        'pending.0'
+      ).permissions
     ).toEqual(['realms.policies.security']);
   });
 

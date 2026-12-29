@@ -3,7 +3,7 @@ title: First-party login (FiPA)
 description: The experimental authorization challenge endpoint, POST /oauth/authorize-challenge, for a native app's backend — who may call it, the checks every request passes, a sign-in round by round, what each answer means and the settings that govern it.
 sidebar:
   order: 11
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 experimental: true
 ---
 
@@ -26,6 +26,10 @@ request: a sign-in, a registration (`prompt=create`) or a password reset. A
 step only a browser can serve, or a request the endpoint does not take, is
 answered `redirect_to_web`, and the app continues on the
 [redirect flow](/integrate/oauth-flow/) in the system browser.
+
+A backend on Node.js uses [`@qauth-labs/node/first-party`](/sdks/first-party/), which does what this
+page asks of the caller. In another language, start from the same page: it lists the steps, the
+[JSON Schema of the wire](/first-party/v1-rc.0/wire.json) and the test vectors.
 
 ## Who may call it
 
@@ -242,7 +246,7 @@ step, a dangerous scope, `prompt=consent`, a registration or a reset under
 `max_age` or `prompt=login`, and a step the app did not list (among them a recovery
 code and the realm's [profile details](/integrate/hosted-ui/#the-profile-details),
 which only the hosted pages take). It also takes over once a registration or a
-reset is done for a client whose
+reset is done where the realm's policy or the client's
 [own sign-in policy](/operate/clients/#a-clients-own-sign-in-policy) requires MFA:
 the account or the new password stands, and the user signs in with it there. The
 app then starts the redirect flow; the sign-in here is over. A throttled round is
@@ -311,6 +315,7 @@ cookie and sends no `error_description`.
 | `prompt=none`                                                                                                                                                                                     | 400  | `login_required`                                                                               |
 | Throttled                                                                                                                                                                                         | 429  | `temporarily_unavailable`, with `Retry-After`; a new `auth_session` when the sign-in may go on |
 | A store the round needs is unavailable, or a client secret check was shed                                                                                                                         | 503  | `temporarily_unavailable`, with `Retry-After`                                                  |
+| An unexpected failure                                                                                                                                                                             | 500  | `server_error`                                                                                 |
 
 While `FIRST_PARTY_LOGIN_ENABLED` is on, discovery lists the endpoint as
 `authorization_challenge_endpoint`; off, the route does not exist (`404`) and
@@ -354,17 +359,19 @@ A finished sign-in ends in a code, which the backend redeems at
 ## Signing out
 
 The backend revokes its refresh token at `/oauth/revoke`, authenticated as on
-every request, which ends the token's refresh family. To end the session the
-sign-in left as well, it sends the person's ID token to
+every request, which ends the token's refresh family. That also ends the
+session the sign-in left, once no other live refresh token is linked to it, and
+every other client recorded on the session is told by back-channel logout.
+
+An app that holds no refresh token sends the person's ID token to
 [RP-initiated logout](/integrate/oauth-flow/#rp-initiated-logout) as
 `id_token_hint`, with its `client_id`. No browser holds that session, so the
-hint alone ends it at once, with its refresh family, and every other client
-recorded on it is told by back-channel logout. Two cases leave the session
-standing until its end, or until the person ends it in the account console or
-signs out everywhere:
+hint alone ends it at once, with its refresh family. Two cases leave the session
+of such an app standing until its end, or until the person ends it in the
+account console or signs out everywhere:
 
 - A sign-in without `openid` in its `scope` gets no ID token, so it has no
-  hint to send. Its refresh family still ends at `/oauth/revoke`.
+  hint to send.
 - With hybrid signing on (`HYBRID_SIGNING_ENABLED`), an ID token past its
   `exp` names no session any more: its post-quantum signatures are not kept
   that long. Send the hint while the ID token is still valid.

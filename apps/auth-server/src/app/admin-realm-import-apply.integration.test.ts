@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -423,6 +424,80 @@ describe('applying a realm-file import (#531, real containers)', () => {
     });
   });
 
+  it('creates no client under the name of a resource, a QAuth audience or an account', async () => {
+    const realm = await tenant('bravo');
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const account = await app().repositories.users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    await app().repositories.protectedResources.create(realm.id, 'https://api.example.com', {
+      scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false }],
+      anyClient: true,
+      clientIds: [],
+      accessTokenSigningAlg: null,
+    });
+    const base = await exported(realm.id, securityAdmin);
+    for (const clientId of [
+      'https://api.example.com',
+      'https://new.example.com',
+      'urn:qauth:aud:admin:v1-rc.0',
+      'urn:qauth:anything',
+      account.id,
+      account.id.toUpperCase(),
+    ]) {
+      const wanted: RealmFile = {
+        ...base,
+        resources: [
+          ...((base['resources'] as Record<string, unknown>[] | undefined) ?? []),
+          {
+            resource: 'https://new.example.com',
+            scopes: [{ scope: 'files:read', text: { en: 'Read your files' } }],
+            clients: 'any_client',
+          },
+        ],
+        clients: [
+          {
+            client_id: clientId,
+            name: 'Named like something else',
+            grant_types: ['client_credentials'],
+            response_types: [],
+            scopes: ['notes:read'],
+          },
+        ],
+      };
+      const planned = await plan(realm.id, securityAdmin, wanted);
+      const refused = await apply(realm.id, securityAdmin, wanted, planned.digest);
+      expect(refused.statusCode, `${clientId}: ${refused.body}`).toBe(422);
+      expect(refused.json()).toMatchObject({
+        errors: [{ pointer: '/file/clients/0/client_id' }],
+      });
+    }
+  });
+
+  it('keeps a client suspended in the realm its file is imported into', async () => {
+    const source = await tenant('bravo');
+    const target = await tenant('charlie');
+    const row = await operatorClient(source.id);
+    await app().dbPool.query('UPDATE oauth_clients SET suspended = true WHERE id = $1', [row.id]);
+    const reader = await adminOf(source.id, 'security-admin');
+    const securityAdmin = await adminOf(target.id, 'security-admin');
+    const wanted = { ...(await exported(source.id, reader)), realm: target.name };
+
+    const planned = await plan(target.id, securityAdmin, wanted);
+    const filed = await file(target.id, securityAdmin, wanted, planned.digest);
+    expect((await approve(target.id, filed.id, securityAdmin)).status).toBe('approved');
+    const applied = await apply(target.id, securityAdmin, wanted, planned.digest, {
+      approvalId: filed.id,
+    });
+    expect(applied.statusCode, applied.body).toBe(200);
+    expect(await app().repositories.oauthClients.findByClientId(target.id, 'portal')).toMatchObject(
+      { suspended: true, suspendedAt: expect.any(Number) }
+    );
+    // And the file, planned again on either realm, changes nothing.
+    expect((await plan(target.id, securityAdmin, wanted)).changes).toEqual([]);
+  });
+
   // The identityProviders section (#714), on the database's own rules.
   it('creates, changes and prunes an identity provider with its mappers, and unlinks its accounts', async () => {
     const realm = await tenant('bravo-idp');
@@ -607,6 +682,74 @@ describe('applying a realm-file import (#531, real containers)', () => {
     expect(await stored(realm.id)).toEqual(before);
   });
 
+  it('holds a change of a client that obtains admin tokens to the authority over admins', async () => {
+    const realm = await operatorRealm();
+    await operatorClient(realm.id, {
+      clientId: 'console',
+      scopes: ['openid', 'qauth:admin:read'],
+    });
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const { BUILT_IN_ROLES } = await import('./helpers/admin-roles');
+    const customAdmin = async (name: string, permissionIds: readonly string[]): Promise<Admin> => {
+      const role = await app().repositories.adminRoles.create({
+        realmId: realm.id,
+        name,
+        permissionIds: [
+          ...BUILT_IN_ROLES['security-admin'].permissionIds.filter((id) => !id.startsWith('admin')),
+          ...permissionIds,
+        ],
+      });
+      const userId = (
+        await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      ).id;
+      await app().repositories.adminGrants.create({
+        userId,
+        role: { kind: 'custom', roleId: role.id },
+        targetRealmId: realm.id,
+        createdBy: null,
+      });
+      const token = await signBoundAccessToken(app(), realm, {
+        sub: userId,
+        clientId: 'admin-console',
+        aud: ADMIN,
+        scope: ALL_ADMIN_SCOPES,
+      });
+      return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    };
+    const edited = editClient(await exported(realm.id, securityAdmin), 'console', (entry) => ({
+      ...entry,
+      redirect_uris: ['https://portal.example.com/callback', 'https://other.example.com/callback'],
+    }));
+    const planned = await plan(realm.id, securityAdmin, { ...edited });
+    expect(planned.changes.map((change) => change.path)).toEqual(['redirect_uris']);
+    const before = await stored(realm.id);
+
+    for (const by of [
+      await customAdmin('client-manager', []),
+      await customAdmin('lesser-admin', ['admins.security']),
+    ]) {
+      const filed = await send('POST', `${realmPath(realm.id)}/approvals`, by.token, {
+        operation: APPLY,
+        body: applyBody(edited, planned.digest),
+      });
+      expect(filed.statusCode, filed.body).toBe(403);
+      const refused = await apply(realm.id, by, edited, planned.digest);
+      expect(refused.statusCode, refused.body).toBe(403);
+      expect(refused.json<{ code: string }>().code).not.toBe('approval_required');
+    }
+    expect((await stored(realm.id)).clients).toBe(before.clients);
+    // An import that changes no such client is filed without admins.security.
+    const importer = await customAdmin('importer', []);
+    await operatorClient(realm.id);
+    const other = editClient(await exported(realm.id, importer), 'portal', (entry) => ({
+      ...entry,
+      redirect_uris: ['https://portal.example.com/callback', 'https://other.example.com/callback'],
+    }));
+    await file(realm.id, importer, other, (await plan(realm.id, importer, other)).digest);
+    // One that holds what every other admin holds files it.
+    await file(realm.id, securityAdmin, edited, planned.digest);
+  });
+
   // Acceptance criterion 5 of #531.
   it('rolls back every earlier change when the last one fails', async () => {
     const realm = await tenant('echo');
@@ -680,6 +823,7 @@ describe('applying a realm-file import (#531, real containers)', () => {
     });
     expect(applied.statusCode, applied.body).toBe(200);
     const [created] = applied.json<ApplyBody>().createdClientSecrets;
+    assert.isDefined(created);
     expect(created).toMatchObject({ client_id: 'billing' });
     expect(created.clientSecret).toMatch(/^[0-9a-f]{64}$/);
 
@@ -841,11 +985,12 @@ describe('applying a realm-file import (#531, real containers)', () => {
       prune: true,
     });
     expect(applied.statusCode, applied.body).toBe(200);
-    const secret = applied.json<ApplyBody>().createdClientSecrets[0].clientSecret;
+    const secret = defined(applied.json<ApplyBody>().createdClientSecrets[0]).clientSecret;
 
     const rows = (await auditRows(realm.id)).slice(rowsBefore);
     expect(rows.map(({ operation_id: id }) => id)).toEqual([APPLY]);
     const [row] = rows;
+    assert.isDefined(row);
     const diff = row.masked_diff as {
       after: {
         import: {

@@ -11,6 +11,7 @@
   },
   "devDependencies": {
     "@qauth-labs/shared-test-vectors": "workspace:*",
+    "@qauth-labs/shared-testing": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
     "@vitest/ui": "catalog:",
     "vitest": "catalog:"

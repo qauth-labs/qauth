@@ -178,6 +178,25 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
     step or its first throttled round, and one that caches them may hand one user's `auth_session`
     to another.
 
+14. **Log no query string and no `Referer`.** A set-up or reset link, an authorization code, an ID
+    token hint and an address travel in the query, and a link that was opened and not finished still
+    works. Log the method, the path, the status and the time. In the path, censor the segment after
+    `/interaction/<version>/`, `/ui/interaction/` and `/oid4vp/request/`: it is the id of a sign-in in
+    progress, or the handle of a wallet request. The auth server leaves the same values out of its own
+    log. Look at the error log too: nginx writes the whole request line beside each
+    error of a request, so the reference configuration logs such errors from the level `crit` on, and
+    its access log shows an upstream that did not answer as a `502` or a `504` with the upstream's
+    address. A rarer error of that level can still hold a request line, so keep the error log private.
+    For the text of such an error, lower the level of the `error_log` inside `http` for a
+    short time, and delete that log afterwards.
+
+## Request bodies
+
+Let the proxy read a request's whole body before it passes the request on, and bound how long and
+how large a body may be. nginx does this by default (`proxy_request_buffering on`,
+`client_max_body_size 1m`), and the reference configuration leaves both as they are. Traefik passes
+a body on as it arrives unless its `buffering` middleware is set on the auth server's routers.
+
 ## The reference configuration
 
 | File                        | Edit it? | What it holds                                                                                                              |
@@ -264,15 +283,20 @@ refuses to start ([Docker](/operate/docker/#environment-variables)).
 The proxy joins `qauth-network` at a fixed address below `<prefix>.128`, `<prefix>.20`, where
 `<prefix>` is `QAUTH_NETWORK_PREFIX` (`172.30.80` by default), as
 [Docker](/operate/docker/#production-considerations) describes for `TRUST_PROXY`. Set
-`TRUST_PROXY=<prefix>.10,<prefix>.20` for the auth server in `.env`, `172.30.80.10,172.30.80.20`
-with the default prefix: the developer portal's address and the proxy's.
+`TRUST_PROXY=<prefix>.10,<prefix>.20,<prefix>.50,<prefix>.60` for the auth server in `.env`: the
+addresses of the developer portal, the proxy, the account console and the admin console.
 
 The service publishes port `443` on IPv4 alone, as the configuration listens. A client that Docker
 relayed from IPv6 would reach nginx from the network's gateway, so every such client would reach
 the auth server as one address, and share one rate limit.
 
 Set `CEREMONY_INTERACTION_API_URL` in `.env` to the realm's public origin, the same
-`https://auth.example.com`. The ceremony app reads each step there, so its container must reach it.
+`https://auth.example.com`, and `QAUTH_PROXY_REALM_HOST` to its host, `auth.example.com`. The
+ceremony app reads each step there. The second setting makes the host lead straight to the proxy
+inside the Compose network, so the reads come from the ceremony app's own address, which
+`CEREMONY_APP_PEERS` names, and count per interaction. Without it they arrive from the network's
+gateway, and every browser shares one limit. For more realm hosts, add each as a network alias of
+`proxy` in your override file.
 The default is for `http://localhost:3000` alone: with another issuer every page says that sign-in
 is not available.
 

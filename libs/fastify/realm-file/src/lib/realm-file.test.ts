@@ -1,7 +1,7 @@
 import { manifestSchema, parseManifest } from '@qauth-labs/infra-db/seed-manifest';
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/server-realm-policy';
 import { PRIVATE_JWK_MEMBERS } from '@qauth-labs/shared-validation';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
 import {
@@ -11,8 +11,15 @@ import {
   SHIPPED_SEED_MANIFESTS,
 } from '../testing/fixtures';
 import { canonicalRealmFile } from './canonical';
-import { hasUrlCredentials, URL_CREDENTIALS_MESSAGE, urlCredentialPaths } from './credentials';
+import {
+  hasUrlCredentials,
+  MAX_REALM_FILE_DEPTH,
+  MAX_REALM_FILE_MEMBER_LENGTH,
+  URL_CREDENTIALS_MESSAGE,
+  urlCredentialPaths,
+} from './credentials';
 import { REALM_FILE_FORMAT } from './format';
+import { MAX_REALM_FILE_ISSUES } from './issues';
 import {
   parseRealmFile,
   REALM_FILE_HEADER_KEYS,
@@ -63,6 +70,7 @@ describe('the fixtures (#515)', () => {
 
   it.each(fixtures('invalid'))('refuses invalid/$name at the expected path', ({ name, value }) => {
     const expectation = expected[name];
+    assert.isDefined(expectation);
     const issues = issuesOf(value);
     expect(
       issues.some(
@@ -127,6 +135,7 @@ describe('the top-level keys', () => {
       REALM_FILE_FORMAT
     );
     const [issue] = issuesOf({ format: 'urn:qauth:realm-file:v2', realm: 'master' });
+    assert.isDefined(issue);
     expect(issue.path).toEqual(['format']);
     expect(issue.message).toContain(REALM_FILE_FORMAT);
     expect(issue.message).toContain('urn:qauth:realm-file:v2');
@@ -136,9 +145,9 @@ describe('the top-level keys', () => {
   it('refuse an unknown key, one issue per key, each naming it', () => {
     const issues = issuesOf({ realm: 'master', clinets: [], realm_id: 'x' });
     expect(issues.map(({ path }) => path)).toEqual([['clinets'], ['realm_id']]);
-    expect(issues[0].message).toContain('"clinets"');
-    expect(issues[0].pointer).toBe('/clinets');
-    expect(issues[1].message).toContain('"realm_id"');
+    expect(issues[0]?.message).toContain('"clinets"');
+    expect(issues[0]?.pointer).toBe('/clinets');
+    expect(issues[1]?.message).toContain('"realm_id"');
   });
 
   // Acceptance criterion: a section unknown to this server version is
@@ -149,9 +158,9 @@ describe('the top-level keys', () => {
     (section) => {
       const issues = issuesOf({ realm: 'master', [section]: [] });
       expect(issues).toHaveLength(1);
-      expect(issues[0].path).toEqual([section]);
-      expect(issues[0].message).toContain(`"${section}" is not a section`);
-      expect(issues[0].message).toContain('never skipped');
+      expect(issues[0]?.path).toEqual([section]);
+      expect(issues[0]?.message).toContain(`"${section}" is not a section`);
+      expect(issues[0]?.message).toContain('never skipped');
     }
   );
 
@@ -163,7 +172,7 @@ describe('the top-level keys', () => {
 
   it('refuse what is not an object', () => {
     for (const raw of [null, [], 'master', 1]) {
-      expect(issuesOf(raw)[0].path).toEqual([]);
+      expect(issuesOf(raw)[0]?.path).toEqual([]);
     }
   });
 });
@@ -227,7 +236,7 @@ describe('a secret value', () => {
         jwks: { keys: [{ ...publicJwk, d: 'AQAB' }] },
       },
     });
-    expect(issues[0].path).toEqual(['system_client', 'jwks', 'keys', 0]);
+    expect(issues[0]?.path).toEqual(['system_client', 'jwks', 'keys', 0]);
   });
 
   // "Any field annotated as secret": derived from the policy registry, so a
@@ -246,12 +255,13 @@ describe('a secret value', () => {
           node[segment] = {};
           node = node[segment] as Record<string, unknown>;
         }
+        assert.isDefined(member);
         node[member] = value;
         const issues = issuesOf({ realm: 'master', policies });
         expect(issues, path).toHaveLength(1);
-        expect(issues[0].path).toEqual(['policies', ...segments.slice(0, -1), member]);
-        expect(issues[0].message).toContain(`policies.${path}`);
-        expect(issues[0].message).toContain('secret');
+        expect(issues[0]?.path).toEqual(['policies', ...segments.slice(0, -1), member]);
+        expect(issues[0]?.message).toContain(`policies.${path}`);
+        expect(issues[0]?.message).toContain('secret');
       }
     }
   });
@@ -503,6 +513,7 @@ describe('the clients sections', () => {
   it('refuse what marks a client as developer-owned or dynamically registered', () => {
     for (const member of ['developer_id', 'dynamic_registered_at']) {
       const [issue] = issuesOf({ realm: 'master', clients: [{ ...client, [member]: 'x' }] });
+      assert.isDefined(issue);
       expect(issue.message).toContain('operator-managed clients only');
     }
   });
@@ -680,7 +691,7 @@ describe('natural keys', () => {
     expect(parseRealmFile(raw).system_client?.client_id).toBe('system');
     const result = safeParseRealmFile(raw, { env: { SYSTEM_CLIENT_ID: 'portal' } });
     expect(result.success).toBe(false);
-    expect(!result.success && result.issues[0].path).toEqual(['system_client', 'client_id']);
+    expect(!result.success && result.issues[0]?.path).toEqual(['system_client', 'client_id']);
   });
 
   it('refuse a resource listed twice', () => {
@@ -690,7 +701,7 @@ describe('natural keys', () => {
       clients: 'any_client',
     };
     const issues = issuesOf({ realm: 'master', resources: [resource, resource] });
-    expect(issues[0].path).toEqual(['resources', 1, 'resource']);
+    expect(issues[0]?.path).toEqual(['resources', 1, 'resource']);
   });
 
   it("take a resource's name and status, each optional, and refuse a status or a name it does not know (#605)", () => {
@@ -716,12 +727,12 @@ describe('natural keys', () => {
       ).toBe(true);
     }
     expect(
-      issuesOf({ realm: 'master', resources: [{ ...resource, status: 'paused' }] })[0].path
+      issuesOf({ realm: 'master', resources: [{ ...resource, status: 'paused' }] })[0]?.path
     ).toEqual(['resources', 0, 'status']);
     expect(
-      issuesOf({ realm: 'master', resources: [{ ...resource, name: '<b>Files</b>' }] })[0].path
+      issuesOf({ realm: 'master', resources: [{ ...resource, name: '<b>Files</b>' }] })[0]?.path
     ).toEqual(['resources', 0, 'name']);
-    expect(issuesOf({ realm: 'master', resources: [{ ...resource, name: '' }] })[0].path).toEqual([
+    expect(issuesOf({ realm: 'master', resources: [{ ...resource, name: '' }] })[0]?.path).toEqual([
       'resources',
       0,
       'name',
@@ -879,7 +890,9 @@ describe('the policies section', () => {
     for (const flag of flags) {
       let node: Record<string, unknown> = representation;
       for (const segment of flag.slice(0, -1)) node = node[segment] as Record<string, unknown>;
-      delete node[flag[flag.length - 1]];
+      const last = flag.at(-1);
+      assert.isDefined(last);
+      delete node[last];
     }
     expect(parseRealmFile({ realm: 'master', policies: representation }).policies).toEqual(
       representation
@@ -888,6 +901,85 @@ describe('the policies section', () => {
 
   it('is left out of a file that does not name it', () => {
     expect(parseRealmFile({ realm: 'master' })).not.toHaveProperty('policies');
+  });
+});
+
+describe('the work a refused file costs', () => {
+  const URL_WITH_PASSWORD = 'https://user:hunter2@app.example.com/callback';
+  /** `count` clients, each wrong in one member and with a password in a URL of another. */
+  const wrong = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      client_id: `app-${index}`,
+      name: 7,
+      redirect_uris: [URL_WITH_PASSWORD],
+    }));
+
+  it('grows with the file, not with its square', () => {
+    const clients = wrong(20_000);
+    const started = performance.now();
+    const issues = issuesOf({ realm: 'local', clients });
+    // Seconds on a busy machine; every issue against every URL takes minutes.
+    expect(performance.now() - started).toBeLessThan(20_000);
+    expect(issues).toHaveLength(MAX_REALM_FILE_ISSUES + 1);
+  }, 120_000);
+
+  it('does not grow with the length of the path that many URLs share', () => {
+    let nested: unknown = Array.from({ length: 80_000 }, () => 'a://b@c');
+    for (let depth = 0; depth < 25; depth++) nested = { ['x'.repeat(1_000) + depth]: nested };
+    const started = performance.now();
+    const issues = issuesOf({ realm: 'local', zz: nested });
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(JSON.stringify(issues).length).toBeLessThan(2 * 1024 * 1024);
+  }, 120_000);
+
+  it('grows with the issues alone when one URL has a password', () => {
+    const clients = wrong(20_000).map((entry, index) =>
+      index === 0 ? entry : { ...entry, redirect_uris: ['https://app.example.com/callback'] }
+    );
+    const started = performance.now();
+    expect(issuesOf({ realm: 'local', clients })).toHaveLength(MAX_REALM_FILE_ISSUES + 1);
+    expect(performance.now() - started).toBeLessThan(20_000);
+  }, 120_000);
+
+  it('names the first issues, then how many it leaves out, and quotes no password', () => {
+    const issues = issuesOf({ realm: 'local', clients: wrong(300) });
+    expect(issues).toHaveLength(MAX_REALM_FILE_ISSUES + 1);
+    expect(issues[0]?.pointer).toMatch(/^\/clients\/0\//);
+    expect(issues.at(-1)).toMatchObject({
+      path: [],
+      pointer: '',
+      message: expect.stringMatching(/^the file has (\d+ )?more problems/),
+    });
+    expect(JSON.stringify(issues)).not.toContain('hunter2');
+  });
+
+  it('still says nothing else at or above a URL with a password', () => {
+    const issues = issuesOf({
+      realm: 'local',
+      clients: [{ ...client, redirect_uris: [URL_WITH_PASSWORD, 7] }],
+    });
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        pointer: '/clients/0/redirect_uris/0',
+        message: URL_CREDENTIALS_MESSAGE,
+      })
+    );
+    expect(issues.filter(({ pointer }) => pointer === '/clients/0/redirect_uris/0')).toHaveLength(
+      1
+    );
+    expect(issues.map(({ pointer }) => pointer)).toContain('/clients/0/redirect_uris/1');
+  });
+
+  it('is one issue for a file that nests too deep or names a member too long, however it is made', () => {
+    let deep: unknown = URL_WITH_PASSWORD;
+    for (let depth = 0; depth < 50_000; depth++) deep = [deep];
+    expect(issuesOf({ realm: 'local', clients: deep })).toEqual([
+      { path: [], pointer: '', message: expect.stringContaining(`${MAX_REALM_FILE_DEPTH} levels`) },
+    ]);
+    const long = 'x'.repeat(MAX_REALM_FILE_MEMBER_LENGTH + 1);
+    expect(issuesOf({ realm: 'local', [long]: [] })).toEqual([
+      { path: [], pointer: '', message: expect.not.stringContaining(long) },
+    ]);
   });
 });
 

@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 // A session's maximum lifespan where its realm sets none (SESSION_COOKIE_TTL).
 vi.mock('../../config/env', () => ({ env: { SESSION_COOKIE_TTL: 86_400 } }));
 
+import { defined } from '@qauth-labs/shared-testing/defined';
+
 import {
   adminSearch,
   developerSearch,
@@ -228,11 +230,11 @@ describe('developerSearch', () => {
 
   it('finds a live session only when it signed in to one of the caller’s clients', async () => {
     const live = { revokedAt: null, expiresAt: FUTURE };
-    const own = stubServer({ session: live, sessionClients: [OWN[1].id, 'someone-else'] });
+    const own = stubServer({ session: live, sessionClients: [defined(OWN[1]).id, 'someone-else'] });
     const others = stubServer({ session: live, sessionClients: ['someone-else'] });
     const ended = stubServer({
       session: { revokedAt: Date.now(), revokedReason: 'sign_out', expiresAt: FUTURE },
-      sessionClients: [OWN[1].id],
+      sessionClients: [defined(OWN[1]).id],
     });
 
     expect((await developerSearch(own.fastify, REALM, DEVELOPER, query(SID))).sessions).toEqual([

@@ -160,6 +160,14 @@ The security notices the account receives.
 | ------------------------------------------------------------------------- | ------------------------------- | -------------------- | --------------- | ------- | ------------- |
 | Read the notification preferences (`account.notificationPreferences.get`) | `GET /notification-preferences` | —                    | Accepted        | 200     | —             |
 
+### Texts
+
+The realm’s own texts for the account console.
+
+| Operation                                                            | Request               | Fresh authentication | Act-chain token | Success | Its own codes |
+| -------------------------------------------------------------------- | --------------------- | -------------------- | --------------- | ------- | ------------- |
+| Read the realm’s texts for the console (`account.textOverrides.get`) | `GET /text-overrides` | —                    | Accepted        | 200     | —             |
+
 ## Security log
 
 An entry's `kind` is one of a closed list. Each kind is built from QAuth's events ([Events](/reference/events/)) through an allow list; the security log is read from the event store, never kept on its own. A source with an issue is an event type that the feature of that issue registers when it ships, in the same change that marks it registered in the contract. A test keeps the list matched to the event registry both ways: every user event is either a source here or left out with a reason.

@@ -14,6 +14,7 @@ import {
   PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
   readPublishedPqcSignature,
 } from '../../helpers/pqc-signature-store';
+import { PQC_SIGNATURE_RATE_LIMIT } from '../../helpers/realm-rate-limit';
 import { requestRealm } from '../../helpers/request-realm';
 
 /** The query of the reference endpoint: the digest of a token's JWS Signing Input. */
@@ -86,8 +87,8 @@ const signatureSchema = z.object({
  *
  * It says nothing about whether the token is active: a revoked token's
  * signature stays available until it expires, and revocation is what
- * introspection reports. A miss and a hit cost one store read each, under the
- * server's per-address rate limit, as its other public endpoints are.
+ * introspection reports. A miss and a hit cost one store read each, under a limit
+ * of the endpoint's own per realm and client address (`PQC_SIGNATURE_RATE_LIMIT`).
  *
  * Served by the `api` role on every realm's issuer and endpoint hosts, like
  * the JWKS that holds the key the signature verifies under (`meta`). Not
@@ -107,7 +108,7 @@ export default async function (fastify: FastifyInstance) {
         querystring: querySchema,
         response: { 200: signatureSchema },
       },
-      config: { surface: 'meta' },
+      config: { surface: 'meta', rateLimit: PQC_SIGNATURE_RATE_LIMIT },
       // No cache keeps an answer that is not the signature: a 503 is an
       // outage, a 404 is cheap to ask again, a 429 ends with its window. A
       // route `onSend` hook runs for every answer of the route, the 400 of

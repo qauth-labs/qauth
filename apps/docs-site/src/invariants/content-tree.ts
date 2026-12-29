@@ -40,12 +40,12 @@ export function parseFrontmatter(raw: string): {
   if (!match) {
     return { frontmatter: {}, body: raw };
   }
-  const [, block, body] = match;
+  const [, block = '', body = ''] = match;
   const frontmatter: Record<string, string | boolean> = {};
   for (const line of block.split(/\r?\n/)) {
     const fieldMatch = line.match(/^([A-Za-z0-9_]+):\s*(.*)$/);
     if (!fieldMatch) continue; // indented / nested line — not a top-level scalar
-    const [, key, rawValue] = fieldMatch;
+    const [, key = '', rawValue = ''] = fieldMatch;
     const value = rawValue.trim();
     if (value === 'true') frontmatter[key] = true;
     else if (value === 'false') frontmatter[key] = false;
@@ -67,12 +67,12 @@ export function slugToRoute(slug: string): string {
   return route.endsWith('/') ? route : route + '/';
 }
 
-function walkContentFiles(dir: string, root: string, out: string[]): string[] {
+function walkContentFiles(dir: string, out: string[]): string[] {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
     const stat = statSync(full);
     if (stat.isDirectory()) {
-      walkContentFiles(full, root, out);
+      walkContentFiles(full, out);
     } else if (/\.(md|mdx)$/.test(entry)) {
       out.push(full);
     }
@@ -82,7 +82,7 @@ function walkContentFiles(dir: string, root: string, out: string[]): string[] {
 
 /** Load every page under a Starlight `docs` content collection directory. */
 export function loadContentTree(contentDocsDir: string): ContentPage[] {
-  const files = walkContentFiles(contentDocsDir, contentDocsDir, []);
+  const files = walkContentFiles(contentDocsDir, []);
   return files.map((filePath) => {
     const raw = readFileSync(filePath, 'utf8');
     const { frontmatter, body } = parseFrontmatter(raw);
@@ -131,7 +131,7 @@ export function extractHeadingAnchors(body: string): Set<string> {
   let match: RegExpExecArray | null;
   const re = new RegExp(HEADING_RE);
   while ((match = re.exec(body))) {
-    anchors.add(slugger.slug(match[1].replace(/`/g, '')));
+    anchors.add(slugger.slug((match[1] ?? '').replace(/`/g, '')));
   }
   return anchors;
 }

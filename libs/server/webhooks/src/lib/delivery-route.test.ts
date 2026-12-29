@@ -158,7 +158,7 @@ function setup(
 
 /** The one POST the egress client was asked for. */
 function sent(egress: { request: ReturnType<typeof vi.fn> }, call = 0) {
-  return egress.request.mock.calls[call][0] as {
+  return egress.request.mock.calls[call]?.[0] as {
     method: string;
     url: string;
     headers: Record<string, string>;
@@ -201,20 +201,20 @@ describe('createWebhookRoute (#538)', () => {
     expect(request.headers['webhook-timestamp']).toBe(String(Math.floor(NOW / 1000)));
     expect(
       verifies(
-        request.headers['webhook-signature'],
-        request.headers['webhook-id'],
-        request.headers['webhook-timestamp'],
+        request.headers['webhook-signature'] ?? '',
+        request.headers['webhook-id'] ?? '',
+        request.headers['webhook-timestamp'] ?? '',
         request.body
       )
     ).toBe(true);
     // One byte changed, and the signature no longer holds.
     const changed = Buffer.from(request.body);
-    changed[changed.length - 2] ^= 1;
+    changed[changed.length - 2] = (changed[changed.length - 2] ?? 0) ^ 1;
     expect(
       verifies(
-        request.headers['webhook-signature'],
-        request.headers['webhook-id'],
-        request.headers['webhook-timestamp'],
+        request.headers['webhook-signature'] ?? '',
+        request.headers['webhook-id'] ?? '',
+        request.headers['webhook-timestamp'] ?? '',
         changed
       )
     ).toBe(false);
@@ -413,7 +413,7 @@ describe('createWebhookRoute (#538)', () => {
         statusCode: 500,
         at: NOW,
       });
-      expect(source.recordFinished.mock.calls[0][0].disableAfter).toBe(10);
+      expect(source.recordFinished.mock.calls[0]?.[0].disableAfter).toBe(10);
       expect(log.warn).toHaveBeenCalledWith(
         { realmId: REALM, subscriptionId: SUBSCRIPTION, consecutiveFailures: 10 },
         'a webhook subscription was disabled after too many failed events in a row'

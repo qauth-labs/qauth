@@ -55,6 +55,7 @@ import {
   ownershipRefusalOf,
   recordFirstPartyChange,
 } from '../first-party/first-party-change';
+import { returnedRow } from '../repositories/returned-row';
 import { oauthClients, realms } from '../schema/core';
 import { serviceAccounts } from '../schema/service-accounts';
 import { unusableSecretHash } from '../unusable-secret-hash';
@@ -354,7 +355,7 @@ export async function provisionOperatorClient(
       });
 
     if (!existing) {
-      const [created] = await tx
+      const rows = await tx
         .insert(oauthClients)
         .values({
           realmId: realmRow.id,
@@ -367,6 +368,7 @@ export async function provisionOperatorClient(
           ...owned,
         })
         .returning({ id: oauthClients.id });
+      const created = returnedRow(rows, 'provisionSystemClient: creating the client');
       const change = await record(created.id, { profile: null, policy: null, reason: null });
       return {
         status: 'created' as const,

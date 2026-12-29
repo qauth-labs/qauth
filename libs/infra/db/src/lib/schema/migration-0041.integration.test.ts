@@ -20,6 +20,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -82,14 +83,14 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
     const {
       rows: [user],
     } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm.id,
+      defined(realm).id,
     ]);
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
        VALUES ($1, 'app', 'hash', 'App', '["https://app.example.com/cb"]') RETURNING id`,
-      [realm.id]
+      [defined(realm).id]
     );
     const {
       rows: [code],
@@ -97,16 +98,21 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
       `INSERT INTO authorization_codes
          (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at, used)
        VALUES ('code-1', $1, $2, 'https://app.example.com/cb', 'challenge', 1, true) RETURNING id`,
-      [client.id, user.id]
+      [defined(client).id, defined(user).id]
     );
     const {
       rows: [refresh],
     } = await db().query<{ id: string }>(
       `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, expires_at, family_created_at)
        VALUES (repeat('a', 64), $1, $2, 1, 1) RETURNING id`,
-      [user.id, client.id]
+      [defined(user).id, defined(client).id]
     );
-    return { userId: user.id, clientId: client.id, codeId: code.id, refreshId: refresh.id };
+    return {
+      userId: defined(user).id,
+      clientId: defined(client).id,
+      codeId: defined(code).id,
+      refreshId: defined(refresh).id,
+    };
   }
 
   /** Insert a refresh token linked to `codeId`. */
@@ -224,7 +230,7 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
         await redemption.query('BEGIN');
         await redemption.query(
           'UPDATE authorization_codes SET used = true, used_at = $2 WHERE id = $1 AND used = false',
-          [code.id, Date.now()]
+          [defined(code).id, Date.now()]
         );
         await redemption.query(
           `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, expires_at, family_created_at)

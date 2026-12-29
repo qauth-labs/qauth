@@ -40,11 +40,10 @@ import { promisify } from 'node:util';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { NGINX_IMAGE, NODE_IMAGE } from './images';
+
 const run = promisify(execFile);
 
-/** The images the stack runs, as the #482 suite runs them. */
-const NGINX_IMAGE = 'nginx:1.30-alpine';
-const NODE_IMAGE = 'node:26-alpine';
 /** The image built from the checkout when `QAUTH_CEREMONY_APP_IMAGE` names none. */
 const LOCAL_IMAGE = 'qauth/ceremony-app:proxy-headers-local';
 
@@ -289,7 +288,8 @@ function send(
 function headerValues(response: ProxyResponse, name: string): string[] {
   const values: string[] = [];
   for (let i = 0; i < response.rawHeaders.length; i += 2) {
-    if (response.rawHeaders[i].toLowerCase() === name) values.push(response.rawHeaders[i + 1]);
+    const value = response.rawHeaders[i + 1];
+    if (value !== undefined && response.rawHeaders[i]?.toLowerCase() === name) values.push(value);
   }
   return values;
 }
@@ -473,7 +473,7 @@ beforeAll(async () => {
     );
     started.push(container);
     const published = await docker('port', container, '443/tcp');
-    return [container, Number(published.split('\n')[0].split(':').pop())];
+    return [container, Number(published.split('\n')[0]?.split(':').pop())];
   };
 
   const shippedSite = join(PROXY_ROOT, 'site');

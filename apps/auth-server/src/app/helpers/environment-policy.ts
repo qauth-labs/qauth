@@ -195,7 +195,7 @@ export const ENVIRONMENT_PROFILES: Readonly<Record<Environment, EnvironmentPolic
  * any absent / unknown value.
  */
 export interface EnvironmentClientLike {
-  environment?: Environment | string | null;
+  environment?: string | null;
 }
 
 /**
@@ -203,7 +203,7 @@ export interface EnvironmentClientLike {
  * is the realm-level ceiling; absent / unknown ⇒ `production` (fail-safe).
  */
 export interface EnvironmentRealmLike {
-  maxEnvironmentLaxity?: Environment | string | null;
+  maxEnvironmentLaxity?: string | null;
 }
 
 /**

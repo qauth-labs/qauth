@@ -1,6 +1,7 @@
 import {
   type FirstPartyClientFields,
   type FirstPartyProfile,
+  redirectTarget,
   resolveFirstPartyProfile,
 } from '@qauth-labs/shared-validation';
 
@@ -10,7 +11,7 @@ import { isDangerousScope, isReservedAdminScope } from './step-up';
 
 /**
  * Minimal view of an oauth_clients row consumed by the consent-screen
- * helpers. Kept local to avoid an `@nx/enforce-module-boundaries`
+ * helpers. Kept local to avoid a `qauth/enforce-module-boundaries`
  * violation (`scope:app` → `scope:infra`) — the full types still live in
  * `@qauth-labs/infra-db` and repositories return them directly.
  *
@@ -83,11 +84,12 @@ export function consentCovers(
   if (!isScopeSubset(scopes, consent.scopes)) return false;
   // `hasOwn` first: an empty scope set is a subset of anything, and must
   // still not be served for a resource the user never saw.
-  return resources.every(
-    (resource) =>
-      Object.hasOwn(consent.resourceScopes, resource) &&
-      isScopeSubset(scopes, consent.resourceScopes[resource])
-  );
+  return resources.every((resource) => {
+    const consented = Object.hasOwn(consent.resourceScopes, resource)
+      ? consent.resourceScopes[resource]
+      : undefined;
+    return consented !== undefined && isScopeSubset(scopes, consented);
+  });
 }
 
 /**
@@ -232,9 +234,23 @@ export function forcesLoginPrompt(client: FirstPartyClientFields): boolean {
 }
 
 /**
+ * Whether nothing about a request assures which client sent it: the client is
+ * public, so it proves nothing at the token endpoint, and the redirect URI is
+ * no `https` one on a web host, which would at least deliver the code to that
+ * host alone (draft-ietf-oauth-v2-1@17 §7.3.1).
+ */
+function nothingAssuresClient(client: OAuthClientLike, redirectUri: string): boolean {
+  if (client.tokenEndpointAuthMethod !== 'none') return false;
+  return (
+    !redirectUri.toLowerCase().startsWith('https:') ||
+    redirectTarget(redirectUri)?.target !== 'host'
+  );
+}
+
+/**
  * Whether the consent screen can be skipped for this (user, client) given
- * the existing consent row and the scopes and RFC 8707 resources being
- * requested now.
+ * the existing consent row, the scopes and RFC 8707 resources being requested
+ * now, and the redirect URI the code would go to.
  *
  * Returns true, whatever the consent row, when an administrative consent
  * covers the request ({@link administrativeConsentFor}): an operator-flagged
@@ -251,6 +267,10 @@ export function forcesLoginPrompt(client: FirstPartyClientFields): boolean {
  *     (`managementApiAccess`, #656): a public client on a loopback redirect,
  *     which any program on the user's machine can name, so a stored consent
  *     never lets one get a management token without the user's interaction
+ *     (draft-ietf-oauth-v2-1@17 §7.3.1)
+ *   - the client is public and the code goes to this device or to an app's
+ *     own scheme ({@link nothingAssuresClient}): nothing assures which
+ *     program asks, so no earlier decision answers for it
  *     (draft-ietf-oauth-v2-1@17 §7.3.1)
  *   - the client's first-party profile resolves and a requested scope is
  *     dangerous (`isDangerousScope`): such a client sees the screen for it
@@ -278,10 +298,12 @@ export function canSkipConsent(
   client: OAuthClientLike,
   requestedScopes: string[],
   requestedResources: readonly string[],
+  redirectUri: string,
   userConsentOnly: readonly string[] = []
 ): boolean {
   if (isAgentClient(client)) return false;
   if (client.managementApiAccess === true) return false;
+  if (nothingAssuresClient(client, redirectUri)) return false;
   if (resolveFirstPartyProfile(client) !== null && requestedScopes.some(isDangerousScope)) {
     return false;
   }

@@ -28,24 +28,30 @@ export type ConsentWithClient = Awaited<
   ReturnType<FastifyInstance['repositories']['oauthConsents']['listActiveForUserWithClient']>
 >[number];
 
+/** The same without the resources it remembers, which its owner's list does not show. */
+export type ConsentSummary = Omit<ConsentWithClient, 'resourceScopes'>;
+
+/** Where a page of consents starts. */
+export type ConsentKeyset = Parameters<
+  FastifyInstance['repositories']['oauthConsents']['pageActiveForUserWithClient']
+>[2];
+
 /**
  * One page of the active consents of `userId` in the realm (#524), by when
  * each was first given, newest first: by id, a UUIDv7 the row keeps, since a
  * re-grant rewrites `grantedAt`. `list` names the list in its cursors, so a
- * cursor of another list is refused (`invalid_cursor`).
+ * cursor of another list is refused (`invalid_cursor`). `read` reads the rows:
+ * the repository's summaries, or the whole rows for a caller that shows the
+ * resources.
  */
-export async function pageConsentsForUser<Item>(
-  fastify: FastifyInstance,
-  realmId: string,
-  userId: string,
+export async function pageConsents<Row extends ConsentSummary, Item>(
   page: {
     readonly list: string;
     readonly limit: number;
     readonly cursor: string | undefined;
-    readonly item: (row: ConsentWithClient) => Item;
-    /** The transaction to read in: the admin API's audited one (#699). */
-    readonly tx?: ConsentTransaction;
-  }
+    readonly item: (row: Row) => Item;
+  },
+  read: (keyset: ConsentKeyset) => Promise<Row[]>
 ): Promise<Page<Item>> {
   return readPage(
     {
@@ -56,15 +62,7 @@ export async function pageConsentsForUser<Item>(
       position: (row) => ({ at: row.grantedAt, id: row.id }),
       item: page.item,
     },
-    (keyset) =>
-      page.tx === undefined
-        ? fastify.repositories.oauthConsents.pageActiveForUserWithClient(realmId, userId, keyset)
-        : fastify.repositories.oauthConsents.pageActiveForUserWithClient(
-            realmId,
-            userId,
-            keyset,
-            page.tx
-          )
+    read
   );
 }
 
@@ -110,18 +108,15 @@ export async function revokeConsentForUser(
   userId: string,
   consentId: string,
   options: ConsentRevocationCaller = {}
-): Promise<ConsentWithClient> {
+): Promise<ConsentSummary> {
   // Joined to the client in the same query: the event names the client by its
   // public `client_id`.
-  const rows =
-    options.tx === undefined
-      ? await fastify.repositories.oauthConsents.listActiveForUserWithClient(realmId, userId)
-      : await fastify.repositories.oauthConsents.listActiveForUserWithClient(
-          realmId,
-          userId,
-          options.tx
-        );
-  const owned = rows.find((row) => row.id === consentId);
+  const owned = await fastify.repositories.oauthConsents.findActiveSummaryForUser(
+    realmId,
+    userId,
+    consentId,
+    options.tx
+  );
   if (!owned) {
     throw new NotFoundError('OAuthConsent', consentId);
   }

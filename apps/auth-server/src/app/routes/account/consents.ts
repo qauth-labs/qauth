@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { accountOperation } from '../../helpers/account-operation-guard';
-import { pageConsentsForUser, revokeConsentForUser } from '../../helpers/consent-management';
+import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
+import { pageConsents, revokeConsentForUser } from '../../helpers/consent-management';
 import { toFamilyConsent } from '../../helpers/family-consents';
 import { requestRealm } from '../../helpers/request-realm';
 import { consentParamsSchema, familyConsentSchema } from '../../schemas/family-consents';
@@ -55,18 +56,21 @@ export function registerAccountConsentRoutes(fastify: FastifyInstance): void {
       querystring: pageQuerySchema,
       response: { 200: pageSchema(familyConsentSchema) },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
-      const page = await pageConsentsForUser(
-        fastify,
-        requestRealm(request).id,
-        tokenUserIdOf(request),
+      const page = await pageConsents(
         {
           list: 'account.consents',
           limit: request.query.limit,
           cursor: request.query.cursor,
           item: toFamilyConsent,
-        }
+        },
+        (keyset) =>
+          fastify.repositories.oauthConsents.pageActiveSummariesForUser(
+            requestRealm(request).id,
+            tokenUserIdOf(request),
+            keyset
+          )
       );
       // Per-user data: keep it out of any shared or proxy cache.
       reply.header('Cache-Control', 'no-store');
@@ -87,7 +91,7 @@ export function registerAccountConsentRoutes(fastify: FastifyInstance): void {
       params: consentParamsSchema,
       response: { 204: z.null() },
     },
-    config: { surface: 'api' },
+    config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       // An act-chain token: the event then names the acting agent.
       const act = request.jwtPayload?.act;

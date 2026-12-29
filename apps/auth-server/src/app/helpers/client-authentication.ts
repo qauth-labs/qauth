@@ -2,12 +2,14 @@ import { Argon2QueueFullError } from '@qauth-labs/fastify-plugin-password';
 import { InvalidClientError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { isCimdClientId } from './cimd';
 import {
   authenticateClientAssertion,
   type ClientAssertionCredentials,
   type ClientAssertionOptions,
   type ClientAssertionRealm,
   findStoredClient,
+  readAssertionSubject,
 } from './client-assertion';
 import {
   acceptsClientSecret,
@@ -54,7 +56,7 @@ import { isClientUsable } from './client-status';
  * rather than a reliance on the sentinel never matching.
  *
  * The secret check is shed rather than queued (#751): when
- * `PASSWORD_HASH_QUEUE_LIMIT` Argon2 jobs already wait for a thread, it throws
+ * `PASSWORD_HASH_QUEUE_LIMIT` such checks already wait for a thread, it throws
  * {@link TemporarilyUnavailableError} (503 with `Retry-After`) before any hash
  * is computed, and counts the refusal. Only a client that exists, is usable
  * and authenticates with a secret gets that far; every other request is the
@@ -114,7 +116,7 @@ async function verifyClientSecret(
 ): Promise<boolean> {
   try {
     return await fastify.passwordHasher.verifyPassword(secretHash, presented, {
-      shedWhenQueueFull: true,
+      queue: 'client_secret',
     });
   } catch (error) {
     if (!(error instanceof Argon2QueueFullError)) throw error;
@@ -227,6 +229,12 @@ export interface ClientAuthenticationOptions {
    */
   beforeCredentialCheck?: (client: OAuthClientLike) => Promise<void>;
   /**
+   * Runs before the client is looked up, for a request that presents no
+   * credential and for an assertion of a CIMD client, whose document the
+   * lookup may fetch before anything is proven. A throw refuses the request.
+   */
+  beforeUnprovenClient?: () => Promise<void>;
+  /**
    * Authenticate only a client stored by registration or by the operator,
    * never a CIMD client, whose document is then not fetched: an assertion's
    * client ({@link authenticateClientAssertion}'s `storedClientsOnly`) and a
@@ -280,6 +288,9 @@ export async function authenticateClientRequest(
       assertion: params.client_assertion as string,
       method: 'private_key_jwt',
     };
+    if (isCimdClientId(readAssertionSubject(creds.assertion) ?? '')) {
+      await options.beforeUnprovenClient?.();
+    }
     return authenticateClientAssertion(fastify, realm, creds, {
       beforeSignatureCheck: options.beforeCredentialCheck,
       storedClientsOnly: options.storedClientsOnly,
@@ -298,6 +309,7 @@ export async function authenticateClientRequest(
   if (!options.allowPublic) {
     throw new InvalidClientError();
   }
+  await options.beforeUnprovenClient?.();
   return authenticateClientPublicOrConfidential(
     fastify,
     realm,

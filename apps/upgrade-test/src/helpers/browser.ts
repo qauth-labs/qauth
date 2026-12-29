@@ -29,14 +29,14 @@ export class CookieJar {
 
   /** Store one `Set-Cookie` header value. */
   store(setCookie: string, now: number = Date.now()): void {
-    const [pair, ...attributes] = setCookie.split(';');
+    const [pair = '', ...attributes] = setCookie.split(';');
     const equals = pair.indexOf('=');
     if (equals <= 0) return;
     const name = pair.slice(0, equals).trim();
     const value = pair.slice(equals + 1).trim();
     let expired = false;
     for (const attribute of attributes) {
-      const [key, ...rest] = attribute.split('=');
+      const [key = '', ...rest] = attribute.split('=');
       const attributeValue = rest.join('=').trim();
       switch (key.trim().toLowerCase()) {
         case 'max-age':
@@ -107,9 +107,9 @@ function attributesOf(tag: string): Map<string, string> {
   const pattern = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
   // Skip the tag name itself.
   const body = tag.replace(/^<\s*[a-z]+/i, '').replace(/\/?>$/, '');
-  for (const match of body.matchAll(pattern)) {
-    const value = match[2] ?? match[3] ?? match[4] ?? '';
-    attributes.set(match[1].toLowerCase(), decodeHtmlAttribute(value));
+  for (const [, name = '', ...values] of body.matchAll(pattern)) {
+    const value = values.find((quoted) => quoted !== undefined) ?? '';
+    attributes.set(name.toLowerCase(), decodeHtmlAttribute(value));
   }
   return attributes;
 }
@@ -120,7 +120,7 @@ export function parseForms(html: string): HtmlForm[] {
   for (const match of html.matchAll(/<form\b[^>]*>([\s\S]*?)<\/form>/gi)) {
     const formTag = /^<form\b[^>]*>/i.exec(match[0])?.[0] ?? '<form>';
     const formAttributes = attributesOf(formTag);
-    const inner = match[1];
+    const inner = match[1] ?? '';
     const inputs: { name: string; type: string; value: string }[] = [];
     for (const input of inner.matchAll(/<input\b[^>]*>/gi)) {
       const attributes = attributesOf(input[0]);
@@ -168,8 +168,9 @@ export function formBody(
   const overridden = new Set<string>();
   for (const input of form.inputs) {
     if (input.type === 'submit' || input.type === 'button') continue;
-    if (Object.hasOwn(fields, input.name)) {
-      if (!overridden.has(input.name)) body.append(input.name, fields[input.name]);
+    const field = Object.hasOwn(fields, input.name) ? fields[input.name] : undefined;
+    if (field !== undefined) {
+      if (!overridden.has(input.name)) body.append(input.name, field);
       overridden.add(input.name);
     } else {
       body.append(input.name, input.value);

@@ -124,12 +124,12 @@ function isDerPrivateKey(value: string): boolean {
   const bytes = Buffer.from(compact, 'base64');
   if (bytes.length < 8 || bytes[0] !== 0x30) return false;
   let offset = 2;
-  let length = bytes[1];
+  let length = bytes.readUInt8(1);
   if (length & 0x80) {
     const lengthBytes = length & 0x7f;
     if (lengthBytes === 0 || lengthBytes > 3) return false;
     length = 0;
-    for (let i = 0; i < lengthBytes; i += 1) length = length * 256 + bytes[2 + i];
+    for (let i = 0; i < lengthBytes; i += 1) length = length * 256 + bytes.readUInt8(2 + i);
     offset = 2 + lengthBytes;
   }
   if (offset + length !== bytes.length) return false;
@@ -231,8 +231,8 @@ function scanValue(
   }
   for (const run of value.split(NOT_COMPACT_JOSE)) {
     const parts = run.split('.');
-    if (parts.length < 3) continue;
     const [header, payload] = parts;
+    if (header === undefined || payload === undefined || parts.length < 3) continue;
     const decodedHeader = decodeSegment(header);
     if (decodedHeader === undefined) continue;
     scanValue(decodedHeader, `${path}<header>`, report);

@@ -47,7 +47,7 @@ describe('the committed vector files', () => {
       for (const match of readFileSync(file, 'utf8').matchAll(
         /\bloadVectors\b[^(]*\(\s*['"]([^'"]+)['"]/g
       )) {
-        loaded.add(match[1]);
+        loaded.add(match[1] ?? '');
       }
     }
     for (const { claimsPath } of findSdkProjects(root)) {
@@ -78,7 +78,7 @@ describe('the plain Node example', () => {
 
   it('is under 50 lines and imports only Node built-ins', () => {
     expect(source.trimEnd().split('\n').length).toBeLessThan(50);
-    const imports = [...source.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
+    const imports = [...source.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1] ?? '');
     expect(imports.length).toBeGreaterThan(0);
     expect(imports.filter((specifier) => !specifier.startsWith('node:'))).toEqual([]);
   });

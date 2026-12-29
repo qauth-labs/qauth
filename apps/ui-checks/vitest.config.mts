@@ -14,7 +14,7 @@ export default mergeConfig(
   defineConfig({
     root: projectRoot,
     test: {
-      include: ['src/**/*.test.ts'],
+      include: ['src/**/*.test.ts', 'effect-stub/**/*.test.ts'],
     },
   })
 );

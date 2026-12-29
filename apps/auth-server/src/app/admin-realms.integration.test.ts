@@ -78,7 +78,7 @@ interface RealmBody {
   policies: {
     password: { minScore: number; minLength: number };
     tokens: { accessTokenLifespanSeconds: number; refreshTokenLifespanSeconds: number };
-    bruteForce: { lockoutSeconds: number; windowSeconds: number };
+    bruteForce: { lockoutSeconds: number; maxAttempts: number };
     mail: { provider: string; smtp: Record<string, unknown> };
     ceremonyApp: { errorPage: string | null };
   };
@@ -344,7 +344,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
       (row) => row.operation_id === 'realms.policies.update'
     );
     expect(rows.map((row) => row.outcome)).toEqual(['succeeded', 'succeeded']);
-    expect(rows[0].masked_diff).toMatchObject({
+    expect(rows[0]?.masked_diff).toMatchObject({
       before: {
         policies: {
           tokens: {
@@ -385,7 +385,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
     expect(done.statusCode, done.body).toBe(200);
     expect(done.json<RealmBody>().policies.password.minScore).toBe(lowered.password.minScore);
     // The approver was shown the score beside the value it replaces.
-    expect(responses[1].json()).toMatchObject({
+    expect(responses[1]?.json()).toMatchObject({
       display: {
         fields: expect.arrayContaining([
           {
@@ -566,7 +566,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
     const tooLong = await patch(
       realm.id,
       editor.token,
-      { bruteForce: { lockoutSeconds: 86_401, windowSeconds: 86_401 } },
+      { bruteForce: { lockoutSeconds: 86_401, maxAttempts: 6 } },
       etag
     );
     expect(tooLong.statusCode).toBe(422);
@@ -576,7 +576,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
         .json<{ errors: { pointer: string }[] }>()
         .errors.map((error) => error.pointer)
         .sort()
-    ).toEqual(['/bruteForce/lockoutSeconds', '/bruteForce/windowSeconds']);
+    ).toEqual(['/bruteForce/lockoutSeconds', '/bruteForce/maxAttempts']);
     expect((await read(realm.id, editor.token)).etag).toBe(etag);
   });
 

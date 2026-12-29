@@ -39,21 +39,43 @@ export const LINES_MAX = 50;
 /** The length the display may give one code point it escapes (`\u{10ffff}`). */
 const LONGEST_ESCAPE = 10;
 
+/** The most characters the display may write for `character`, one code point. */
+function shownLength(character: string): number {
+  const code = character.codePointAt(0) ?? 0;
+  if (character === '\\') return 2;
+  return code >= 0x20 && code <= 0x7e ? 1 : LONGEST_ESCAPE;
+}
+
 /**
  * Whether `text` is shown in full: its longest escaped form fits one line.
  * An import's approval (`admin/imports/approval-fields.ts`, #531) holds its
- * lines to the same rule.
+ * lines to the same rule. `max` is the line's cap: a value's, unless given.
  */
-export function fitsLine(text: string): boolean {
+export function fitsLine(text: string, max = LINE_VALUE_MAX): boolean {
   let length = 0;
   for (const character of text) {
-    const code = character.codePointAt(0) ?? 0;
-    if (character === '\\') length += 2;
-    else if (code >= 0x20 && code <= 0x7e) length += 1;
-    else length += LONGEST_ESCAPE;
-    if (length > LINE_VALUE_MAX) return false;
+    length += shownLength(character);
+    if (length > max) return false;
   }
   return true;
+}
+
+/** `text` cut into parts that are each shown in full ({@link fitsLine}), in order. */
+export function lineParts(text: string): string[] {
+  const parts: string[] = [];
+  let part = '';
+  let length = 0;
+  for (const character of text) {
+    const more = shownLength(character);
+    if (length + more > LINE_VALUE_MAX) {
+      parts.push(part);
+      part = '';
+      length = 0;
+    }
+    part += character;
+    length += more;
+  }
+  return [...parts, part];
 }
 
 /** A value as one line shows it: a string as it is, anything else as JSON. */

@@ -12,7 +12,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms, userCredentials, userInvitations, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -59,6 +59,7 @@ describe('set-up links (real Postgres, #1388)', () => {
 
   async function realm(name: string): Promise<string> {
     const [row] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -106,6 +107,7 @@ describe('set-up links (real Postgres, #1388)', () => {
         credentialData: {},
       })
       .returning({ id: userCredentials.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -259,16 +261,20 @@ describe('set-up links (real Postgres, #1388)', () => {
     const find = () => repository.findRedeemableSetupLink(realmId, token, Date.now());
     await db().update(users).set({ enabled: false }).where(eq(users.id, userId));
     expect(await find()).toBe(undefined);
+    // The disablement ended the link: enabled again, the account needs a new one.
     await db().update(users).set({ enabled: true }).where(eq(users.id, userId));
-    expect(await find()).toMatchObject({ userId });
-    await db().execute(
-      sql`INSERT INTO admin_grants (user_id, built_in_role, target_realm_id) VALUES (${userId}, 'security-admin', ${realmId})`
-    );
     expect(await find()).toBe(undefined);
+
+    const admin = await invited(realmId);
+    const findAdmins = () => repository.findRedeemableSetupLink(realmId, admin.token, Date.now());
     await db().execute(
-      sql`UPDATE admin_grants SET revoked_at = created_at WHERE user_id = ${userId}`
+      sql`INSERT INTO admin_grants (user_id, built_in_role, target_realm_id) VALUES (${admin.userId}, 'security-admin', ${realmId})`
     );
-    expect(await find()).toMatchObject({ userId });
+    expect(await findAdmins()).toBe(undefined);
+    await db().execute(
+      sql`UPDATE admin_grants SET revoked_at = created_at WHERE user_id = ${admin.userId}`
+    );
+    expect(await findAdmins()).toMatchObject({ userId: admin.userId });
   });
 
   it('refuses a disabled account, another account’s or another realm’s link', async () => {
@@ -284,7 +290,8 @@ describe('set-up links (real Postgres, #1388)', () => {
     expect(await attempt(realmId, someoneElse.userId)).toBe(undefined);
     await db().update(users).set({ enabled: false }).where(eq(users.id, userId));
     expect(await attempt(realmId, userId)).toBe(undefined);
+    // Nor once it is enabled again: the disablement ended the link.
     await db().update(users).set({ enabled: true }).where(eq(users.id, userId));
-    expect(await attempt(realmId, userId)).toMatchObject({ id: link.id });
+    expect(await attempt(realmId, userId)).toBe(undefined);
   });
 });

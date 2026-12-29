@@ -15,8 +15,8 @@ const withMessage = (key: MessageKey, message: string): Messages => ({
 
 describe('a translator', () => {
   it('fills a message’s arguments', () => {
-    expect(translatorFor('en').t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe(
-      'Copy Client ID'
+    expect(translatorFor('en').t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
+      'Client ID copied'
     );
   });
 
@@ -77,13 +77,15 @@ describe('a translator', () => {
     // A translated message that names an argument the page does not pass.
     const broken = createTranslator(
       'de',
-      withMessage('ui.copy-field.copy-label', '{nicht} kopieren')
+      withMessage('ui.copy-field.copied-status', '{nicht} kopieren')
     );
-    expect(broken.t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe('Copy Client ID');
+    expect(broken.t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
+      'Client ID copied'
+    );
   });
 
   it('throws when the English message itself cannot take the values', () => {
-    expect(() => translatorFor('en').t('ui.copy-field.copy-label')).toThrow();
+    expect(() => translatorFor('en').t('ui.copy-field.copied-status')).toThrow();
   });
 
   it('names its locale and direction', () => {
@@ -98,12 +100,61 @@ describe('a translator', () => {
   });
 });
 
+describe('a realm’s override', () => {
+  const label = 'ui.copy-field.copied-status';
+  const own = 'Client ID copied';
+
+  it('wins over the catalog’s message', () => {
+    const t = translatorFor('en', { [label]: 'Take {label}' });
+    expect(t.t(label, { label: 'Client ID' })).toBe('Take Client ID');
+    expect(t.t('ceremony.title')).toBe('Sign in');
+    expect(translatorFor('en').t(label, { label: 'Client ID' })).toBe(own);
+  });
+
+  it.each([
+    ['is no ICU MessageFormat', '{label copied'],
+    ['names an argument the page does not pass', '{thing} copied'],
+    ['names an argument in a branch that is not taken', '{label, select, x {{thing}} other {y}}'],
+    ['names a member every object has', '{constructor} copied'],
+    ['formats its argument as what it is not', '{label, date, long}'],
+  ])('shows the catalog’s message when it %s', (_case, text) => {
+    expect(translatorFor('en', { [label]: text }).t(label, { label: 'Client ID' })).toBe(own);
+  });
+
+  it('renders the tags of its message, and shows the catalog’s where one is missing', () => {
+    const shown = (text: string) =>
+      renderToStaticMarkup(
+        <p>
+          {translatorFor('en', { 'ceremony.code.sent-to': text }).rich('ceremony.code.sent-to', {
+            account: (chunks) => <b data-personal="address">{chunks}</b>,
+          })}
+        </p>
+      );
+    const account = '<b data-personal="address"></b>';
+    expect(shown('We wrote to <account></account>.')).toBe(`<p>We wrote to ${account}.</p>`);
+    expect(shown('We <i>wrote</i> to <account></account>.')).toBe(`<p>We wrote to ${account}.</p>`);
+    for (const text of ['We wrote to you.', 'To <account>', 'To {account}']) {
+      expect(shown(text), text).toBe(`<p>Sent to ${account}</p>`);
+    }
+  });
+
+  it('gives way to the locale’s own message, not the English one', () => {
+    const pseudo = translatorFor(PSEUDO_LOCALE, { [label]: '{broken' });
+    expect(pseudo.t(label, { label: 'Client ID' })).toBe('[Client ID çöþîéð öñé]');
+  });
+
+  it('is never kept for a page without overrides', () => {
+    expect(translatorFor('en', {})).not.toBe(translatorFor('en'));
+    expect(translatorFor('en', null)).toBe(translatorFor('en'));
+  });
+});
+
 describe('the test locale', () => {
   const pseudo = translatorFor(PSEUDO_LOCALE);
 
   it('accents every letter and keeps the message’s shape', () => {
-    expect(pseudo.t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe(
-      '[Çöþý Client ID öñé]'
+    expect(pseudo.t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
+      '[Client ID çöþîéð öñé]'
     );
     expect(pseudo.t('ceremony.title')).toBe('[Šîĝñ îñ öñé]');
   });
@@ -182,6 +233,8 @@ describe('the test locale', () => {
       address: 'A',
       group: 'G',
       client: 'C',
+      // Who gave a client the name no one verified, in the admin console's pickers.
+      origin: 'self',
       attribute: 'A',
       // An account's sessions, consents and linked accounts in the admin console (#699).
       methods: 'M',

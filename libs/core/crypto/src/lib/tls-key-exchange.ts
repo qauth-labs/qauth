@@ -164,9 +164,20 @@ export function createTlsKeyExchangeRecorder(
   service: string,
   log: TlsKeyExchangeLogger
 ): (socket: unknown) => void {
+  const record = createTlsGroupRecorder(service, log);
+  return (socket) => record(negotiatedTlsGroup(socket));
+}
+
+/**
+ * {@link createTlsKeyExchangeRecorder} for a connection another process holds,
+ * which reports the group itself, as {@link negotiatedTlsGroup} tells it.
+ */
+export function createTlsGroupRecorder(
+  service: string,
+  log: TlsKeyExchangeLogger
+): (group: string | undefined) => void {
   let last: string | undefined;
-  return (socket) => {
-    const group = negotiatedTlsGroup(socket);
+  return (group) => {
     if (group === undefined || group === last) return;
     last = group;
     const { level, message } = describeTlsKeyExchange(service, group);

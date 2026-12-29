@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { ADMIN_OPERATION_PATTERN } from '@qauth-labs/shared-events';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { SECURITY_EFFECTS, type SecurityEffect } from '@qauth-labs/shared-validation';
 import { describe, expect, it } from 'vitest';
 
@@ -540,7 +541,9 @@ describe('createOperationRegistry (#508)', () => {
 
     // #521: an operation that guards the two-admin rule registers as one.
     it('refuses a reserved self-protecting id registered without the flag', () => {
-      const guarded: readonly ReservedOperation[] = [{ ...reserved[0], selfProtecting: true }];
+      const guarded: readonly ReservedOperation[] = [
+        { ...defined(reserved[0]), selfProtecting: true },
+      ];
       expect(() => registry([rotate({})], guarded)).toThrow(
         /"widgets\.rotate" is reserved as self-protecting \(a test\)/
       );
@@ -552,7 +555,10 @@ describe('createOperationRegistry (#508)', () => {
         registry([rotate({ selfProtecting: true })], reserved).get('widgets.rotate')?.selfProtecting
       ).toBe(true);
       expect(() =>
-        registry([rotate({})], [{ ...reserved[0], selfProtecting: false as unknown as true }])
+        registry(
+          [rotate({})],
+          [{ ...defined(reserved[0]), selfProtecting: false as unknown as true }]
+        )
       ).toThrow(/selfProtecting is true or absent/);
     });
 
@@ -597,15 +603,18 @@ describe('createOperationRegistry (#508)', () => {
               },
       });
       expect(
-        registry([meeting], [{ ...reserved[0], requestDependent: true, vectors: [KEYS_CASE] }]).get(
-          'widgets.rotate'
-        )
+        registry(
+          [meeting],
+          [{ ...defined(reserved[0]), requestDependent: true, vectors: [KEYS_CASE] }]
+        ).get('widgets.rotate')
       ).toBeDefined();
     });
 
     // M2: a request-dependent reservation keeps its security cases.
     it('refuses a classify that gives a reserved case less than it needs', () => {
-      const table = [{ ...reserved[0], requestDependent: true as const, vectors: [KEYS_CASE] }];
+      const table = [
+        { ...defined(reserved[0]), requestDependent: true as const, vectors: [KEYS_CASE] },
+      ];
       const answering = (classification: Classification) =>
         rotate({
           permissions: ['realms.policies.write', 'realms.policies.security'],
@@ -689,7 +698,7 @@ describe('createOperationRegistry (#508)', () => {
     });
 
     it('refuses a malformed table', () => {
-      const entry = reserved[0];
+      const entry = defined(reserved[0]);
       for (const table of [
         [entry, { ...entry, id: 'Widgets.rotate' }],
         [{ ...entry, id: 'rotate' }],
@@ -1225,7 +1234,8 @@ const REQUEST_DEPENDENT_PERMISSIONS = [
 /** The permissions each request-dependent entry's shipped operation declares. */
 const DECLARED_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
   // clients.read: a client update answers the client it changes (#632).
-  'clients.update': ['clients.write', 'clients.security', 'clients.read'],
+  // admins.security: a change of a client that obtains admin tokens.
+  'clients.update': ['clients.write', 'clients.security', 'clients.read', 'admins.security'],
   'clients.disable': ['clients.write', 'clients.security'],
   'clients.secrets.delete': ['clients.write', 'clients.security'],
 };
@@ -1265,6 +1275,54 @@ function requestDependentOperation(id: string, classify: AdminOperationDefinitio
     ...(entry.selfProtecting === true ? { selfProtecting: true as const } : {}),
   });
 }
+
+describe('permissions only some requests need', () => {
+  const conditional = (overrides: Partial<AdminOperationDefinition> = {}) =>
+    defineOperation({
+      id: 'widgets.update',
+      class: 'security',
+      effects: ['administration'],
+      permissions: ['clients.security', 'admins.security'],
+      conditionalPermissions: ['admins.security'],
+      description: 'Change a widget.',
+      loadState: async () => ({}),
+      stateVersion: () => 'v1',
+      classify: () => ({
+        class: 'security',
+        effects: ['administration'],
+        permissions: ['clients.security'],
+      }),
+      ...overrides,
+    });
+
+  it('are some of the declared ones, frozen, on an operation that reads its state', () => {
+    const operation = conditional();
+    expect(operation.conditionalPermissions).toEqual(['admins.security']);
+    expect(Object.isFrozen(operation.conditionalPermissions)).toBe(true);
+    for (const conditionalPermissions of [
+      ['clients.write'],
+      ['clients.security', 'admins.security'],
+    ]) {
+      expect(() => conditional({ conditionalPermissions })).toThrow(/never all/);
+    }
+    expect(() => conditional({ classify: undefined })).toThrow(/needs classify and loadState/);
+  });
+
+  it('are not asked of an approval filed for the operation, whose state read refuses it', () => {
+    const create = defined(OPERATION_REGISTRY.get('approvals.create'));
+    for (const id of ['clients.update', 'realms.imports.apply']) {
+      const { permissions } = classifyRequest(OPERATION_REGISTRY, create, {
+        method: 'POST',
+        params: {},
+        query: {},
+        body: { operation: id },
+      });
+      expect(permissions, id).toContain('clients.security');
+      expect(permissions, id).not.toContain('admins.security');
+      expect(OPERATION_REGISTRY.get(id)?.permissions, id).toContain('admins.security');
+    }
+  });
+});
 
 describe('the reserved security cases (#508)', () => {
   const requestDependent = RESERVED_OPERATIONS.filter((entry) => entry.requestDependent);
@@ -1328,7 +1386,7 @@ describe('the reserved security cases (#508)', () => {
     const entry = RESERVED_OPERATIONS.find(
       (candidate) => candidate.id === 'realms.policies.update'
     );
-    const state = entry?.vectors?.[0].state;
+    const state = defined(entry?.vectors?.[0]).state;
     const classOf = (body: Record<string, unknown>) =>
       classifyRequest(
         { permissions: PERMISSION_REGISTRY },

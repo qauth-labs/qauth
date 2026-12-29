@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { getEventType, LEGACY_EVENT_MAP } from '@qauth-labs/shared-events';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 const MIGRATION = path.resolve(
@@ -34,7 +35,7 @@ function migrationMap() {
       event,
       type,
       category,
-      data: JSON.parse(implied) as Record<string, string>,
+      data: JSON.parse(defined(implied)) as Record<string, string>,
       subject: subject ?? null,
     }));
 }
@@ -71,7 +72,7 @@ describe('migration 0031 — the map it copies audit rows with', () => {
     expect(sql).not.toMatch(/\b(UPDATE|DELETE FROM|TRUNCATE|DROP TABLE|ALTER TABLE)\b/i);
     const created = [...sql.matchAll(/CREATE FUNCTION (\S+)\(/g)].map((match) => match[1]);
     const dropped = [...sql.matchAll(/DROP FUNCTION (\S+)\(/g)].map((match) => match[1]);
-    expect(created.every((name) => name.startsWith('pg_temp.'))).toBe(true);
+    expect(created.every((name) => defined(name).startsWith('pg_temp.'))).toBe(true);
     expect([...dropped].sort()).toEqual([...created].sort());
     expect(sql).not.toMatch(/CREATE (TABLE|INDEX|TYPE|TRIGGER|VIEW)/i);
   });

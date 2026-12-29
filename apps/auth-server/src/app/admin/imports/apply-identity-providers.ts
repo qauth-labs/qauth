@@ -64,8 +64,8 @@ export interface ProviderApplyContext {
     'realmUpstreamProviders' | 'upstreamProviderMappers' | 'upstreamProviderIcons'
   >;
   /** The names of the realm's profile fields, as the import's policies leave them. */
-  profileFields(): Promise<ReadonlySet<string>>;
-  emit(event: ImportUnlinkEvent): Promise<void>;
+  readonly profileFields: () => Promise<ReadonlySet<string>>;
+  readonly emit: (event: ImportUnlinkEvent) => Promise<void>;
 }
 
 /** The type of the provider `alias`. */
@@ -143,7 +143,11 @@ function mapperIn(value: unknown): StoredProviderMapper | undefined {
 
 /** Applies the identity provider changes of one plan. */
 class ProviderApplication {
-  constructor(private readonly context: ProviderApplyContext) {}
+  private readonly context: ProviderApplyContext;
+
+  constructor(context: ProviderApplyContext) {
+    this.context = context;
+  }
 
   private get realmId(): string {
     return this.context.plan.realmId;
@@ -191,11 +195,12 @@ class ProviderApplication {
   }
 
   private async delete(alias: string, changes: readonly ImportChange[]): Promise<void> {
-    if (changes.length > 1) {
+    const [change] = changes;
+    if (change === undefined || changes.length > 1) {
       throw new ImportApplyError(`The plan deletes the identity provider ${alias} and changes it`);
     }
     const { row, stored } = await this.held(alias);
-    if (!isDeepStrictEqual(stored, changes[0].before)) {
+    if (!isDeepStrictEqual(stored, change.before)) {
       throw new PlanChangedError(`the identity provider ${alias} changed`);
     }
     const { tx, emit } = this.context;
@@ -221,6 +226,9 @@ class ProviderApplication {
 
   private async create(alias: string, changes: readonly ImportChange[]): Promise<void> {
     const [change, ...mappers] = changes;
+    if (change === undefined) {
+      throw new ImportApplyError(`The plan holds no change of the identity provider ${alias}`);
+    }
     const provider = plannedProvider(alias, change.after);
     assertNoCredentials(provider, `The identity provider ${alias}`);
     const type = providerTypeOf(alias);

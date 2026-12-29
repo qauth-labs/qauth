@@ -1,8 +1,8 @@
 /**
  * THE AUTH SERVER'S MIGRATION CHECK AT BOOT (issue #474, ADR-018 §5).
  *
- * Each case starts the real entry point, `src/main.ts` under tsx as the image
- * runs it, as a child process against a database of its own: one missing the
+ * Each case starts the real entry point, `src/main.ts` from source
+ * under tsx, as a child process against a database of its own: one missing the
  * last migration exits non-zero after the wait, naming it; one that catches
  * up during the wait starts; a current one and one with a migration newer
  * than this release start. A process, not `app()`, because the check runs in

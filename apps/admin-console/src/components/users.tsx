@@ -22,6 +22,17 @@ export function accountName(
   return name === '' ? null : name;
 }
 
+/** What the person signs in with: the password's address, else the set-up link's, or `null`. */
+export function accountIdentifier(
+  user: Pick<AdminSchemas.AdminUser, 'credentials' | 'invitation'>
+): string | null {
+  return (
+    user.credentials.find((credential) => credential.type === 'password')?.identifier ??
+    user.invitation?.address ??
+    null
+  );
+}
+
 /**
  * What the screens call an account: its name, else its password's address,
  * else its set-up link's address, else its id. It names the account on its
@@ -30,12 +41,7 @@ export function accountName(
 export function accountLabel(
   user: Pick<AdminSchemas.AdminUser, 'id' | 'firstName' | 'lastName' | 'credentials' | 'invitation'>
 ): string {
-  return (
-    accountName(user) ??
-    user.credentials.find((credential) => credential.type === 'password')?.identifier ??
-    user.invitation?.address ??
-    user.id
-  );
+  return accountName(user) ?? accountIdentifier(user) ?? user.id;
 }
 
 /** A sign-in method's name: the known types in words, any other by its type. */

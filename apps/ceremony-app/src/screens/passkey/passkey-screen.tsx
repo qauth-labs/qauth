@@ -53,7 +53,7 @@ export function PasskeyGetScreen(props: ScreenProps) {
  * page has no address form and no "or"; the note then says why no passkey
  * button is shown.
  */
-function PasskeyFirstScreen({ interactionId, interaction }: ScreenProps) {
+function PasskeyFirstScreen({ interactionId, interaction, brand }: ScreenProps) {
   const { t } = useTranslator();
   const { alternatives } = interaction;
   const asksAddress = offers(alternatives, IDENTIFIER_STEP);
@@ -62,6 +62,7 @@ function PasskeyFirstScreen({ interactionId, interaction }: ScreenProps) {
       <SignInHeading
         variant={signInVariant(interaction)}
         heading={t('ceremony.sign-in.identifier.heading')}
+        {...(brand === undefined ? {} : { brand })}
       />
       <SignInNotice notice={interaction.notice} held />
       {offers(alternatives, WALLET_STEP) ? (

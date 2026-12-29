@@ -156,11 +156,15 @@ async function waitFor(
 
 /** One run of the stack. */
 export class Stack {
-  private constructor(
-    private readonly project: string,
-    private readonly env: Readonly<Record<string, string>>,
-    readonly workDir: string
-  ) {}
+  private readonly project: string;
+  private readonly env: Readonly<Record<string, string>>;
+  readonly workDir: string;
+
+  private constructor(project: string, env: Readonly<Record<string, string>>, workDir: string) {
+    this.project = project;
+    this.env = env;
+    this.workDir = workDir;
+  }
 
   private compose(args: readonly string[], timeoutMs?: number): Promise<CommandResult> {
     return run(
@@ -228,6 +232,8 @@ export class Stack {
         // A /24 of its own, so a stack of docker-compose.yml already running
         // on this host does not collide with it.
         QAUTH_NETWORK_PREFIX: `172.30.${randomInt(100, 250)}`,
+        DB_PASSWORD: randomBytes(24).toString('hex'),
+        REDIS_PASSWORD: randomBytes(24).toString('hex'),
         KEK: randomBytes(32).toString('base64'),
         SESSION_COOKIE_SECRET: randomBytes(48).toString('base64'),
       },
@@ -288,8 +294,8 @@ export class Stack {
       'exec',
       '-T',
       'auth-server',
-      'tsx',
-      'src/seed-oauth-clients.ts',
+      'node',
+      'seed-oauth-clients.js',
       '--manifest=/tmp/examples-clients.json',
     ]);
 
@@ -309,8 +315,8 @@ export class Stack {
       'exec',
       '-T',
       'auth-server',
-      'tsx',
-      'src/service-accounts.ts',
+      'node',
+      'service-accounts.js',
       'create',
       '--name',
       serviceAccountId,

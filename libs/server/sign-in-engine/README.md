@@ -210,11 +210,17 @@ puts its own wallet step, and any other transport a `redirect`.
 
 `PASSWORD_LADDER_POLICY` (`src/lib/ladder.ts`) is the password's ladder (ADR-017 Decision 7): from
 5 consecutive failures the next attempt waits 2^(n−5) seconds, capped at 15 minutes; an end-user IP
-with a successful sign-in to the account in the last 30 days skips the wait while fewer than 20 of the
+with a successful sign-in to any account of the realm in the last 30 days skips the wait, for every
+identifier alike and 20 times a day over all of them (`knownIpDailySkips`), while fewer than 20 of the
 run's counted failures came from known IPs (`knownIpFreeFailures`, #968) and waits as any other
 address from then on, every attempt counted; 100 consecutive counted failures fire the hard action; a run is kept after its last counted failure
 2 days while it has fewer than 5 (`freeRetentionMs`) and 30 days once it has reached a wait
-(`retentionMs`), by the count alone, so the same for an identifier no account holds (#969). A
+(`retentionMs`), by the count alone, so the same for an identifier no account holds (#969). It is
+the floor of a realm's own ladder: `realmPasswordLadder` takes the realm's free failures (1 to 5)
+and longest wait (15 minutes or more), refuses looser ones, lengthens the short retention where a
+longer wait asks for it, and keeps a run long from its 5th failure as before (`longRetentionFrom`,
+#1603). The store reads the realm's for every attempt; the ladders of email,
+TOTP and recovery codes are the same in every realm. A
 correct password clears its own counter and no other (`onSuccess: 'clear'`); a counter
 of failures alone only takes the attempt back (`withdraw`). The store applies the policy (the auth
 server's is a Redis script in `@qauth-labs/fastify-plugin-sign-in-engine`); `ladderWaitMs` and

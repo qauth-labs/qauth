@@ -237,9 +237,10 @@ function refuse(reason: DpopRejectionReason, cause?: unknown): never {
 function singleProof(proof: DpopProofCheck['proof']): string {
   const values = typeof proof === 'string' ? [proof] : (proof ?? []);
   const present = values.filter((value) => value.trim() !== '');
-  if (present.length === 0) refuse('missing-proof');
+  const [only] = present;
+  if (only === undefined) refuse('missing-proof');
   if (present.length > 1) refuse('multiple-proofs');
-  const value = present[0].trim();
+  const value = only.trim();
   // Node joins repeated unknown headers with ", "; a compact JWS has no comma.
   if (value.includes(',')) refuse('multiple-proofs');
   if (value.length > MAX_DPOP_PROOF_LENGTH || !COMPACT_JWS.test(value)) refuse('malformed');

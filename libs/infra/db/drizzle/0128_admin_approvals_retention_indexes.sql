@@ -1,0 +1,29 @@
+-- #903: admin_approvals gets the two indexes its rows are removed by. Closed
+-- approvals (consumed, cancelled, denied or expired) are deleted 90 days after
+-- they expired by the `approval-purge` job of the admin role; until now nothing
+-- deleted one but the deletion of its realm or its requester.
+--
+-- idx_admin_approvals_requester_realm: requester_realm_id references realms
+-- with ON DELETE CASCADE and had no index, so deleting a realm read the whole
+-- table to find the approvals its accounts filed. realm_id and requester_id
+-- have one since 0045.
+--
+-- idx_admin_approvals_closed_expiry: the closed approvals by expiry, so the
+-- purge reads only the rows past the retention. idx_admin_approvals_open_expiry
+-- (0054) holds the open ones for the expiry sweep; each approval is in one of
+-- the two.
+--
+-- #903 also asked for an index for the scrub of stored request bodies. Since
+-- 0054 the table holds no body and filing scrubs nothing, so there is none.
+--
+-- The approvals repository's integration test reads the plans Postgres ran:
+-- the purge scans idx_admin_approvals_closed_expiry, and the cascade of
+-- DELETE FROM realms scans idx_admin_approvals_requester_realm.
+--
+-- Additive: no row is rewritten or deleted here, and the previous release
+-- neither names the indexes nor depends on a closed approval being kept, so a
+-- rolling upgrade is safe. Each index reads the table once and locks it
+-- against writes until the migration run commits: filing, approving and using
+-- an approval wait for it, a read does not. Forward-only.
+CREATE INDEX "idx_admin_approvals_requester_realm" ON "admin_approvals" USING btree ("requester_realm_id");--> statement-breakpoint
+CREATE INDEX "idx_admin_approvals_closed_expiry" ON "admin_approvals" USING btree ("expires_at") WHERE "admin_approvals"."status" in ('denied', 'cancelled', 'consumed', 'expired');

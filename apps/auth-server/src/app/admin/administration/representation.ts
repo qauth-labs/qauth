@@ -6,6 +6,7 @@ import { rfc3339 } from '../../api-conventions/time';
 import { MAX_ADMIN_ENROLMENT_MINUTES } from '../../helpers/admin-administration';
 import { BUILT_IN_ROLE_NAMES } from '../../helpers/admin-roles';
 import { approvesFromOf, loadApprover } from '../approvals/two-admin';
+import { fitsLine } from '../clients/approval-lines';
 import type { AdminCaller, AdminTransaction } from '../pipeline';
 
 /**
@@ -153,6 +154,9 @@ const publicJwkSchema = z
     }
   );
 
+/** Why a value its approver could not be shown in full is refused. */
+const SHOWN_IN_FULL = { message: 'is too long to show an approver in full' };
+
 /** The body of `serviceAccounts.create`: public keys only, as a JWK Set or its URL. */
 export const serviceAccountCreateBodySchema = z
   .strictObject({
@@ -160,7 +164,7 @@ export const serviceAccountCreateBodySchema = z
       description:
         'Unique in the operator realm: lower-case ASCII letters and digits in words joined by single hyphens, starting with a letter.',
     }),
-    client_id: z.string().min(1).max(255).meta({
+    client_id: z.string().min(1).max(255).refine(fitsLine, SHOWN_IN_FULL).meta({
       description: 'The OAuth client_id its client is registered under, unused in the realm.',
     }),
     jwks: z
@@ -170,9 +174,11 @@ export const serviceAccountCreateBodySchema = z
     jwksUri: z
       .url({ protocol: /^https$/ })
       .max(2048)
+      .refine(fitsLine, SHOWN_IN_FULL)
       .optional()
       .meta({
-        description: 'An https URL its public keys are fetched from, in place of jwks.',
+        description:
+          'An https URL its public keys are fetched from, in place of jwks; at most 1,000 characters, which an approver is shown in full.',
       }),
   })
   .refine((body) => (body.jwks === undefined) !== (body.jwksUri === undefined), {

@@ -4,12 +4,6 @@ import type { AddressInfo } from 'node:net';
 import { serve } from 'srvx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./config', () => ({
-  env: {
-    AUTH_SERVER_URL: 'http://auth-server:3001',
-  },
-}));
-
 // Stands in for Start's getRequestIP(), which returns the srvx request's `ip`.
 const { mockGetRequestIP } = vi.hoisted(() => ({ mockGetRequestIP: vi.fn() }));
 vi.mock('@tanstack/react-start/server', () => ({
@@ -17,8 +11,12 @@ vi.mock('@tanstack/react-start/server', () => ({
   getRequestHeader: vi.fn(),
 }));
 
-import { authServerClient } from './auth-server-client';
+import { AuthServerClient } from './auth-server-client';
 import { parsePortalTrustProxy } from './trust-proxy';
+
+const authServerClient = new AuthServerClient(() => ({
+  AUTH_SERVER_URL: 'http://auth-server:3001',
+}));
 
 /**
  * PORTAL_TRUST_PROXY decides which proxies in front of the portal may report

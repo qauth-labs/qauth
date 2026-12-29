@@ -28,6 +28,7 @@ repository's root.
 
    ```sh
    pnpm install
+   export DB_PASSWORD="$(openssl rand -hex 24)" REDIS_PASSWORD="$(openssl rand -hex 24)"
    export KEK="$(openssl rand -base64 32)" SESSION_COOKIE_SECRET="$(openssl rand -base64 48)"
    export COMPOSE_FILE=docker-compose.yml:examples/compose.examples.yml
    docker compose up -d --build realm-origin admin-relay
@@ -38,7 +39,7 @@ repository's root.
 
    ```sh
    docker compose cp examples/stack/clients.json auth-server:/tmp/examples-clients.json
-   docker compose exec auth-server tsx src/seed-oauth-clients.ts --manifest=/tmp/examples-clients.json
+   docker compose exec auth-server node seed-oauth-clients.js --manifest=/tmp/examples-clients.json
    ```
 
 3. The guarded API, on `http://localhost:4000`:
@@ -74,7 +75,7 @@ repository's root.
    ```sh
    pnpm --dir examples admin-ci:make-key ci
    docker compose cp examples/ci.jwks.json auth-server:/tmp/ci.jwks.json
-   docker compose exec auth-server tsx src/service-accounts.ts create \
+   docker compose exec auth-server node service-accounts.js create \
      --name examples-ci --client-id examples-ci --jwks /tmp/ci.jwks.json --grant viewer@master
    docker compose exec postgres psql -U qauth -d qauth -tAc "SELECT id FROM realms WHERE name = 'master'"
    ```

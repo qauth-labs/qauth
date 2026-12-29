@@ -25,6 +25,7 @@ status: captured
 title: The developer portal's sign-in page and the header of its signed-in pages
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: PortalSignIn.task }
 samples:
   person: dev@example.com

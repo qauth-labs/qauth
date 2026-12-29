@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../../config/env';
@@ -17,7 +17,7 @@ import {
   resolveOwnedClient,
   withClientPolicies,
 } from '../../helpers/developer-clients';
-import { type EnvironmentPolicy } from '../../helpers/environment-policy';
+import type { EnvironmentPolicy } from '../../helpers/environment-policy';
 import { createRequireManagementJwt } from '../../helpers/management-token';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { requestRealm } from '../../helpers/request-realm';
@@ -280,8 +280,12 @@ export default async function (fastify: FastifyInstance) {
       const { id } = request.params as { id: string };
       const body = request.body as UpdateClientRequest;
 
-      const existing = await resolveOwnedClient(fastify, request, developerId, id);
-      const { client: updated, fields } = await applyClientChange(fastify, existing, body);
+      // Read and written under the row's lock, as the developer API does: the
+      // change is checked against the client as it is when it is written.
+      const { client: updated, fields } = await fastify.db.transaction(async (tx) => {
+        const existing = await resolveOwnedClient(fastify, request, developerId, id, tx);
+        return applyClientChange(fastify, existing, body, tx);
+      });
       await recordClientUpdated(fastify, request, developerId, updated, fields);
 
       const policy = await resolveClientPolicy(fastify, updated);

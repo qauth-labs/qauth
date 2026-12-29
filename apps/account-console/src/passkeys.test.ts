@@ -206,13 +206,15 @@ describe('adding a passkey', () => {
     // The page lists it, and the kept result says which passkeys were known:
     // none, so it is the account's first factor beyond its password.
     expect((await page()).html).toContain(`data-passkey="${added[0]?.id}"`);
-    expect((await post({ action: 'resume', id: back.id })).body).toEqual({
+    expect((await post({ action: 'resume', id: back.id, confirmed: true })).body).toEqual({
       kind: 'done',
       name: 'passkeys.add',
       data: { known: [], firstFactor: true },
     });
     // Once.
-    expect((await post({ action: 'resume', id: back.id })).body).toEqual({ kind: 'closed' });
+    expect((await post({ action: 'resume', id: back.id, confirmed: true })).body).toEqual({
+      kind: 'closed',
+    });
   });
 
   it('notes the passkeys the account has, and that a new one is no first factor then', async () => {
@@ -220,7 +222,9 @@ describe('adding a passkey', () => {
     const run = await post({ action: 'run', name: 'passkeys.add' });
     const url = urlOf(run.body);
     await browser.signIn(url);
-    expect((await post({ action: 'resume', id: comesBackWith(url).id })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+    ).toEqual({
       kind: 'done',
       name: 'passkeys.add',
       data: { known: [KEY.id, PHONE.id], firstFactor: false },
@@ -234,7 +238,9 @@ describe('adding a passkey', () => {
     const url = urlOf(run.body);
     await browser.signIn(url);
     expect(realm.passkeysOf(PERSON_SUBJECT)).toEqual([PHONE]);
-    expect((await post({ action: 'resume', id: comesBackWith(url).id })).body).toMatchObject({
+    expect(
+      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+    ).toMatchObject({
       kind: 'done',
       data: { known: [PHONE.id] },
     });
@@ -247,7 +253,9 @@ describe('adding a passkey', () => {
     realm.cancelSignIns(true);
     const callback = await browser.signIn(url);
     expect(callback.headers.get('location')).toBe(`${PATH}?renewed=${comesBackWith(url).id}`);
-    expect((await post({ action: 'resume', id: comesBackWith(url).id })).body).toMatchObject({
+    expect(
+      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+    ).toMatchObject({
       kind: 'done',
       data: { known: [PHONE.id] },
     });
@@ -273,7 +281,9 @@ describe('adding a passkey', () => {
     const url = urlOf(run.body);
     realm.signInAs(OTHER_SUBJECT);
     await browser.signIn(url);
-    expect((await post({ action: 'resume', id: comesBackWith(url).id })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+    ).toEqual({
       kind: 'closed',
     });
   });
@@ -330,7 +340,7 @@ describe('renaming a passkey', () => {
     expect(realm.changes()).toEqual([]);
 
     await browser.signIn(url);
-    expect((await post({ action: 'resume', id: back.id })).body).toMatchObject({
+    expect((await post({ action: 'resume', id: back.id, confirmed: true })).body).toMatchObject({
       kind: 'done',
       data: { renamed: { id: PHONE.id, nickname: 'Work phone' } },
     });
@@ -405,7 +415,9 @@ describe('removing a passkey', () => {
     expect(realm.passkeysOf(PERSON_SUBJECT)).toHaveLength(2);
 
     await browser.signIn(url);
-    expect((await post({ action: 'resume', id: comesBackWith(url).id })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+    ).toEqual({
       kind: 'done',
       name: 'passkeys.remove',
       data: { removed: KEY.id },

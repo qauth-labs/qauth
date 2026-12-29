@@ -31,6 +31,10 @@ platform-specific `qauth-crypto-native.<platform>.node` (gitignored) **and its
 unless the two are byte-identical; `scripts/smoke-addon.mjs <file>` loads a
 build and checks its keys and signatures against OpenSSL.
 
+`pnpm nx run crypto-native:lint-native` checks the Rust code as the `lint` job
+of the crypto-native workflow does: `cargo fmt --check`, then `cargo clippy`
+with every warning an error. `Cargo.toml` denies unsafe code in the crate.
+
 The binding loads on first use, never at import: `nativeAddonStatus()` says
 whether it loaded (and its SHA-256), is absent on this host, or was refused.
 When no binding is built for a host, `isNativeAddonAvailable()` returns `false`.
@@ -40,34 +44,26 @@ allows it (see At boot below).
 
 ## Platforms (#1196)
 
-| target             | built on                        | determinism probe   |
-| ------------------ | ------------------------------- | ------------------- |
-| `linux-x64-gnu`    | Ubuntu x64 runner               | required            |
-| `linux-arm64-gnu`  | Ubuntu arm64 runner             | required            |
-| `linux-x64-musl`   | the auth-server image, amd64    | required            |
-| `linux-arm64-musl` | the auth-server image, arm64    | required            |
-| `darwin-arm64`     | macOS 15 (Apple silicon) runner | reported, not gated |
-| `win32-x64-msvc`   | Windows runner                  | reported, not gated |
+| target            | built on                     | determinism probe |
+| ----------------- | ---------------------------- | ----------------- |
+| `linux-x64-gnu`   | the auth-server image, amd64 | required          |
+| `linux-arm64-gnu` | the auth-server image, arm64 | required          |
 
-QAuth does not support Intel macOS (`darwin-x64`), and no binding is built for
-it. A host with no binding for its platform finds none: there, a process that
-only verifies keeps the TypeScript backend, and one that signs ML-DSA-65 starts
-only with `ML_DSA_BACKEND=typescript`.
+CI builds and attests a binding for the platforms the image and servers run on,
+and for no other. It built macOS (Apple silicon) and Windows too until
+2026-12-28: no QAuth deployment runs there, and a pull request waited for their
+machines. `scripts/build-addon.mjs` is not limited to these two: it builds for
+the host it runs on, macOS, Windows and musl (Alpine) included, and the loader
+finds what it builds there. Nothing in CI shows that such a build still works.
+A host with no binding for its platform finds none: there, a process that only
+verifies keeps the TypeScript backend, and one that signs ML-DSA-65 starts only
+with `ML_DSA_BACKEND=typescript`.
 
-The musl bindings are built through the auth-server image's builder stage
+The bindings are built through the auth-server image's builder stage
 (`docker build --target native-binding`), so the attested bytes come from the
 same base image, toolchain and recipe as the image's own binding. The image
 builds its own binding in that stage for its platform, ships it beside its
 sidecar, and the server checks one against the other before loading it.
-
-On macOS and Windows the probe still runs and its result is written to the
-run's summary, but a difference does not fail the leg. Those builds are not
-shown reproducible yet (the MSVC linker, for one, stamps the link time and the
-PDB path into a binary unless it is passed `/Brepro`), and no QAuth deployment
-runs on those platforms. Each run's summary records whether their rebuild
-matched; the Linux targets, which the image and servers run, must match. On
-the first run of this matrix (2026-12-05) the four Linux targets reproduced
-byte for byte, and the `darwin-arm64` and `win32-x64-msvc` rebuilds did not.
 
 ## At boot (#1196, #1197)
 
@@ -91,15 +87,15 @@ signatures, which the auth server's metrics report by backend
 
 ## What the pinned crate compiles (#1197)
 
-`aws-lc-sys` 0.46.0, which `aws-lc-rs` 1.18.2 pulls in (`Cargo.lock`), carries
-AWS-LC 5.11.0 (`include/openssl/base.h`). Read from the crate's own sources
-(SHA-256 `f1622d8446a2d4b2ce0c7eefc73dd43a99779028d5ee5c2dd8073a658ba8a2bc`, the
-lockfile's checksum), on 2026-12-05:
+`aws-lc-sys` 0.48.0, which `aws-lc-rs` 1.20.0 pulls in (`Cargo.lock`), carries
+AWS-LC 5.16.0 (`include/openssl/base.h`). Read from the crate's own sources
+(SHA-256 `82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563`, the
+lockfile's checksum), on 2026-12-28:
 
 - `crypto/fipsmodule/ml_dsa/ml_dsa.c` builds ML-DSA-44, -65 and -87 from
   `mldsa/mldsa_native_bcm.c`, the single-file build of `mldsa-native`. The
   upstream import record (`crypto/fipsmodule/ml_dsa/META.yml` at AWS-LC
-  `v5.11.0`) names `mldsa-native` `v2.0.0`, commit `834a90d5`, imported on
+  `v5.16.0`) names `mldsa-native` `v2.0.0`, commit `834a90d5`, imported on
   2026-08-17; the crate's `sign.c` and `poly.c` are byte for byte that
   commit's `mldsa/src/sign.c` and `mldsa/src/poly.c`.
 - The arithmetic backend is `mldsa-native`'s assembly where the target has it:
@@ -111,8 +107,8 @@ lockfile's checksum), on 2026-12-05:
 - Keccak (SHA-3 and SHAKE) is AWS-LC's own, through `fips202_glue.h`, not
   `mldsa-native`'s.
 
-So the pin already compiles the `mldsa-native` import, and it stays where it
-is. [ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md) records what is
+So the pin compiles the same `mldsa-native` import as `aws-lc-rs` 1.18.2 did.
+[ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md) records what is
 machine-checked about it.
 
 ## Supply chain (#277, finding F4)
@@ -127,8 +123,10 @@ are part of the trust base. The auth server registers it at boot when it loads
    binary (`--remap-path-prefix`), exports `SOURCE_DATE_EPOCH` (the commit's
    time) for the aws-lc-sys C sub-build, and builds aws-lc from the locked
    crate's sources, never from a copy installed on the host
-   (`AWS_LC_SYS_USE_SYSTEM=0`). CI rebuilds every target into a
-   differently-located target directory; on Linux it fails unless the two are
+   (`AWS_LC_SYS_USE_SYSTEM=0`). On Linux it names the C code's hardening flags
+   (stack protection, checked libc calls), which Debian's gcc leaves off by
+   default, and fails when the binding comes out without them. CI rebuilds every target into a
+   differently-located target directory and fails unless the two are
    byte-identical (see Platforms).
 
    The napi CLI has **no cargo passthrough** — a trailing `-- --locked` is
@@ -143,8 +141,8 @@ are part of the trust base. The auth server registers it at boot when it loads
    for a release, to its tag:
 
    ```bash
-   gh run download <run id> --repo qauth-labs/qauth --name crypto-native-linux-x64-musl
-   gh attestation verify qauth-crypto-native.linux-x64-musl.node \
+   gh run download <run id> --repo qauth-labs/qauth --name crypto-native-linux-x64-gnu
+   gh attestation verify qauth-crypto-native.linux-x64-gnu.node \
      --repo qauth-labs/qauth \
      --signer-workflow qauth-labs/qauth/.github/workflows/crypto-native.yml \
      --source-ref refs/tags/v<version> \
@@ -168,7 +166,7 @@ are part of the trust base. The auth server registers it at boot when it loads
    `cargo audit` plus `cargo deny check advisories bans licenses sources` over
    the crate _and its build-time surface_ (`cc`, `cmake`, `pkg-config` execute
    arbitrary code on the builder). `deny.toml` bans re-introducing `bindgen`
-   (aws-lc-sys 0.46.0 ships pregenerated bindings) and any second C crypto stack.
+   (aws-lc-sys 0.48.0 ships pregenerated bindings) and any second C crypto stack.
 
 ### Bumping `aws-lc-rs`
 

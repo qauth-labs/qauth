@@ -10,9 +10,9 @@ import {
   REDIRECT_URI,
 } from '../testing/fake-authorization-server.js';
 import { type ClientConfig, createClient, type Logger, type QAuthClient } from './client.js';
-import { type ClientAuthentication } from './client-auth.js';
+import type { ClientAuthentication } from './client-auth.js';
 import { ConfigurationError, LoginError } from './errors.js';
-import { type PendingLogin, type PendingLoginStore } from './pending-login.js';
+import type { PendingLogin, PendingLoginStore } from './pending-login.js';
 
 /**
  * Redirect login end to end against an in-memory authorization server
@@ -508,6 +508,37 @@ describe('the pending login', () => {
     expect(error.code).toBe('login_not_found');
   });
 
+  it('is refused by another client of the same store, whatever its issuer or client id', async () => {
+    const kept = new Map<string, PendingLogin>();
+    const store: PendingLoginStore = {
+      set: (key, login) => void kept.set(key, JSON.parse(JSON.stringify(login)) as PendingLogin),
+      take: (key) => {
+        const login = kept.get(key);
+        kept.delete(key);
+        return login;
+      },
+    };
+    const first = await createFakeServer();
+    const second = await createFakeServer({ issuer: 'https://second.example.com' });
+    const pendingLogins = store;
+    const starting = clientFor(first, { pendingLogins });
+    for (const other of [
+      clientFor(second, { pendingLogins }),
+      clientFor(first, { pendingLogins, clientId: 'client-0002' }),
+    ]) {
+      const started = await starting.login.start(new Request('https://app.example.com/login'));
+      const response = new URL(await first.authorize(started.url));
+      // The answer the attacker builds: the other issuer's code and iss, this sign-in's state.
+      response.searchParams.set('iss', other.issuer);
+      const error = await refusal(
+        other.login.callback(browserRequest(response.href, started.cookie))
+      );
+      expect(error.code).toBe('login_not_found');
+    }
+    expect(tokenCalls(first)).toEqual([]);
+    expect(tokenCalls(second)).toEqual([]);
+  });
+
   it('cannot be used after it expires', async () => {
     const server = await createFakeServer();
     const client = clientFor(server, { pendingLoginTtlSeconds: 60 });
@@ -638,6 +669,38 @@ describe('no secret, code or token in error messages or logs', () => {
     expect(text).not.toContain('secret-ish text');
   });
 
+  it('holds when the pending-login store fails: its error is not passed on', async () => {
+    const server = await createFakeServer();
+    const lines: string[] = [];
+    let kept = '';
+    const failWith = (key: string, login?: PendingLogin): never => {
+      kept = `${key} ${JSON.stringify(login)}`;
+      throw Object.assign(new Error(`READONLY ${kept}`), { command: { args: [key, login] } });
+    };
+    const client = clientFor(server, {
+      pendingLogins: { set: failWith, take: failWith },
+      logger: { warn: (message, fields) => lines.push(`${message} ${JSON.stringify(fields)}`) },
+    });
+    const key = 'k'.repeat(43);
+    for (const call of [
+      () => client.login.start(new Request('https://app.example.com/login')),
+      () =>
+        client.login.callback(
+          browserRequest(`${REDIRECT_URI}?state=s`, `__Host-qauth-login=${key}`)
+        ),
+    ]) {
+      const error = await refusal(call());
+      expect(error.code).toBe('store_unavailable');
+      expect(error.status).toBe(502);
+      expect(error.cause).toBeUndefined();
+      expect(Object.keys(error)).not.toContain('command');
+      const [storeKey = ''] = kept.split(' ');
+      expect(storeKey).not.toBe('');
+      expect([error.message, error.stack ?? '', ...lines].join('\n')).not.toContain(storeKey);
+    }
+    expect(lines).toHaveLength(2);
+  });
+
   it('holds when the network fails: the transport error is not kept', async () => {
     const lines: string[] = [];
     const server = await createFakeServer();
@@ -661,6 +724,8 @@ describe('no secret, code or token in error messages or logs', () => {
       pendingLogins: {
         set: () => undefined,
         take: () => ({
+          issuer: server.issuer,
+          clientId: CLIENT_ID,
           state: new URL(callbackUrl).searchParams.get('state') ?? '',
           nonce: 'n',
           codeVerifier: 'v'.repeat(43),

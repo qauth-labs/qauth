@@ -46,6 +46,7 @@ export function MailFrame({ brand, baseUrl, preview, title, children }: MailFram
                 <table role="presentation" cellPadding={0} cellSpacing={0} border={0}>
                   <tbody>
                     <tr>
+                      {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a cell with the decorative logo, not a control */}
                       <td style={styles.markCell}>
                         <img
                           src={logoSrc}

@@ -45,8 +45,9 @@ const CONSENT_ROW = {
 /** A server whose realm-1 holds one active consent, `user-1`'s. */
 function makeFastify() {
   const oauthConsents = {
-    listActiveForUserWithClient: vi.fn(async (realmId: string, userId: string) =>
-      realmId === REALM_ID && userId === 'user-1' ? [CONSENT_ROW] : []
+    // The one consent asked for, never the user's whole list.
+    findActiveSummaryForUser: vi.fn(async (realmId: string, userId: string, id: string) =>
+      realmId === REALM_ID && userId === 'user-1' && id === CONSENT_ROW.id ? CONSENT_ROW : undefined
     ),
     revoke: vi.fn().mockResolvedValue(undefined),
   };

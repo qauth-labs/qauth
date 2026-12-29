@@ -35,7 +35,11 @@ import { AuthMethodFaultError } from './errors.js';
  * @experimental
  */
 
-const ASSURANCE_LEVELS: readonly AssuranceLevel[] = ['low', 'substantial', 'high'];
+const ASSURANCE_LEVELS: readonly [AssuranceLevel, ...AssuranceLevel[]] = [
+  'low',
+  'substantial',
+  'high',
+];
 
 /**
  * A control character an attribute value may not hold: NUL (which Postgres
@@ -364,7 +368,10 @@ function checkedIdentity(
 ): VerifiedIdentity {
   const fault = (problem: string) => new AuthMethodFaultError(type, `verify() resolved ${problem}`);
   if (typeof identity !== 'object' || identity === null) throw fault('something not an object');
-  const { externalSub, assuranceLevel, rawClaims } = identity as Record<string, unknown>;
+  const { externalSub, assuranceLevel, rawClaims, authenticatedAt } = identity as Record<
+    string,
+    unknown
+  >;
   if (
     typeof externalSub !== 'string' ||
     externalSub.length === 0 ||
@@ -388,10 +395,17 @@ function checkedIdentity(
       `rawClaims that are not an object of JSON data of at most ${MAX_AUTH_METHOD_RAW_CLAIMS_BYTES} bytes`
     );
   }
+  if (
+    authenticatedAt !== undefined &&
+    (!Number.isSafeInteger(authenticatedAt) || (authenticatedAt as number) <= 0)
+  ) {
+    throw fault('an authenticatedAt that is not a time in epoch milliseconds');
+  }
   return Object.freeze({
     externalSub,
     assuranceLevel: lowerAssurance(assuranceLevel as AssuranceLevel, maxAssurance),
     rawClaims: claims as Record<string, unknown>,
+    ...(authenticatedAt === undefined ? {} : { authenticatedAt: authenticatedAt as number }),
   });
 }
 

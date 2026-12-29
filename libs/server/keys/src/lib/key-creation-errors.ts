@@ -198,8 +198,8 @@ export type KeyChangeRefusalReason =
   | 'UNKNOWN_KEY'
   /**
    * An emergency retirement names a key of a purpose it does not retire: only
-   * `token_signing` keys, whose tokens every verify site checks against the
-   * `kid` denylist, retire this way.
+   * the keys that sign tokens (`RETIRABLE_KEY_PURPOSES`), whose tokens every
+   * verify site checks against the `kid` denylist, retire this way.
    */
   | 'NOT_A_RETIRABLE_PURPOSE'
   /** An emergency retirement names a key that is `compromised` already. Nothing changed. */

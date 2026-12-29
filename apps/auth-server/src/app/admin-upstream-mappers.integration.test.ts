@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -179,7 +180,7 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
     payload?: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const path = url.split('?')[0];
+    const path = defined(url.split('?')[0]);
     return admin().inject({
       method,
       url,
@@ -484,6 +485,6 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
       .map((row) => row.data)
       .filter((data) => data.operation.startsWith('upstreamProviders.'));
     expect(changes.map((data) => data.operation)).toEqual(operations);
-    expect(changes[0].target).toEqual({ type: 'upstream_provider_mapper', id: mapper.id });
+    expect(changes[0]?.target).toEqual({ type: 'upstream_provider_mapper', id: mapper.id });
   });
 });

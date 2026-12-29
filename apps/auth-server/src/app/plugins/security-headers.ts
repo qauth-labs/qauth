@@ -62,7 +62,7 @@ const SWAGGER_CSP =
 
 function isSwaggerRequest(request: FastifyRequest): boolean {
   // url includes the query string; compare against the path prefix only.
-  const path = request.url.split('?', 1)[0];
+  const [path = ''] = request.url.split('?', 1);
   return path === SWAGGER_PREFIX || path.startsWith(`${SWAGGER_PREFIX}/`);
 }
 

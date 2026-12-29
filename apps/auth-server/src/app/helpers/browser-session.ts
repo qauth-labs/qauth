@@ -67,6 +67,13 @@ export interface BrowserSignIn {
    */
   upstream?: string;
   /**
+   * That provider's answer alone signed the person in, and did not show that
+   * they signed in there just then: the session never counts as a recent
+   * sign-in. Absent with an `upstream`, the provider showed it, or a factor
+   * of the account was proved beside it.
+   */
+  silentSignIn?: boolean;
+  /**
    * The sign-in took a recovery code in place of a lost factor (#663; ADR-017
    * Decision 8). The session row records it, and the account API's
    * fresh-authentication guard reads it through the access token's `sid` to
@@ -118,6 +125,7 @@ export async function createBrowserSession(
       : {}),
     // Only a sign-in through an upstream provider names one (#1176).
     upstream: signIn.upstream ?? null,
+    ...(signIn.upstream === undefined ? {} : { silentSignIn: signIn.silentSignIn === true }),
     assuranceLevel: signIn.assuranceLevel ?? null,
     ipAddress: origin?.ip ?? null,
     userAgent: origin?.userAgent ?? null,
@@ -370,9 +378,10 @@ export async function endBrowserSessions(
   const failed = tidied.filter(
     (result): result is PromiseRejectedResult => result.status === 'rejected'
   );
-  if (failed.length > 0) {
+  const [firstFailure] = failed;
+  if (firstFailure !== undefined) {
     fastify.log.warn(
-      { err: failed[0].reason, realmId, failed: failed.length },
+      { err: firstFailure.reason, realmId, failed: failed.length },
       'The sessions are ended, but some of their side records could not be dropped; they expire with the sessions'
     );
   }
@@ -673,12 +682,11 @@ export async function addBrowserAccount(
   }
   while (kept.length > SESSION_COOKIE_MAX_SESSIONS) {
     // The new session is never the one pushed out: it is the one in use.
-    let leastRecent = 1;
-    for (let index = 2; index < kept.length; index += 1) {
-      if (kept[index].lastSeenAt <= kept[leastRecent].lastSeenAt) leastRecent = index;
-    }
-    displaced.push({ session: kept[leastRecent], reason: 'browser_limit' });
-    kept.splice(leastRecent, 1);
+    const leastRecent = kept
+      .slice(1)
+      .reduce((least, other) => (other.lastSeenAt <= least.lastSeenAt ? other : least));
+    displaced.push({ session: leastRecent, reason: 'browser_limit' });
+    kept.splice(kept.indexOf(leastRecent), 1);
   }
   return {
     realmId,
@@ -836,13 +844,15 @@ export async function signOutBrowserAccount(
  * signed out of every account.
  */
 export class BrowserSignOutIncompleteError extends Error {
+  readonly ended: readonly { readonly sid: string; readonly userId: string }[];
   override readonly name = 'BrowserSignOutIncompleteError';
 
   constructor(
-    readonly ended: readonly { readonly sid: string; readonly userId: string }[],
+    ended: readonly { readonly sid: string; readonly userId: string }[],
     options?: { readonly cause?: unknown }
   ) {
     super('not every account of the browser could be signed out', options);
+    this.ended = ended;
   }
 }
 

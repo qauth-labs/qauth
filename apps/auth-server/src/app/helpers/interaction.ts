@@ -94,11 +94,13 @@ import {
   offeredSwitchSignals,
   withSwitchAlternatives,
 } from './interaction-switch';
+import { signInOvertaken } from './password-reset';
 import { profileStepPersonal, signInStands } from './profile-step';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
 import { readCookie, readSessionCookie, SESSION_COOKIE_NAME } from './session-cookie';
 import { firstFactorAllowed, signInClientOf } from './sign-in-policy';
+import { noteRoundStart, roundStartOf } from './sign-in-round-start';
 import { totpSetupDisplay } from './totp-sign-in';
 import { emitUserEvent } from './user-events';
 import { walletLoginOfferedIn } from './wallet-login-request';
@@ -357,6 +359,8 @@ export interface InteractionSignIn {
    * fresh-authentication guard.
    */
   readonly recoveryCodeUsed?: boolean;
+  /** The cutoff of the password change the sign-in made itself (`signInOvertaken`). */
+  readonly ownPasswordChange?: number;
   /**
    * The account's new credentials the sign-in bound or proved (#1064): the
    * session records them.
@@ -368,6 +372,11 @@ export interface InteractionSignIn {
    * tokens of every code minted under it name it in `qauth_upstream`.
    */
   readonly upstream?: string;
+  /**
+   * That provider's answer alone signed the person in, and showed no sign-in
+   * of that moment: the session records it and never counts as a recent one.
+   */
+  readonly silentSignIn?: true;
 }
 
 /** What the engine made of an answer. */
@@ -438,7 +447,7 @@ export type InteractionDecision =
       readonly kind: 'choose_account';
       readonly account: string;
       readonly signOut: boolean;
-      readonly signInStep: () => Promise<InteractionStep>;
+      readonly signInStep: () => Promise<SwitchedSignInStart>;
     };
 
 /** What {@link answerInteraction} did. */
@@ -642,6 +651,16 @@ export type InteractionSwitchResult =
   /** The new interaction: its id, for the redirect to its ceremony page. */
   | { readonly kind: 'switched'; readonly id: string; readonly expiresAt: number };
 
+/**
+ * How a request's sign-in starts again, for another account: its first step,
+ * and, for the engine's first round (#651), the personal data and the
+ * transaction that come with it.
+ */
+export type SwitchedSignInStart = Pick<
+  StartInteractionInput,
+  'step' | 'personal' | 'signInTransaction'
+>;
+
 /** What {@link switchInteractionUser} is asked. */
 export interface InteractionSwitchInput {
   /**
@@ -660,13 +679,13 @@ export interface InteractionSwitchInput {
   readonly answer?: { readonly csrf: unknown; readonly fields: unknown };
   /**
    * The new interaction's first step for the authorization request the
-   * interaction holds: the identifier step as `/oauth/authorize` starts the
-   * request's sign-in, with the realm's upstream providers and the switch to
-   * a registration under its gate (`switchedSignInStep`). Read before the
-   * turn is taken, so a failure changes nothing. The plain identifier step
-   * when absent.
+   * interaction holds, as `/oauth/authorize` starts the request's sign-in
+   * (`switchedSignInStep`): the engine's first round while passkey sign-in is
+   * on, else the identifier step, with the realm's upstream providers and the
+   * switch to a registration under its gate. Read before the turn is taken,
+   * so a failure changes nothing. The plain identifier step when absent.
    */
-  readonly firstStep?: (request: InteractionRequest) => Promise<InteractionStep>;
+  readonly firstStep?: (request: InteractionRequest) => Promise<SwitchedSignInStart>;
 }
 
 /** Why a request was refused: logged, never answered. */
@@ -1668,11 +1687,16 @@ async function shownPersonalData(
   // (#1506). A sign-in the account no longer takes, whose next answer would
   // end it, reads none of them.
   if (record.step.name === PROFILE_STEP) {
-    const { subject, createdAt } = record.signInTransaction ?? {};
+    const { subject, createdAt, ownPasswordChange } = record.signInTransaction ?? {};
     if (subject === undefined || createdAt === undefined) {
       throw new Error('a profile step with no account');
     }
-    if (!(await signInStands(request.server, record.realmId, { subject, createdAt }))) {
+    const signIn = {
+      subject,
+      createdAt,
+      ...(ownPasswordChange !== undefined && { ownPasswordChange }),
+    };
+    if (!(await signInStands(request.server, record.realmId, signIn))) {
       refuse(request, 'account_changed');
     }
     return profileStepPersonal(request.server, record.realmId, subject, record.personal);
@@ -1796,6 +1820,7 @@ export async function answerInteraction(
   // A browser session created for an answer that was not written is ended.
   const settled: Settlement = { done: false };
   try {
+    await noteRoundStart(request);
     return await settleAnswer(request, reply, bound, taken, decide, settled);
   } catch (error) {
     // The turn first: it is what keeps the interaction answerable. Each step
@@ -2211,8 +2236,21 @@ async function settleAnswer(
     ...(signIn.recoveryCodeUsed === true ? { recoveryCodeUsed: true } : {}),
     ...(signIn.newCredentialIds === undefined ? {} : { newCredentialIds: signIn.newCredentialIds }),
     ...(signIn.upstream === undefined ? {} : { upstream: signIn.upstream }),
+    ...(signIn.silentSignIn === true ? { silentSignIn: true } : {}),
   });
   settled.session = { realmId: session.realmId, sid: session.sid };
+  // The password changed, or a credential went, while this answer was
+  // checked: the refusal ends the session just created.
+  if (
+    signIn.issuedAt !== undefined &&
+    (await signInOvertaken(request.server, taken.realmId, signIn.userId, {
+      receivedAt: signIn.issuedAt,
+      began: roundStartOf(request),
+      ownChange: signIn.ownPasswordChange,
+    }))
+  ) {
+    refuse(request, 'session_ended');
+  }
   // Signed now, with the realm's cookie key from the signer (#493): a signer
   // that cannot answer fails the answer here, before the record is bound to a
   // new secret, and the session just created ends with the turn given back.
@@ -2355,7 +2393,7 @@ async function settleAccountChoice(
     accounts.active?.sid === listed?.sid ? (left[0]?.sid ?? null) : accounts.active?.sid;
   const choices = await accountChoicesOf(server, left, active ?? null);
   if (choices.length === 0) {
-    return { kind: 'step', step: await decision.signInStep(), personal: {} };
+    return { kind: 'step', personal: {}, ...(await decision.signInStep()) };
   }
   return {
     kind: 'step',
@@ -2958,12 +2996,16 @@ export async function switchInteractionUser(
   // A logout's confirmation shows the account it signs out; there is no
   // other account to switch to (#675).
   if (bound.record.purpose !== 'authorization') refuse(request, 'unknown');
-  const firstStep =
+  const first: SwitchedSignInStart =
     input.firstStep === undefined
-      ? { name: IDENTIFIER_STEP, params: {}, alternatives: [] }
+      ? { step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] } }
       : await input.firstStep(bound.record.request);
-  if (interactionStepSchema.parse(firstStep).name !== IDENTIFIER_STEP) {
-    throw new Error('a user switch starts at the identifier step');
+  // The engine's first round comes with its transaction (#651).
+  if (
+    interactionStepSchema.parse(first.step).name !== IDENTIFIER_STEP &&
+    first.signInTransaction === undefined
+  ) {
+    throw new Error('a user switch starts at the identifier step, or at the first sign-in round');
   }
   const taken = await takeBound(request, bound);
   // The record the turn was taken for is the one located: the same purpose.
@@ -2990,7 +3032,7 @@ export async function switchInteractionUser(
   );
   const started = await createInteraction(request, reply, {
     target: { purpose: 'authorization', request: taken.request },
-    step: firstStep,
+    ...first,
     secrets: bound.secrets,
     replace: { secret: bound.secret, ref: taken.ref },
     // One authorization request, one absolute lifetime: switching users

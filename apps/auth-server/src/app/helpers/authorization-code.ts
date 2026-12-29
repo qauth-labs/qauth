@@ -86,7 +86,13 @@ export function isLogoutOnlyCodeSession(
  * browser session was revoked or expired under the request and no code was
  * written (#549).
  */
-export type AuthorizationCodeMint = { readonly code: string } | 'session_ended';
+export type AuthorizationCodeMint =
+  | {
+      readonly code: string;
+      /** The session the code names; `null` for a code without one. */
+      readonly sid: string | null;
+    }
+  | 'session_ended';
 
 /**
  * What an authorization code binds, as the mint site knows it, whichever way
@@ -127,6 +133,11 @@ interface AuthorizationCodeBinding {
    * refuses it there.
    */
   readonly upstream: string | null;
+  /**
+   * Whether that provider's answer showed no sign-in of that moment: the same
+   * tokens then carry no `auth_time`. Given with an `upstream` alone.
+   */
+  readonly silentSignIn?: boolean;
   /** The stored assurance level (`toStoredAssuranceLevel`), for the ID token's `acr`. */
   readonly assuranceLevel: string | null;
   /** The browser session's absolute end (epoch ms), which caps the refresh family. */
@@ -357,6 +368,13 @@ function storedUpstream(
   return grant.authTime === null ? null : grant.upstream;
 }
 
+/** The code's `silent_sign_in` column: `null` for a grant that stores no provider. */
+function storedSilentSignIn(
+  grant: Pick<AuthorizationCodeGrant, 'authTime' | 'upstream' | 'silentSignIn'>
+): boolean | null {
+  return storedUpstream(grant) === null ? null : (grant.silentSignIn ?? null);
+}
+
 /** {@link mintAuthorizationCode}'s writes, in `tx`. */
 async function mintIn(
   fastify: Pick<FastifyInstance, 'repositories'>,
@@ -427,6 +445,7 @@ async function mintIn(
       authTime: grant.authTime,
       amr: storedAmr(grant),
       upstream: storedUpstream(grant),
+      silentSignIn: storedSilentSignIn(grant),
       assuranceLevel: grant.assuranceLevel,
       sessionExpiresAt: grant.sessionExpiresAt,
       sessionId: session?.sid ?? null,
@@ -441,7 +460,7 @@ async function mintIn(
     };
     try {
       await tx.transaction((savepoint) => codes.create(row, savepoint));
-      return { code };
+      return { code, sid: session?.sid ?? null };
     } catch (err) {
       if (!isUniqueConstraintError(err) || attempt === MAX_MINT_ATTEMPTS) throw err;
     }
@@ -472,6 +491,7 @@ async function logoutOnlySessionIn(
     readonly authTime: number;
     readonly amr: string[];
     readonly upstream: string | null;
+    readonly silentSignIn: boolean | null;
     readonly recoveryCodeUsed: boolean;
     readonly newCredentialIds: string[];
   };
@@ -483,6 +503,7 @@ async function logoutOnlySessionIn(
       authTime: grant.authTime,
       amr: storedAmr(grant) ?? [],
       upstream: storedUpstream(grant),
+      silentSignIn: storedSilentSignIn(grant),
       recoveryCodeUsed: session.recoveryCodeUsed,
       newCredentialIds: [...session.newCredentialIds],
     };
@@ -491,6 +512,7 @@ async function logoutOnlySessionIn(
       authTime: at,
       amr: [],
       upstream: null,
+      silentSignIn: null,
       recoveryCodeUsed: false,
       newCredentialIds: [],
     };

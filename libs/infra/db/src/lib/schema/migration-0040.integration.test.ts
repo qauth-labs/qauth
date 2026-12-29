@@ -24,6 +24,7 @@ import {
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -88,7 +89,7 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
       `SELECT dynamic_registration_allowed_scopes AS scopes, updated_at FROM realms WHERE name = $1`,
       [name]
     );
-    return { scopes: row.scopes, updatedAt: row.updated_at };
+    return { scopes: defined(row).scopes, updatedAt: defined(row).updated_at };
   }
 
   /** Whether the migration ran: its CHECK exists. */

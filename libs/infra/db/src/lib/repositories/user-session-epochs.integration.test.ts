@@ -14,7 +14,7 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { UserCredentialsRepository } from '../../types';
 import { realms, users, userSessionEpochs } from '../schema';
@@ -58,7 +58,9 @@ describe('session epochs and the password update (real Postgres, #642)', () => {
 
   async function seedUser(name: string) {
     const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    assert.isDefined(realm);
     const [user] = await db().insert(users).values({ realmId: realm.id }).returning();
+    assert.isDefined(user);
     return { realmId: realm.id, userId: user.id };
   }
 
@@ -233,6 +235,34 @@ describe('session epochs and the password update (real Postgres, #642)', () => {
         { expectedPasswordHash: '$argon2id$old' }
       );
       expect(updated?.credentialData).toMatchObject({ password_hash: '$argon2id$new' });
+    });
+
+    it('marks only the password that was tried, and the mark starts with its owner not told', async () => {
+      const { realmId, password } = await seedCredentials();
+      const sub = password.externalSub;
+      await credentials.clearDisabledAt(realmId, 'password', sub);
+      const mark = (at: number, expectedPasswordHash: string) =>
+        credentials.setDisabledAt(realmId, 'password', sub, at, undefined, {
+          expectedPasswordHash,
+        });
+
+      // Another password by now: it stays usable.
+      await expect(mark(1_000, '$argon2id$replaced')).resolves.toBeUndefined();
+      expect((await credentials.findById(realmId, password.id))?.disabledAt).toBeNull();
+
+      const marked = await mark(1_000, '$argon2id$old');
+      expect(marked).toMatchObject({ disabledAt: 1_000, disabledNoticeAt: null });
+      await expect(
+        credentials.recordDisabledNotice(realmId, password.id, 1_000, 1_500)
+      ).resolves.toBe(true);
+
+      // A second mark is another one: a late record of the first leaves it.
+      await credentials.clearDisabledAt(realmId, 'password', sub);
+      expect(await mark(2_000, '$argon2id$old')).toMatchObject({ disabledNoticeAt: null });
+      await expect(
+        credentials.recordDisabledNotice(realmId, password.id, 1_000, 2_500)
+      ).resolves.toBe(false);
+      expect((await credentials.findById(realmId, password.id))?.disabledNoticeAt).toBeNull();
     });
 
     it("answers another realm's credential as none, and writes nothing", async () => {

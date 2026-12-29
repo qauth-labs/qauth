@@ -21,6 +21,7 @@ status: captured
 title: The account console's profile details and groups
 catalog: catalog/en.json
 locales: [en]
+kit: ../../../kits/libs-ui
 task: { key: Details.task }
 changes: { key: Details.changes }
 samples:

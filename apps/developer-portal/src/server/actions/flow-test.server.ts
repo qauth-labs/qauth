@@ -1,8 +1,8 @@
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server';
 
 import type { FlowTestFailure } from '../../components/flow-test-errors';
-import { authServerClient, forwardedFor, type OAuthClient } from '../auth-server-client';
-import { env } from '../config';
+import { authServerClient, type OAuthClient } from '../auth-server-client';
+import { portalConfig } from '../config';
 import {
   admitClient,
   createFlowTestConsole,
@@ -15,6 +15,7 @@ import {
   type FlowTestRunView,
   type FlowTestStartAnswer,
 } from '../flow-test';
+import { forwardedFor, withForwardedFor } from '../forwarded-for';
 import { portalAuth } from '../portal-auth';
 import { readAccessToken } from './session.server';
 
@@ -82,6 +83,7 @@ export function flowTestConsole(): FlowTestConsole | undefined {
               publicOrigin: auth.settings.publicOrigin,
               metadata: () => auth.metadata(),
               sessionId: (request) => auth.sessionId(request),
+              fetch: withForwardedFor(),
             }),
     };
   }
@@ -93,7 +95,7 @@ function developerApi(accessToken: string): FlowTestDeveloperApi {
   const xff = forwardedFor();
   return developerApiOver(
     (input, init) => fetch(input, init),
-    env.AUTH_SERVER_URL ?? '',
+    portalConfig().AUTH_SERVER_URL,
     accessToken,
     xff === undefined ? {} : { 'x-forwarded-for': xff }
   );

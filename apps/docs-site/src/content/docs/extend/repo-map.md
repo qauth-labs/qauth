@@ -8,8 +8,9 @@ lastVerified: '2026-10-25'
 
 QAuth is an Nx monorepo with two trees: `apps/` for deployable entry points and `libs/` for
 everything they compose. Which layer a new file belongs in is not a matter of taste here — it is
-enforced by `@nx/enforce-module-boundaries` in `.oxlintrc.json`, which Oxlint runs through
-@nx/oxlint's bridge, and getting it wrong surfaces as a lint error naming the tag you violated.
+enforced by `qauth/enforce-module-boundaries` in `.oxlintrc.json`, a rule of the local Oxlint plugin
+(`tools/oxlint/module-boundaries.mjs`), and getting it wrong surfaces as a lint error naming the tag
+you violated.
 
 ## `apps/`
 
@@ -40,8 +41,13 @@ upstreams, and in front of the ceremony-app image (`reference-proxy:proxy-header
 project (`.oxlintrc.json:318`).
 
 Another is `graphs/` (`graphs`), with no tags: it holds the flow graphs of ADR-021 and no code, so
-nothing can import it. Its one target, `graphs:check`, runs delurio's pinned checker over the
-directory (`graphs/README.md`).
+nothing can import it. Its targets run delurio's pinned command line over the directory:
+`graphs:check` checks the graphs, `graphs:kit-check` checks the kit their screens are drawn with, and
+`graphs:domain-drift` fails when the generated part of the domain graph is not what the Drizzle tables
+and the Zod schemas give. CI runs the three as `graphs:verify`, and replays the flows that have a
+binding in its `wire-suite` and `ui-checks-replay` jobs (`graphs/README.md`). The project depends
+implicitly on `infra-db`, `auth-server` and `ui`, whose code the checks read, and `ui-checks` depends
+on it the same way.
 
 `apps/migration-runner` is tagged `scope:migration-runner`, and may depend only on the database
 library (`type:db`) and, in its container suite, the testing library. Its build bundles

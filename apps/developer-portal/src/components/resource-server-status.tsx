@@ -16,7 +16,7 @@ export const RESOURCE_SERVER_STATUSES: Readonly<
 > = {
   pending: {
     label: 'Pending approval',
-    text: 'An administrator of this realm has not approved it yet. Until then no token names it: a request for one is refused with invalid_target. You get an email when it is reviewed.',
+    text: 'An administrator of this realm has not approved it yet. Until then its scopes are not granted for it. You get an email when it is reviewed.',
     alert: 'warning',
     tone: 'border-warning/40 bg-warning-surface text-warning',
   },
@@ -28,7 +28,7 @@ export const RESOURCE_SERVER_STATUSES: Readonly<
   },
   rejected: {
     label: 'Rejected',
-    text: 'An administrator rejected it, and no token names it. Ask the realm’s administrators why; a change you make submits it again.',
+    text: 'An administrator rejected it, and its scopes are not granted for it. Ask the realm’s administrators why; a change you make submits it again.',
     alert: 'error',
     tone: 'border-destructive/40 bg-destructive-surface text-destructive',
   },

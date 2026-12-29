@@ -45,10 +45,12 @@ import {
 } from '../../helpers/realm-policy-update';
 import { sandboxPairingOf } from '../../helpers/sandbox-realm';
 import { requestClassification } from '../../plugins/admin-operations';
+import { refuseWorkloadIssuersBeyondGranter } from '../administration/operations';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
 import { changePreview, changePreviewSchema } from '../change-preview';
+import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -60,6 +62,7 @@ import { openRequestSealedValue } from '../secrets/sealed-values';
 import { SEALED_VALUE_SCHEMA } from '../secrets/secret-members';
 import {
   checkPolicyPatch,
+  policyPatchDiff,
   readPolicyState,
   REALM_OPERATION_IDS,
   REALM_POLICY_SECRET_MEMBERS,
@@ -106,7 +109,7 @@ import { previewPolicyPatch } from './preview';
 /** The path of a realm, as the admin listener routes it. */
 const REALM_PATH = '/admin/v1-rc.0/realms/:realmId';
 
-const realmParams = z.object({ realmId: z.uuid() });
+const realmParams = z.object({ realmId: pathIdSchema });
 
 const isoTime = z.iso.datetime();
 
@@ -230,7 +233,7 @@ export function policyPatchBodySchema(): z.ZodType {
       }
       node = next;
     }
-    node.set(entry.segments[entry.segments.length - 1], entry);
+    node.set(memberName(entry.segments), entry);
   }
   const groupOf = (tree: FieldTree): z.ZodType => {
     const shape: Record<string, z.ZodType> = {};
@@ -331,6 +334,13 @@ function valueAt(root: unknown, segments: readonly string[]): unknown {
   return node;
 }
 
+/** The name of the member the path `segments` ends at. */
+function memberName(segments: readonly string[]): string {
+  const name = segments.at(-1);
+  if (name === undefined) throw new RangeError('A policy path names a member');
+  return name;
+}
+
 /** Set `value` at `segments` of `root`, making the groups on the way. */
 function setAt(root: Record<string, unknown>, segments: readonly string[], value: unknown): void {
   let node = root;
@@ -344,7 +354,7 @@ function setAt(root: Record<string, unknown>, segments: readonly string[], value
       node = created;
     }
   }
-  node[segments[segments.length - 1]] = value;
+  node[memberName(segments)] = value;
 }
 
 /**
@@ -360,6 +370,7 @@ async function openedPatch(request: FastifyRequest): Promise<Record<string, unkn
     if (value === undefined || value === null) continue;
     // The member the value was sealed for: its JSON Pointer in the body.
     const member = REALM_POLICY_SECRET_MEMBERS[index];
+    if (member === undefined) throw new Error(`No secret member is declared for ${entry.path}`);
     const { sealed } = value as { sealed: string };
     setAt(patch, entry.segments, await openRequestSealedValue(request, member, sealed, entry.path));
   }
@@ -554,6 +565,16 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
         throw storeRefusal(error, realmId);
       }
       if (stored === undefined) throw new Error('The policy store wrote without its guard');
+      // The authority again, in the transaction that writes: a grant may have
+      // changed since the state was read. A refusal rolls the write back.
+      const caller = requestAdminCaller(request);
+      await refuseWorkloadIssuersBeyondGranter(
+        request.server,
+        caller,
+        caller.targetRealm,
+        stored.diff.changes,
+        adminTransaction(request)
+      );
       recordAdminChange(request, auditedChange(stored));
       const { etag, body } = await realmResource(request, realmId);
       reply.header('etag', etag);
@@ -592,6 +613,17 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
         await checkRealmPolicies(request.server, realmId, request.body, { tx });
       } catch (error) {
         throw storeRefusal(error, realmId);
+      }
+      // As the save is: a caller that may not make the change learns nothing
+      // here of the service accounts.
+      if (caller.permissions.has('realms.policies.security')) {
+        await refuseWorkloadIssuersBeyondGranter(
+          request.server,
+          caller,
+          caller.targetRealm,
+          policyPatchDiff(request.body, state).changes,
+          tx
+        );
       }
       const { registry } = request.server.adminApi;
       const preview = previewPolicyPatch(registry, realmId, request.body, state);

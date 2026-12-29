@@ -1,0 +1,2068 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "first-party/challenge-request",
+  "description": "The request a first-party backend sends to the authorization challenge endpoint for one action (ADR-017 Decisions 3 and 13). input.issuer is the pinned issuer, input.client_id the client, input.now the time in Unix seconds, input.jti the identifier of this request's client assertion (a client makes a fresh, unpredictable one each time; the adapter fixes it, as it fixes input.code_verifier and input.nonce, the way it fixes any random value), input.steps the names of the steps the app can show, and input.end_user what first-party/end-user-ip calls peer_address, forwarded_for and trusted_proxies. The step named S is urn:qauth:ia:S:v1-rc.0 on the wire. input.action.type is what the app does. \"sign_in\", \"sign_in_with_password\", \"register\" and \"reset\" start a sign-in: input.action.scope lists the scopes, and identifier, password and resource are there when the app gave them. \"answer\" answers a step of a sign-in in progress: input.received is the body of the endpoint's last answer, a 403 insufficient_authorization; input.action.step names the step, and its other members are the person's answer: identifier, password, code, resend (true to ask for another code), new_password, token, response (the platform's WebAuthn response as JSON text), nickname, or decline (true to refuse an optional passkey). expected.method and expected.content_type are the request's; the endpoint's address comes from the server's metadata. expected.params are the form parameters, without the client's own authentication (client_id, client_assertion_type, client_assertion): starting sends the authorization request with the S256 challenge of code_verifier, and nonce when the scopes hold openid; an answer sends auth_session, qauth_interaction_type and the step's fields alone. expected.assertion.typ is the typ header of the client assertion and expected.assertion.claims its whole claims set, with aud the issuer alone, a life of 60 seconds and the end user's address. The spaces of a code are removed, and those around an address. An address is ASCII of at most 254 characters that matches ^(?:[A-Za-z0-9_'+-]+\\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\\.)+[A-Za-z]{2,}$, the syntax the server reads. expected is {\"error\": code} when nothing may be sent: \"invalid_format\" for an answer the person has to correct (an address of another form, at the start too, a code that has not the step's number of digits), \"invalid_answer\" for a step that was not offered, \"invalid_end_user\" when input.end_user gives no address.",
+  "source": "ADR-017 Decisions 3, 7 and 13; RFC 7636 Appendix B for the verifier and its challenge; the answers received are the cases of interaction/steps. Written by hand.",
+  "cases": [
+    {
+      "id": "sign-in",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": ["password", "totp"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "sign_in",
+          "scope": ["openid"],
+          "identifier": "alice@example.com"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "response_type": "code",
+          "scope": "openid",
+          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          "code_challenge_method": "S256",
+          "interaction_types_supported": "urn:qauth:ia:password:v1-rc.0,urn:qauth:ia:totp:v1-rc.0",
+          "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+          "login_hint": "alice@example.com"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "sign-in-without-an-address",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": ["identifier", "password"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "sign_in",
+          "scope": ["openid"]
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "response_type": "code",
+          "scope": "openid",
+          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          "code_challenge_method": "S256",
+          "interaction_types_supported": "urn:qauth:ia:identifier:v1-rc.0,urn:qauth:ia:password:v1-rc.0",
+          "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "sign-in-without-openid",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": ["password", "totp"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "sign_in",
+          "scope": ["notes:read"],
+          "identifier": "alice@example.com"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "response_type": "code",
+          "scope": "notes:read",
+          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          "code_challenge_method": "S256",
+          "interaction_types_supported": "urn:qauth:ia:password:v1-rc.0,urn:qauth:ia:totp:v1-rc.0",
+          "login_hint": "alice@example.com"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "sign-in-for-an-api",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": ["password", "totp"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "sign_in",
+          "scope": ["openid", "notes:read"],
+          "identifier": "alice@example.com",
+          "resource": "https://api.example.com"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "response_type": "code",
+          "scope": "openid notes:read",
+          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          "code_challenge_method": "S256",
+          "interaction_types_supported": "urn:qauth:ia:password:v1-rc.0,urn:qauth:ia:totp:v1-rc.0",
+          "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+          "login_hint": "alice@example.com",
+          "resource": "https://api.example.com"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "sign-in-with-password",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": ["password", "totp"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "sign_in_with_password",
+          "scope": ["openid"],
+          "identifier": "alice@example.com",
+          "password": "correct horse battery staple x"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "response_type": "code",
+          "scope": "openid",
+          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          "code_challenge_method": "S256",
+          "interaction_types_supported": "urn:qauth:ia:password:v1-rc.0,urn:qauth:ia:totp:v1-rc.0",
+          "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+          "login_hint": "alice@example.com",
+          "qauth_interaction_type": "urn:qauth:ia:password:v1-rc.0",
+          "password": "correct horse battery staple x"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "sign-in-behind-a-proxy",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "10.0.0.2",
+          "forwarded_for": ["198.51.100.1, 2001:DB8::7"],
+          "trusted_proxies": ["10.0.0.0/8"]
+        },
+        "steps": ["password", "totp"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "sign_in",
+          "scope": ["openid"],
+          "identifier": "alice@example.com"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "response_type": "code",
+          "scope": "openid",
+          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          "code_challenge_method": "S256",
+          "interaction_types_supported": "urn:qauth:ia:password:v1-rc.0,urn:qauth:ia:totp:v1-rc.0",
+          "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+          "login_hint": "alice@example.com"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "2001:db8::7"
+          }
+        }
+      }
+    },
+    {
+      "id": "register",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": ["email_code", "new_password"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "register",
+          "scope": ["openid"],
+          "identifier": "alice@example.com"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "response_type": "code",
+          "scope": "openid",
+          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          "code_challenge_method": "S256",
+          "interaction_types_supported": "urn:qauth:ia:email_code:v1-rc.0,urn:qauth:ia:new_password:v1-rc.0",
+          "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+          "login_hint": "alice@example.com",
+          "prompt": "create"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "reset",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": ["email_code", "new_password"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "reset",
+          "scope": ["openid"],
+          "identifier": "alice@example.com"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "response_type": "code",
+          "scope": "openid",
+          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          "code_challenge_method": "S256",
+          "interaction_types_supported": "urn:qauth:ia:email_code:v1-rc.0,urn:qauth:ia:new_password:v1-rc.0",
+          "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+          "login_hint": "alice@example.com",
+          "qauth_interaction_type": "urn:qauth:ia:password_reset:v1-rc.0"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-identifier",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": "alice@example.com"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:identifier:v1-rc.0",
+          "login_hint": "alice@example.com"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-password",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:password:v1-rc.0",
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0",
+            "urn:qauth:ia:password_reset:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {},
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            },
+            "urn:qauth:ia:password_reset:v1-rc.0": {}
+          },
+          "qauth_interaction_error": "invalid_credentials"
+        },
+        "action": {
+          "type": "answer",
+          "step": "password",
+          "password": "correct horse battery staple x"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:password:v1-rc.0",
+          "password": "correct horse battery staple x"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-password-with-the-address",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:password:v1-rc.0",
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0",
+            "urn:qauth:ia:password_reset:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {},
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            },
+            "urn:qauth:ia:password_reset:v1-rc.0": {}
+          },
+          "qauth_interaction_error": "invalid_credentials"
+        },
+        "action": {
+          "type": "answer",
+          "step": "password",
+          "password": "correct horse battery staple x",
+          "identifier": "alice@example.com"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:password:v1-rc.0",
+          "password": "correct horse battery staple x",
+          "login_hint": "alice@example.com"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-an-alternative",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:password:v1-rc.0",
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0",
+            "urn:qauth:ia:password_reset:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {},
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            },
+            "urn:qauth:ia:password_reset:v1-rc.0": {}
+          },
+          "qauth_interaction_error": "invalid_credentials"
+        },
+        "action": {
+          "type": "answer",
+          "step": "password_reset"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:password_reset:v1-rc.0"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      },
+      "notes": "The person chose “forgot password” in place of the password."
+    },
+    {
+      "id": "answer-email-code",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:email_code:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:email_code:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:email_code:v1-rc.0": {
+              "purpose": "verify_account",
+              "length": 6,
+              "expires_in": 600,
+              "resend_after": 60
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "email_code",
+          "code": "482913"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:email_code:v1-rc.0",
+          "otp": "482913"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-email-code-with-spaces",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:email_code:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:email_code:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:email_code:v1-rc.0": {
+              "purpose": "verify_account",
+              "length": 6,
+              "expires_in": 600,
+              "resend_after": 60
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "email_code",
+          "code": " 482 913 "
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:email_code:v1-rc.0",
+          "otp": "482913"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "ask-for-a-new-email-code",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:email_code:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:email_code:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:email_code:v1-rc.0": {
+              "purpose": "verify_account",
+              "length": 6,
+              "expires_in": 600,
+              "resend_after": 60
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "email_code",
+          "resend": true
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:email_code:v1-rc.0"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-new-password",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:new_password:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:new_password:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:new_password:v1-rc.0": {
+              "purpose": "reset",
+              "min_length": 15,
+              "max_length": 256,
+              "reasons": ["too_short"]
+            }
+          },
+          "qauth_interaction_error": "password_rejected"
+        },
+        "action": {
+          "type": "answer",
+          "step": "new_password",
+          "new_password": "a much longer passphrase than before"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:new_password:v1-rc.0",
+          "new_password": "a much longer passphrase than before"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-captcha",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:captcha:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:captcha:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:captcha:v1-rc.0": {
+              "provider": "pow",
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "difficulty": 18
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "captcha",
+          "token": "46151"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:captcha:v1-rc.0",
+          "captcha_token": "46151"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-webauthn-get",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:webauthn_get:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:webauthn_get:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "webauthn_get",
+          "response": "{\"id\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"rawId\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0\",\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAQ\",\"signature\":\"MEUCIQDzVOkaFj9Kf2m9VE3e3Jx1yX2w\",\"userHandle\":\"b2Zmc2V0LXVzZXItaGFuZGxl\"},\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{}}"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:webauthn_get:v1-rc.0",
+          "webauthn_response": "{\"id\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"rawId\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0\",\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAQ\",\"signature\":\"MEUCIQDzVOkaFj9Kf2m9VE3e3Jx1yX2w\",\"userHandle\":\"b2Zmc2V0LXVzZXItaGFuZGxl\"},\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{}}"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-webauthn-create",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:webauthn_create:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:webauthn_create:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:webauthn_create:v1-rc.0": {
+              "optional": true,
+              "options": {
+                "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+                "rp": {
+                  "id": "auth.example.com",
+                  "name": "Example"
+                },
+                "pubKeyCredParams": [
+                  {
+                    "type": "public-key",
+                    "alg": -8
+                  },
+                  {
+                    "type": "public-key",
+                    "alg": -7
+                  },
+                  {
+                    "type": "public-key",
+                    "alg": -257
+                  }
+                ],
+                "timeout": 300000,
+                "authenticatorSelection": {
+                  "residentKey": "required",
+                  "userVerification": "required"
+                },
+                "attestation": "none"
+              }
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "webauthn_create",
+          "response": "{\"id\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"rawId\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIn0\",\"attestationObject\":\"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjE\",\"transports\":[\"internal\",\"hybrid\"]},\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{}}",
+          "nickname": "Work laptop"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:webauthn_create:v1-rc.0",
+          "webauthn_response": "{\"id\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"rawId\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIn0\",\"attestationObject\":\"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjE\",\"transports\":[\"internal\",\"hybrid\"]},\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{}}",
+          "nickname": "Work laptop"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "decline-webauthn-create",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:webauthn_create:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:webauthn_create:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:webauthn_create:v1-rc.0": {
+              "optional": true,
+              "options": {
+                "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+                "rp": {
+                  "id": "auth.example.com",
+                  "name": "Example"
+                },
+                "pubKeyCredParams": [
+                  {
+                    "type": "public-key",
+                    "alg": -8
+                  },
+                  {
+                    "type": "public-key",
+                    "alg": -7
+                  },
+                  {
+                    "type": "public-key",
+                    "alg": -257
+                  }
+                ],
+                "timeout": 300000,
+                "authenticatorSelection": {
+                  "residentKey": "required",
+                  "userVerification": "required"
+                },
+                "attestation": "none"
+              }
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "webauthn_create",
+          "decline": true
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:webauthn_create:v1-rc.0"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-totp",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:totp:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:totp:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:totp:v1-rc.0": {
+              "digits": 6
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "totp",
+          "code": "482913"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:totp:v1-rc.0",
+          "otp": "482913"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-identifier-with-spaces",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": " alice@example.com "
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:identifier:v1-rc.0",
+          "login_hint": "alice@example.com"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "answer-identifier-with-every-character",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": "Al.o'b_c+tag-1@mail-1.example.co"
+        }
+      },
+      "expected": {
+        "method": "POST",
+        "content_type": "application/x-www-form-urlencoded",
+        "params": {
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "qauth_interaction_type": "urn:qauth:ia:identifier:v1-rc.0",
+          "login_hint": "Al.o'b_c+tag-1@mail-1.example.co"
+        },
+        "assertion": {
+          "typ": "client-authentication+jwt",
+          "claims": {
+            "iss": "s6BhdRkqt3",
+            "sub": "s6BhdRkqt3",
+            "aud": "https://auth.example.com",
+            "iat": 1767225600,
+            "exp": 1767225660,
+            "jti": "0199f2b4-0000-7000-8000-000000000001",
+            "qauth_end_user_ip": "203.0.113.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "mistyped-address",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": "alice"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      },
+      "notes": "Sent, it would end the sign-in, and so would each address below."
+    },
+    {
+      "id": "address-without-a-top-level-domain",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": "alice@gmail"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      }
+    },
+    {
+      "id": "address-with-two-dots",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": "alice..b@example.com"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      }
+    },
+    {
+      "id": "address-with-a-leading-dot",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": ".alice@example.com"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      }
+    },
+    {
+      "id": "address-with-a-trailing-dot",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": "alice@example.com."
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      }
+    },
+    {
+      "id": "address-with-a-comma",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": "alice,b@example.com"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      }
+    },
+    {
+      "id": "address-not-in-ascii",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": "josé@example.com"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      }
+    },
+    {
+      "id": "address-over-254-bytes",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:identifier:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "identifier",
+          "identifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      }
+    },
+    {
+      "id": "mistyped-address-with-a-password",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:password:v1-rc.0",
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0",
+            "urn:qauth:ia:password_reset:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {},
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            },
+            "urn:qauth:ia:password_reset:v1-rc.0": {}
+          },
+          "qauth_interaction_error": "invalid_credentials"
+        },
+        "action": {
+          "type": "answer",
+          "step": "password",
+          "password": "correct horse battery staple x",
+          "identifier": "alice@gmail"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      }
+    },
+    {
+      "id": "mistyped-email-code",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:email_code:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:email_code:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:email_code:v1-rc.0": {
+              "purpose": "verify_account",
+              "length": 6,
+              "expires_in": 600,
+              "resend_after": 60
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "email_code",
+          "code": "4829"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      },
+      "notes": "Sent, it would end the sign-in."
+    },
+    {
+      "id": "mistyped-totp-code",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:totp:v1-rc.0",
+          "qauth_interaction_types_offered": ["urn:qauth:ia:totp:v1-rc.0"],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:totp:v1-rc.0": {
+              "digits": 6
+            }
+          }
+        },
+        "action": {
+          "type": "answer",
+          "step": "totp",
+          "code": "48291O"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      },
+      "notes": "The last character is the letter O."
+    },
+    {
+      "id": "answer-to-a-step-not-offered",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": [
+          "identifier",
+          "password",
+          "email_code",
+          "new_password",
+          "password_reset",
+          "captcha",
+          "webauthn_get",
+          "webauthn_create",
+          "totp"
+        ],
+        "received": {
+          "error": "insufficient_authorization",
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_type_required": "urn:qauth:ia:password:v1-rc.0",
+          "qauth_interaction_types_offered": [
+            "urn:qauth:ia:password:v1-rc.0",
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0",
+            "urn:qauth:ia:password_reset:v1-rc.0"
+          ],
+          "qauth_interaction_params": {
+            "urn:qauth:ia:password:v1-rc.0": {},
+            "urn:qauth:ia:identifier:v1-rc.0": {},
+            "urn:qauth:ia:webauthn_get:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 300000,
+              "userVerification": "required"
+            },
+            "urn:qauth:ia:password_reset:v1-rc.0": {}
+          },
+          "qauth_interaction_error": "invalid_credentials"
+        },
+        "action": {
+          "type": "answer",
+          "step": "totp",
+          "code": "482913"
+        }
+      },
+      "expected": {
+        "error": "invalid_answer"
+      }
+    },
+    {
+      "id": "sign-in-with-a-mistyped-address",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": "203.0.113.7"
+        },
+        "steps": ["password", "totp"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "sign_in",
+          "scope": ["openid"],
+          "identifier": "alice@gmail"
+        }
+      },
+      "expected": {
+        "error": "invalid_format"
+      }
+    },
+    {
+      "id": "no-end-user-address",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://auth.example.com",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "end_user": {
+          "peer_address": null
+        },
+        "steps": ["password", "totp"],
+        "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        "nonce": "dGhyb3dhd2F5IG5vbmNlIG9mIDMyIGJ5dGVzIGxvbmc",
+        "action": {
+          "type": "sign_in",
+          "scope": ["openid"],
+          "identifier": "alice@example.com"
+        }
+      },
+      "expected": {
+        "error": "invalid_end_user"
+      }
+    }
+  ]
+}

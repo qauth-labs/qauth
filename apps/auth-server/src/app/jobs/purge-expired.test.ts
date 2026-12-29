@@ -8,18 +8,21 @@ import {
   type PurgeExpiredRepositories,
 } from './purge-expired';
 
+const NOW = 1_800_000_000_000;
+
 function repositories() {
   return {
     authorizationCodes: { deleteExpired: vi.fn(async () => 2) },
     refreshTokens: { deleteExpired: vi.fn(async () => 3) },
     emailVerificationTokens: { deleteExpired: vi.fn(async () => [{ id: 'a' }]) },
     oid4vpRequestStates: { deleteExpired: vi.fn(async () => 4) },
+    oauthClients: { deleteUnusedCimdClients: vi.fn(async () => 5) },
   };
 }
 
 function context(signal = new AbortController().signal) {
   const log = { info: vi.fn() };
-  return { signal, now: () => 0, log: log as unknown as FastifyBaseLogger, info: log.info };
+  return { signal, now: () => NOW, log: log as unknown as FastifyBaseLogger, info: log.info };
 }
 
 describe('purge-expired', () => {
@@ -31,16 +34,21 @@ describe('purge-expired', () => {
     expect(job.intervalMs).toBe(PURGE_EXPIRED_INTERVAL_MS);
   });
 
-  it('deletes the expired rows of the four tables and logs how many', async () => {
+  it('deletes the expired rows and the unused CIMD clients, and logs how many', async () => {
     const repos = repositories();
     const job = createPurgeExpiredJob(repos as unknown as PurgeExpiredRepositories);
     const ctx = context();
 
     await job.run(ctx);
 
-    for (const repository of Object.values(repos)) {
+    const { oauthClients, ...expiring } = repos;
+    for (const repository of Object.values(expiring)) {
       expect(repository.deleteExpired).toHaveBeenCalledOnce();
     }
+    // A CIMD client that obtained no token within a day.
+    expect(oauthClients.deleteUnusedCimdClients).toHaveBeenCalledExactlyOnceWith(
+      NOW - 24 * 60 * 60_000
+    );
     expect(ctx.info).toHaveBeenCalledWith(
       {
         deleted: {
@@ -48,6 +56,7 @@ describe('purge-expired', () => {
           refresh_tokens: 3,
           email_verification_tokens: 1,
           oid4vp_request_states: 4,
+          oauth_clients: 5,
         },
       },
       'expired rows purged'
@@ -68,5 +77,6 @@ describe('purge-expired', () => {
     expect(repos.refreshTokens.deleteExpired).not.toHaveBeenCalled();
     expect(repos.emailVerificationTokens.deleteExpired).not.toHaveBeenCalled();
     expect(repos.oid4vpRequestStates.deleteExpired).not.toHaveBeenCalled();
+    expect(repos.oauthClients.deleteUnusedCimdClients).not.toHaveBeenCalled();
   });
 });

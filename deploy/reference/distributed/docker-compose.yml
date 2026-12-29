@@ -103,7 +103,7 @@ x-qauth-signer-client: &qauth-signer-client
 
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_DB: qauth
       # The owner of the tables: only the migration runner connects as it.
@@ -125,7 +125,7 @@ services:
       retries: 20
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
@@ -140,7 +140,7 @@ services:
   # One login user per role (#498), made by scripts/create-db-users.sh. QAuth
   # creates no user; the migration runner below grants them.
   db-users:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     entrypoint: ['/bin/sh', '/scripts/create-db-users.sh']
     environment:
       PGHOST: postgres
@@ -312,9 +312,13 @@ services:
   # come from deploy/reference/proxy. Only proxy/site/ is this deployment's:
   # the upstreams, and the browser-session paths that go to the web nodes.
   proxy:
-    image: nginx:1.30-alpine
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    # IPv4 alone, as the reference configuration listens: Docker relays an IPv6
+    # client from the network's gateway, so every one of them would share one
+    # address, and so one rate limit. A QAUTH_HTTPS_PUBLISH of your own names an
+    # IPv4 address too, such as 0.0.0.0:8443; a port alone opens IPv6 as well.
     ports:
-      - '${QAUTH_HTTPS_PUBLISH:-443}:443'
+      - '${QAUTH_HTTPS_PUBLISH:-0.0.0.0:443}:443'
     volumes:
       - ../proxy/nginx.conf:/etc/nginx/nginx.conf:ro
       - ../proxy/qauth:/etc/nginx/qauth:ro

@@ -1,4 +1,5 @@
 import type { FastifyRequest, FastifyServerOptions } from 'fastify';
+import type PinoPretty from 'pino-pretty';
 
 import type { env as Env } from './env';
 
@@ -172,6 +173,9 @@ export const LOG_REDACTED_QUERY_PARAMETERS = [
   // for, or a token pasted where the inspector was meant. The search
   // operations refuse a token, but the request line is logged first.
   'q',
+  // The value the admin API's account list filters an attribute by: an email
+  // address, a name, or what any other profile field holds.
+  'attributeValue',
 ] as const;
 
 /**
@@ -210,12 +214,12 @@ export function percentEncodingTolerantPattern(name: string): string {
     );
   }
 
-  return [...name]
+  return Array.from(name)
     .map((character) => {
       // `.` is the one unreserved character with a meaning inside a pattern.
       const literal = character === '.' ? '\\.' : character;
       const hex = character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
-      const encoded = [...hex]
+      const encoded = Array.from(hex)
         .map((digit) => (/[A-F]/.test(digit) ? `[${digit}${digit.toLowerCase()}]` : digit))
         .join('');
 
@@ -284,6 +288,10 @@ export function censorLoggedQueryParameters(names: Iterable<string>): void {
  * id is a secret: with it the ceremony app's server reads the current step,
  * so it never reaches a log.
  *
+ * The handle of a wallet request object, the segment after `/oid4vp/request/`,
+ * is censored the same way: whoever holds it can fetch the signed request,
+ * with the sign-in's `state` and `nonce`, until it expires.
+ *
  * - Matched anywhere in the URL, so a path quoted inside a query value is
  *   censored too, and with each `/` plain or percent-encoded (`%2F`), as a
  *   `return_to` value carries one.
@@ -294,7 +302,7 @@ export function censorLoggedQueryParameters(names: Iterable<string>): void {
  */
 const SLASH = '(?:/|%2[Ff])';
 const INTERACTION_ID_IN_PATH_PATTERN = new RegExp(
-  `(${SLASH}(?:interaction${SLASH}v[1-9][0-9]*(?:-rc\\.(?:0|[1-9][0-9]*))?|ui${SLASH}interaction)${SLASH}(?:\\.?${SLASH})*)` +
+  `(${SLASH}(?:interaction${SLASH}v[1-9][0-9]*(?:-rc\\.(?:0|[1-9][0-9]*))?|ui${SLASH}interaction|oid4vp${SLASH}request)${SLASH}(?:\\.?${SLASH})*)` +
     `(?!(?:openapi\\.json|wallet)(?:${SLASH}|[?#&]|$))` +
     `(?:(?!%2[Ff])[^/?#&])+`,
   'g'
@@ -302,7 +310,8 @@ const INTERACTION_ID_IN_PATH_PATTERN = new RegExp(
 
 /**
  * Censor the value of every {@link LOG_REDACTED_QUERY_PARAMETERS} entry in a
- * request URL, and the interaction id of an Interaction API path
+ * request URL, and the interaction id of an Interaction API path or the handle
+ * of a wallet request object
  * ({@link INTERACTION_ID_IN_PATH_PATTERN}), leaving everything else
  * byte-for-byte as it was — including the spelling of the censored
  * parameter's name, encoded or not.
@@ -326,9 +335,9 @@ export function redactLoggedUrl(url: string): string {
   return keepsAnInteractionSegment(redacted) ? LOG_REDACT_CENSOR : redacted;
 }
 
-/** An Interaction API or ceremony page path prefix in a decoded URL, wherever it is. */
+/** An Interaction API, ceremony page or wallet request-object path prefix in a decoded URL, wherever it is. */
 const INTERACTION_PREFIX_ANYWHERE =
-  /\/(?:interaction\/v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?|ui\/interaction)\//g;
+  /\/(?:interaction\/v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?|ui\/interaction|oid4vp\/request)\//g;
 
 /** The segments an Interaction API path may hold besides the censored id. */
 const NAMED_INTERACTION_SEGMENTS: ReadonlySet<string> = new Set([
@@ -682,6 +691,11 @@ type ObservabilityEnvSubset = Pick<typeof Env, 'LOG_LEVEL' | 'LOG_PRETTY' | 'NOD
  * `pino-pretty` for human-readable local development. Production emits
  * structured JSON for log shippers.
  *
+ * `pino-pretty` formats in this process, not as a pino transport: a transport
+ * runs in a worker thread, from files a bundle does not have. It is loaded
+ * only when it is used, and only the development build holds it: the image
+ * does not (`external` in project.json).
+ *
  * Only `req` and `err` are overridden: Fastify merges these serializers OVER
  * its defaults, so `res` keeps theirs.
  *
@@ -703,14 +717,13 @@ export function buildLoggerOptions(env: ObservabilityEnvSubset): FastifyServerOp
     },
     ...(usePretty
       ? {
-          transport: {
-            target: 'pino-pretty',
-            options: {
-              colorize: true,
-              translateTime: 'SYS:standard',
-              ignore: 'pid,hostname',
-            },
-          },
+          stream: (require('pino-pretty') as typeof PinoPretty)({
+            colorize: true,
+            translateTime: 'SYS:standard',
+            ignore: 'pid,hostname',
+            // Written at once, so a boot that fails prints why before it exits.
+            sync: true,
+          }),
         }
       : {}),
   };

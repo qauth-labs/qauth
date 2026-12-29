@@ -7,7 +7,7 @@ import {
 } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 import { calculateJwkThumbprint } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { isZeroed, recordPrivateKeyExports } from '../testing/key-exports';
 import {
@@ -54,6 +54,7 @@ describe('prepareEnvironmentKeys — Ed25519', () => {
       { ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') } },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(key);
 
     const expectedJwk = createPublicKey(ED25519.publicKey).export({ format: 'jwk' });
     const thumbprint = await calculateJwkThumbprint(expectedJwk, 'sha256');
@@ -78,6 +79,7 @@ describe('prepareEnvironmentKeys — Ed25519', () => {
       { ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') } },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(key);
 
     const reimported = createPrivateKey({ key: key.material, format: 'der', type: 'pkcs8' });
     expect(reimported.equals(createPrivateKey(ED25519.privateKey))).toBe(true);
@@ -93,6 +95,7 @@ describe('prepareEnvironmentKeys — Ed25519', () => {
       },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(key);
 
     expect(key.variables).toEqual(['JWT_PRIVATE_KEY_PATH', 'JWT_PUBLIC_KEY']);
   });
@@ -151,6 +154,7 @@ describe('prepareEnvironmentKeys — P-384 (#1245)', () => {
       { ed25519: { privateKey: source(P384_PKCS8, 'JWT_PRIVATE_KEY') } },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(key);
 
     const expectedJwk = p384.publicKey.export({ format: 'jwk' });
     const thumbprint = await calculateJwkThumbprint(expectedJwk, 'sha256');
@@ -172,10 +176,12 @@ describe('prepareEnvironmentKeys — P-384 (#1245)', () => {
       { ed25519: { privateKey: source(P384_SEC1, 'JWT_PRIVATE_KEY') } },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(fromSec1);
     const [fromPkcs8] = await prepareEnvironmentKeys(
       { ed25519: { privateKey: source(P384_PKCS8, 'JWT_PRIVATE_KEY') } },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(fromPkcs8);
 
     expect(fromSec1.kid).toBe(fromPkcs8.kid);
     expect(fromSec1.material.equals(fromPkcs8.material)).toBe(true);
@@ -239,6 +245,7 @@ describe('prepareEnvironmentKeys — RS256', () => {
       },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(key);
 
     const expectedJwk = createPublicKey(RSA.publicKey).export({ format: 'jwk' });
     expect(key).toMatchObject({
@@ -255,6 +262,7 @@ describe('prepareEnvironmentKeys — RS256', () => {
       { rs256: { privateKey: source(RSA.privateKey, 'JWT_RS256_PRIVATE_KEY') } },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(key);
 
     expect(key.kid).toBe(key.thumbprint);
   });
@@ -267,6 +275,7 @@ describe('prepareEnvironmentKeys — RS256', () => {
       { rs256: { privateKey: source(pkcs1.toString(), 'JWT_RS256_PRIVATE_KEY') } },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(key);
 
     expect(Buffer.from(key.material)).toEqual(
       createPrivateKey(RSA.privateKey).export({ type: 'pkcs8', format: 'der' })
@@ -331,6 +340,7 @@ describe('prepareEnvironmentKeys — ML-DSA-65', () => {
       },
       { enabledSignatureAlgorithms: HYBRID_CAPABLE }
     );
+    assert.isDefined(key);
 
     const backend = getSignatureBackend('ML-DSA-65', HYBRID_CAPABLE);
     const pub = backend.exportKey(deriveMlDsaPublicKey(backend.importKey(SEED, 'private')));
@@ -364,6 +374,7 @@ describe('prepareEnvironmentKeys — ML-DSA-65', () => {
       { mlDsa: { seed: source(`${SEED}=`, 'JWT_MLDSA_PRIVATE_KEY') } },
       { enabledSignatureAlgorithms: HYBRID_CAPABLE }
     );
+    assert.isDefined(padded);
     expect(padded.material).toEqual(Buffer.from(SEED, 'base64url'));
 
     const error = await refusal(
@@ -394,10 +405,12 @@ describe('prepareEnvironmentKeys — cookie secret', () => {
       { cookieSecret: source(secret, 'SESSION_COOKIE_SECRET') },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(first);
     const [second] = await prepareEnvironmentKeys(
       { cookieSecret: source(secret, 'SESSION_COOKIE_SECRET') },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
+    assert.isDefined(second);
 
     expect(first).toMatchObject({
       purpose: 'cookie_hmac',
@@ -425,6 +438,7 @@ describe('prepareEnvironmentKeys — OID4VP verifier key (#546)', () => {
         { oid4vpRequestSigning: { privateKey: source(pem, VARIABLE) } },
         { enabledSignatureAlgorithms: ED25519_ONLY }
       );
+      assert.isDefined(key);
 
       const jwk = publicKey.export({ format: 'jwk' });
       const thumbprint = await calculateJwkThumbprint(jwk as never, 'sha256');

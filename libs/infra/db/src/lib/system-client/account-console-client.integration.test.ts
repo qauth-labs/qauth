@@ -10,6 +10,7 @@
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -89,7 +90,7 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
       clientId: 'account-console',
       firstPartyChanged: true,
     });
-    const created = await row(realmId);
+    const created = defined(await row(realmId));
     expect(created).toMatchObject({
       name: 'Account console',
       audience: ['urn:qauth:aud:account:v1-rc.1'],
@@ -121,7 +122,7 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
   it('changes nothing on a second run, and brings a row changed by hand back, keeping its suspension', async () => {
     const realmId = await realm('master');
     await provisionAccountConsoleClient(db(), 'master', SPEC);
-    const first = await row(realmId);
+    const first = defined(await row(realmId));
 
     expect(await provisionAccountConsoleClient(db(), 'master', SPEC)).toMatchObject({
       status: 'unchanged',
@@ -157,8 +158,8 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
       })
     );
     await provisionAccountConsoleClient(db(), 'master', SPEC);
-    expect((await row(realmId, 'system')).audience).toEqual(['urn:qauth:aud:developer:v1-rc.1']);
-    expect((await row(realmId)).audience).toEqual(['urn:qauth:aud:account:v1-rc.1']);
+    expect((await row(realmId, 'system'))?.audience).toEqual(['urn:qauth:aud:developer:v1-rc.1']);
+    expect((await row(realmId))?.audience).toEqual(['urn:qauth:aud:account:v1-rc.1']);
   });
 
   it('reports a realm that does not exist, and writes nothing', async () => {

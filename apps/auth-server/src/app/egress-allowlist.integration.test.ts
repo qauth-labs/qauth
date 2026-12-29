@@ -305,7 +305,7 @@ describe('the egress allowlist (real containers)', () => {
           `${ISSUER}/client.json`,
           await defaultRealmCimdPolicy(app)
         )
-      ).rejects.toMatchObject({ errorDescription: expect.stringContaining('CIMD fetch blocked') });
+      ).rejects.toMatchObject({ detail: expect.stringContaining('CIMD fetch blocked') });
       await expect(fetchClientJwkSet(app, `${ISSUER}/jwks`)).rejects.toMatchObject({
         errorDescription: expect.stringContaining('client jwks_uri fetch blocked'),
       });

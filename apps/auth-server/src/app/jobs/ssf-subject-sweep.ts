@@ -6,9 +6,9 @@ import { defineJob, type JobDefinition } from './job-runner';
 export const SSF_SUBJECT_SWEEP_JOB_NAME = 'ssf-subject-sweep';
 
 /**
- * How often the sweep runs: hourly. A user subject outlives its relation by
- * at most this much, plus the time the events about the user take to be
- * delivered. It is a constant, not a setting: the sweep needs no grace of its
+ * How often the sweep runs: hourly. A stream hears of new events about a user
+ * for at most this much after the relation ended, plus the time the fan-out
+ * takes; the subject's row stays until the queued ones are delivered. It is a constant, not a setting: the sweep needs no grace of its
  * own, since it waits for the fan-out and the deliveries rather than for a
  * time.
  */
@@ -35,7 +35,9 @@ export const SSF_SUBJECT_SWEEP_ROLE = 'api';
  * disabled or deleted) and no event about the user can still reach the
  * stream: every such event has been fanned out, and none of the stream's
  * deliveries about the user is pending. So the withdrawal's own SET, sent
- * as CAEP `token-claims-change`, still goes out before the subject ends.
+ * as CAEP `token-claims-change`, still goes out before the subject is deleted.
+ * While a delivery is pending, on a paused stream say, the sweep only marks the
+ * subject ended, and no new event about the user is queued.
  *
  * Nothing is deleted where the relation ends: a withdrawal and its event
  * commit together, and the subject outlives them by at least the delivery.

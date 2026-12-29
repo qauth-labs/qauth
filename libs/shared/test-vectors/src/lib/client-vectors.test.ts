@@ -1,6 +1,6 @@
 import { createPrivateKey, createPublicKey, sign, verify, type webcrypto } from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 import { loadVectors } from './load';
 
@@ -101,6 +101,9 @@ describe('client/private-key-jwt vectors', () => {
     const dsaEncoding = alg === 'ES256' ? 'ieee-p1363' : undefined;
     const signature = sign(digest, Buffer.from(signingInput), { key: privateKey, dsaEncoding });
     const [h, c, s] = `${signingInput}.${signature.toString('base64url')}`.split('.');
+    assert.isDefined(h);
+    assert.isDefined(c);
+    assert.isDefined(s);
     const verifies = verify(
       DIGESTS[decode(h).alg] ?? null,
       Buffer.from(`${h}.${c}`),

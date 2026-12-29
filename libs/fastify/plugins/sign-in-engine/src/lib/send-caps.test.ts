@@ -1,4 +1,5 @@
 import { SEND_CAP_POLICY } from '@qauth-labs/server-sign-in-engine';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -46,6 +47,7 @@ const request = {
   realmId: REALM,
   addressHmac: 'address-hmac',
   knownIp: false,
+  knownNetwork: false,
   afterFirstFactor: false,
 };
 
@@ -55,6 +57,7 @@ describe('createRedisSendCaps (#637)', () => {
       [['send', 0], { kind: 'send', passUsed: false }],
       [['send', 1], { kind: 'send', passUsed: true }],
       [['quiet'], { kind: 'quiet' }],
+      [['quiet', 'ceiling', 1], { kind: 'quiet', tier: 'ceiling', alert: true }],
       [
         ['refused', 'ceiling', 3_600_000, 1],
         { kind: 'refused', tier: 'ceiling', retryAfterMs: 3_600_000, alert: true },
@@ -75,6 +78,7 @@ describe('createRedisSendCaps (#637)', () => {
     ['send'],
     [['refused', 'nowhere', 1, 0]],
     [['refused', 'ceiling', 'x', 0]],
+    [['quiet', 'nowhere', 0]],
     [['go']],
   ])('refuses a reply out of shape (%j), so the round fails closed', async (reply) => {
     const store = createRedisSendCaps(fakeRedis(reply), { now: () => NOW });
@@ -91,7 +95,7 @@ describe('createRedisSendCaps (#637)', () => {
       passHash: mailPassHash('p'.repeat(43)),
     });
 
-    const [{ keys, args }] = redis.calls;
+    const { keys, args } = defined(redis.calls[0]);
     expect(keys).toHaveLength(8);
     for (const key of keys) expect(key.startsWith(`send-caps:{${REALM}}:`)).toBe(true);
     expect(keys.join(' ')).not.toContain('first-party-app');
@@ -100,7 +104,7 @@ describe('createRedisSendCaps (#637)', () => {
     expect(keys[4]).toBe(sendCapKey(REALM, 'ceiling', 'address-hmac'));
     expect(keys[6]).toBe(sendCapKey(REALM, 'pass', mailPassHash('p'.repeat(43))));
     expect(args[0]).toBe(NOW);
-    expect(args[2]).toBe('11001');
+    expect(args[2]).toBe('1100100');
     expect(args.slice(3)).toEqual([
       SEND_CAP_POLICY.endUserIp.limit,
       SEND_CAP_POLICY.endUserIp.windowMs,
@@ -123,9 +127,14 @@ describe('createRedisSendCaps (#637)', () => {
 
   it('sets the flags of a known IP after a first factor', async () => {
     const redis = fakeRedis();
-    await createRedisSendCaps(redis).reserve({ ...request, knownIp: true, afterFirstFactor: true });
+    await createRedisSendCaps(redis).reserve({
+      ...request,
+      knownIp: true,
+      knownNetwork: true,
+      afterFirstFactor: true,
+    });
 
-    expect(redis.calls[0]?.args[2]).toBe('00110');
+    expect(redis.calls[0]?.args[2]).toBe('0011001');
   });
 
   it('refuses a key part that could splice another key', async () => {

@@ -12,12 +12,13 @@
  */
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { NewRealmKey, RealmKeysRepository } from '../../types';
-import { realms } from '../schema';
+import { realmKeyDenylist, realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 import { createRealmKeysRepository } from './realm-keys.repository';
 import {
@@ -26,7 +27,8 @@ import {
 } from './realm-public-keys.repository';
 
 const PUBLIC_JWK = { kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
-const PUBLISH_AT = 1_800_000_000_000;
+/** Far ahead, so what a test dates by it is never past the denylist's window. */
+const PUBLISH_AT = 4_000_000_000_000;
 
 describe('realm_keys integration (real Postgres)', () => {
   let ctx: IntegrationDb | undefined;
@@ -66,6 +68,7 @@ describe('realm_keys integration (real Postgres)', () => {
       .insert(realms)
       .values({ name: `realm-${Math.random().toString(36).slice(2)}` })
       .returning({ id: realms.id });
+    assert.isDefined(realm);
     return realm.id;
   }
 
@@ -608,7 +611,7 @@ describe('realm_keys integration (real Postgres)', () => {
             [`qauth:realm-keys:${id}`]
           );
           await client.query('ROLLBACK');
-          return rows[0].free;
+          return defined(rows[0]).free;
         } finally {
           client.release();
         }
@@ -683,8 +686,8 @@ describe('realm_keys integration (real Postgres)', () => {
       const page = await keys.listByKekRef('kek-old', null, 2);
       const byId = [first, second, retired].sort((a, b) => (a.id < b.id ? -1 : 1));
       expect(page).toEqual(byId.slice(0, 2).map(({ id, realmId, kid }) => ({ id, realmId, kid })));
-      await expect(keys.listByKekRef('kek-old', page[1].id, 2)).resolves.toEqual([
-        { id: byId[2].id, realmId: byId[2].realmId, kid: byId[2].kid },
+      await expect(keys.listByKekRef('kek-old', defined(page[1]).id, 2)).resolves.toEqual([
+        { id: defined(byId[2]).id, realmId: defined(byId[2]).realmId, kid: defined(byId[2]).kid },
       ]);
     });
 
@@ -874,7 +877,7 @@ describe('realm_keys integration (real Postgres)', () => {
 
     it('markCompromised ends a key at once, unpublishes it and denies its kid, whatever its status (#551)', async () => {
       const realmId = await seedRealm();
-      const publicRepo = createRealmPublicKeysRepository(ctx!.database.db);
+      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
       const active = await keys.create({
         key: keyRow(realmId, { publishAt: PUBLISH_AT, activateAt: PUBLISH_AT }),
         publicJwk: PUBLIC_JWK,
@@ -949,7 +952,7 @@ describe('realm_keys integration (real Postgres)', () => {
     });
 
     it('gives up a denylist read stuck behind a lock, freeing its connection (#551)', async () => {
-      const publicRepo = createRealmPublicKeysRepository(ctx!.database.db);
+      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
       const holder = await pool().connect();
       try {
         await holder.query('BEGIN');
@@ -972,7 +975,7 @@ describe('realm_keys integration (real Postgres)', () => {
 
     it('keeps a denied kid with no key behind it, and drops it with the realm', async () => {
       const realmId = await seedRealm();
-      const publicRepo = createRealmPublicKeysRepository(ctx!.database.db);
+      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
       const key = await keys.create({
         key: keyRow(realmId, { purpose: 'webhook_signing', scopeId: 'sub-1' }),
       });
@@ -980,8 +983,52 @@ describe('realm_keys integration (real Postgres)', () => {
       await keys.deleteByScope(realmId, 'webhook_signing', 'sub-1');
       expect((await publicRepo.listDenied()).map((row) => row.kid)).toEqual([key.kid]);
 
-      await ctx!.database.db.delete(realms).where(eq(realms.id, realmId));
+      await defined(ctx).database.db.delete(realms).where(eq(realms.id, realmId));
       expect(await publicRepo.listDenied()).toEqual([]);
+    });
+
+    it('lists a denied kid while a node may still hold its key, and counts the retirements since a time', async () => {
+      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
+      const realmId = await seedRealm();
+      const other = await seedRealm();
+      const now = Date.now();
+      const day = 86_400_000;
+      const retire = async (realm: string, at: number) => {
+        const key = await keys.create({
+          key: keyRow(realm, { publishAt: at - day }),
+          publicJwk: PUBLIC_JWK,
+        });
+        await keys.markCompromised(realm, key.kid, at);
+        return key.kid;
+      };
+      const old = await retire(realmId, now - 31 * day);
+      const recent = await retire(realmId, now - 29 * day);
+      const today = await retire(realmId, now);
+      await retire(other, now);
+
+      const denied = (await publicRepo.listDenied()).filter((row) => row.realmId === realmId);
+      expect(denied.map(({ kid }) => kid).sort()).toEqual([recent, today].sort());
+
+      // A denied kid whose key is not marked compromised stays, whatever its age.
+      const revived = await keys.create({
+        key: keyRow(realmId, { publishAt: now }),
+        publicJwk: PUBLIC_JWK,
+      });
+      await defined(ctx)
+        .database.db.insert(realmKeyDenylist)
+        .values({
+          realmId,
+          kid: revived.kid,
+          purpose: 'token_signing',
+          algorithm: 'EdDSA',
+          deniedAt: now - 400 * day,
+        });
+      const kids = (await publicRepo.listDenied()).map(({ kid }) => kid);
+      expect(kids).toContain(revived.kid);
+      expect(kids).not.toContain(old);
+
+      expect(await publicRepo.countRetirementsSince(realmId, now - day)).toBe(1);
+      expect(await publicRepo.countRetirementsSince(realmId, now - 30 * day)).toBe(2);
     });
 
     it('deleteByScope removes one scope and its public rows, and nothing else', async () => {
@@ -1015,12 +1062,14 @@ describe('realm_keys integration (real Postgres)', () => {
           .sort()
       );
       expect(await keys.listByRealm(otherRealm)).toHaveLength(1);
-      expect((await keys.listPublicByRealm(realmId)).map((key) => key.kid)).toEqual([kept[1].kid]);
+      expect((await keys.listPublicByRealm(realmId)).map((key) => key.kid)).toEqual([
+        defined(kept[1]).kid,
+      ]);
 
       // The provider's keys go the same way, with their public rows.
       await expect(
         keys.deleteByScope(realmId, 'upstream_client_assertion', 'sub-1')
-      ).resolves.toEqual([kept[1].kid]);
+      ).resolves.toEqual([defined(kept[1]).kid]);
       await expect(keys.listPublicByRealm(realmId)).resolves.toEqual([]);
       await expect(keys.deleteByScope(realmId, 'webhook_signing', 'sub-1')).resolves.toEqual([]);
     });

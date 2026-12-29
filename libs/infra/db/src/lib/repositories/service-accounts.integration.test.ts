@@ -14,8 +14,9 @@
  */
 import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { oauthClients, realms, serviceAccounts, userCredentials, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -62,6 +63,7 @@ describe('service accounts (real Postgres, #522)', () => {
       .insert(realms)
       .values({ name, isOperator })
       .returning({ id: realms.id });
+    assert.isDefined(row);
     return row.id;
   }
 
@@ -218,6 +220,7 @@ describe('service accounts (real Postgres, #522)', () => {
       .insert(users)
       .values({ realmId: tenant })
       .returning({ id: users.id });
+    assert.isDefined(stranger);
     // A client of no service account yet, so the unique client id answers
     // nothing and the foreign key is what refuses the row.
     const [spare] = await db()
@@ -230,6 +233,7 @@ describe('service accounts (real Postgres, #522)', () => {
         redirectUris: [],
       })
       .returning({ id: oauthClients.id });
+    assert.isDefined(spare);
     // The account of another realm: the composite foreign key refuses it.
     await expect(
       pool.query(
@@ -242,6 +246,7 @@ describe('service accounts (real Postgres, #522)', () => {
       .insert(users)
       .values({ realmId: operator })
       .returning({ id: users.id });
+    assert.isDefined(local);
     await expect(
       pool.query(
         `INSERT INTO service_accounts (realm_id, name, user_id, client_id) VALUES ($1, 'y', $2, $3)`,
@@ -291,7 +296,7 @@ describe('service accounts (real Postgres, #522)', () => {
 
     const before = Date.now();
     await repository.setEnabled(operator, serviceAccount.id, false);
-    const disabled = await account();
+    const disabled = defined(await account());
     expect(disabled.enabled).toBe(false);
     expect(disabled.notValidBefore).toBeGreaterThanOrEqual(before - 1000);
 
@@ -315,12 +320,15 @@ describe('service accounts (real Postgres, #522)', () => {
       .insert(users)
       .values({ realmId: operator })
       .returning({ id: users.id });
+    assert.isDefined(person);
     const before = Date.now();
     await expect(repository.endTokensOfClient(operator, client.id)).resolves.toBe(1);
     const [ended] = await db().select().from(users).where(eq(users.id, userId));
+    assert.isDefined(ended);
     expect(ended.enabled).toBe(true);
     expect(ended.notValidBefore).toBeGreaterThanOrEqual(before - 1000);
     const [untouched] = await db().select().from(users).where(eq(users.id, person.id));
+    assert.isDefined(untouched);
     expect(untouched.notValidBefore).toBeNull();
     // A client no service account binds, or another realm's: nothing moves.
     const [spare] = await db()
@@ -333,6 +341,7 @@ describe('service accounts (real Postgres, #522)', () => {
         redirectUris: [],
       })
       .returning({ id: oauthClients.id });
+    assert.isDefined(spare);
     await expect(repository.endTokensOfClient(operator, spare.id)).resolves.toBe(0);
     const other = await realm('other', false);
     await expect(repository.endTokensOfClient(other, client.id)).resolves.toBe(0);
@@ -356,6 +365,7 @@ describe('service accounts (real Postgres, #522)', () => {
       .insert(users)
       .values({ realmId: operator })
       .returning({ id: users.id });
+    assert.isDefined(person);
     await expect(
       pool.query('UPDATE users SET is_service_account = true WHERE id = $1', [person.id])
     ).rejects.toMatchObject({ constraint: 'users_service_account_permanent' });

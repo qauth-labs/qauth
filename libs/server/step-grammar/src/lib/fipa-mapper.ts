@@ -196,11 +196,12 @@ function refuseContext(error: z.ZodError, at: string): never {
 }
 
 /** What the endpoint presents for an offer: the steps it names, required first, or nothing. */
+type PresentedStep = { readonly step: FipaStepName; readonly params: unknown };
 type Presented =
   | { readonly redirect: true }
   | {
       readonly redirect: false;
-      readonly steps: readonly { readonly step: FipaStepName; readonly params: unknown }[];
+      readonly steps: readonly [PresentedStep, ...PresentedStep[]];
       readonly error?: StepErrorCode;
     };
 
@@ -300,7 +301,9 @@ export function createFipaMapper(config: FipaTransportConfig): FipaMapper {
     if ((NEVER_REDIRECTED as readonly StepName[]).includes(current.step)) {
       throw new StepMappingError('not_negotiated', current.step);
     }
-    if (!read.required && alternatives.length > 0) return { redirect: false, steps: alternatives };
+    const [first, ...others] = alternatives;
+    if (!read.required && first !== undefined)
+      return { redirect: false, steps: [first, ...others] };
     return { redirect: true };
   };
 
@@ -347,7 +350,7 @@ export function createFipaMapper(config: FipaTransportConfig): FipaMapper {
           error: 'insufficient_authorization',
           iss: issuer,
           auth_session: authSession.data,
-          interaction_type_required: types[0],
+          interaction_type_required: STEP_URNS[presented.steps[0].step],
           qauth_interaction_types_offered: types,
           qauth_interaction_params: params,
           ...(presented.error === undefined
