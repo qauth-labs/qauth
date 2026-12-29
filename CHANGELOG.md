@@ -1400,6 +1400,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`apps/ui-checks/README.md`, "The state gallery"). A flow whose binding names
   `gallery.baseline` is held to the pictures there. Only the fixture page's does,
   so the apps' pages add no screenshots to the repository.
+- **CI takes the state gallery and keeps its pictures** ([#1633], ADR-021 §3,
+  ADR-020 §5). When a change touches a graph or the UI checks, the
+  `ui-checks-replay` job runs `ui-checks:gallery` after the replay, on the flows
+  whose gallery passes whole: the fixture page's so far. It fails on a state that
+  is not reached and on a capture that is not its baseline any more, and names
+  the graph and the state in the job summary. The artifact `graphs-gallery` has
+  the captures, the accessibility findings and, for a capture that changed, the
+  expected picture and the difference. A pull request from a fork gets no
+  gallery, and the summary says so.
 - **The graphs mark every action that opens a destructive question** ([#561],
   ADR-020 §5, ADR-021 §2). The buttons that open the question or the review of
   such an action are `intent: destructive` in 36 graphs, so `graphs:check` fails
@@ -11452,6 +11461,7 @@ token carries; see Changed.
 [#1599]: https://github.com/qauth-labs/qauth/issues/1599
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
+[#1633]: https://github.com/qauth-labs/qauth/issues/1633
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
