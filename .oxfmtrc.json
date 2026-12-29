@@ -3,11 +3,12 @@
   // The options of the former .prettierrc, as `oxfmt --migrate prettier`
   // carried them over. Oxfmt formats JS and TS itself and every other type
   // Prettier formatted (JSON, YAML, Markdown, MDX, CSS) through the Prettier
-  // printers it bundles, so the same files are formatted as before.
+  // printers it bundles, so the same files are formatted as before. Only
+  // `printWidth` differs: it was 100 (#1561).
   "semi": true,
   "trailingComma": "es5",
   "singleQuote": true,
-  "printWidth": 100,
+  "printWidth": 80,
   "tabWidth": 2,
   "useTabs": false,
   "arrowParens": "always",
