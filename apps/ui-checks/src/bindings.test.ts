@@ -86,7 +86,10 @@ describe('the flows a browser replay walks', () => {
       'graphs/bindings/apps.binding.yaml',
     ]);
     expect(Object.keys(binding.apps)).toContain('accountConsole');
-    expect(Object.keys(binding.events)).toEqual(['DONE', 'FAIL.server']);
+    // delurio holds this request while it looks at the state; a stub told to hold it too would never answer.
+    expect(binding.states['pending']?.call).toBeDefined();
+    expect(binding.events).toEqual({});
+    expect(binding.scenarios['person']?.setup).toEqual([]);
   });
 
   it('open the app each names, which the replay starts', () => {

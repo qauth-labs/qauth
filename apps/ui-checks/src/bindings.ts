@@ -47,7 +47,28 @@ const bindingSchema = z.looseObject({
     .default({}),
   events: z.record(z.string(), z.array(actionSchema)).default({}),
   states: z
-    .record(z.string(), z.looseObject({ text: z.string().optional() }))
+    .record(
+      z.string(),
+      z.looseObject({
+        text: z.string().optional(),
+        /** The request the state waits for, and how it fails on the way through each `FAIL.<class>`. */
+        call: z
+          .union([
+            z.string(),
+            z.looseObject({ url: z.string(), method: z.string().optional() }),
+          ])
+          .optional(),
+        fail: z
+          .record(
+            z.string(),
+            z.union([
+              z.string(),
+              z.looseObject({ status: z.number().optional() }),
+            ])
+          )
+          .optional(),
+      })
+    )
     .default({}),
   scenarios: z
     .record(

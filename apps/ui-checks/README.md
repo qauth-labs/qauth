@@ -251,9 +251,10 @@ answers each action of a domain graph that has a `route`:
 | `fail` | A problem document: a refusal of the action with its status, or a 500 where no code is given | `control.ts fail Consent.revoke not_found` |
 | `hold` | Nothing, until `control.ts release` answers it, or `release --fail <code>` fails it          | `control.ts hold Consent.revoke`           |
 
-A binding runs these commands: `hold` in a scenario's `setup`, so the state that invokes the action
-stays on the screen, and `release` in the events `DONE` and `FAIL.<class>`. `release` waits up to ten
-seconds for a request that is still on its way, and the action stays on hold for the next one.
+A binding can run these commands, in a scenario's `setup` for one. `release` waits up to ten seconds for a
+request that is still on its way, and the action stays on hold for the next one. A request the browser itself
+makes needs no `hold`: the state's `call` names it, and delurio holds it while it checks the screen, then asks
+for the answer before it goes on, so an action on hold as well is never answered.
 
 It is a server and not a route in the browser, since the consoles call their API from their own
 server. Started alone, it runs until it is stopped:

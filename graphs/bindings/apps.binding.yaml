@@ -7,8 +7,7 @@
 # front of it a proxy that sends the session of a person already signed in, and behind it a fake realm. Nothing here
 # reaches a real server. The flows of the auth server itself extend server.binding.yaml instead (#565).
 #
-# A flow whose server steps the effect stub holds extends effects.binding.yaml, which adds those events: a binding may
-# name only events its flow has, and a flow of the ceremony app has neither.
+# A flow whose server steps the effect stub answers extends effects.binding.yaml, which adds what the stub answers with.
 schema: delurio-graph/0
 kind: binding
 root: ../.. # the repository's root, where the commands run

@@ -1,8 +1,7 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 
 import {
   catalogWords,
@@ -13,7 +12,13 @@ import {
   type UiNode,
 } from '@delurio/cli/graph';
 import { cover, type CoverPath, Model } from '@delurio/cli/model';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from '@playwright/test';
 
 import { readDomain } from '../effect-stub/operations.ts';
 import { type EffectStub, startEffectStub } from '../effect-stub/server.ts';
@@ -25,9 +30,9 @@ import {
   startFixture,
 } from '../fixtures/replay/server.ts';
 import { runAxe } from '../src/axe.ts';
-import { type Action, readBinding } from '../src/bindings.ts';
+import { readBinding } from '../src/bindings.ts';
 import { COLOR_SCHEMES } from '../src/page.ts';
-import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
+import { UI_CHECKS_ROOT } from '../src/registry.ts';
 
 /**
  * outside replay: delurio's engine runs at delur.io, for a project there, and takes no pull request
@@ -37,9 +42,9 @@ import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
  * The fixture page (fixtures/replay/page.html) walked through its binding, and three broken copies
  * that must fail; and the three copies the state gallery is for (#567), which hold what the gallery must
  * find and nothing else. delurio says what to walk (`cover`), what each state shows and where the focus
- * goes, all from its published module; this file presses the buttons, runs the binding's own
- * commands on the effect stub, and compares. It reads of a graph and a binding only what this
- * fixture uses.
+ * goes, all from its published module; this file presses the buttons, holds the request the binding
+ * names until the screen that waits for it is checked, as delurio does, and compares. The effect stub
+ * answers it. It reads of a graph and a binding only what this fixture uses.
  */
 const FLOW = join(UI_CHECKS_ROOT, 'fixtures/replay/graphs/revoke-consent');
 const DOMAIN = join(UI_CHECKS_ROOT, 'fixtures/replay/graphs/domain');
@@ -48,7 +53,6 @@ const model = new Model(graph.flow);
 const { binding } = readBinding(join(FLOW, 'binding.yaml'));
 const PATHS = cover(model, 'all').paths;
 const COMPARE = { timeout: 3_000 };
-const run = promisify(execFile);
 
 /** The binding's strings: `{fixture}` and `{stub.examples.<entity>.<field>}`. */
 function filled(
@@ -67,18 +71,32 @@ function filled(
   });
 }
 
-async function runActions(
-  actions: readonly Action[],
-  stub: EffectStub
-): Promise<void> {
-  for (const action of actions) {
-    const [command, ...args] = (action.run ?? []).map(String);
-    if (command === undefined) throw new Error('this walk only runs commands');
-    await run(command, args, {
-      cwd: WORKSPACE_ROOT,
-      env: { ...process.env, EFFECT_STUB_URL: stub.origin },
-    });
-  }
+/** Takes the event that ends the state: the request goes on to the page's server, or fails as the binding says. */
+type EndCall = (event: string) => Promise<void>;
+
+/** Holds the request the state waits for (its `call`), from before it is made; undefined for a state that names none. */
+async function holdCall(
+  page: Page,
+  state: string
+): Promise<EndCall | undefined> {
+  const { call, fail } = binding.states[state] ?? {};
+  if (call === undefined) return undefined;
+  if (typeof call === 'string')
+    throw new Error(`${state}: a call has a method`);
+  let hold: (route: Route) => void = () => undefined;
+  const held = new Promise<Route>((resolve) => {
+    hold = resolve;
+  });
+  await page.route(call.url, (route) => hold(route), { times: 1 });
+  return async (event) => {
+    const route = await held;
+    expect(route.request().method(), `${state}: its call`).toBe(call.method);
+    if (event === 'DONE') return route.continue();
+    const failure = fail?.[event];
+    if (typeof failure !== 'object' || failure.status === undefined)
+      throw new Error(`${state}: the binding gives no status for ${event}`);
+    return route.fulfill({ status: failure.status });
+  };
 }
 
 /** The words of a node: its text, with the values ui.yaml's samples give. */
@@ -207,7 +225,6 @@ async function walk(
   const [context = []] = model.initials(path.start);
   let at: Situation = { state: graph.flow.initial, context, after: [] };
 
-  await runActions(scenario?.setup ?? [], stub);
   await page.goto(filled(scenario?.open ?? '', values));
   await checkScreen(
     page,
@@ -217,6 +234,7 @@ async function walk(
   );
   await onScreen?.(at);
 
+  let endCall: EndCall | undefined;
   for (const event of path.events) {
     const from = at;
     const step = model
@@ -227,9 +245,12 @@ async function walk(
     const pressed = Object.keys(graph.ui.nodes).find(
       (id) => graph.ui.nodes[id]?.emits === event && drawn(id, from)
     );
+    const endThis = endCall;
+    endCall = await holdCall(page, step.target);
     if (pressed !== undefined)
       await find(page, pressed)?.locator.click(COMPARE);
-    else await runActions(binding.events[event] ?? [], stub);
+    else if (endThis !== undefined) await endThis(event);
+    else throw new Error(`nothing makes ${event} happen in ${from.state}`);
 
     at = {
       state: step.target,

@@ -1,6 +1,10 @@
-# QAuth's UI apps on the effect stub (apps/ui-checks/effect-stub, #566), for the flows whose server steps end with DONE
-# or FAIL.server: the apps of apps.binding.yaml, what the stub answers with, and how each of the two events is made to
-# happen. A flow that has only one of them extends apps.binding.yaml and binds that one itself.
+# QAuth's UI apps on the effect stub (apps/ui-checks/effect-stub, #566), for the flows whose server steps it answers: the
+# apps of apps.binding.yaml, and what the stub answers with.
+#
+# How such a step is walked is the flow's own binding to say, at the state that invokes it (graphs/README.md, "A step the
+# server takes"): `call` names the request the page makes, which delurio holds until it has checked the screen and then
+# lets go, and `fail` how that request fails on a walk that needs it to. The stub is not told to hold it as well: delurio
+# asks for the answer before it goes on, so each would wait for the other.
 schema: delurio-graph/0
 kind: binding
 extends: apps.binding.yaml
@@ -10,13 +14,3 @@ root: ../..
 # starts, so a binding can name a value a page shows, as {stub.examples.Consent.appName}. The path is from `root`.
 data:
   stub: { json: dist/ui-checks/replay/effect-stub.json }
-
-# How a step the server takes ends. The effect stub (apps/ui-checks/effect-stub) holds the request of an action a
-# scenario's setup put on hold, `run: [node, apps/ui-checks/effect-stub/control.ts, hold, <action>]`, so the state that
-# invokes it can be checked while it waits. DONE lets it finish, FAIL.server fails it as a server that broke does. A flow
-# with a class of its own adds that event: `FAIL.gone: [{ run: [.., release, --fail, <the action's refusal>] }]`.
-events:
-  DONE:
-    - run: [node, apps/ui-checks/effect-stub/control.ts, release]
-  FAIL.server:
-    - run: [node, apps/ui-checks/effect-stub/control.ts, release, --fail, 5xx]
