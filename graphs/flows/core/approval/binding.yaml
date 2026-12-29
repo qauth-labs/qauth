@@ -1,0 +1,201 @@
+# The approval pages (apps/ceremony-app/src/screens/approval and the error page, #622) bound to their graph, for
+# delurio's browser replay (#568). What runs is the ceremony app's check server: the pages and their scripts are the
+# built app's, and a stub gives the server's answers (apps/ceremony-app/checks/interaction-stub.mts). So a walk here
+# proves the pages, and that the browser approves with a passkey, from the options it is given. What the server answers,
+# each exit included, is walked on the real one by apps/auth-server/src/app/approval.flow.integration.test.ts.
+#
+# A replay walks the way to each exit, so the step after a refused passkey, which no exit is behind alone, is not walked
+# here: apps/ui-checks holds its page. Nor is the reader's own request, which reaches the same exits as another admin's.
+schema: delurio-graph/0
+kind: binding
+flow: core.approval
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  # {ceremonyApp}, by the name its passkeys are for: an IP address is never a relying party's id.
+  passkeyApp: http://localhost:4430
+
+data:
+  # Not in the replay's folder, which CI keeps.
+  passkey: { json: dist/ui-checks/passkey.json }
+
+# The operation the stub's approval is for.
+samples:
+  id: keys.rotate
+  headline: Rotate the signing key signing-1
+  label: Retire the old key after
+  value: 7 days
+  before: 30 days
+  note: Rotating after the <b>incident</b> review. Approve before 18:00, please.
+  when: in 5 minutes
+  traceId: stub-api-trace
+
+scenarios:
+  # A second admin approves with a passkey.
+  approves:
+    given:
+      errorPage: named
+      session: held
+      factor: present
+      ids: wellFormed
+      approval: open
+      approver: eligible
+      more: 'no'
+      answer: approve
+      giving: given
+      result: approved
+    vars:
+      {
+        status: '/ui/error?code=approval_finished&trace_id=stub-api-trace&result=approved',
+        address: '/ui/interaction/YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV',
+        press: Approve with a passkey,
+      }
+    signIn: false
+    open: '{passkeyApp}/'
+    setup:
+      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+  # A second admin declines.
+  declines:
+    given:
+      errorPage: named
+      session: held
+      factor: present
+      ids: wellFormed
+      approval: open
+      approver: eligible
+      more: 'no'
+      answer: deny
+      giving: given
+      result: approved
+    vars:
+      {
+        status: '/ui/error?code=approval_finished&trace_id=stub-api-trace&result=approved',
+        address: '/ui/interaction/YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV',
+        press: Decline,
+      }
+    signIn: false
+    open: '{passkeyApp}/'
+    setup:
+      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+  # A link that cannot be used. The stub has no start, so the walk opens the address the server sends to.
+  refusedLink:
+    given:
+      errorPage: named
+      session: held
+      factor: present
+      ids: wellFormed
+      approval: unknown
+      approver: eligible
+      more: 'no'
+      answer: approve
+      giving: given
+      result: refused
+    vars:
+      {
+        status: '/ui/error?code=approval_refused&trace_id=stub-api-trace&signed_in=true',
+        address: '/ui/error?code=approval_refused&trace_id=stub-api-trace&signed_in=true',
+        press: Decline,
+      }
+    signIn: false
+    open: '{passkeyApp}/'
+  # A browser with no session.
+  signedOut:
+    given:
+      errorPage: named
+      session: absent
+      factor: present
+      ids: wellFormed
+      approval: open
+      approver: eligible
+      more: 'no'
+      answer: approve
+      giving: given
+      result: refused
+    vars:
+      {
+        status: '/ui/error?code=approval_refused&trace_id=stub-api-trace&signed_in=false',
+        address: '/ui/error?code=approval_refused&trace_id=stub-api-trace&signed_in=false',
+        press: Decline,
+      }
+    signIn: false
+    open: '{passkeyApp}/'
+  # The status page of an approval that ended as denied.
+  statusDenied:
+    given:
+      errorPage: named
+      session: held
+      factor: present
+      ids: malformed
+      approval: open
+      approver: eligible
+      more: 'no'
+      answer: approve
+      giving: given
+      result: denied
+    vars:
+      {
+        status: '/ui/error?code=approval_finished&trace_id=stub-api-trace&result=denied',
+        address: '/ui/error?code=approval_refused&trace_id=stub-api-trace&signed_in=true',
+        press: Decline,
+      }
+    signIn: false
+    open: '{passkeyApp}/'
+  # The status page of an approval that ended as cancelled.
+  statusCancelled:
+    given:
+      errorPage: named
+      session: held
+      factor: present
+      ids: malformed
+      approval: open
+      approver: eligible
+      more: 'no'
+      answer: approve
+      giving: given
+      result: cancelled
+    vars:
+      {
+        status: '/ui/error?code=approval_finished&trace_id=stub-api-trace&result=cancelled',
+        address: '/ui/error?code=approval_refused&trace_id=stub-api-trace&signed_in=true',
+        press: Decline,
+      }
+    signIn: false
+    open: '{passkeyApp}/'
+
+events:
+  START:
+    - goto: '{passkeyApp}{address}'
+  READ: [] # the ceremony page's own server reads the step
+  READ_PERSONAL: [] # the page's script reads the operation
+  # In a realm with an error page the status page is a redirect to it.
+  STATUS:
+    - goto: '{passkeyApp}{status}'
+
+states:
+  # A browser with an authenticator, which the passkey put in it brings. It is the one of no account.
+  showingStep:
+    url: '{passkeyApp}/ui/interaction/YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV'
+    before:
+      - WebAuthn.addCredential:
+          rpId: localhost
+          credentialId: '{passkey.credentialId}'
+          privateKey: '{passkey.privateKey}'
+          userHandle: '{passkey.userHandle}'
+
+nodes:
+  approvalPage: { role: main }
+  endPage: { role: main }
+  # The page's script reads the operation at once, so the page is never seen without it.
+  pendingNote:
+    {
+      skip: 'gone once the page has read the operation, before the check (apps/ui-checks/pages.json)',
+    }
+  # Disabled until the page has read the operation, which it has before the check: the walks press it.
+  approveButton:
+    {
+      skip: 'enabled once the operation is on the page, before the check (apps/ui-checks/pages.json)',
+    }
+  # The graph has "Approve with a passkey" disabled at the step, so a walk presses this one there, whatever the scenario
+  # decides: in the one that approves, it is the button the scenario names.
+  declineButton: { role: button, name: '{press}' }
