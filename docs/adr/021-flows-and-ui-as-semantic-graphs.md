@@ -438,8 +438,9 @@ delurio's checker must reject each of these edits:
 - `pending` loses its `FAIL` transition. An asynchronous effect would have no failure path.
 
 delurio's generated paths walk `idle → asking → idle`, `idle → asking → pending → revoked` and
-`idle → asking → pending → asking.error → pending → revoked`. The state gallery shows five screens:
-idle, asking, asking with an error, pending and revoked.
+`idle → asking → pending → asking.error → pending → revoked`. The state gallery shows each of the four
+states once, as the shortest way to it leaves the page: idle, asking, pending and revoked. Asking with an
+error is the same state, so the replay checks it and the gallery has no picture of it.
 
 ## Related
 

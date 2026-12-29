@@ -339,6 +339,16 @@ through the flow's binding and captured in light and dark, 360 and 1280 px wide 
 The run fails on a state that is not reached, on one the report leaves out, and on a capture that is not its
 baseline to the last pixel, and names the graph and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
 
+A state is captured once, on the shortest way to it: one that can show an error too has no picture of the error.
+A state that waits for the server is captured only where its binding names the request, which delurio holds
+while it looks. Without that the report leaves the state out:
+
+```yaml
+states:
+  pending:
+    call: { url: '**/revoke', method: POST }
+```
+
 **Which flows have baselines.** Those whose own binding names the folder, as the fixture page's does:
 
 ```yaml
