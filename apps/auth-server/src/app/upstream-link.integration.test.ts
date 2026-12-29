@@ -715,7 +715,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
     if (recovery) {
       if (engines === undefined) throw new Error('engines not built');
       const issued = await engines.recoveryCodes.issue({ realmId, userId });
-      if (issued === null) throw new Error('no set issued');
+      if (issued === null || issued === 'reset_since') throw new Error('no set issued');
       expect(await engines.recoveryCodes.confirm({ realmId, userId, setId: issued.setId })).toBe(
         true
       );

@@ -548,13 +548,13 @@ describe('createSessionsRepository', () => {
       );
 
       expect(ended?.session.id).toBe(SESSION_ID);
-      expect(ended?.client.clientId).toBe('rp');
+      expect(ended?.client?.clientId).toBe('rp');
       const verbs = statementsOf(queries).map((query) =>
         query.text.toLowerCase().split(' ').slice(0, 3).join(' ')
       );
       // No UPDATE of the session: it stays live for every other client.
       expect(verbs).toEqual([
-        'select "sessions"."id", "sessions"."realm_id",',
+        'select "id", "realm_id",',
         'delete from "session_clients"',
         'update "authorization_codes" set',
         'select "id", "realm_id",',
@@ -646,7 +646,7 @@ describe('createSessionsRepository', () => {
         'admin'
       );
 
-      expect(ended?.client.clientId).toBe('app');
+      expect(ended?.client?.clientId).toBe('app');
       expect(emit).not.toHaveBeenCalled();
     });
   });

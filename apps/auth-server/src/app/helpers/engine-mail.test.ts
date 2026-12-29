@@ -500,7 +500,9 @@ describe('the engine mail and its send caps (#637)', () => {
     const h = harness();
     const notices = createCappedMailer(h.deps).passwordDisabledNotices;
 
-    await notices.passwordDisabled({ realmId: REALM.id, userId: 'u', identifier: ADDRESS });
+    await expect(
+      notices.passwordDisabled({ realmId: REALM.id, userId: 'u', identifier: ADDRESS })
+    ).resolves.toBe(true);
 
     expect(h.claims).toEqual([
       `claim:password_disabled:id-${ADDRESS.length}`,
@@ -515,11 +517,14 @@ describe('the engine mail and its send caps (#637)', () => {
     ]);
 
     const claimed = harness({ claim: false });
-    await createCappedMailer(claimed.deps).passwordDisabledNotices.passwordDisabled({
-      realmId: REALM.id,
-      userId: 'u',
-      identifier: ADDRESS,
-    });
+    // Not sent by this call, and it says so: the caller records no notice.
+    await expect(
+      createCappedMailer(claimed.deps).passwordDisabledNotices.passwordDisabled({
+        realmId: REALM.id,
+        userId: 'u',
+        identifier: ADDRESS,
+      })
+    ).resolves.toBe(false);
     expect(claimed.sent).toEqual([]);
   });
 

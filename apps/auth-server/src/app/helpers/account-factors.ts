@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import {
   createRepositoryAccountDirectory,
+  type RecoveryCodeSet,
+  RecoveryCodesNotAdmittedError,
   type RepositoryRecoveryCodes,
   type TotpCredentials,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
@@ -18,7 +20,7 @@ import type { EngineMailer } from './engine-mail';
 import { createServerFactorPorts } from './factor-ports';
 import { ACCOUNT_PAGES_ENGINE_CLIENT_ID } from './interaction-record';
 import { createServerLadderParts } from './password-attempts';
-import { emitUserEvent } from './user-events';
+import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
  * THE AUTHENTICATOR APP AND THE RECOVERY CODES OF AN ACCOUNT (#844, #1109;
@@ -66,7 +68,7 @@ export const TOTP_ENROLMENT_RETRY_SECONDS = 5;
 /** The ports the account API's changes of these factors use. */
 export interface AccountFactors {
   readonly totp: TotpCredentials;
-  readonly recoveryCodes: RepositoryRecoveryCodes;
+  readonly recoveryCodes: RepositoryRecoveryCodes<EventTransaction>;
   /** Run `work` as `request`'s: a binding's event carries its trace id and client. */
   readonly forRequest: <T>(request: FastifyRequest, work: () => Promise<T>) => Promise<T>;
   /** The account as the sign-in engine reads it: claimed, its address, its factors. */
@@ -431,7 +433,7 @@ async function firstRecoveryCodes(
     if (status.issued && status.confirmed) return undefined;
     const set = await factors.forRequest(request, () => factors.recoveryCodes.issue(account));
     // A sign-in showed and confirmed one meanwhile: that set stands.
-    if (set === null) return undefined;
+    if (set === null || set === 'reset_since') return undefined;
     return await answeredSet(fastify, factors, owner, set);
   } catch (error) {
     fastify.log.error(
@@ -483,9 +485,14 @@ export async function readRecoveryCodeSummary(
     : { remaining: set.unused, issuedAt: set.issuedAt };
 }
 
+/** A credential row of an account, as the repository reads it. */
+type UserCredential = Awaited<
+  ReturnType<FastifyInstance['repositories']['userCredentials']['findAllByUserId']>
+>[number];
+
 /** The ports a regeneration uses: the hosted page's engines, or the account API's. */
 export interface RecoveryCodePorts {
-  readonly recoveryCodes: Pick<RepositoryRecoveryCodes, 'regenerate'>;
+  readonly recoveryCodes: Pick<RepositoryRecoveryCodes<EventTransaction>, 'regenerate'>;
   readonly forRequest: <T>(request: FastifyRequest, work: () => Promise<T>) => Promise<T>;
 }
 
@@ -498,33 +505,53 @@ export type RecoveryCodesResult =
 /**
  * Issue a new set of recovery codes (`account.recoveryCodes.regenerate`),
  * returned once: every code of the old set stops working, and the notice
- * goes out. The caller has checked a fresh sign-in with the strongest factor
+ * goes out. Whether the account may have one is decided in the transaction
+ * that writes the set, under the lock of the account's row and on the
+ * credentials it holds there: that it holds a second factor or a passkey, and
+ * `admit`, which throws to refuse. Both are asked before too, so a refusal
+ * costs no hashing. The caller has checked a fresh sign-in with the strongest factor
  * (and, on the page, the CSRF token), and answers the codes with
  * `Cache-Control: no-store`. The store writes the set itself, so
  * `user.recovery_codes_regenerated` is recorded right after it, naming the
  * client the change came through; a record that fails is logged, and the
  * codes are still answered: the old set is gone either way.
  *
- * The store keeps its own transaction, so the event cannot commit with the
- * set. The two-admin rule's record (#521) is written first, outside the
- * logged failure: a new set stops an admin approving for 7 days, and a record
- * that fails refuses the regeneration rather than leave the admin eligible.
+ * The two-admin rule's record (#521) commits with the set: a new set stops an
+ * admin approving for 7 days, and a record that fails refuses the
+ * regeneration rather than leave the admin eligible.
  */
 export async function regenerateRecoveryCodes(
   fastify: FastifyInstance,
   request: FastifyRequest,
   ports: RecoveryCodePorts,
-  owner: AccountOwner
+  owner: AccountOwner,
+  admit: (held: readonly UserCredential[]) => void = () => undefined
 ): Promise<RecoveryCodesResult> {
   const { realmId, userId } = owner;
-  const held = (await fastify.repositories.userCredentials.findAllByUserId(userId)).filter(
-    (row) => row.realmId === realmId
-  );
-  if (!held.some(isSecondFactor)) return { kind: 'conflict' };
-  await recordAdminSecurityChange(fastify, { realmId, accountId: userId }, 'credentials');
-  const set = await ports.forRequest(request, () =>
-    ports.recoveryCodes.regenerate({ realmId, userId })
-  );
+  const admitted = async (tx?: EventTransaction): Promise<boolean> => {
+    const held = (await fastify.repositories.userCredentials.findAllByUserId(userId, tx)).filter(
+      (row) => row.realmId === realmId
+    );
+    if (!held.some(isSecondFactor)) return false;
+    admit(held);
+    return true;
+  };
+  if (!(await admitted())) return { kind: 'conflict' };
+  let set: RecoveryCodeSet;
+  try {
+    set = await ports.forRequest(request, () =>
+      ports.recoveryCodes.regenerate({ realmId, userId }, async (tx) => {
+        if (!(await fastify.repositories.userCredentials.lockUser(realmId, userId, tx)))
+          return false;
+        if (!(await admitted(tx))) return false;
+        await recordAdminSecurityChange(fastify, { realmId, accountId: userId }, 'credentials', tx);
+        return true;
+      })
+    );
+  } catch (error) {
+    if (error instanceof RecoveryCodesNotAdmittedError) return { kind: 'conflict' };
+    throw error;
+  }
   try {
     await emitUserEvent(
       request,
@@ -548,9 +575,10 @@ export async function regenerateAnsweredRecoveryCodes(
   fastify: FastifyInstance,
   request: FastifyRequest,
   factors: AccountFactors,
-  owner: AccountOwner
+  owner: AccountOwner,
+  admit?: (held: readonly UserCredential[]) => void
 ): Promise<IssuedRecoveryCodes | 'conflict'> {
-  const result = await regenerateRecoveryCodes(fastify, request, factors, owner);
+  const result = await regenerateRecoveryCodes(fastify, request, factors, owner, admit);
   if (result.kind === 'conflict') return 'conflict';
   return (await answeredSet(fastify, factors, owner, result)) ?? 'conflict';
 }

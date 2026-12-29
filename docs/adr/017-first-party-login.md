@@ -1833,6 +1833,8 @@ refresh_tokens.authorization_code_id uuid NULL → authorization_codes(id) ON DE
   2026-12-27).
 - Every challenge code names a logout-only session that the mint writes in the code's transaction,
   since no browser holds one there (amended 2026-12-18, #665; #1144 for a registration or a reset).
+  It ends when `/oauth/revoke` leaves it no live refresh token, as a sign-out by its user
+  (amended 2026-12-28).
   A sign-in's is of kind `app_sign_in` and records the sign-in's `amr`, `auth_time` and upstream
   provider; a registration's or a reset's records none. The ID token carries its `sid`, the client
   is recorded on it for back-channel logout, and the refresh family the code starts is linked to it

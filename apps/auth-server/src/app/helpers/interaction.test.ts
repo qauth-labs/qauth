@@ -1094,7 +1094,7 @@ describe('the profile details of a sign-in its account no longer takes (#1506)',
   };
 
   /** A sign-in at the profile step, begun at `createdAt`, whose account goes by Ali. */
-  async function atProfile(createdAt: number) {
+  async function atProfile(createdAt: number, ownPasswordChange?: number) {
     const listForAccount = vi.fn(async () => [
       { key: 'nickname', source: 'self_reported', value: 'Ali', expiresAt: null },
     ]);
@@ -1121,6 +1121,7 @@ describe('the profile details of a sign-in its account no longer takes (#1506)',
         authTime: createdAt,
         identifier: 'alice@example.com',
         verified: [{ step: 'password', params: {} }],
+        ...(ownPasswordChange !== undefined && { ownPasswordChange }),
       },
     });
     expect(answered.statusCode, answered.body).toBe(200);
@@ -1149,12 +1150,22 @@ describe('the profile details of a sign-in its account no longer takes (#1506)',
     expect(listForAccount).not.toHaveBeenCalled();
   });
 
+  it('are read after the password update the sign-in made itself, not after another', async () => {
+    const began = Date.now() - 60_000;
+    const own = began + 30_000;
+    const { personal } = await atProfile(began, own);
+    await recordPasswordChange(harness.app, REALM.id, USER_A, own);
+    expect((await personal()).statusCode).toBe(200);
+    await recordPasswordChange(harness.app, REALM.id, USER_A, own + 5_000);
+    expect((await personal()).statusCode).toBe(410);
+  });
+
   it('are not read once its password was reset or changed', async () => {
     const began = Date.now() - 60_000;
     const { personal, listForAccount } = await atProfile(began);
     await recordPasswordChange(harness.app, REALM.id, USER_A, began + 30_000);
     expect((await personal()).statusCode).toBe(410);
-    await recordPasswordChange(harness.app, REALM.id, USER_A, began - 1);
+    await recordPasswordChange(harness.app, REALM.id, USER_A, began - 2_000);
     expect((await personal()).statusCode).toBe(200);
     listForAccount.mockClear();
     harness.sessions.epochs.reset(REALM.id, USER_A, began + 30_000);

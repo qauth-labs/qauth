@@ -18,7 +18,10 @@ import {
   createServerPasskeys,
   type ServerPasskeyAccountOptions,
 } from './passkey-sign-in';
+import { roundOvertaken } from './sign-in-round-start';
 import { emitUserEvent } from './user-events';
+
+vi.mock('./sign-in-round-start', () => ({ roundOvertaken: vi.fn(async () => false) }));
 
 vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => 'event-id') }));
 
@@ -109,6 +112,7 @@ describe('the server passkey ceremonies (#651)', () => {
     findByRealmProviderSub: ReturnType<typeof vi.fn>;
     findAllByUserIdAndType: ReturnType<typeof vi.fn>;
     findAllByUserId: ReturnType<typeof vi.fn>;
+    lockUser: ReturnType<typeof vi.fn>;
     updateCredentialData: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     setDisabledAt: ReturnType<typeof vi.fn>;
@@ -190,6 +194,7 @@ describe('the server passkey ceremonies (#651)', () => {
       findByRealmProviderSub: vi.fn(async () => passkeyRow()),
       findAllByUserIdAndType: vi.fn(async () => []),
       // The account's password, its address proved: a claimed account.
+      lockUser: vi.fn(async () => true),
       findAllByUserId: vi.fn(async () => [
         {
           realmId: REALM_ID,
@@ -585,6 +590,18 @@ describe('the server passkey ceremonies (#651)', () => {
         { type: 'passkey', credentialId: 'row-1', authenticator: 'platform' },
         { tx: 'tx', realmId: REALM_ID, userId: USER_ID, actor: 'user' }
       );
+    });
+
+    it('binds nothing once a change ended the sign-in while the round ran, asked under the account’s lock', async () => {
+      vi.mocked(roundOvertaken).mockResolvedValueOnce(true);
+      expect(await bind()).toEqual({ kind: 'refused', reason: 'reset_since' });
+      expect(roundOvertaken).toHaveBeenCalledWith(REQUEST, REALM_ID, USER_ID);
+      expect(credentials.lockUser).toHaveBeenCalledWith(REALM_ID, USER_ID, 'tx');
+      expect(credentials.lockUser.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(roundOvertaken).mock.invocationCallOrder.at(-1) ?? 0
+      );
+      expect(credentials.create).not.toHaveBeenCalled();
+      expect(mailer.sendUncounted).not.toHaveBeenCalled();
     });
 
     it('binds no passkey to an unclaimed account, whatever the offer was (#641)', async () => {

@@ -262,6 +262,10 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
       async (request, reply) => {
         const realm = requestAdminCaller(request).targetRealm;
         const tx = adminTransaction(request);
+        // The realm's row first, as every write of its policies takes it: an
+        // entry of `admin.workloadIssuers` saved meanwhile is read below, and
+        // one saved after finds the account gone.
+        await request.server.repositories.realms.lockPolicyRecord(realm.id, tx);
         const state = await readServiceAccountState(
           request.server,
           realm,

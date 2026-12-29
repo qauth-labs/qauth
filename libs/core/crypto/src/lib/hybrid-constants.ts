@@ -50,16 +50,16 @@ export const PQC_JOSE_ALG_POLICY_SPEC = 'RFC 9864' as const;
 
 /**
  * The document whose spelling QAuth's SLH-DSA algorithm name follows:
- * draft-ietf-cose-sphincs-plus `-11` (19 November 2026), "SLH-DSA for JOSE and
+ * draft-ietf-cose-sphincs-plus `-13` (20 December 2026), "SLH-DSA for JOSE and
  * COSE" (#1247, ADR-022, the 2026-12-05 amendment). It registers
  * `SLH-DSA-SHA2-128s` and `SLH-DSA-SHAKE-128s` for RFC 9964's `AKP` keys, and
  * no fast set. `SLH-DSA-SHA2-128f` is FIPS 205's set in that spelling, which
  * Node.js 26 also writes in a JWK's `alg`. It is **not registered**: it stays
  * a QAuth value until IANA registers it, like the carrier's header names.
  *
- * @see https://datatracker.ietf.org/doc/draft-ietf-cose-sphincs-plus/11/
+ * @see https://datatracker.ietf.org/doc/draft-ietf-cose-sphincs-plus/13/
  */
-export const PQC_JOSE_SLHDSA_SPEC = 'draft-ietf-cose-sphincs-plus-11' as const;
+export const PQC_JOSE_SLHDSA_SPEC = 'draft-ietf-cose-sphincs-plus-13' as const;
 
 /**
  * The exact member set QAuth emits for a **public** ML-DSA AKP JWK.

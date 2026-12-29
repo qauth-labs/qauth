@@ -172,7 +172,7 @@ function setup(options: { readonly lookup?: RecoveryCodeLookup } = {}) {
 /** A new set for the account, which holds no confirmed one. */
 async function issue(codes: ReturnType<typeof setup>['codes']) {
   const set = await codes.issue(ACCOUNT);
-  if (set === null) throw new Error('no set issued');
+  if (set === null || set === 'reset_since') throw new Error('no set issued');
   return set;
 }
 

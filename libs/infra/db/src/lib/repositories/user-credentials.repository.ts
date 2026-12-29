@@ -660,29 +660,55 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
      * the credential the unique `(realm_id, provider_type, external_sub)`
      * names, in one statement that changes only an unmarked row: of two
      * callers at once, one sets the mark and gets the row back, the other
-     * gets `undefined`, so the hard action fires once per mark.
+     * gets `undefined`, so the hard action fires once per mark. An expected
+     * password hash is compared in the same statement, so a password that
+     * replaced the one the caller judged is never marked.
      */
     async setDisabledAt(
       realmId: string,
       providerType: string,
       externalSub: string,
       disabledAt: number,
-      tx?: DbClient
+      tx?: DbClient,
+      options?: { readonly expectedPasswordHash?: string }
     ): Promise<UserCredential | undefined> {
       const invoker = tx ?? defaultDb;
+      const expected = options?.expectedPasswordHash;
       const [credential] = await invoker
         .update(userCredentials)
-        .set({ disabledAt, updatedAt: Date.now() })
+        .set({ disabledAt, disabledNoticeAt: null, updatedAt: Date.now() })
         .where(
           and(
             eq(userCredentials.realmId, realmId),
             eq(userCredentials.providerType, providerType),
             eq(userCredentials.externalSub, externalSub),
-            isNull(userCredentials.disabledAt)
+            isNull(userCredentials.disabledAt),
+            expected === undefined ? undefined : sql`${PASSWORD_HASH} = ${expected}`
           )
         )
         .returning();
       return credential;
+    },
+
+    async recordDisabledNotice(
+      realmId: string,
+      id: string,
+      disabledAt: number,
+      at: number,
+      tx?: DbClient
+    ): Promise<boolean> {
+      const rows = await (tx ?? defaultDb)
+        .update(userCredentials)
+        .set({ disabledNoticeAt: at })
+        .where(
+          and(
+            eq(userCredentials.realmId, realmId),
+            eq(userCredentials.id, id),
+            eq(userCredentials.disabledAt, disabledAt)
+          )
+        )
+        .returning({ id: userCredentials.id });
+      return rows.length > 0;
     },
 
     /**

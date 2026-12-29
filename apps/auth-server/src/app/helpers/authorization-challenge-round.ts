@@ -69,6 +69,7 @@ import { ladderEndUserIp } from './password-attempts';
 import { signInOvertaken } from './password-reset';
 import { realmIssuer } from './realm-url';
 import type { RealmRow } from './request-realm';
+import { roundStartOf } from './sign-in-round-start';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -222,6 +223,7 @@ export interface ChallengeRounds {
 }
 
 export type { ChallengeClient } from './authorization-challenge-request';
+import { noteRoundStart } from './sign-in-round-start';
 
 /** Why a round refused its request, as `authorize_challenge.request_rejected` records it. */
 type RoundRefusalReason =
@@ -513,6 +515,12 @@ export function createChallengeRounds(
         ...(freshSignIn ? { freshSignIn: true } : {}),
       };
       const engine = engines.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
+      try {
+        await noteRoundStart(request);
+      } catch (err) {
+        request.log.error({ err }, 'The start of a sign-in round could not be read');
+        return refuseRequest(503, 'temporarily_unavailable', 'sign_in_unavailable');
+      }
       const result: RoundResult = await engines.forRequest(request, () =>
         engine.advance(roundState.transaction, roundAnswer, context)
       );
@@ -566,13 +574,11 @@ export function createChallengeRounds(
           const signedIn = signedInOf(result.signIn);
           if (
             signedIn !== null &&
-            (await signInOvertaken(
-              fastify,
-              realm.id,
-              signedIn.subject,
+            (await signInOvertaken(fastify, realm.id, signedIn.subject, {
               receivedAt,
-              signedIn.ownPasswordChange
-            ))
+              began: roundStartOf(request),
+              ownChange: signedIn.ownPasswordChange,
+            }))
           ) {
             if (minted.sid !== null) {
               await endBrowserSession(

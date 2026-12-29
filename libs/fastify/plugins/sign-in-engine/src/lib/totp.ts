@@ -150,6 +150,13 @@ export interface RepositoryTotpOptions<Tx = unknown> {
    * new binding; a throw binds nothing.
    */
   readonly newFactorWindowMs: (realmId: string) => Promise<number>;
+  /**
+   * Whether the sign-in that binds the TOTP still stands, asked in the
+   * binding's transaction before anything is read or written: it locks the
+   * account's row first. `false` binds nothing (`reset_since`). Absent: every
+   * binding is made.
+   */
+  readonly signInStands?: (account: TotpAccount, tx: Tx) => Promise<boolean>;
   /** After the hard action set the mark: the "second factor disabled" notice. */
   readonly disabled: (account: TotpAccount) => Promise<void>;
   /**
@@ -218,6 +225,9 @@ export function createRepositoryTotp<Tx>(
     accept: ({ realmId, userId, step }) => credentials.acceptTotpStep(realmId, userId, step),
     bind: ({ realmId, userId, sealed, step, isNew }) =>
       transaction(async (tx): Promise<TotpBinding> => {
+        if ((await options.signInStands?.({ realmId, userId }, tx)) === false) {
+          return { kind: 'refused', reason: 'reset_since' };
+        }
         const user = await repos.users.findById(realmId, userId, tx);
         if (user === undefined || user.id !== userId) {
           return { kind: 'refused', reason: 'subject_mismatch' };

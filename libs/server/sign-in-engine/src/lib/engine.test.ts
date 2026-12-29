@@ -1998,7 +1998,12 @@ describe('the failure ladder (#615)', () => {
     const calls: string[] = [];
     const action: PasswordHardAction = {
       ceilingReached: async (input) => {
-        calls.push(`ceiling:${input.realmId}:${input.userId}:${input.identifier}`);
+        calls.push(
+          `ceiling:${input.realmId}:${input.userId}:${input.identifier}:${input.passwordHash}`
+        );
+      },
+      ceilingWhileDisabled: async (input) => {
+        calls.push(`disabled:${input.realmId}:${input.userId}:${input.identifier}`);
       },
       clearIgnoredMark: async (input) => {
         calls.push(`clear:${input.realmId}:${input.userId}:${input.identifier}`);
@@ -2027,10 +2032,10 @@ describe('the failure ladder (#615)', () => {
     const built = build(undefined, { hooks: { ladder: atCeiling }, passwordHardAction: action });
     const { second } = await signIn(built, WRONG);
     expect(second).toMatchObject({ offer: { current: { error: 'invalid_credentials' } } });
-    expect(calls).toEqual([`ceiling:${REALM}:${USER}:${IDENTIFIER}`]);
+    expect(calls).toEqual([`ceiling:${REALM}:${USER}:${IDENTIFIER}:${fakeHash(PASSWORD)}`]);
   });
 
-  it('never fires it for no account, a disabled user, a disabled, missing or unreadable password, and answers each alike', async () => {
+  it('never disables for no account, a disabled user, a disabled, missing or unreadable password, and answers each alike', async () => {
     const answers = new Set<string>();
     for (const kind of ['unknown', 'disabled', 'locked', 'passkeyOnly', 'unreadable'] as const) {
       const { calls, action } = recordingHardAction();
@@ -2040,9 +2045,28 @@ describe('the failure ladder (#615)', () => {
       );
       const { second } = await signIn(built, PASSWORD);
       answers.add(wire(second));
-      expect(calls, kind).toEqual([]);
+      // A password disabled already: its owner may still have to be told.
+      expect(calls, kind).toEqual(
+        kind === 'locked' ? [`disabled:${REALM}:${USER}:${IDENTIFIER}`] : []
+      );
     }
     expect(answers.size).toBe(1);
+  });
+
+  it('does not wait for the notice of a password disabled already', async () => {
+    const { action } = recordingHardAction();
+    const built = build(
+      { [IDENTIFIER]: accountKinds().locked },
+      {
+        hooks: { ladder: atCeiling },
+        passwordHardAction: {
+          ...action,
+          ceilingWhileDisabled: () => new Promise<void>(() => undefined),
+        },
+      }
+    );
+    const { second } = await signIn(built, PASSWORD);
+    expect(second).toMatchObject({ offer: { current: { error: 'invalid_credentials' } } });
   });
 
   it('fires nothing below the ceiling', async () => {
@@ -2069,6 +2093,7 @@ describe('the failure ladder (#615)', () => {
     const onUnavailable = vi.fn();
     const failing: PasswordHardAction = {
       ceilingReached: async () => Promise.reject(new Error('database down')),
+      ceilingWhileDisabled: async () => Promise.reject(new Error('database down')),
       clearIgnoredMark: async () => Promise.reject(new Error('database down')),
     };
     const built = build(undefined, {

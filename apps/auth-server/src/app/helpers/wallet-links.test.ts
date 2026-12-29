@@ -112,7 +112,7 @@ describe('unlinkWallet', () => {
         return outcome;
       },
     },
-    redis: { set: async () => void ended.push('cutoff') },
+    redis: { time: async () => ['1798000000', '0'], set: async () => void ended.push('cutoff') },
     sessionService: { revokeAllForUser },
     repositories: {
       users: { ownContactAddress: async () => 'ada@example.com' },
@@ -155,6 +155,7 @@ describe('unlinkWallet', () => {
     expect(ended).toEqual([
       'codes',
       'families',
+      'cutoff',
       'commit',
       'cutoff',
       'sessions',

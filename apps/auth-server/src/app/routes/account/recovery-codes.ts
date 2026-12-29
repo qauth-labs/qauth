@@ -10,10 +10,7 @@ import {
   regenerateAnsweredRecoveryCodes,
 } from '../../helpers/account-factors';
 import { AccountFactorConflictError } from '../../helpers/account-operation-errors';
-import {
-  accountOperation,
-  provedPasswordOnlyBesideFactor,
-} from '../../helpers/account-operation-guard';
+import { accountOperation, passwordOnlyBesideFactor } from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { requestRealm } from '../../helpers/request-realm';
 import { recoveryCodeSetSchema, toRecoveryCodeSet } from './recovery-code-set';
@@ -108,14 +105,21 @@ export function registerAccountRecoveryCodeRoutes(
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
-      if (await provedPasswordOnlyBesideFactor(request)) {
-        throw new AccountFactorConflictError('a second factor the sign-in did not prove');
-      }
-      const set = await regenerateAnsweredRecoveryCodes(fastify, request, factors, {
-        realmId: requestRealm(request).id,
-        userId: tokenUserIdOf(request),
-        clientId: request.jwtPayload?.clientId ?? null,
-      });
+      const set = await regenerateAnsweredRecoveryCodes(
+        fastify,
+        request,
+        factors,
+        {
+          realmId: requestRealm(request).id,
+          userId: tokenUserIdOf(request),
+          clientId: request.jwtPayload?.clientId ?? null,
+        },
+        (held) => {
+          if (passwordOnlyBesideFactor(request, held)) {
+            throw new AccountFactorConflictError('a second factor the sign-in did not prove');
+          }
+        }
+      );
       if (set === 'conflict') throw new AccountFactorConflictError('no second factor');
       return reply.send(toRecoveryCodeSet(set));
     },
