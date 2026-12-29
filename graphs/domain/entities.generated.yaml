@@ -1646,6 +1646,7 @@ entities:
       createdAt: { type: integer, column: { name: created_at, type: bigint, default: "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)" } }
       updatedAt: { type: integer, column: { name: updated_at, type: bigint, default: "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)" } }
       disabledAt: { type: [integer, "null"], column: { name: disabled_at, type: bigint } }
+      disabledNoticeAt: { type: [integer, "null"], column: { name: disabled_notice_at, type: bigint } }
       isPrimary: { type: boolean, default: false, column: { name: is_primary, type: boolean } }
       newUntil: { type: [integer, "null"], column: { name: new_until, type: bigint } }
     refs:

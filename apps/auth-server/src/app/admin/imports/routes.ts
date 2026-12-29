@@ -15,6 +15,7 @@ import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { updateRealmPolicies } from '../../helpers/realm-policy-update';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
+import { WORKLOAD_ISSUERS_POLICY } from '../administration/operations';
 import type { ClientCheckContext } from '../clients/operations';
 import { pathIdSchema } from '../path-id';
 import {
@@ -359,6 +360,11 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
       );
       if (plan.digest !== requestClassification(request).stateVersion) {
         throw new PlanChangedError('the realm moved since the request was authorized');
+      }
+      // The realm's row before the service accounts its entries name are read,
+      // as a service account's deletion takes it.
+      if (plan.changes.some((change) => change.path === WORKLOAD_ISSUERS_POLICY)) {
+        await request.server.repositories.realms.lockPolicyRecord(realm.id, tx);
       }
       await refuseImportBeyondGranter(request, plan);
       let applied: AppliedImport;

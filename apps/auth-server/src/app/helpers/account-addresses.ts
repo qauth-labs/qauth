@@ -18,7 +18,7 @@ import { accountPoliciesOf } from './account-policies';
 import { endBrowserSessions } from './browser-session';
 import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
 import type { EngineMailer } from './engine-mail';
-import { recordPasswordChange } from './password-reset';
+import { endSignInsInProgress } from './password-reset';
 import type { RealmRow } from './request-realm';
 import { emitUserEvent } from './user-events';
 
@@ -558,6 +558,7 @@ async function changeSignInAddress(
         { credentialId: changed },
         { tx, realmId: realm.id, userId, clientId, actor: 'user' }
       );
+      await endSignInsInProgress(fastify, realm.id, userId);
       return changed;
     });
   } catch (error) {
@@ -571,7 +572,7 @@ async function changeSignInAddress(
   // The cutoff first: a sign-in or a reset under way, a code sent to the old
   // address included, gets no session, and one that finished is ended below.
   try {
-    await recordPasswordChange(fastify, realm.id, userId, Date.now());
+    await endSignInsInProgress(fastify, realm.id, userId);
   } catch (error) {
     fastify.log.error(
       { err: error, realmId: realm.id },

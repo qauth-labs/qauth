@@ -71,7 +71,11 @@ export async function resetNotBefore(
 
 // The cutoff's writer lives apart, with no configuration import, so the
 // admin API's removals (#1323) can write it: `password-change-cutoff.ts`.
-export { PASSWORD_CHANGE_CUTOFF_TTL_MS, recordPasswordChange } from './password-change-cutoff';
+export {
+  endSignInsInProgress,
+  PASSWORD_CHANGE_CUTOFF_TTL_MS,
+  recordPasswordChange,
+} from './password-change-cutoff';
 
 /**
  * When the user's password was last changed, while its cutoff
@@ -95,9 +99,9 @@ export async function passwordChangeNotBefore(
 /**
  * The time at or before which a sign-in in progress of the user belongs to
  * an old password, for the sign-in engine's `sessionEpochs` port: the later
- * of its last reset, with the margin, and its last password change; `null`
- * for neither. `ownChange` is the cutoff of the password change the sign-in
- * made itself, which is not for it ({@link othersChange}).
+ * of its last reset and its last password change, each with the margin for the
+ * skew between two clocks; `null` for neither. `ownChange` is the cutoff of
+ * the password change the sign-in made itself, which is not for it ({@link othersChange}).
  */
 export async function signInNotBefore(
   fastify: FastifyInstance,
@@ -109,7 +113,8 @@ export async function signInNotBefore(
     resetNotBefore(fastify, realmId, userId),
     passwordChangeNotBefore(fastify, realmId, userId),
   ]);
-  const changed = othersChange(change, ownChange);
+  const others = othersChange(change, ownChange);
+  const changed = others === null ? null : others + NOT_VALID_BEFORE_MARGIN_MS;
   if (reset === null) return changed;
   if (changed === null) return reset;
   return Math.max(reset, changed);
@@ -125,23 +130,39 @@ function othersChange(changed: number | null, ownChange: number | undefined): nu
 
 /**
  * Whether a password change, a reset or a credential's removal overtook a
- * sign-in whose last round came in at `receivedAt`: that round was judged by
+ * sign-in whose last round is `round`: that round was judged by
  * what the account held before. Asked once the sign-in's session is stored,
  * so no order of the two leaves it live: a change that writes its cutoff
  * after this read finds the session among those it ends. The reset counts
  * without its margin: a sign-in with the new password right after it stands.
- * `ownChange` is the cutoff of the change the sign-in made itself.
  */
 export async function signInOvertaken(
   fastify: FastifyInstance,
   realmId: string,
   userId: string,
-  receivedAt: number,
-  ownChange?: number
+  round: SignInRound
 ): Promise<boolean> {
-  const [reset, changed] = await Promise.all([
-    fastify.sessionEpochs.lastReset({ realmId, userId }),
+  const { receivedAt, began = receivedAt } = round;
+  const [reset, change] = await Promise.all([
+    receivedAt === undefined ? null : fastify.sessionEpochs.lastReset({ realmId, userId }),
     passwordChangeNotBefore(fastify, realmId, userId),
   ]);
-  return [reset, othersChange(changed, ownChange)].some((at) => at !== null && at >= receivedAt);
+  const changed = othersChange(change, round.ownChange);
+  return (
+    (reset !== null && receivedAt !== undefined && reset >= receivedAt) ||
+    (changed !== null && began !== undefined && changed >= began)
+  );
+}
+
+/** The last round of a sign-in, as {@link signInOvertaken} compares it. */
+export interface SignInRound {
+  /**
+   * When it came in, by this node's clock, which the reset's epoch is
+   * compared with. A reset leaves the cutoff too, so a caller may leave it out.
+   */
+  readonly receivedAt?: number;
+  /** When it began, by Redis's clock, as the cutoff is; `receivedAt` when absent. */
+  readonly began?: number;
+  /** The cutoff of the change the sign-in made itself, which is not for it. */
+  readonly ownChange?: number;
 }

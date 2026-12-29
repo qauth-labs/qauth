@@ -8,6 +8,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { createServerRecoveryCodes } from './recovery-codes';
 import { createServerTotp, type ServerTotpDependencies } from './totp-sign-in';
+import type { EventTransaction } from './user-events';
 
 /**
  * THE AUTHENTICATOR APP AND THE RECOVERY CODES OF A PROCESS (#649, #653,
@@ -28,7 +29,7 @@ import { createServerTotp, type ServerTotpDependencies } from './totp-sign-in';
 
 /** The two ports. */
 export interface ServerFactorPorts {
-  readonly recoveryCodes: RepositoryRecoveryCodes;
+  readonly recoveryCodes: RepositoryRecoveryCodes<EventTransaction>;
   readonly totp: TotpCredentials;
 }
 

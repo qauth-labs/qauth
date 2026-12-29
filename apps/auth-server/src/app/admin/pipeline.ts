@@ -22,6 +22,7 @@ import type {
   RouteHandlerMethod,
   RouteOptions,
 } from 'fastify';
+import { decodeProtectedHeader } from 'jose';
 
 import { DPOP_SECURITY_SCHEME } from '../api-conventions/family-documents';
 import { InsufficientUserAuthenticationError } from '../helpers/account-operation-errors';
@@ -44,6 +45,7 @@ import { ApprovalRequiredError, ApprovalUnavailableError } from '../helpers/appr
 import { verifyResourceRequestProof } from '../helpers/dpop';
 import { requireFamilyToken } from '../helpers/family-token';
 import { FRESH_AUTHENTICATION_MAX_AGE_SECONDS, isFreshSignIn } from '../helpers/fresh-sign-in';
+import { isJtiRevoked } from '../helpers/token-revocation';
 import {
   adminOperationsPlugin,
   DEFAULT_ADMIN_RATE_LIMIT,
@@ -762,13 +764,40 @@ async function adminAuthorityStage(request: FastifyRequest): Promise<void> {
 }
 
 /**
+ * Whether the key that signed the call's token, verified by the token guard,
+ * is still not denied (#551). `false` when this node's copy of the denylist is
+ * not current, and for a token that names no key, which no admin token does.
+ */
+function signingKeyStands(request: FastifyRequest): boolean {
+  const denylist = request.server.keyDenylist ?? null;
+  if (denylist === null) return true;
+  const credential = request.server.jwtUtils.extractCredentialFromHeader(
+    request.headers.authorization
+  );
+  const kid = credential === null ? undefined : decodeProtectedHeader(credential.token).kid;
+  const { issuerRealm } = requestAdminCaller(request);
+  return kid !== undefined && denylist.isCurrent() && !denylist.isDenied(issuerRealm.id, kid);
+}
+
+/**
  * Stages 4 and 5 again, once the body of a call that may change something is
  * in: a body can take as long to arrive as its sender likes, and the caller's
  * account, its client and its grants are the ones that hold when the call is
- * judged, not when it was opened. A read has no body to wait for.
+ * judged, not when it was opened. So is its token: one that expired or was
+ * revoked meanwhile, or whose signing key was retired in an emergency
+ * ({@link signingKeyStands}), is refused as the token guard refuses it. Its DPoP proof
+ * is single use and was spent there, so it is not checked again. A read has
+ * no body to wait for.
  */
 async function adminAuthorityAgain(request: FastifyRequest): Promise<void> {
   if (request.method === 'GET' || request.method === 'HEAD') return;
+  const claims = request.jwtPayload;
+  if (claims?.exp === undefined || claims.exp * 1000 <= Date.now()) {
+    throw new JWTExpiredError(ADMIN_TOKEN_REFUSAL);
+  }
+  if (!signingKeyStands(request) || (await isJtiRevoked(request.server, claims.jti))) {
+    throw new JWTInvalidError(ADMIN_TOKEN_REFUSAL);
+  }
   pipelineState(request).authority = await resolvedCaller(request);
 }
 
@@ -996,6 +1025,7 @@ function approvalGate(registry: OperationRegistry) {
       operation,
       realm: caller.targetRealm,
       body: request.body,
+      effects: classification.effects,
     });
     const header = request.headers[APPROVAL_HEADER];
     if (header === undefined) {
@@ -1276,8 +1306,9 @@ function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry)
               'used-meanwhile'
             );
           }
-          // Each approval of another admin still counts only while that admin
-          // could give it: the refusal rolls the consumption back.
+          // Each approval still counts only while its passkey is registered,
+          // and another admin's only while that admin could give it: the
+          // refusal rolls the consumption back.
           const operationId = requestClassification(request).operationId;
           if (
             await anApproverWithdrew(request.server, consumed, caller.targetRealm, operationId, tx)

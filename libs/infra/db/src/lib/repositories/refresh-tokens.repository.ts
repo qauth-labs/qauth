@@ -13,6 +13,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   notExists,
   or,
   type SQL,
@@ -282,6 +283,42 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         .from(sessionRefreshFamilies)
         .innerJoin(sessions, eq(sessions.id, sessionRefreshFamilies.sessionId))
         .where(and(eq(sessionRefreshFamilies.familyId, familyId), eq(sessions.realmId, realmId)))
+        .limit(1);
+      return row;
+    },
+
+    async findLogoutOnlySessionLeftBy(
+      realmId: string,
+      familyId: string,
+      tx?: DbClient
+    ): Promise<{ readonly id: string; readonly userId: string } | undefined> {
+      const invoker = tx ?? defaultDb;
+      const linked = alias(sessionRefreshFamilies, 'linked');
+      const [row] = await invoker
+        .select({ id: sessions.id, userId: sessions.userId })
+        .from(sessionRefreshFamilies)
+        .innerJoin(sessions, eq(sessions.id, sessionRefreshFamilies.sessionId))
+        .where(
+          and(
+            eq(sessionRefreshFamilies.familyId, familyId),
+            eq(sessions.realmId, realmId),
+            ne(sessions.kind, 'browser'),
+            isNull(sessions.revokedAt),
+            notExists(
+              invoker
+                .select({ one: sql`1` })
+                .from(linked)
+                .innerJoin(refreshTokens, eq(refreshTokens.familyId, linked.familyId))
+                .where(
+                  and(
+                    eq(linked.sessionId, sessions.id),
+                    eq(refreshTokens.revoked, false),
+                    gt(refreshTokens.expiresAt, Date.now())
+                  )
+                )
+            )
+          )
+        )
         .limit(1);
       return row;
     },

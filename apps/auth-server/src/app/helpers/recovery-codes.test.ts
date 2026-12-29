@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { EVENT_CLIENT_ID_MAX_LENGTH } from './interaction-record';
 import { createServerRecoveryCodes, RECOVERY_CODES_FAILED_ALERT } from './recovery-codes';
+import { roundOvertaken } from './sign-in-round-start';
 import { emitUserEvent } from './user-events';
 
+vi.mock('./sign-in-round-start', () => ({ roundOvertaken: vi.fn(async () => false) }));
 vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => undefined) }));
 
 const REALM_ID = 'realm-1';
@@ -69,7 +71,7 @@ describe('the server recovery codes (#649)', () => {
       {
         repositories: {
           userRecoveryCodes: repos,
-          userCredentials: { findAllByUserId: listCredentials },
+          userCredentials: { findAllByUserId: listCredentials, lockUser: async () => true },
           users: { ownContactAddress },
         },
         metrics: { securityNotices },
@@ -89,6 +91,14 @@ describe('the server recovery codes (#649)', () => {
 
   const redeem = (clientId = CLIENT_ID) =>
     build().redeem({ realmId: REALM_ID, userId: USER_ID, clientId, code: TYPED });
+
+  it('gives a sign-in no set once a change ended it while its round ran', async () => {
+    vi.mocked(roundOvertaken).mockResolvedValueOnce(true);
+    await expect(build().issue({ realmId: REALM_ID, userId: USER_ID })).resolves.toBe(
+      'reset_since'
+    );
+    expect(repos.replaceSet).not.toHaveBeenCalled();
+  });
 
   it('commits the use and its event with the take, then mails how many codes are left', async () => {
     await expect(redeem()).resolves.toEqual({ kind: 'redeemed' });

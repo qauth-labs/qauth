@@ -1,3 +1,4 @@
+import { RecoveryCodesNotAdmittedError } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -79,6 +80,7 @@ interface Fakes {
     readonly findSession: ReturnType<typeof vi.fn>;
     readonly currentSet: ReturnType<typeof vi.fn>;
     readonly findAllByUserId: ReturnType<typeof vi.fn>;
+    readonly lockUser: ReturnType<typeof vi.fn>;
     readonly recordSecurityChange: ReturnType<typeof vi.fn>;
   };
 }
@@ -103,7 +105,11 @@ function fakes(
     status: vi.fn(async () => ({ issued: false, confirmed: false, unused: 0 })),
     issue: vi.fn(async () => ({ codes: CODES, setId: 'set-1' })),
     confirm: vi.fn(async () => true),
-    regenerate: vi.fn(async () => ({ codes: CODES, setId: 'set-2' })),
+    lockUser: vi.fn(async () => true),
+    regenerate: vi.fn(async (_account: unknown, admit?: (tx: string) => Promise<boolean>) => {
+      if (admit !== undefined && !(await admit('tx'))) throw new RecoveryCodesNotAdmittedError();
+      return { codes: CODES, setId: 'set-2' };
+    }),
     nameNewCredential: vi.fn(async () => true),
     // The sign-in's session, ended: it signed in at the token's `auth_time`.
     findSession: vi.fn(async (): Promise<Record<string, unknown> | undefined> => ({
@@ -113,7 +119,7 @@ function fakes(
       revokedAt: NOW - 1000,
     })),
     currentSet: vi.fn(async () => ({ issuedAt: NOW - 1000, unused: 10 })),
-    findAllByUserId: vi.fn(async () =>
+    findAllByUserId: vi.fn(async (_userId: string, _tx?: string) =>
       (options.credentials ?? [{ providerType: 'password' }, { providerType: 'totp' }]).map(
         (row) => ({ ...row, realmId: REALM_ID, userId: USER_ID })
       )
@@ -139,7 +145,7 @@ function fakes(
     repositories: {
       sessions: { nameNewCredential: ports.nameNewCredential, findById: ports.findSession },
       userRecoveryCodes: { currentSet: ports.currentSet },
-      userCredentials: { findAllByUserId: ports.findAllByUserId },
+      userCredentials: { findAllByUserId: ports.findAllByUserId, lockUser: ports.lockUser },
       adminGrants: { recordSecurityChange: ports.recordSecurityChange },
     },
   } as unknown as FastifyInstance;
@@ -443,22 +449,55 @@ describe('the recovery codes (#1109)', () => {
   });
 
   // The two-admin rule (#521): a new set stops an admin approving for 7
-  // days. The store keeps its own transaction, so the record comes first,
-  // and one that fails refuses the regeneration instead of being logged.
-  it('records the security change before the set, and regenerates nothing when it fails', async () => {
+  // days. The record commits with the set, and one that fails refuses the
+  // regeneration instead of being logged.
+  it('records the security change with the set, and regenerates nothing when it fails', async () => {
     const f = fakes();
     await regenerateAnsweredRecoveryCodes(f.fastify, f.request, f.factors, OWNER);
-    expect(f.ports.recordSecurityChange).toHaveBeenCalledWith(REALM_ID, USER_ID, undefined);
-    expect(f.ports.recordSecurityChange.mock.invocationCallOrder[0]).toBeLessThan(
-      f.ports.regenerate.mock.invocationCallOrder[0] ?? 0
-    );
+    expect(f.ports.recordSecurityChange).toHaveBeenCalledWith(REALM_ID, USER_ID, 'tx');
 
     const failing = fakes();
     failing.ports.recordSecurityChange.mockRejectedValue(new Error('ECONNRESET'));
     await expect(
       regenerateAnsweredRecoveryCodes(failing.fastify, failing.request, failing.factors, OWNER)
     ).rejects.toThrow('ECONNRESET');
-    expect(failing.ports.regenerate).not.toHaveBeenCalled();
+    expect(failing.ports.confirm).not.toHaveBeenCalled();
+  });
+
+  it('decides on what the account holds in the transaction that writes the set', async () => {
+    const f = fakes();
+    // The last second factor went while the codes were being hashed.
+    f.ports.findAllByUserId.mockImplementation(async (_userId, tx) =>
+      (tx === undefined ? ['password', 'totp'] : ['password']).map((providerType) => ({
+        providerType,
+        realmId: REALM_ID,
+        userId: USER_ID,
+      }))
+    );
+    expect(await regenerateAnsweredRecoveryCodes(f.fastify, f.request, f.factors, OWNER)).toBe(
+      'conflict'
+    );
+    expect(f.ports.lockUser).toHaveBeenCalledWith(REALM_ID, USER_ID, 'tx');
+    expect(f.ports.recordSecurityChange).not.toHaveBeenCalled();
+    expect(emitUserEvent).not.toHaveBeenCalled();
+  });
+
+  it('asks the caller’s own rule there too, whose refusal writes nothing', async () => {
+    const f = fakes();
+    const held: string[][] = [];
+    const admit = (rows: readonly { providerType: string }[]) => {
+      held.push(rows.map((row) => row.providerType));
+      if (held.length === 2) throw new Error('a factor the sign-in did not prove');
+    };
+    await expect(
+      regenerateAnsweredRecoveryCodes(f.fastify, f.request, f.factors, OWNER, admit)
+    ).rejects.toThrow('did not prove');
+    expect(held).toEqual([
+      ['password', 'totp'],
+      ['password', 'totp'],
+    ]);
+    expect(f.ports.recordSecurityChange).not.toHaveBeenCalled();
+    expect(f.ports.confirm).not.toHaveBeenCalled();
   });
 
   it('is a conflict without a second factor, or when another set replaced the new one', async () => {

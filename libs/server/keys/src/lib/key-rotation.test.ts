@@ -434,6 +434,37 @@ describe('the scheduled rotation, over a fake clock', () => {
     });
   });
 
+  it('drops the SLH-DSA key only through a next set made by hand under a mode that names none', async () => {
+    const w = await world({ hybrid: true, hashBased: true });
+
+    // `keys:create --status next` under a mode without the suffix.
+    w.clock.now = T0 + 10 * DAY;
+    const created = await w.factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+      status: 'next',
+    });
+    expect(created.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
+
+    w.clock.now = T0 + 90 * DAY;
+    const step = rotatedStep((await w.run()).steps, 'token_signing');
+    expect(step.activated.map((key) => key.kid)).toEqual(created.map((key) => key.kid));
+    expect(step.retired.map((key) => key.algorithm).sort()).toEqual([
+      'EdDSA',
+      'ML-DSA-65',
+      'SLH-DSA-SHA2-128f',
+    ]);
+
+    // The next scheduled set has none either.
+    w.clock.now = step.switchAt + 83 * DAY;
+    const [next] = stepOf((await w.run()).steps, 'token_signing', 'next_created');
+    assert.isDefined(next);
+    expect(next.kind === 'next_created' && next.keys.map((key) => key.algorithm)).toEqual([
+      'EdDSA',
+      'ML-DSA-65',
+    ]);
+  });
+
   it('switches a realm to ML-DSA-87 only through a new pair, and retires the ML-DSA-65 partner with its lead (#1198)', async () => {
     const w = await world({ hybrid: true });
     const signer = w.signer();

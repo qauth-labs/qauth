@@ -41,7 +41,7 @@ async function issue(
   account: typeof ACCOUNT | typeof OTHER
 ) {
   const set = await codes.issue(account);
-  if (set === null) throw new Error('no set issued');
+  if (set === null || set === 'reset_since') throw new Error('no set issued');
   return set;
 }
 

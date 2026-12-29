@@ -21,12 +21,24 @@ export function recordedDisable(
   fastify: Pick<FastifyInstance, 'db' | 'repositories'>,
   type: 'password' | 'totp'
 ): (
-  ...credential: [realmId: string, providerType: string, externalSub: string, disabledAt: number]
+  realmId: string,
+  providerType: string,
+  externalSub: string,
+  disabledAt: number,
+  expectedPasswordHash?: string
 ) => ReturnType<DisableCredential> {
-  return (...credential) =>
+  return (realmId, providerType, externalSub, disabledAt, expectedPasswordHash) =>
     fastify.db.transaction(async (tx) => {
-      const marked = await fastify.repositories.userCredentials.setDisabledAt(...credential, tx);
-      // Marked already, or no such credential: nothing happened now.
+      const marked = await fastify.repositories.userCredentials.setDisabledAt(
+        realmId,
+        providerType,
+        externalSub,
+        disabledAt,
+        tx,
+        expectedPasswordHash === undefined ? undefined : { expectedPasswordHash }
+      );
+      // Marked already, another password by now, or no such credential:
+      // nothing happened now.
       if (marked === undefined) return undefined;
       await fastify.repositories.events.emit(tx, {
         type: 'urn:qauth:event:user.credential_disabled:v1-rc.0',

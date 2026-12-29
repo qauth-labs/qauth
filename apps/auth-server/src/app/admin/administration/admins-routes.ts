@@ -27,7 +27,7 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
-import { cutSignInsAfterCommit, endEverySession } from '../users/account-endings';
+import { cutSignIns, endEverySession } from '../users/account-endings';
 import { contactAddressOf, readAccount } from '../users/accounts';
 import { deleteAccountOfRealm } from '../users/deletion';
 import { mailAfterCommit } from '../users/notice-mail';
@@ -529,10 +529,10 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
         // A credential an admin removes is one nobody trusts any longer: what
         // the account holds signed in ends, as on a user's account.
         const ended = await endEverySession(request, { ...account, tx }, actor);
-        cutSignInsAfterCommit(request, tasks, account, { actor, ended });
+        await cutSignIns(request, tasks, account, { actor, ended });
       } else if (codes > 0) {
         // A sign-in under way that took one of the codes binds nothing.
-        cutSignInsAfterCommit(request, tasks, account);
+        await cutSignIns(request, tasks, account);
       }
       let enrolment: { url: string; expiresAt: string } | undefined;
       if (request.body.enrolment !== undefined) {

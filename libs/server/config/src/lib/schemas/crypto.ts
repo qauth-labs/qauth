@@ -377,7 +377,8 @@ const ADR_022_URL = 'https://docs.qauth.dev/reference/records/adr/022-pqc-signat
  *   2026-12-05 amendment);
  * - with hybrid signing on, a mode without `+slh-dsa-sha2-128f`: the
  *   operator's explicit choice to sign hybrid tokens without the hash-based
- *   signature (ADR-022, the 2026-12-05 amendment).
+ *   signature (ADR-022, the 2026-12-05 amendment). It holds for a realm whose
+ *   set has no SLH-DSA key; a rotation keeps the key of a set that has one.
  *
  * Takes the parsed environment.
  */
@@ -402,7 +403,7 @@ export function signingModeWarnings(
   ) {
     warnings.push({
       variable: 'SIGNING_ALGORITHM_MODE',
-      message: `SIGNING_ALGORITHM_MODE=${env.SIGNING_ALGORITHM_MODE} names no hash-based set: a realm's new hybrid key sets get no SLH-DSA-SHA2-128f key, so their tokens carry no hash-based signature beside the ML-DSA one and rest on lattices and a classical curve alone. Use '${env.SIGNING_ALGORITHM_MODE}+slh-dsa-sha2-128f', or remove SIGNING_ALGORITHM_MODE to take the default '${DEFAULT_HYBRID_SIGNING_ALGORITHM_MODE}'. See ${ADR_022_URL} (the 2026-12-05 amendment).`,
+      message: `SIGNING_ALGORITHM_MODE=${env.SIGNING_ALGORITHM_MODE} names no hash-based set: the new hybrid key sets of a realm that has no SLH-DSA-SHA2-128f key get none, so their tokens carry no hash-based signature beside the ML-DSA one and rest on lattices and a classical curve alone. A realm whose set has one keeps it through every rotation the server makes. Use '${env.SIGNING_ALGORITHM_MODE}+slh-dsa-sha2-128f', or remove SIGNING_ALGORITHM_MODE to take the default '${DEFAULT_HYBRID_SIGNING_ALGORITHM_MODE}'. See ${ADR_022_URL} (the 2026-12-05 amendment).`,
     });
   }
   return warnings;

@@ -2412,7 +2412,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       const issued = await fromStore('recoveryCodes', async () => {
         const result: unknown = await codes.issue({ realmId, userId: subject });
-        if (result === null) return null;
+        if (result === null || result === 'reset_since') return result;
         const { codes: set, setId } = (result ?? {}) as { codes?: unknown; setId?: unknown };
         if (
           typeof setId !== 'string' ||
@@ -2427,6 +2427,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         }
         return { codes: set as string[], setId };
       });
+      if (issued === 'reset_since') {
+        state.transaction = { ...state.transaction, recoveryCodesShown: undefined };
+        return ended('recovery_codes', 'reset_since');
+      }
       if (issued === null) {
         // Another sign-in showed a set and the person confirmed it meanwhile:
         // that set stays, and nothing is owed.
@@ -4521,7 +4525,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             return null;
           }
           const reason = replaced?.kind === 'refused' ? replaced.reason : undefined;
-          if (reason !== 'account_disabled' && reason !== 'subject_mismatch') {
+          if (
+            reason !== 'account_disabled' &&
+            reason !== 'subject_mismatch' &&
+            reason !== 'reset_since'
+          ) {
             throw new SignInStoreUnavailableError(
               'passwordUpdates',
               new Error('not a replacement')
@@ -4758,7 +4766,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (
         reason === 'account_disabled' ||
         reason === 'subject_mismatch' ||
-        reason === 'account_unclaimed'
+        reason === 'account_unclaimed' ||
+        reason === 'reset_since'
       ) {
         state.transaction = { ...state.transaction, passkeyEnrolment: undefined };
         return ended('webauthn_create', reason);
@@ -4840,7 +4849,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (
         reason === 'account_disabled' ||
         reason === 'subject_mismatch' ||
-        reason === 'account_unclaimed'
+        reason === 'account_unclaimed' ||
+        reason === 'reset_since'
       ) {
         return ended('webauthn_create', reason);
       }
@@ -5032,7 +5042,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (
         reason === 'account_disabled' ||
         reason === 'subject_mismatch' ||
-        reason === 'account_unclaimed'
+        reason === 'account_unclaimed' ||
+        reason === 'reset_since'
       ) {
         state.transaction = { ...state.transaction, totpEnrolment: undefined };
         return ended('totp_setup', reason);

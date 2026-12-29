@@ -303,8 +303,9 @@ export function buildAuthorizationServerMetadata(
     // not implement.
     token_endpoint_auth_signing_alg_values_supported: [...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED],
     // The introspection and revocation endpoints authenticate a client as the
-    // token endpoint does (#626, ADR-017 Decision 11): the same three
-    // methods, `none` aside, which neither endpoint accepts. RFC 8414 §2
+    // token endpoint does (#626, ADR-017 Decision 11), with the same three
+    // methods. The revocation endpoint takes `none` too: a public client
+    // revokes its own tokens. Introspection does not. RFC 8414 §2
     // requires each endpoint's signing-algorithm member once `private_key_jwt`
     // is listed for it; both come from the verifier's own list, like the
     // token endpoint's.
@@ -320,6 +321,7 @@ export function buildAuthorizationServerMetadata(
       'client_secret_basic',
       'client_secret_post',
       'private_key_jwt',
+      'none',
     ],
     revocation_endpoint_auth_signing_alg_values_supported: [
       ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
