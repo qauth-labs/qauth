@@ -1,0 +1,149 @@
+# The authenticator app page (apps/account-console/src/components/authenticator-app.tsx, #687) bound to its graph, for delurio's
+# browser replay (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the built
+# console, signed in to a fake realm. Each walk signs in a person of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm. One that does not is answered
+#   by the replay, in the words of the console's action route (`fail`): what the server answers in each case is proved
+#   by apps/account-console/src/authenticator-app.test.ts.
+# - A new sign-in would take the browser off the page as it says so. Its address here is `#`, which keeps the page.
+# - What the console's server answers for a page it cannot read is walked by
+#   apps/account-console/src/pages.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-authenticator-app
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+samples:
+  errorCode: unknown # the one code that says both that nothing changed (a 4xx) and that it may have (a 5xx)
+  digits: '6'
+
+scenarios:
+  firstApp:
+    given: { enabled: false, code: digits, firstFactor: true }
+    vars: { typing: 'shown' }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/security/authenticator-app'
+  besidePasskey:
+    given: { enabled: false, code: digits, firstFactor: false }
+    vars: { typing: 'shown' }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=passkey&to=/security/authenticator-app'
+  noCode:
+    given: { enabled: false, code: malformed, firstFactor: true }
+    vars: { typing: '123' }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/security/authenticator-app'
+  hasApp:
+    given: { enabled: true, code: digits, firstFactor: false }
+    vars: { typing: 'shown' }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=authenticator&to=/security/authenticator-app'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  START:
+    - click: { role: button, name: Set up }
+  OPEN_REMOVE:
+    - click: { role: button, name: Remove }
+  LEAVE:
+    - reload: true
+
+states:
+  startingSetUp:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"#"}'
+      FAIL.conflict:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"conflict","name":"totp.enrol"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"totp.enrol"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"totp.enrol"}'
+  confirmingCode:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.wrongCode:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":422,"code":"invalid_code","name":"totp.confirm"}'
+      FAIL.lapsed:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":404,"code":"not_found","name":"totp.confirm"}'
+      FAIL.tooOld:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":401,"code":"insufficient_user_authentication","name":"totp.confirm"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"totp.confirm"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"totp.confirm"}'
+  removingApp:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"#"}'
+      FAIL.gone:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":404,"code":"not_found","name":"totp.remove"}'
+      FAIL.secondFactor:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"second_factor_required","name":"totp.remove"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"totp.remove"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"totp.remove"}'
+
+nodes:
+  authenticatorAppPage: { role: main }
+  addedStatus: { css: '[data-totp-outcome]' } # the block that takes the focus holds the message
+  removedStatus: { css: '[data-totp-outcome]' } # the block that takes the focus holds the message
+  alreadyRemovedStatus: { css: '[data-totp-outcome]' } # the block that takes the focus holds the message
+  steps: { css: '[data-totp-set-up-start]' } # the block that takes the focus holds the steps
+  # Said in the same block as that the app was added.
+  addedCodesNote:
+    {
+      text: '/As it is your first second factor, your first recovery codes are below\./',
+    }
+  recoveryCode:
+    text: '/^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/'
+    within: { css: '[data-codes]' } # ten codes nobody can foresee, so the first of the list
+    nth: 0
+  verifyButton:
+    before:
+      - run: [node, apps/account-console/checks/typed-code.mts, '{typing}']
+      - fill: { role: textbox, name: Code from the app, value: '{code.typed}' }

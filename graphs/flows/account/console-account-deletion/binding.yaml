@@ -1,0 +1,69 @@
+# The account deletion page (apps/account-console/src/components/account-deletion.tsx, #692) bound to its graph, for
+# delurio's browser replay (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the
+# built console, signed in to a fake realm. Each walk signs in a person of its own, whose account it may delete.
+#
+# - The page's own steps are pressed, and the deletion that goes through is a real one, of the console's server and the
+#   fake realm. A deletion that does not is answered by the replay, in the words of the console's action route
+#   (`states.deleting.fail`): what the server answers in each case is proved by
+#   apps/account-console/src/account-deletion.test.ts.
+# - The page an unreadable preview or an ended session leads to, and an account that opens blocked, are walked on the
+#   console's server by apps/account-console/src/pages.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-account-deletion
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+# What the page says of a new person at the fake realm.
+samples:
+  errorCode: unknown # the one code that says both that nothing was deleted (a 4xx) and that it may have been (a 5xx)
+  count: '1'
+  word: delete
+
+scenarios:
+  typesTheWord:
+    given: { allowed: true, typed: word }
+    vars: { word: delete }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=developer&to=/security/delete-account'
+  typesAnother:
+    given: { allowed: true, typed: other }
+    vars: { word: remove }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=developer&to=/security/delete-account'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  SUBMIT:
+    - fill: { role: textbox, name: Type “delete” to confirm, value: '{word}' }
+    - click: { role: button, name: Delete account… }
+
+states:
+  deleting:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.onlyAnAdmin:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"disabled_by_realm","name":"account.delete"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"account.delete"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"account.delete"}'
+  accountDeleted: { url: '{accountConsole}/signed-out*' }
+
+nodes:
+  deletionPage: { role: main }
+  consentsLabel: { text: Connected apps, within: { role: main } } # the shell links to that page too
+  blockedNote: { css: '[data-deletion-blocked]' } # a note with a link in it, no single text
+  signedOutAlert: { css: '[data-deletion-answer]' } # the block that takes the focus holds the message
+  refusedAlert: { css: '[data-deletion-answer]' } # the block that takes the focus holds the message
+  undecidedAlert: { css: '[data-deletion-answer]' } # the block that takes the focus holds the message

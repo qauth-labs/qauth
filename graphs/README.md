@@ -931,10 +931,11 @@ A dialog whose closing loads another page, such as the one that shows a new clie
 `returnsFocus`: no node of this flow is left to take the focus.
 
 delurio reads a `returnsFocus` on every way the dialog closes while the node is still drawn, and has
-no edge for one way alone. Where a confirm leads on to a review, the app gives the focus to the review
-and the opener is disabled, so the edge is true of Cancel and Escape only. The same holds where the
-page says what became of a confirmed change: `focus.<state>` names what takes the focus there. A
-comment above the edge says so, and a replay (#566) must not hold it after the confirm.
+no edge for one way alone, so a replay holds it after the confirm too. A dialog whose confirm leaves
+the opener on the page and gives the focus to what the page says has none: `focus.<state>` names what
+takes the focus in each state the dialog closes into, the opener after Cancel and Escape. Where a
+flow no replay walks yet still has the edge, a comment above it says that it is true of Cancel and
+Escape only.
 
 A dialog that stays open while its change runs, or while the page leaves for a sign-in or a sign-out
 after it, as every dialog of the account console does, is drawn in those states too, with the controls
@@ -1002,8 +1003,10 @@ A replay opens the app in a browser, walks the flow, and holds each screen to `u
 `binding.yaml` says how: it extends `bindings/apps.binding.yaml`, which has the apps' addresses, the
 browser's settings, the accounts and the events that end a step, and adds the flow's own scenarios.
 The sign-in and sign-up flows under `flows/core/`, `core.select-account`, `core.authorization` and
-`core.account-end` among them, are bound to the pages of the ceremony app on its check server, and
-the worked example to a page of its own (`apps/ui-checks/fixtures/replay`), which extends
+`core.account-end` among them, are bound to the pages of the ceremony app on its check server. The
+flows under `flows/account/` that change something on a page of the account console are bound to the
+console on its own check server, signed in to a fake realm (`bindings/account-console.binding.yaml`),
+and the worked example to a page of its own (`apps/ui-checks/fixtures/replay`), which extends
 `bindings/effects.binding.yaml`. A flow with screens is bound to a browser alone: delurio refuses to
 replay it over HTTP.
 

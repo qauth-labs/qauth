@@ -1,0 +1,219 @@
+# The linked sign-ins page (apps/account-console/src/components/linked-sign-ins.tsx, #1507) bound to its graph, for delurio's
+# browser replay (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the built
+# console, signed in to a fake realm. Each walk signs in a person of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm. One that does not is answered
+#   by the replay, in the words of the console's action route (`fail`): what the server answers in each case is proved
+#   by apps/account-console/src/linked-sign-ins.test.ts.
+# - A new sign-in would take the browser off the page as it says so. Its address here is `#`, which keeps the page.
+# - The provider is a page of the fake realm, which asks before it links the account.
+# - What the console's server answers for a page it cannot read is walked by
+#   apps/account-console/src/pages.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-linked-sign-ins
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+samples:
+  errorCode: unknown # the one code that says both that nothing changed (a 4xx) and that it may have (a 5xx)
+  provider: Example Work
+  name: Example School
+  account: ada@work.example
+
+scenarios:
+  links:
+    given:
+      {
+        providers: left,
+        wallets: linkable,
+        linked: some,
+        ownFactor: true,
+        target: account,
+        result: linked,
+      }
+    vars: { press: Continue }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=link&to=/security/linked-sign-ins'
+  stops:
+    given:
+      {
+        providers: left,
+        wallets: linkable,
+        linked: some,
+        ownFactor: true,
+        target: account,
+        result: none,
+      }
+    vars: { press: Cancel }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=link&to=/security/linked-sign-ins'
+  allLinked:
+    given:
+      {
+        providers: allLinked,
+        wallets: linkable,
+        linked: some,
+        ownFactor: true,
+        target: account,
+        result: linked,
+      }
+    vars: { press: Continue }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=links&to=/security/linked-sign-ins'
+  nothingYet:
+    given:
+      {
+        providers: left,
+        wallets: linkable,
+        linked: none,
+        ownFactor: true,
+        target: account,
+        result: none,
+      }
+    vars: { press: Cancel }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/security/linked-sign-ins'
+  noPassword:
+    given:
+      {
+        providers: left,
+        wallets: needsPassword,
+        linked: none,
+        ownFactor: true,
+        target: wallet,
+        result: none,
+      }
+    vars: { press: Cancel }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=contact&to=/security/linked-sign-ins'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  # A page with nothing to link, to add or to remove has no button to press.
+  LINK_ACCOUNT:
+    - click: { role: button, name: Link Example Work }
+      optional: true
+  ADD_WALLET:
+    - click: { role: button, name: Add a wallet }
+      optional: true
+  OPEN_REMOVE:
+    - click: { role: button, name: Remove, nth: 0 }
+      optional: true
+  BACK:
+    - click: { role: button, name: '{press}' }
+
+states:
+  startingLink:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.unavailable:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"provider_unavailable","name":"linkedAccounts.add"}'
+      FAIL.linkedAlready:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"provider_linked","name":"linkedAccounts.add"}'
+      FAIL.noPassword:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"password_required","name":"wallets.add"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"linkedAccounts.add"}'
+  atRealm: { url: '{fakeRealm}/**' }
+  readingLinkBack:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.gone:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"closed"}'
+  removingLink:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"#"}'
+      FAIL.gone:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":404,"code":"not_found","name":"linkedAccounts.remove"}'
+      FAIL.lastCredential:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"last_credential","name":"linkedAccounts.remove"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"linkedAccounts.remove"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"linkedAccounts.remove"}'
+
+nodes:
+  linkedPage: { role: main }
+  heading: { role: heading, name: Linked sign-ins, within: { role: main } }
+  linkedList: { css: '[data-linked-list] > ul' } # each entry of the list holds a list of its own
+  # The list holds several accounts and a wallet. A walk links Example Work and removes the first, Example School; what
+  # an entry says is read of the last account, which stays.
+  providerName:
+    { role: heading, within: { role: listitem, hasText: ada@former.example } }
+  accountLabel:
+    {
+      text: '/^Account$/',
+      within: { role: listitem, hasText: ada@former.example },
+    }
+  linkedOnLabel:
+    {
+      text: '/^Linked$/',
+      within: { role: listitem, hasText: ada@former.example },
+    }
+  walletName:
+    {
+      role: heading,
+      name: Wallet,
+      within: { role: listitem, hasText: Example ID },
+    }
+  removeButton: { role: button, name: Remove, nth: 0 }
+  confirmRemove: { role: button, name: Remove, within: { role: alertdialog } }
+  removeWhich: { text: ada@work.example, within: { role: alertdialog } }
+  walletNeedsPassword:
+    text: A wallet can be added only to an account with a password, and yours has none.
+    within: { role: region, name: Add a wallet }
+  addPasskeyLink:
+    {
+      role: link,
+      name: Add a passkey,
+      within: { role: region, name: Your linked sign-ins },
+    }
+  addPasskeyInstead:
+    { role: link, name: Add a passkey, within: { role: alertdialog } }
+  passwordNeededAlert:
+    {
+      role: alert,
+      hasText: A wallet can be added only to an account with a password,
+    }
+  removeBody:
+    {
+      text: '/^You will no longer be able to sign in here with Example School\./',
+    }
+  linkButton: { role: button, name: Link Example Club }
+  onlyWayNote:
+    {
+      skip: 'only the last way to sign in says it, and the account of these walks has a password (linked-sign-ins.test.ts)',
+    }
+  removedStatus: { css: '[data-link-outcome]' } # the block that takes the focus holds the message
+  alreadyRemovedStatus: { css: '[data-link-outcome]' } # the block that takes the focus holds the message
