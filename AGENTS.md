@@ -132,6 +132,12 @@ CI enforces each rule: the issue-state check, the feed's export rules
 requests in the marketing repository for this; its copy is written once per
 release.
 
+## Flows & Screens
+
+- Change the graph before the code: every flow and screen is a graph in `graphs/` ([guide](./graphs/README.md)).
+- Run `pnpm nx run graphs:verify` before a commit.
+- Never edit a generated file, such as `graphs/domain/*.generated.yaml`; `pnpm exec delurio extract` writes those two.
+
 ## Dependencies & Testing
 
 - Prefer well-maintained libraries; check security advisories before adding;
